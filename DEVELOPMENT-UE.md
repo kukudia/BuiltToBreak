@@ -74,11 +74,17 @@ flowchart TD
     G -->|验证失败| F
     H -->|写入或替换失败| F
     I["LoadBenchDesign → FDesignStore::DecodeFixture"] --> D
+    E -->|指定 Topology| J["FBlockGraph::Build"]
+    J --> K["PlaceConnections → FindMatch → 双向 CSR"]
+    K --> L["FBlockGraph::FindComponents → 输出连通分量"]
+    J -->|连接数据缺失| F
 ```
 
 [命令行入口](Source/BuiltToBreak/Private/Design/BTBMigrateDesignCommandlet.cpp) ·
 [构型读写](Source/BTBRuntime/Private/Design/DesignStore.cpp) ·
 [自动化案例](Source/BTBRuntime/Private/Design/Tests/DesignStoreTest.cpp)
+
+静态构型拓扑先落在现有 `BTBRuntime` 模块。图索引遵循构型部件顺序，跨快照比较应使用部件 ID。Unity 物理场景的运行时边集、删除后局部重探及 Chaos 断开交由后续阶段验收。[拓扑源码](Source/BTBRuntime/Private/Design/DesignTopology.cpp) · [Finch 拓扑测试](Source/BTBRuntime/Private/Design/Tests/DesignTopologyTest.cpp)
 
 灰盒场景的编辑入口是 [BTBDesignPreview](Source/BuiltToBreak/Public/Design/BTBDesignPreview.h)，由 Editor 按钮或命令行触发。命令行另用 UE 保存 API 写入新关卡。
 

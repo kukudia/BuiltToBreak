@@ -2,6 +2,7 @@
 #include "BTBMigrateDesignCommandlet.h"
 
 #include "Design/DesignStore.h"
+#include "Design/DesignTopology.h"
 #include "Misc/Paths.h"
 
 #if WITH_EDITOR
@@ -85,7 +86,7 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
     FString CatalogPath = FPaths::ProjectConfigDir() / TEXT("DesignParts.json");
     if (!FParse::Value(*Params, TEXT("Input="), Input) || Input.IsEmpty())
     {
-        UE_LOG(LogBTBDesign, Error, TEXT("Usage: -run=BTBMigrateDesign -Input=<path> [-Output=<path>] [-Catalog=<path>] [-PreviewMap=/Game/<new map>]"));
+        UE_LOG(LogBTBDesign, Error, TEXT("Usage: -run=BTBMigrateDesign -Input=<path> [-Output=<path>] [-Catalog=<path>] [-Topology] [-PreviewMap=/Game/<new map>]"));
         return 1;
     }
     FParse::Value(*Params, TEXT("Output="), Output);
@@ -93,8 +94,11 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
 
     FDesignCatalog Catalog;
     FDesignDocument Design;
+    FBlockGraph Graph;
     FString Error;
+    const bool bReportTopology = FParse::Param(*Params, TEXT("Topology"));
     if (!FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) || !FDesignStore::Load(Input, Catalog, Design, Error) ||
+        (bReportTopology && !FBlockGraph::Build(Design, Catalog, Graph, Error)) ||
         (!Output.IsEmpty() && !FDesignStore::Save(Output, Catalog, Design, Error)))
     {
         UE_LOG(LogBTBDesign, Error, TEXT("%s"), *Error);
@@ -119,5 +123,15 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
     }
     UE_LOG(LogBTBDesign, Display, TEXT("Design %s: %d parts, %d types, %d turrets"),
         *Design.Id, Design.Parts.Num(), Types.Num(), Turrets);
+    if (bReportTopology)
+    {
+        const TArray<TArray<int32>> Components = Graph.FindComponents();
+        UE_LOG(LogBTBDesign, Display, TEXT("Static topology: %d edges, %d components"), Graph.GetEdgeCount(), Components.Num());
+        for (const TArray<int32>& Component : Components)
+        {
+            UE_LOG(LogBTBDesign, Display, TEXT("Component rooted at %s: %d parts"),
+                *Design.Parts[Component[0]].Id, Component.Num());
+        }
+    }
     return 0;
 }

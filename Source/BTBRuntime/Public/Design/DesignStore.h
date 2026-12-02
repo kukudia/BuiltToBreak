@@ -25,11 +25,24 @@ struct FDesignDocument
     TSharedPtr<const FJsonObject> SourceFields;
 };
 
+struct FDesignConnector
+{
+    FVector PositionCm = FVector::ZeroVector;
+    FVector Normal = FVector::ZeroVector;
+};
+
+struct FDesignConnectionDefinition
+{
+    FVector ProbeCenterCm = FVector::ZeroVector;
+    TArray<FDesignConnector> Connectors;
+};
+
 struct FDesignPartDefinition
 {
     FString Id;
     FString UnityPath;
     bool bTurret = false;
+    TOptional<FDesignConnectionDefinition> Connection;
 };
 
 using FDesignCatalog = TArray<FDesignPartDefinition>;

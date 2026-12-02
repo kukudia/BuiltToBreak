@@ -42,6 +42,57 @@ bool ReadNumber(const FJsonObject& Object, const TCHAR* Key, double& Result)
     return Value && Value->Type == EJson::Number && Value->TryGetNumber(Result) && FMath::IsFinite(Result);
 }
 
+bool ReadVector(const FJsonObject& Object, const TCHAR* Key, FVector& Result)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+    if (!Object.TryGetArrayField(Key, Values) || Values->Num() != 3)
+    {
+        return false;
+    }
+    for (int32 Axis = 0; Axis < 3; ++Axis)
+    {
+        const auto& Value = (*Values)[Axis];
+        if (Value->Type != EJson::Number || !Value->TryGetNumber(Result[Axis]) || !FMath::IsFinite(Result[Axis]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ReadConnection(const FJsonObject& Row, TOptional<FDesignConnectionDefinition>& Out)
+{
+    if (!Row.HasField(TEXT("connection")))
+    {
+        return true;
+    }
+    const TSharedPtr<FJsonObject>* Object = nullptr;
+    const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+    FDesignConnectionDefinition Definition;
+    if (!Row.TryGetObjectField(TEXT("connection"), Object) || !*Object ||
+        !ReadVector(**Object, TEXT("probeCenterCm"), Definition.ProbeCenterCm) ||
+        !(*Object)->TryGetArrayField(TEXT("connectors"), Values))
+    {
+        return false;
+    }
+    for (const auto& Value : *Values)
+    {
+        const TSharedPtr<FJsonObject>* Point = nullptr;
+        FDesignConnector Connector;
+        if (!Value->TryGetObject(Point) || !*Point ||
+            !ReadVector(**Point, TEXT("positionCm"), Connector.PositionCm) ||
+            !ReadVector(**Point, TEXT("normal"), Connector.Normal) ||
+            !FMath::IsNearlyEqual(Connector.Normal.SizeSquared(), 1.0, 0.001))
+        {
+            return false;
+        }
+        Connector.Normal.Normalize();
+        Definition.Connectors.Add(Connector);
+    }
+    Out.Emplace(MoveTemp(Definition));
+    return true;
+}
+
 bool IsGridDimension(double Value)
 {
     return Value > 0 && Value <= MAX_int32 && FMath::FloorToDouble(Value) == Value;
@@ -266,6 +317,11 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
             (Role != TEXT("block") && Role != TEXT("turret")) || Ids.Contains(Part.Id) || Paths.Contains(Part.UnityPath))
         {
             OutError = FString::Printf(TEXT("Invalid or duplicate catalog entry at index %d"), Candidate.Num());
+            return false;
+        }
+        if (!ReadConnection(**Row, Part.Connection))
+        {
+            OutError = FString::Printf(TEXT("Invalid connection geometry for catalog part %s"), *Part.Id);
             return false;
         }
         Part.bTurret = Role == TEXT("turret");

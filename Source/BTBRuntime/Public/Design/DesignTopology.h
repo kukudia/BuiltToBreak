@@ -1,0 +1,22 @@
+// Exposes a design's static adjacency and connected components to assembly consumers.
+#pragma once
+
+#include "Design/DesignStore.h"
+
+namespace BTB::Design
+{
+class BTBRUNTIME_API FBlockGraph
+{
+public:
+    // Compact indices follow the source design's part order. Rebuild after geometry or membership changes.
+    static bool Build(const FDesignDocument& Design, const FDesignCatalog& Catalog, FBlockGraph& OutGraph, FString& OutError);
+
+    TConstArrayView<int32> GetNeighbors(int32 PartIndex) const;
+    int32 GetEdgeCount() const { return NeighborIndices.Num() / 2; }
+    TArray<TArray<int32>> FindComponents() const;
+
+private:
+    TArray<int32> Offsets;
+    TArray<int32> NeighborIndices;
+};
+}
