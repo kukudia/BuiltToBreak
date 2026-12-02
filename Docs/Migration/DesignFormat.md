@@ -32,7 +32,7 @@ v0 读取依赖版本化路径映射，缺失或路径/ID 冲突时在实例化�
 
 `BTBRuntime` 的 [FDesignStore](../../Source/BTBRuntime/Public/Design/DesignStore.h) 负责构型读写。当前 [部件目录](../../Config/DesignParts.json) 来自 Finch 的 15 个部件定义，供 B02 验证用。v0 从文件名取得构型 ID，移除可选的 `.design` 后缀，再按路径查表。v1 按 ID 查表，有路径时同时核对。导入按文件顺序保留实例，验证全部通过后才替换当前构型。
 
-保存从 UE 局部位姿反向换算到交换坐标，并将 v0 升级为 v1。货舱等尚未接入玩法的字段按原 JSON 值保留。Windows 上先保存同目录临时文件，再替换目标。构型数据仍可直接编辑 JSON。映射到正式 UE 资源、可编辑 DataAsset 和场景组装待后续接入。
+保存从 UE 局部位姿反向换算到交换坐标，并将 v0 升级为 v1。货舱等尚未接入玩法的字段按原 JSON 值保留。Windows 上先保存同目录临时文件，再替换目标。构型数据仍可直接编辑 JSON。正式 UE 部件资源、DataAsset 和运行时物理装配待后续接入。
 
 从工程根目录验证并导出 Finch。省略 `-Output` 时只验证。
 
@@ -47,4 +47,14 @@ Start-Process -FilePath $engine -ArgumentList @(
 ) -PassThru -Wait -WindowStyle Hidden
 ```
 
-UE 5.9.0 CL 60738873 Development Editor 构建和 `BTB.Design.Store` Editor 自动化通过。命令行导出 Finch 得到 95 个部件、15 种类型、4 座炮塔。自动化验证逐部件往返位姿、v0 非对称尺寸与 90° 旋转、兼容字段保留、未知部件失败后保留当前构型，以及保存失败时的文件保护。P0 的 Catamaran 装配和 Finch Chaos 探针继续通过。Unity 运行时重新载入导出的 v1、正式 UE 资源和场景组装待验收。
+UE 5.9.0 CL 60738873 Development Editor 构建和 `BTB.Design.Store` Editor 自动化通过。命令行导出 Finch 得到 95 个部件、15 种类型、4 座炮塔。自动化验证逐部件往返位姿、v0 非对称尺寸与 90° 旋转、兼容字段保留、未知部件失败后保留当前构型，以及保存失败时的文件保护。P0 的 Catamaran 装配和 Finch Chaos 探针继续通过。Unity 运行时重新载入导出的 v1 待验收。
+
+## Finch 灰盒关卡
+
+在 UE 内容浏览器打开 `/Game/BTB/Maps/L_FinchPreview`。选中 Outliner 中的 **Design Preview**，按 F 聚焦。Actor 下的部件是关卡里的可编辑 Static Mesh Component。示例使用引擎内置立方体。炮塔部件带 `DesignTurret` 标签。
+
+在 Details 调整 `Design File`、`Part Catalog File` 或 `Graybox Mesh` 后，点击 **Rebuild Preview**。成功重建将用文件里的值替换此前生成的部件和手动调整，编辑器可撤销。导入出错会保留当前部件。保存关卡会保存部件和场景调整，构型 JSON 仍由存读工具维护。
+
+也可在前面的命令中加入 `-PreviewMap=/Game/BTB/Maps/L_MyDesign` 创建新关卡。该选项只接受新包名，以免覆盖已经编辑的关卡。
+
+UE 5.9 Development Editor、Game 构建及 `BTB.Design.Preview` 和 `BTB.Design.Store` 自动化通过。NullRHI 测试从磁盘重开关卡，检查 95 个部件的组件引用、顺序、位姿、15 种类型、4 个炮塔标记，以及导入失败后原有部件仍然注册并可见。

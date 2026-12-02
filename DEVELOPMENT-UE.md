@@ -53,8 +53,12 @@ Source/
 │       └── Design/
 │           ├── DesignStore.cpp
 │           └── Tests/DesignStoreTest.cpp
-└── BuiltToBreak/Private/Design/
-    └── BTBMigrateDesignCommandlet.{h,cpp}
+└── BuiltToBreak/
+    ├── Public/Design/BTBDesignPreview.h
+    └── Private/Design/
+        ├── BTBDesignPreview.cpp
+        ├── BTBMigrateDesignCommandlet.{h,cpp}
+        └── Tests/DesignPreviewTest.cpp
 ```
 
 ```mermaid
@@ -75,3 +79,17 @@ flowchart TD
 [命令行入口](Source/BuiltToBreak/Private/Design/BTBMigrateDesignCommandlet.cpp) ·
 [构型读写](Source/BTBRuntime/Private/Design/DesignStore.cpp) ·
 [自动化案例](Source/BTBRuntime/Private/Design/Tests/DesignStoreTest.cpp)
+
+灰盒场景的编辑入口是 [BTBDesignPreview](Source/BuiltToBreak/Public/Design/BTBDesignPreview.h)，由 Editor 按钮或命令行触发。命令行另用 UE 保存 API 写入新关卡。
+
+```mermaid
+flowchart TD
+    A["RebuildPreview 或 SavePreviewMap"] --> B["ABTBDesignPreview::TryRebuildPreview"]
+    B --> C["FDesignStore::LoadCatalog → Load"]
+    C -->|校验通过| D["注册隐藏的候选部件"]
+    C -->|失败| E["保留原部件并返回错误"]
+    D -->|注册失败| X["销毁候选部件"] --> E
+    D -->|全部注册| F["替换原部件并显示"]
+    F -->|命令行| G["UPackage::SavePackage"]
+    F -->|编辑器| H["标记关卡待保存"]
+```
