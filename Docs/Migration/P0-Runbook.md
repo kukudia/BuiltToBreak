@@ -50,4 +50,51 @@ Unity 固定提交的 `Docs/Validation/2026-12-02-hull-overlap.md` 和 `Docs/Val
 
 P0 的 22 秒窗口用于微基准。P3 的满编交火保持 60 秒×3，另行对齐 UE/Unity 的负载边界。历史基准与 P0 渲染、查询、Chaos 探针和 P3 满编交火各自保留结果。
 
-UE 的原生实例对照、查询重放、Chaos 探针和 `BTBBench` 启动入口仍待 P0 实现。实现后在此记录实际调用参数、退出码和报告路径。报告应附项目提交、引擎 CL、RHI/驱动、样本哈希、档位与重复序号，单次无效原因也要保存。首次运行后复估工期，并登记是否达到 P0 出口条件。
+
+## 当前运行入口
+
+`BTBBench` 通过命令行选择 UE 原生 GameMode，固定用引擎自带 Entry 空地图。渲染对照使用同一立方体网格，按构型部件类型分组来代表后续不同网格和材质的拆批。运行报告包含夹具 MD5、组件和实例数、Game Thread 变换更新、HISM 异步树采样峰值及灰盒运行 CVar。QPC 字段用于定位实际 Present 采样窗口。
+
+```powershell
+$engine = 'D:/Epic Installs/UE_5.9/Engine'
+$project = (Resolve-Path BuiltToBreak.uproject).Path
+& "$engine/Build/BatchFiles/RunUAT.bat" BuildCookRun "-project=$project" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive "-archivedirectory=$PWD/Builds/P0" '-map=/Engine/Maps/Entry' '-CookDir=/Engine/BasicShapes' -unattended
+
+$editor = "$engine/Binaries/Win64/UnrealEditor-Cmd.exe"
+$game = 'Builds/P0/Windows/BuiltToBreak/Binaries/Win64/BuiltToBreak.exe'
+./Tools/Migration/run-p0.ps1 -Executable $editor -Scenario query -NullRhi
+./Tools/Migration/run-p0.ps1 -Executable $editor -Scenario chaos-dense -Duration 4 -NullRhi
+./Tools/Migration/run-p0.ps1 -Executable $game -Scenario batch-ism -Ships 40
+node Tools/Migration/export-catamaran.mjs D:/git_projects/Unity/HY-Sandbox Saved/BTBBench/Catamaran.design.json
+./Tools/Migration/run-p0.ps1 -Executable $game -Scenario assembly -Fixture Saved/BTBBench/Catamaran.design.json -NullRhi
+```
+
+重复试验用 `-Report` 指定独立的 JSON 路径。四条渲染路径是 `static-hism`、`root-ism`、`root-hism` 和 `batch-ism`。记录项目版本、RHI、驱动和重复序号。报告的 `passed` 表示探针完成且行为断言通过，性能门槛单独核对。
+
+用 UE 附带的 PresentMon 1.8 在有 ETW 权限的会话中采集。与打包进程同时运行，先启动采集，再启动游戏。以下命令将捕获时间上限设为 60 秒。
+
+```powershell
+& "$engine/Binaries/ThirdParty/PresentMon/Win64/PresentMon-1.8.0-x64.exe" -process_name BuiltToBreak.exe -session_name BTB-P0 -qpc_time -no_top -timed 60 -terminate_after_timed -output_file "$PWD/Saved/BTBBench/presents.csv"
+```
+
+按进程 ID 及主交换链筛选，再用 JSON 的 `presentWindowBeginQpc` 和 `presentWindowEndQpc` 裁剪。只统计前后两个 Present 都在窗口内的间隔。当前本机账号启动实时 ETW 会话返回 Access denied，故暂缺 Present 帧间隔和对应的帧率门槛结论。World Tick 间隔用于诊断。
+
+## 首轮结果（2026-12-03）
+
+- UE 5.9.0 CL 60738873 的 Win64 Development Editor 编译和 Windows Development Cook、Stage、Archive 均成功。
+- 两舰 NullRHI 冒烟中，四条渲染路径均注册到 190 个实例。按舰组装各 30 个组件，舰队批处理共 15 个组件。Finch 夹具 MD5 为 `0c282e9418dffb06fb29a124e1816e57`。
+- 查询的最深候选、同深度顺序和空结果与穷举一致。15,372 次精确检查降到 566 次，首批 32 对后剩 534 对。当前一次性排序成本高于小样本穷举，计数下降尚不能证明总耗时下降。此处为固定 AABB 合成查询。
+- Finch 的 Chaos 稀疏场景在 2、20、40 舰下均收到 0 个非零冲量事件，同档密集场景分别收到 2、20、40 个。每次切分一舰，核对 95 个 ID、世界位姿、角速度和子体质心处的线速度。Catamaran 密集场景注册 2 个刚体和 2,162 个盒体，收到 2 个非零冲量事件，单次切分保留 1,081 个 ID。计数来自碰撞事件回调。切分为固定平面分组。
+- 40 舰打包灰盒在 RTX 3070（621.01）上跑通 DX12/SM6，四条路径各注册 3,800 个实例，按 6 秒暖机和 22 秒窗口各运行一次。原始 JSON 和日志在本机 `Saved/BTBBench/`，下表中的 p95 只计 Game Thread 变换更新与提交调用。整帧、上传和 GPU 开销待采集。
+
+| 路径 | 组件数 | 更新 p95（ms） |
+|---|---:|---:|
+| 舰队批处理 ISM | 15 | 0.293 |
+| 按舰根移动 ISM | 600 | 0.666 |
+| 按舰根移动 HISM | 600 | 0.372 |
+| 静态 HISM | 600 | 约 0.001（无变换提交） |
+
+两种 HISM 的采样均未观察到异步建树。这个采样只观察读取瞬间的状态，未统计建树全量次数。
+- Catamaran 的 1,081 条记录分入 10 组。打包程序的单次分组用时约 0.19 ms，包含 I/O、解析和转换的前置阶段约 12.77 ms。夹具 MD5 为 `19daae3f5c42f1cdf5b9d204064108d5`。这次装配只测实例记录。
+
+P0 尚需资产清权、引擎可回退归档和磁盘门槛。本轮打包后 D 盘剩约 195 GiB。性能还缺 2 / 10 / 20 舰的完整 DX12 采样、三次独立重复、参考画质、实际上传及可见实例计数、GPU/显存、物理宽相和求解耗时。Chaos 合并形状、同一步多舰切分、真实连通拓扑和记录重放留待后续验证。

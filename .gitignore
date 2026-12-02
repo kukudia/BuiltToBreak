@@ -4,6 +4,7 @@ DerivedDataCache/
 Intermediate/
 Saved/
 /Builds/
+/Build/*/FileOpenOrder/*.log
 .vs/
 *.sln
 *.slnx
