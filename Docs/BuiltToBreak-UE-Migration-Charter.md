@@ -518,7 +518,7 @@ draw call ≤400（目标 40–80）、三角面 ≤8M、overdraw ≤2×、显�
 | 层 | 是否同步 | 说明 |
 |---|---|---|
 | 玩法规则与数值 | **强制同步** | 伤害公式、耐久、推力、经济、波次参数——单一数据源 |
-| 蓝图数据 | **强制同步** | 玩家蓝图 JSON 双端可读（UE 侧用转换器） |
+| 构型数据 | **强制同步** | 构型 JSON 双端可读（UE 侧用转换器） |
 | 场景/关卡布局 | 尽量同步 | 据点、示例基地、教学场景 |
 | 验证方法论与判据 | **共享** | 夹具定义、指标口径、报告格式 |
 | 渲染与材质 | 分叉 | URP vs UE，各自最优 |
@@ -528,7 +528,7 @@ draw call ≤400（目标 40–80）、三角面 ≤8M、overdraw ≤2×、显�
 
 ### 12.2 同步机制
 
-1. **单一数据源**：数值表、波次表、蓝图 schema 放独立共享目录，不进任一引擎工程，两端各自导入。
+1. **单一数据源**：数值表、波次表、构型 schema 放独立共享目录，不进任一引擎工程，两端各自导入。
 2. **ParityMatrix 双向**：Unity 新功能 → UE 待办；UE 新发现 → Unity 待办。
 3. **双周对齐评审**：列出双方差异，逐条决定"同步"或"分叉"，记入 `DecisionLog.md`。
 4. **禁止双写**：同一公式不允许在两边各改一遍。要么共享数据，要么明确记为分叉并写明理由。
@@ -566,16 +566,17 @@ draw call ≤400（目标 40–80）、三角面 ≤8M、overdraw ≤2×、显�
 | `BuiltToBreak-UE-Technical-Route.md` | 设计 | 怎么实现 | 模块 owner | 每阶段 |
 | `BuiltToBreak-Collaboration-Standards.md` | 规范 | 按什么规矩做、写成什么样 | 负责人 | 每季度 |
 | `BuiltToBreak-World-Bible.md` | 设计 | 设定、命名、文案基调 | 负责人 | 每阶段 |
+| [移植准备](Migration/README.md) | 入口 | P0 复现、构型夹具与资产清单 | 执行者 | 每阶段 |
 | `Docs/Migration/DecisionLog.md` | 记录 | 决策历史 | 记录者 | 持续 |
 | `Docs/Migration/ParityMatrix.csv` | 记录 | 进度 | 各 owner | 每次提交 |
 | `Docs/Migration/Perf/*` | 证据 | 数据 | 执行者 | 每次验证 |
-| `AGENTS.ue.md` | 规范 | AI 行为约束 | 负责人 | 按需 |
+| `AGENTS.md` | 规范 | AI 行为约束 | 负责人 | 按需 |
 
 ### 13.2 Unity 现有材料如何处置
 
 | 材料 | 处置 |
 |---|---|
-| `AGENTS.md`（2.2 KB） | Unity 线继续用；UE 线另建 `AGENTS.ue.md`，不合并 |
+| `AGENTS.md`（2.2 KB） | Unity 线继续用；UE 线在独立仓库使用 `AGENTS.md`，不合并 |
 | `DEVELOPMENT.md`（76.7 KB） | 保留为 Unity 线日志；UE 线新建 `DEVELOPMENT-UE.md`，**禁止混写** |
 | `Docs/RuntimeFlow.md`（495 KB） | Unity 线保留；UE 线按模块重建 |
 | `Docs/ProjectRiskRegister.md` | 沿用编号体系，新增迁移段 |
@@ -586,7 +587,7 @@ draw call ≤400（目标 40–80）、三角面 ≤8M、overdraw ≤2×、显�
 
 `ue-fleet-spike-plan.md` → **`archive/ue-fleet-spike-plan-5.8.md`**。原为 UE 5.8.4 的 10 日 Spike 计划，与 5.9 Preview 决策冲突。按 A+C 处理：主体归档（加归档说明），同时作为 5.9 出问题时的回退预案保留。
 
-**遗留待办**：其"V0 忠实复刻 / V1 数据导向"的对照设计尚未正式并入 P0 任务书（技术路线 §12）。这份对照组的价值在于——用同一场景证明性能差异来自**架构**而非引擎，是"换引擎值不值"的核心证据。P0 开工前必须补上。
+V0/V1 已纳入技术路线 §12。旧 Spike 归档暂未见于本仓库，复现与回退状态见 [P0 运行说明](Migration/P0-Runbook.md)。
 
 ---
 

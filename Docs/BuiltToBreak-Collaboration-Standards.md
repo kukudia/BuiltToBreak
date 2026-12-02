@@ -203,13 +203,13 @@ Summary: <祈使句，一句话说清做了什么>
 | 类型 | 规则 |
 |---|---|
 | `*.uasset`、`*.umap`、`*.fbx`、`*.png`、`*.wav`、`*.uexp` | 必须 LFS |
-| 场景/蓝图/DataTable | **独占编辑**：改之前认领，改完立即提交并释放 |
+| 场景/UE Blueprint/DataTable | **独占编辑**：改之前认领，改完立即提交并释放 |
 | 大文件（>10MB）新入库 | 需评审，说明为什么不能程序化生成 |
 | LFS 配额 | 每月检查一次，接近上限提前告警 |
 
 ### 3.4 子模块
 
-`built-to-break-shared/`（数值、蓝图 schema、波次表）作为独立仓库，两端以 submodule 引入。子模块升级必须与两端导入校验一起提交（见路线 §18）。
+`built-to-break-shared/`（数值、构型 schema、波次表）作为独立仓库，两端以 submodule 引入。子模块升级必须与两端导入校验一起提交（见路线 §18）。
 
 ### 3.5 标签与发布
 
@@ -333,7 +333,7 @@ Content/BTB/
 ### 5.4 规则
 
 - 禁止每个实例新建材质实例（必须共享母材质 + 参数）。
-- 禁止在蓝图里改母材质参数（改实例）。
+- 禁止在 UE Blueprint 里改母材质参数（改实例）。
 - 所有外部资产登记来源与许可到 `AssetManifest.csv`（Q8）。
 
 ---
@@ -551,7 +551,8 @@ P0/P1 缺陷清零是阶段出口条件之一，缺陷统计进月度回顾。
 |---|---|---|
 | 方块 / 部件 | Block / `FBlockInstance` | 建造的最小单位 |
 | 单位 | Unit / `FUnitData` | 舰船、基地、残骸的统称 |
-| 蓝图 | Blueprint（玩家蓝图） | **注意**与 UE Blueprint 撞词，文档中必须写"玩家蓝图" |
+| 构型 | Design | 玩家保存的舰船或建筑设计。Unity 的旧接口仍可能叫 Blueprint。 |
+| UE 蓝图 | Unreal Engine Blueprint / `BP_` | UE 的脚本资产类型。 |
 | 簇 | Cluster | 合并网格的单位 |
 | 舰队 | Fleet | 多单位集合 |
 | 攻城 | Siege | 玩法模式 |
