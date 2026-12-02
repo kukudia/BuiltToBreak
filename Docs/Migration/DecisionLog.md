@@ -17,3 +17,27 @@
 本机 UE 5.9.0 / CL 60738873 的 `HierarchicalInstancedStaticMesh.cpp` 显示，实例位置变化会将树标为过期，非就地路径可请求异步重建。P0 先跑静态对照与三种原生动态路径。自建 Compute 的依据是实际提交瓶颈与同机收益。Chaos 的接触数、碰撞形状数和断裂重建进入 P0，P2 仍负责手感和生产参数标定。
 
 稳态帧用打包版的实际 Present 间隔验收。保留既定 40 舰 0.5% 超预算帧门槛与 33 ms 最大帧，P99 和扩展指数用于解释回归。解除 120 FPS 限制后才能验证 2 舰的 8.00 ms P95。满编稳态与断裂峰值分开采集。Unity 最新空间分区单项成本下降，密集档超预算占比仍为 100%，因此不据此推断 UE 的 40 舰结果。实测状态与后续判据见 [P0 运行说明](P0-Runbook.md)。
+
+## D-05 模块边界偏差（2026-12-03）
+
+保留 `BTBRuntime` 的名称，以其当前的 Core + Json 依赖承担纲领中的 `BTBCore` 职责。构型和图算法继续留在该纯逻辑模块。P0 通过后补 `BTBTests` 和 `BTBRender`，分别承载独立自动化测试与渲染管线。其余模块在出现具体调用者和依赖边界时按需建立。
+
+
+## D-06 唤醒审计推迟到 M8 之后（2026-12-03）
+
+`BTBWakeAudit` 需要对一个真实的激活集做"独立规则重算"。当前工程尚无 M8 激活集实现，此时建工具只能审计空集合，会产出假通过。
+
+决定：M8 落地前不实现，先在 ParityMatrix 登记依赖；工具接口在 M8 实现时同步确定。
+
+## D-07 P0 严格门禁与预算记录（2026-12-03）
+
+`BTBBench` 增加 `-BTBStrict`，用退出码表达结论：0 通过 / 2 预算越线 / 3 一致性失败 / 4 参数非法。
+
+预算由 `BTB::Budget::FGuard`（`BTBRuntime`，仅依赖 Core）逐帧记录，输出 `Saved/BTBBench/<场景>-budget.csv`。GPU 与显存门槛从 JSON 字段单独判定，不混入帧预算——两者量纲不同，混在一起会让"帧预算通过但显存爆"漏检。
+
+JSON 增补 `strict`、`budgetCsv`、`budgetViolations`、`worstFrameMs`、`worstFrameAtSeconds`、`worstFrameIndex`，用于定位单帧尖峰（batch-ism 曾出现 39.46ms 单帧）。
+
+### 补充：单帧尖峰的归因与退出码口径（2026-12-03 实测）
+
+- 40 舰 `batch-ism` 在 Editor `-game` 下最慢帧 **32.87ms**（t=0.93s，第 88 帧），该帧 `instanceUpdate` 仅 **0.152ms**；而上传最慢的帧（0.298ms）帧时间正常。结论：**尖峰不来自实例上传**，来自本探针未覆盖的渲染/RHI/系统调度；打包版 39.46ms 尖峰同属此类，需用 Insights 抓该帧才能进一步归因。
+- Editor `-game` 模式下 `RequestExitWithStatus` 的进程退出码不总被传出（实测 JSON 记 `exitCode=2` 而进程返回 0）。因此 `run-p0.ps1` 以**报告中的 `exitCode` 为准**，进程码仅在非零时优先。打包版仍以进程码为准。

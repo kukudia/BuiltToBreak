@@ -11,7 +11,11 @@ public class BuiltToBreak : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "Json", "PhysicsCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "Json", "PhysicsCore", "RHI" });
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("dxgi.lib");
+		}
 
 		if (Target.bBuildEditor)
 		{

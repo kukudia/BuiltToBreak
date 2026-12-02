@@ -5,7 +5,10 @@
 #include "BenchChaos.h"
 #include "BenchDesign.h"
 #include "BenchFleet.h"
+#include "BenchGpu.h"
 #include "BenchQuery.h"
+#include "Budget/BudgetGuard.h"
+#include "Misc/Parse.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Dom/JsonObject.h"
@@ -30,6 +33,7 @@ struct FBTBBenchRun
 	TSharedRef<FJsonObject> Report = MakeShared<FJsonObject>();
 	TArray<FDesignPart> Parts;
 	FBenchFleet Fleet;
+	FBenchGpu Gpu;
 	FBenchChaos Chaos;
 	FString Scenario;
 	FString Output;
@@ -44,6 +48,15 @@ struct FBTBBenchRun
 	int32 MaxAsyncTrees = 0;
 	int32 SplitShips = 1;
 	bool bFinished = false;
+	bool bStrict = false;
+	FString BudgetCsv;
+	double WorstFrameMs = 0.0;
+	double WorstFrameAtSeconds = 0.0;
+	int32 WorstFrameIndex = -1;
+	double GpuBudgetMs = 14.0;
+	double VramBudgetMB = 6500.0;
+	double AssemblyBudgetMs = 300.0;
+	BTB::Budget::FGuard Budget;
 };
 
 namespace
@@ -65,6 +78,17 @@ TSharedRef<FJsonObject> Summarize(TArray<double>& Values)
 		Result->SetNumberField(TEXT("max"), Values.Last());
 	}
 	return Result;
+}
+
+double ReadNumber(const TSharedRef<FJsonObject>& Object, const TCHAR* Field, double Fallback)
+{
+	const TSharedPtr<FJsonValue>* Value = Object->Values.Find(Field);
+	double Number = 0.0;
+	if (Value && Value->IsValid() && (*Value)->TryGetNumber(Number))
+	{
+		return Number;
+	}
+	return Fallback;
 }
 
 void ConfigureGraybox(FJsonObject& Report)
@@ -118,25 +142,71 @@ void ABTBBenchGameMode::StartPlay()
 	int32 Seed = 4721;
 	FParse::Value(FCommandLine::Get(), TEXT("Ships="), Ships);
 	FParse::Value(FCommandLine::Get(), TEXT("Seed="), Seed);
+	Run->bStrict = FParse::Param(FCommandLine::Get(), TEXT("BTBStrict"));
+	Run->BudgetCsv = FPaths::ProjectSavedDir() / TEXT("BTBBench") / (Run->Scenario + TEXT("-budget.csv"));
+	FParse::Value(FCommandLine::Get(), TEXT("BudgetCsv="), Run->BudgetCsv);
+	Run->BudgetCsv = FPaths::ConvertRelativePathToFull(Run->BudgetCsv);
+	Run->Report->SetStringField(TEXT("budgetCsv"), Run->BudgetCsv);
+	Run->Report->SetBoolField(TEXT("strict"), Run->bStrict);
+	Run->Budget.SetBudget(TEXT("frame"), 16.67);
+	Run->Budget.SetBudget(TEXT("instanceUpdate"), 0.5);
+	double FrameBudgetMs = 16.67;
+	FParse::Value(FCommandLine::Get(), TEXT("BudgetFrameMs="), FrameBudgetMs);
+	Run->Budget.SetBudget(TEXT("frame"), FrameBudgetMs);
+	FParse::Value(FCommandLine::Get(), TEXT("BudgetGpuMs="), Run->GpuBudgetMs);
+	FParse::Value(FCommandLine::Get(), TEXT("BudgetVramMB="), Run->VramBudgetMB);
+	FParse::Value(FCommandLine::Get(), TEXT("BudgetAssemblyMs="), Run->AssemblyBudgetMs);
 	Run->Report->SetNumberField(TEXT("schemaVersion"), 1);
 	Run->Report->SetStringField(TEXT("scenario"), Run->Scenario);
 	Run->Report->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString());
 	Run->Report->SetNumberField(TEXT("ships"), Ships);
 	Run->Report->SetNumberField(TEXT("seed"), Seed);
+	for (const TCHAR* Field : {TEXT("gpuFrameMs"), TEXT("vramMB"), TEXT("totalAssemblyMs")})
+	{
+		Run->Report->SetField(Field, MakeShared<FJsonValueNull>());
+	}
 
 	const bool bDense = Run->Scenario == TEXT("chaos-dense");
 	const bool bChaos = bDense || Run->Scenario == TEXT("chaos-sparse");
 	const bool bHasSplitOption = FParse::Value(FCommandLine::Get(), TEXT("SplitShips="), Run->SplitShips);
 	if (bHasSplitOption && (!bChaos || Run->SplitShips < 1 || Run->SplitShips > Ships))
 	{
-		Finish(false, TEXT("SplitShips requires a Chaos scenario and must be between 1 and Ships"));
+		Finish(false, TEXT("SplitShips requires a Chaos scenario and must be between 1 and Ships"), 4);
 		return;
 	}
 
 	if (Run->Scenario == TEXT("query"))
 	{
-		const bool bPassed = RunQueryProbe(*Run->Report);
-		Finish(bPassed, bPassed ? FString() : TEXT("Query parity check failed"));
+		bool bPassed;
+		FString Version;
+		if (FParse::Value(FCommandLine::Get(), TEXT("QueryVersion="), Version))
+		{
+			if ((Version != TEXT("v0") && Version != TEXT("v1")) || Ships != 40)
+			{
+				Finish(false, TEXT("QueryVersion requires v0 or v1 and 40 ships"), 4);
+				return;
+			}
+			FString Hash;
+			FString Error;
+			if (!LoadBenchDesign(Fixture, Run->Parts, Hash, Error))
+			{
+				Finish(false, Error);
+				return;
+			}
+			FBox Hull(ForceInit);
+			for (const FDesignPart& Part : Run->Parts)
+			{
+				Hull += FBox(FVector(-50), FVector(50)).TransformBy(Part.LocalTransform);
+			}
+			Run->Report->SetStringField(TEXT("fixtureMd5"), Hash);
+			Run->Report->SetNumberField(TEXT("partsPerShip"), Run->Parts.Num());
+			bPassed = RunFleetQueryProbe(*Run->Report, Hull, Ships, Version == TEXT("v1"));
+		}
+		else
+		{
+			bPassed = RunQueryProbe(*Run->Report);
+		}
+		Finish(bPassed, bPassed ? FString() : TEXT("Query parity check failed"), 3);
 		return;
 	}
 
@@ -150,7 +220,7 @@ void ABTBBenchGameMode::StartPlay()
 		!FMath::IsFinite(Run->Duration) || !FMath::IsFinite(Run->Warmup) || Run->Duration <= 0 ||
 		Run->Duration > 120 || Run->Warmup < 0 || Run->Warmup > 120)
 	{
-		Finish(false, TEXT("Invalid scenario, ship count or timing options"));
+		Finish(false, TEXT("Invalid scenario, ship count or timing options"), 4);
 		return;
 	}
 	FString Hash;
@@ -166,7 +236,10 @@ void ABTBBenchGameMode::StartPlay()
 	Run->Report->SetNumberField(TEXT("partsPerShip"), Run->Parts.Num());
 	if (bAssembly)
 	{
-		const bool bPassed = AssembleBenchRecords(Run->Parts, *Run->Report) == Run->Parts.Num();
+		const double AssemblyStart = FPlatformTime::Seconds();
+		const int32 Assembled = AssembleBenchRecords(Run->Parts, *Run->Report);
+		Run->Report->SetNumberField(TEXT("totalAssemblyMs"), (FPlatformTime::Seconds() - AssemblyStart) * 1000);
+		const bool bPassed = Assembled == Run->Parts.Num();
 		Finish(bPassed, bPassed ? FString() : TEXT("Record assembly count mismatch"));
 		return;
 	}
@@ -184,11 +257,14 @@ void ABTBBenchGameMode::StartPlay()
 			Controller->SetViewTarget(Camera);
 		}
 		GetWorld()->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-55, -35, 0));
+		const double AssemblyStart = FPlatformTime::Seconds();
 		if (!Run->Fleet.Create(*GetWorld(), Run->Parts, Ships, Seed, *Path, *Run->Report))
 		{
 			Finish(false, TEXT("Fleet mesh initialization failed"));
 			return;
 		}
+		Run->Report->SetNumberField(TEXT("totalAssemblyMs"), (FPlatformTime::Seconds() - AssemblyStart) * 1000);
+		Run->Gpu.Initialize(*Run->Report);
 	}
 	else if (!Run->Chaos.Create(*GetWorld(), Run->Parts, Ships, bDense))
 	{
@@ -233,12 +309,24 @@ void ABTBBenchGameMode::Tick(float DeltaSeconds)
 			return;
 		}
 	}
-	if (Elapsed >= Run->Warmup && Run->LastTick >= Run->Start + Run->Warmup &&
-		Elapsed <= Run->Warmup + Run->Duration)
+	const bool bInWindow = Run->LastTick >= Run->Start + Run->Warmup && Elapsed <= Run->Warmup + Run->Duration;
+	Run->Gpu.Sample(Now, bInWindow);
+	if (bInWindow)
 	{
-		Run->TickMs.Add((Now - Run->LastTick) * 1000);
-		Run->UpdateMs.Add((FPlatformTime::Seconds() - Now) * 1000);
+		const double FrameMs = (Now - Run->LastTick) * 1000;
+		const double UpdateMs = (FPlatformTime::Seconds() - Now) * 1000;
+		Run->TickMs.Add(FrameMs);
+		Run->UpdateMs.Add(UpdateMs);
 		Run->MaxAsyncTrees = FMath::Max(Run->MaxAsyncTrees, Run->Fleet.CountAsyncTrees());
+		if (FrameMs > Run->WorstFrameMs)
+		{
+			Run->WorstFrameMs = FrameMs;
+			Run->WorstFrameAtSeconds = Elapsed - Run->Warmup;
+			Run->WorstFrameIndex = Run->TickMs.Num() - 1;
+		}
+		Run->Budget.BeginFrame();
+		Run->Budget.AddScope(TEXT("instanceUpdate"), UpdateMs);
+		Run->Budget.EndFrame(FrameMs);
 	}
 	Run->LastTick = Now;
 	if (Elapsed >= Run->Warmup + Run->Duration)
@@ -250,16 +338,64 @@ void ABTBBenchGameMode::Tick(float DeltaSeconds)
 		Run->Report->SetStringField(TEXT("presentWindowBeginQpc"), LexToString(Begin));
 		Run->Report->SetStringField(TEXT("presentWindowEndQpc"), LexToString(End));
 		Run->Report->SetObjectField(TEXT("worldTickIntervalMs"), Summarize(Run->TickMs));
+		Run->Gpu.WriteReport(*Run->Report);
 		Run->Report->SetObjectField(TEXT("gameThreadInstanceUpdateMs"), Summarize(Run->UpdateMs));
 		Run->Report->SetNumberField(TEXT("peakSampledAsyncTrees"), Run->MaxAsyncTrees);
+		Run->Report->SetNumberField(TEXT("worstFrameMs"), Run->WorstFrameMs);
+		Run->Report->SetNumberField(TEXT("worstFrameAtSeconds"), Run->WorstFrameAtSeconds);
+		Run->Report->SetNumberField(TEXT("worstFrameIndex"), Run->WorstFrameIndex);
 		Finish(!Run->TickMs.IsEmpty(), Run->TickMs.IsEmpty() ? TEXT("No fleet samples collected") : TEXT(""));
 	}
 }
 
-void ABTBBenchGameMode::Finish(bool bSuccess, const FString& Error)
+void ABTBBenchGameMode::Finish(bool bSuccess, const FString& Error, int32 ExitCode)
 {
 	Run->bFinished = true;
 	SetActorTickEnabled(false);
+
+	int32 Code = ExitCode >= 0 ? ExitCode : (bSuccess ? 0 : 1);
+
+	if (Run->bStrict && bSuccess)
+	{
+		TArray<BTB::Budget::FViolation> Violations = Run->Budget.Evaluate();
+		const double GpuMs = ReadNumber(Run->Report, TEXT("gpuFrameMs"), -1.0);
+		if (GpuMs > Run->GpuBudgetMs)
+		{
+			Violations.Add(BTB::Budget::FViolation{TEXT("gpuFrameMs"), Run->GpuBudgetMs, GpuMs});
+		}
+		const double VramMB = ReadNumber(Run->Report, TEXT("vramMB"), -1.0);
+		if (VramMB > Run->VramBudgetMB)
+		{
+			Violations.Add(BTB::Budget::FViolation{TEXT("vramMB"), Run->VramBudgetMB, VramMB});
+		}
+		const double AssemblyMs = ReadNumber(Run->Report, TEXT("totalAssemblyMs"), -1.0);
+		if (Run->Scenario == TEXT("assembly") && AssemblyMs > Run->AssemblyBudgetMs)
+		{
+			Violations.Add(BTB::Budget::FViolation{TEXT("totalAssemblyMs"), Run->AssemblyBudgetMs, AssemblyMs});
+		}
+
+		TArray<TSharedPtr<FJsonValue>> JsonViolations;
+		for (const BTB::Budget::FViolation& Violation : Violations)
+		{
+			const auto Entry = MakeShared<FJsonObject>();
+			Entry->SetStringField(TEXT("name"), Violation.Name);
+			Entry->SetNumberField(TEXT("budgetMs"), Violation.BudgetMs);
+			Entry->SetNumberField(TEXT("measuredP95Ms"), Violation.MeasuredMs);
+			JsonViolations.Add(MakeShared<FJsonValueObject>(Entry));
+		}
+		Run->Report->SetArrayField(TEXT("budgetViolations"), JsonViolations);
+		if (Run->Budget.NumFrames() > 0 && Run->Budget.WriteCsv(Run->BudgetCsv))
+		{
+			UE_LOG(LogBTBBench, Display, TEXT("Budget CSV: %s"), *Run->BudgetCsv);
+		}
+		if (!Violations.IsEmpty())
+		{
+			Code = 2;
+			UE_LOG(LogBTBBench, Warning, TEXT("Strict budget check failed: %d violation(s)"), Violations.Num());
+		}
+	}
+
+	Run->Report->SetNumberField(TEXT("exitCode"), Code);
 	Run->Report->SetBoolField(TEXT("passed"), bSuccess);
 	Run->Report->SetStringField(TEXT("error"), Error);
 	FString Json;
@@ -270,7 +406,8 @@ void ABTBBenchGameMode::Finish(bool bSuccess, const FString& Error)
 		IFileManager::Get().MakeDirectory(*OutputDirectory, true);
 	}
 	const bool bSaved = FJsonSerializer::Serialize(Run->Report, Writer) && FFileHelper::SaveStringToFile(Json, *Run->Output);
-	UE_LOG(LogBTBBench, Display, TEXT("BTBBench %s | %s | %s"), bSuccess && bSaved ? TEXT("PASS") : TEXT("FAIL"),
-		*FPaths::ConvertRelativePathToFull(Run->Output), *Error);
-	FPlatformMisc::RequestExitWithStatus(false, bSuccess && bSaved ? 0 : 1);
+	UE_LOG(LogBTBBench, Display, TEXT("BTBBench %s | %s | %s | exit %d"),
+		bSuccess && bSaved ? TEXT("PASS") : TEXT("FAIL"),
+		*FPaths::ConvertRelativePathToFull(Run->Output), *Error, Code);
+	FPlatformMisc::RequestExitWithStatus(false, bSaved || Code != 0 ? Code : 1);
 }

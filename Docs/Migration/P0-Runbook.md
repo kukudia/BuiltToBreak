@@ -9,7 +9,8 @@
 | 项目关联 | `BuiltToBreak.uproject` 通过本机注册 GUID 找到此安装。新机器用 UnrealVersionSelector 关联相同 CL。 |
 | 工具链 | MSVC 14.44.35207，Windows SDK 10.0.26100.0，UE 内置 .NET 10 |
 | 磁盘 | 2026-12-03 清理后 D 盘约 464 GB 可用，达到 P0 的 250 GB 门槛 |
-| 回退 | 先记录 Launcher 安装项并留存可恢复的 60738873 安装快照，记录来源与校验。仓库暂缺纲领所述 5.8.4 Spike 原档。已核实本机回退候选为 UE 5.8.4 / CL 58902052。取回原档后在隔离副本验证。 |
+| 回退 | 5.8.4 Spike 原档已归档，回退候选为 UE 5.8.4 / CL 58902052。60738873 安装快照与隔离副本回退验证仍待完成。[Spike 原档](../archive/ue-fleet-spike-plan-5.8.md) |
+| Launcher 渠道 | 本机清单显示 `Unreal Engine`、`UE_5.9`、CL 60738873，未标注 Preview 或正式版。以 Launcher 库的渠道标注为最终依据，当前保留 Preview 假设和 P5 升级预算。 |
 
 从 UE 项目根目录构建。工作副本存在 Live Coding 会话时，在退出该 Editor 后运行，或在隔离副本额外加 `-NoHotReloadFromIDE`。本次隔离副本完成 BuiltToBreakEditor Win64 Development 全量编译，Fab 的 ToolsetRegistry 依赖声明警告仍存在。
 
@@ -97,7 +98,17 @@ node Tools/Migration/export-catamaran.mjs D:/git_projects/Unity/HY-Sandbox Saved
 两种 HISM 的采样均未观察到异步建树。这个采样只观察读取瞬间的状态，未统计建树全量次数。
 - Catamaran 的 1,081 条记录分入 10 组。打包程序的单次分组用时约 0.19 ms，包含 I/O、解析和转换的前置阶段约 12.77 ms。夹具 MD5 为 `19daae3f5c42f1cdf5b9d204064108d5`。这次装配只测实例记录。
 
-P0 尚需资产清权与引擎可回退归档。性能还缺 2 / 10 / 20 舰的完整 DX12 采样、三次独立重复、参考画质、实际上传及可见实例计数、GPU/显存、物理宽相和求解耗时。Chaos 合并形状、真实连通拓扑和记录重放留待后续验证。
+P0 尚需资产清权与引擎可回退归档。性能还缺 2 / 10 / 20 舰的完整 DX12 采样、三次独立重复、参考画质、实际上传及可见实例计数、物理宽相和求解耗时。Chaos 合并形状、真实连通拓扑和记录重放留待后续验证。
+
+## P0 收口采样
+
+- `gpuFrameMs` 是 UE RHI 完成 GPU 帧的时长 p95，按 Game Thread 消费 RHI 数据的时间归入稳定窗口。记录样本数和历史断档次数。`worldTickIntervalMs` 是 Game Thread 连续 Tick 的墙钟间隔。PresentMon 的交换链间隔需要独立采集。
+- `vramMB` 是当前 D3D12 适配器的 DXGI 进程本地显存，稳定窗口每 250 ms 取样并记录峰值，按十进制 MB 报告。NullRHI 和缺失采样返回 JSON `null`。
+- `totalAssemblyMs` 在 Catamaran 夹具测量完整记录装配，在 40 舰渲染夹具测量舰队 CPU 创建与登记。读盘、解析及转换以 `fixtureReadParseConvertMs` 单列。
+- 四条 40 舰灰盒路径通过三个数值的初次采样，Catamaran 记录装配通过。原始结果与命令见 [P0 基准归档](Results/2026-12-03-p0/index.md)。历史 `assembly-2.json` 的启动日志已含正确的场景、时长及路径，当前 runner 通过打包版复跑。旧二进制的具体版本未取得。
+- GitHub 分支保护与 Rulesets 接口当前返回 HTTP 403，仓库尚无带指定 UE 版本的 Windows Runner。远程必需检查仍待启用。
+
+Finch 清单按 **Prefab 类型** 登记，15 行的实例数合计 95。逐项许可确认仍待原始购买或项目授权记录。灰盒只使用 UE 基础网格，正式部件导入前完成审计。[部件清单](AssetManifest.csv)
 
 ## 多舰切分探针（2026-12-03）
 
@@ -123,3 +134,24 @@ UE 5.9.0 CL 60738873 Development Editor 构建通过。四个 NullRHI 场景各�
 | Catamaran 密集 2 舰 | 2 | 4 | 2162 | 2 | 2.88 |
 
 耗时覆盖子体构建、登记、赋值、断言和旧 Actor 销毁。下一物理步的求解、恢复耗时、真实连接图断裂及正式玩法验收仍待测量。
+
+## 严格门禁与趋势（2026-12-03）
+
+`Tools/Migration/run-p0.ps1 -Strict` 向基准传入 `-BTBStrict`，结论由进程退出码表达：
+
+| 退出码 | 含义 |
+|---:|---|
+| 0 | 测量有效，预算未越线 |
+| 2 | 预算越线（GPU >14ms、显存 >6500MB、帧 p95 >16.67ms、装配 >300ms） |
+| 3 | 一致性失败（V0/V1 胜出候选或穿透深度不一致） |
+| 4 | 参数非法（场景、舰数、时长、SplitShips） |
+
+每次运行同时写 `Saved/BTBBench/<场景>-budget.csv`（逐帧 frameMs 与 instanceUpdate）。JSON 增补 `strict`、`budgetCsv`、`budgetViolations`、`worstFrameMs`、`worstFrameAtSeconds`、`worstFrameIndex`。
+
+趋势对照：
+
+```powershell
+node Tools/Migration/trend.mjs Docs/Migration/Results 10
+```
+
+任一指标准劣化超过 10% 时退出码为 2，可直接接入 CI。

@@ -1,0 +1,48 @@
+{
+	"schemaVersion": 1,
+	"scenario": "root-ism",
+	"engine": "5.9.0-60738873+++UE5+Release-5.9",
+	"ships": 2,
+	"seed": 4721,
+	"fixtureMd5": "0c282e9418dffb06fb29a124e1816e57",
+	"partsPerShip": 95,
+	"cvars":
+	{
+		"r.VSync": 0,
+		"t.MaxFPS": 0,
+		"r.DynamicRes.OperationMode": 0,
+		"r.ScreenPercentage": 100,
+		"r.Nanite": 0,
+		"r.Shadow.Virtual.Enable": 0,
+		"r.DynamicGlobalIlluminationMethod": 0,
+		"r.ReflectionMethod": 0,
+		"r.AntiAliasingMethod": 0,
+		"r.DefaultFeature.AutoExposure": 0
+	},
+	"smoothFrameRate": false,
+	"singleDesignRecordAssemblyMs": 0.019699335098266602,
+	"components": 30,
+	"instances": 190,
+	"registrationGameThreadMs": 0.37910044193267822,
+	"warmupSeconds": 1,
+	"requestedSeconds": 4,
+	"worldTickIntervalMs":
+	{
+		"samples": 11442,
+		"p50": 0.33039972186088562,
+		"p95": 0.50979852676391602,
+		"p99": 0.66810101270675659,
+		"max": 5.2352994680404663
+	},
+	"gameThreadInstanceUpdateMs":
+	{
+		"samples": 11442,
+		"p50": 0.022798776626586914,
+		"p95": 0.036500394344329834,
+		"p99": 0.052601099014282227,
+		"max": 0.42719766497612
+	},
+	"peakSampledAsyncTrees": 0,
+	"passed": true,
+	"error": ""
+}

@@ -20,7 +20,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
-	void Finish(bool bSuccess, const FString& Error = FString());
+	void Finish(bool bSuccess, const FString& Error = FString(), int32 ExitCode = -1);
 
 	TSharedPtr<FBTBBenchRun> Run;
 };

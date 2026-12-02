@@ -197,6 +197,9 @@ Summary: <祈使句，一句话说清做了什么>
 
 - 一个提交只做一件事；格式化与功能改动分开。
 - **禁止**提交 `Intermediate/`、`Saved/`、`Binaries/`、`DerivedDataCache/`、`Builds/`。
+- 运行 `git config --local core.hooksPath Tools/GitHooks`，启用提交标题检查。CI 检查 PR 中的新提交，历史标题保留。
+- 使用已安装 CL 60738873 的专用 Windows Runner，标签为 `ue-5.9-cl60738873`，仓库变量 `UE_ENGINE` 指向安装内的 `Engine` 目录。在 GitHub 将 `UE build and tests` 设为 main 的必需检查并要求通过 PR 合入。本地使用相同入口 `./Tools/CI/verify.ps1 -Engine <Engine目录>`。
+- 玩法任务完成时更新 [ParityMatrix](Migration/ParityMatrix.csv) 的对应 `UEStatus`，记录实际验证范围。该行没有更新时，任务仍未完成。
 
 ### 3.3 二进制资产与 LFS
 
