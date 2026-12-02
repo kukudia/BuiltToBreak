@@ -1,0 +1,37 @@
+name: UE CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: UE build and tests
+    runs-on: [self-hosted, Windows, X64, ue-5.9-cl60738873]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+          persist-credentials: false
+      - name: Compile Editor and run project tests
+        shell: powershell
+        env:
+          UE_ENGINE: ${{ vars.UE_ENGINE }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          if (!$env:UE_ENGINE) { throw 'Set repository variable UE_ENGINE to the pinned Engine directory on the build runner.' }
+          $range = if ($env:EVENT_NAME -eq 'pull_request') { "$env:PR_BASE..$env:PR_HEAD" }
+                   elseif ($env:EVENT_NAME -eq 'push' -and $env:PUSH_BEFORE -notmatch '^0+$') { "$env:PUSH_BEFORE..$env:PUSH_HEAD" }
+          ./Tools/CI/verify.ps1 -Engine $env:UE_ENGINE -CommitRange $range

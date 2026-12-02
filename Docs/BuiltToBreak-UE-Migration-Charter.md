@@ -580,7 +580,7 @@ draw call ≤400（目标 40–80）、三角面 ≤8M、overdraw ≤2×、显�
 
 `ue-fleet-spike-plan.md` → **`archive/ue-fleet-spike-plan-5.8.md`**。原为 UE 5.8.4 的 10 日 Spike 计划，与 5.9 Preview 决策冲突。按 A+C 处理：主体归档（加归档说明），同时作为 5.9 出问题时的回退预案保留。
 
-V0/V1 已纳入技术路线 §12。旧 Spike 归档暂未见于本仓库，复现与回退状态见 [P0 运行说明](Migration/P0-Runbook.md)。
+V0/V1 已纳入技术路线 §12。旧计划见 [5.8.4 Spike 归档](archive/ue-fleet-spike-plan-5.8.md)，复现与回退状态见 [P0 运行说明](Migration/P0-Runbook.md)。
 
 ---
 

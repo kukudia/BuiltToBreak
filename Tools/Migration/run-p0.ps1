@@ -8,6 +8,7 @@ param(
     [ValidateRange(0,120)][double] $Warmup = 6,
     [ValidateRange(0.001,120)][double] $Duration = 22,
     [ValidateRange(1,40)][int] $SplitShips,
+    [ValidateSet('v0','v1')][string] $QueryVersion,
     [string] $Fixture,
     [string] $Report,
     [switch] $NullRhi
@@ -18,7 +19,13 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $project = Join-Path $root 'BuiltToBreak.uproject'
 if (!$Fixture) { $Fixture = Join-Path $root 'Docs/Migration/Fixtures/Finch.design.json' }
-if (!$Report) { $Report = Join-Path $root "Saved/BTBBench/$Scenario-$Ships.json" }
+if ($QueryVersion -and ($Scenario -ne 'query' -or $Ships -ne 40)) {
+    throw 'QueryVersion requires the query scenario and 40 ships.'
+}
+if (!$Report) {
+    $stem = if ($QueryVersion) { "query-40-$QueryVersion" } else { "$Scenario-$Ships" }
+    $Report = Join-Path $root "Saved/BTBBench/$stem.json"
+}
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $reportPath = [IO.Path]::GetFullPath($Report)
 $format = [Globalization.CultureInfo]::InvariantCulture
@@ -40,6 +47,7 @@ if ($PSBoundParameters.ContainsKey('SplitShips')) {
     $arguments += "-SplitShips=$SplitShips"
 }
 $arguments += $(if ($NullRhi) { '-nullrhi' } else { '-dx12' })
+if ($QueryVersion) { $arguments += "-QueryVersion=$QueryVersion" }
 New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($reportPath)) | Out-Null
 if (Test-Path -LiteralPath $reportPath) {
     throw "Report already exists. Choose a new -Report path: $reportPath"

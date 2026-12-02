@@ -1,7 +1,9 @@
 
+// Replays synthetic query cases and the 40-ship AABB workload against the same narrow phase.
 #include "Migration/BenchQuery.h"
 
 #include "Dom/JsonObject.h"
+#include "Misc/SecureHash.h"
 #include "HAL/PlatformTime.h"
 
 namespace BTB::Migration
@@ -31,6 +33,84 @@ void TestPair(FPair Pair, const TArray<FBox>& Queries, const TArray<FBox>& Candi
 		Result = {Pair.Candidate, Depth};
 	}
 }
+}
+
+bool RunFleetQueryProbe(FJsonObject& Report, const FBox& Hull, int32 Ships, bool bSweep)
+{
+	// Rotate the fixture's shortest axis onto the sweep axis so it determines penetration depth.
+	FVector Size = Hull.GetSize();
+	const int32 ShortAxis = Size.X <= Size.Y && Size.X <= Size.Z ? 0 : (Size.Y <= Size.Z ? 1 : 2);
+	Swap(Size.X, Size[ShortAxis]);
+	TArray<FBox> Bounds;
+	for (int32 Ship = 0; Ship < Ships; ++Ship)
+	{
+		// Groups of four overlap, with gaps large enough to reject other groups.
+		const double X = (Ship / 4 * 4.0 + Ship % 4 * 0.25) * Size.X;
+		const FVector Origin(X, 0, 0);
+		Bounds.Emplace(Origin, Origin + Size);
+	}
+	constexpr int32 Budget = 32;
+	const double Start = FPlatformTime::Seconds();
+	TArray<FPair> Pending;
+	int32 PairChecks = 0;
+	for (int32 Query = 0; Query < Ships; ++Query)
+	{
+		for (int32 Candidate = 0; Candidate < Ships; ++Candidate)
+		{
+			if (Candidate == Query)
+			{
+				continue;
+			}
+			++PairChecks;
+			// Bounds are ordered by Min.X in the fixture. Skip earlier non-overlaps and stop at the far boundary.
+			if (bSweep && Bounds[Candidate].Min.X >= Bounds[Query].Max.X)
+			{
+				break;
+			}
+			if (!bSweep || Bounds[Candidate].Max.X > Bounds[Query].Min.X)
+			{
+				Pending.Add({Query, Candidate});
+			}
+		}
+	}
+	const double BuildMs = (FPlatformTime::Seconds() - Start) * 1000;
+	double FirstBatchMs = 0;
+	TArray<FQueryResult> Results;
+	Results.SetNum(Ships);
+	for (int32 Offset = 0; Offset < Pending.Num(); Offset += Budget)
+	{
+		for (int32 Index = Offset; Index < FMath::Min(Offset + Budget, Pending.Num()); ++Index)
+		{
+			const FPair Pair = Pending[Index];
+			TestPair(Pair, Bounds, Bounds, Results[Pair.Query]);
+		}
+		if (Offset == 0)
+		{
+			FirstBatchMs = (FPlatformTime::Seconds() - Start) * 1000;
+		}
+	}
+	const double TotalMs = (FPlatformTime::Seconds() - Start) * 1000;
+	FString Winners;
+	bool bExpected = true;
+	for (int32 Ship = 0; Ship < Ships; ++Ship)
+	{
+		// Adjacent ships overlap most deeply. In a tie choose the lower original index.
+		const int32 Expected = Ship % 4 == 0 ? Ship + 1 : Ship - 1;
+		bExpected &= Results[Ship].Winner == Expected && Results[Ship].Depth > 0;
+		Winners += FString::Printf(TEXT("%d:%.6f;"), Results[Ship].Winner, Results[Ship].Depth);
+	}
+	Report.SetStringField(TEXT("queryVersion"), bSweep ? TEXT("v1") : TEXT("v0"));
+	Report.SetNumberField(TEXT("candidateCount"), Bounds.Num());
+	Report.SetNumberField(TEXT("pairChecks"), PairChecks);
+	Report.SetNumberField(TEXT("exactTests"), Pending.Num());
+	Report.SetNumberField(TEXT("pairBudget"), Budget);
+	Report.SetNumberField(TEXT("remainingAfterFirstBatch"), FMath::Max(0, Pending.Num() - Budget));
+	Report.SetNumberField(TEXT("batches"), FMath::DivideAndRoundUp(Pending.Num(), Budget));
+	Report.SetNumberField(TEXT("buildMs"), BuildMs);
+	Report.SetNumberField(TEXT("firstBatchMs"), FirstBatchMs);
+	Report.SetNumberField(TEXT("totalQueryMs"), TotalMs);
+	Report.SetStringField(TEXT("winnerDepthMd5"), FMD5::HashAnsiString(*Winners));
+	return bExpected && Pending.Num() > Budget;
 }
 
 bool RunQueryProbe(FJsonObject& Report)

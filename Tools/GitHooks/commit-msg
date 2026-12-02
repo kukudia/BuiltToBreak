@@ -1,0 +1,7 @@
+#!/bin/sh
+# Enforces the repository's commit subject prefix when this hook path is enabled.
+case "$(head -n 1 "$1")" in
+    "Summary: "?*) exit 0 ;;
+esac
+printf '%s\n' 'Commit subject must begin with Summary: followed by a description.' >&2
+exit 1

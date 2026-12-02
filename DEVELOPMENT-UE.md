@@ -11,6 +11,7 @@ Source/BuiltToBreak/
     ├── BTBBenchGameMode.cpp
     ├── BenchDesign.{h,cpp}
     ├── BenchFleet.{h,cpp}
+    ├── BenchGpu.{h,cpp}
     ├── BenchQuery.{h,cpp}
     ├── BenchChaos.{h,cpp}
     └── BenchCompoundBody.h
@@ -20,17 +21,20 @@ Source/BuiltToBreak/
 flowchart TD
     A["ABTBBenchGameMode::StartPlay"] -->|query| Q["RunQueryProbe"]
     A --> D["LoadBenchDesign"]
+    D -->|40 艘查询| Q40["RunFleetQueryProbe → TestPair"]
     D -->|assembly| G["AssembleBenchRecords"]
     D -->|fleet| F["FBenchFleet::Create"]
     D -->|physics| C["FBenchChaos::Create"]
     F --> U["Tick → FBenchFleet::Update"]
+    U --> GPU["FBenchGpu::Sample → WriteReport"]
     C --> X["Tick (PostPhysics) → FBenchChaos::Finish"]
     X --> S["SplitProbeHull → 登记子体与验证"]
     S -->|通过| P["销毁父 Actor"]
     S -->|失败| R["销毁当前舰已生成的子 Actor"]
     Q --> J["ABTBBenchGameMode::Finish → JSON"]
+    Q40 --> J
     G --> J
-    U --> J
+    GPU --> J
     P --> J
     R --> J
 ```
@@ -38,6 +42,7 @@ flowchart TD
 [运行入口](Source/BuiltToBreak/Private/Migration/BTBBenchGameMode.cpp) ·
 [构型读取](Source/BuiltToBreak/Private/Migration/BenchDesign.cpp) ·
 [实例化](Source/BuiltToBreak/Private/Migration/BenchFleet.cpp) ·
+[RHI 采样](Source/BuiltToBreak/Private/Migration/BenchGpu.cpp) ·
 [查询](Source/BuiltToBreak/Private/Migration/BenchQuery.cpp) ·
 [接触和切分](Source/BuiltToBreak/Private/Migration/BenchChaos.cpp)
 

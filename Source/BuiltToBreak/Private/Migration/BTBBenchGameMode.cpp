@@ -5,6 +5,7 @@
 #include "BenchChaos.h"
 #include "BenchDesign.h"
 #include "BenchFleet.h"
+#include "BenchGpu.h"
 #include "BenchQuery.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -30,6 +31,7 @@ struct FBTBBenchRun
 	TSharedRef<FJsonObject> Report = MakeShared<FJsonObject>();
 	TArray<FDesignPart> Parts;
 	FBenchFleet Fleet;
+	FBenchGpu Gpu;
 	FBenchChaos Chaos;
 	FString Scenario;
 	FString Output;
@@ -123,6 +125,10 @@ void ABTBBenchGameMode::StartPlay()
 	Run->Report->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString());
 	Run->Report->SetNumberField(TEXT("ships"), Ships);
 	Run->Report->SetNumberField(TEXT("seed"), Seed);
+	for (const TCHAR* Field : {TEXT("gpuFrameMs"), TEXT("vramMB"), TEXT("totalAssemblyMs")})
+	{
+		Run->Report->SetField(Field, MakeShared<FJsonValueNull>());
+	}
 
 	const bool bDense = Run->Scenario == TEXT("chaos-dense");
 	const bool bChaos = bDense || Run->Scenario == TEXT("chaos-sparse");
@@ -135,7 +141,35 @@ void ABTBBenchGameMode::StartPlay()
 
 	if (Run->Scenario == TEXT("query"))
 	{
-		const bool bPassed = RunQueryProbe(*Run->Report);
+		bool bPassed;
+		FString Version;
+		if (FParse::Value(FCommandLine::Get(), TEXT("QueryVersion="), Version))
+		{
+			if ((Version != TEXT("v0") && Version != TEXT("v1")) || Ships != 40)
+			{
+				Finish(false, TEXT("QueryVersion requires v0 or v1 and 40 ships"));
+				return;
+			}
+			FString Hash;
+			FString Error;
+			if (!LoadBenchDesign(Fixture, Run->Parts, Hash, Error))
+			{
+				Finish(false, Error);
+				return;
+			}
+			FBox Hull(ForceInit);
+			for (const FDesignPart& Part : Run->Parts)
+			{
+				Hull += FBox(FVector(-50), FVector(50)).TransformBy(Part.LocalTransform);
+			}
+			Run->Report->SetStringField(TEXT("fixtureMd5"), Hash);
+			Run->Report->SetNumberField(TEXT("partsPerShip"), Run->Parts.Num());
+			bPassed = RunFleetQueryProbe(*Run->Report, Hull, Ships, Version == TEXT("v1"));
+		}
+		else
+		{
+			bPassed = RunQueryProbe(*Run->Report);
+		}
 		Finish(bPassed, bPassed ? FString() : TEXT("Query parity check failed"));
 		return;
 	}
@@ -166,7 +200,10 @@ void ABTBBenchGameMode::StartPlay()
 	Run->Report->SetNumberField(TEXT("partsPerShip"), Run->Parts.Num());
 	if (bAssembly)
 	{
-		const bool bPassed = AssembleBenchRecords(Run->Parts, *Run->Report) == Run->Parts.Num();
+		const double AssemblyStart = FPlatformTime::Seconds();
+		const int32 Assembled = AssembleBenchRecords(Run->Parts, *Run->Report);
+		Run->Report->SetNumberField(TEXT("totalAssemblyMs"), (FPlatformTime::Seconds() - AssemblyStart) * 1000);
+		const bool bPassed = Assembled == Run->Parts.Num();
 		Finish(bPassed, bPassed ? FString() : TEXT("Record assembly count mismatch"));
 		return;
 	}
@@ -184,11 +221,14 @@ void ABTBBenchGameMode::StartPlay()
 			Controller->SetViewTarget(Camera);
 		}
 		GetWorld()->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-55, -35, 0));
+		const double AssemblyStart = FPlatformTime::Seconds();
 		if (!Run->Fleet.Create(*GetWorld(), Run->Parts, Ships, Seed, *Path, *Run->Report))
 		{
 			Finish(false, TEXT("Fleet mesh initialization failed"));
 			return;
 		}
+		Run->Report->SetNumberField(TEXT("totalAssemblyMs"), (FPlatformTime::Seconds() - AssemblyStart) * 1000);
+		Run->Gpu.Initialize(*Run->Report);
 	}
 	else if (!Run->Chaos.Create(*GetWorld(), Run->Parts, Ships, bDense))
 	{
@@ -233,8 +273,9 @@ void ABTBBenchGameMode::Tick(float DeltaSeconds)
 			return;
 		}
 	}
-	if (Elapsed >= Run->Warmup && Run->LastTick >= Run->Start + Run->Warmup &&
-		Elapsed <= Run->Warmup + Run->Duration)
+	const bool bInWindow = Run->LastTick >= Run->Start + Run->Warmup && Elapsed <= Run->Warmup + Run->Duration;
+	Run->Gpu.Sample(Now, bInWindow);
+	if (bInWindow)
 	{
 		Run->TickMs.Add((Now - Run->LastTick) * 1000);
 		Run->UpdateMs.Add((FPlatformTime::Seconds() - Now) * 1000);
@@ -250,6 +291,7 @@ void ABTBBenchGameMode::Tick(float DeltaSeconds)
 		Run->Report->SetStringField(TEXT("presentWindowBeginQpc"), LexToString(Begin));
 		Run->Report->SetStringField(TEXT("presentWindowEndQpc"), LexToString(End));
 		Run->Report->SetObjectField(TEXT("worldTickIntervalMs"), Summarize(Run->TickMs));
+		Run->Gpu.WriteReport(*Run->Report);
 		Run->Report->SetObjectField(TEXT("gameThreadInstanceUpdateMs"), Summarize(Run->UpdateMs));
 		Run->Report->SetNumberField(TEXT("peakSampledAsyncTrees"), Run->MaxAsyncTrees);
 		Finish(!Run->TickMs.IsEmpty(), Run->TickMs.IsEmpty() ? TEXT("No fleet samples collected") : TEXT(""));
