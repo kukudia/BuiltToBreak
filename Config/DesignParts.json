@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "parts": [
+    {
+      "partId": "330999dca4fa22a48b04ae70b152aee1",
+      "resourcePath": "Assets/Resources/Blocks/1x1x1.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "4e7a5552c274afa448f3b818472b788c",
+      "resourcePath": "Assets/Resources/Blocks/2x2x2.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "875b5c34d96955f46acd8cf88e0d4eeb",
+      "resourcePath": "Assets/Resources/Blocks/Cockpit.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "f8831fc55e9a0ac468a5f06fbe42b7ce",
+      "resourcePath": "Assets/Resources/Blocks/HoverFlightController.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "b9d48fbc79f4ade4cb5ee1a627afa779",
+      "resourcePath": "Assets/Resources/Blocks/HoverThrusterBig.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "45c0a8b70539ec64585401dfecbe1a37",
+      "resourcePath": "Assets/Resources/Blocks/PowerGeneratingUnit.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "3080f7665f22eb74684e4f669efea82b",
+      "resourcePath": "Assets/Resources/Blocks/PowerTransmissionDevice.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "ec24d4ecb7632b74a98d19e187650b5b",
+      "resourcePath": "Assets/Resources/Blocks/ProjectileTurretDouble.prefab",
+      "role": "turret"
+    },
+    {
+      "partId": "9277fb1063c97aa49963a7762c65b422",
+      "resourcePath": "Assets/Resources/Blocks/ProjectileTurretSingle.prefab",
+      "role": "turret"
+    },
+    {
+      "partId": "9772707fb16cc5645b5400e91bb6e138",
+      "resourcePath": "Assets/Resources/Blocks/Rack.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "7af3f54da9c5d374b9b08227463f50ba",
+      "resourcePath": "Assets/Resources/Blocks/Stairs.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "3f19ab9bc623c97439beb755aa71a2d8",
+      "resourcePath": "Assets/Resources/Blocks/TechnologyHold.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "a761d4bb42374e79aaf1df0d66f19e42",
+      "resourcePath": "Assets/Resources/Blocks/Turret.prefab",
+      "role": "turret"
+    },
+    {
+      "partId": "c31272dc7c2d6144dbe0a77eba36772c",
+      "resourcePath": "Assets/Resources/Blocks/UniversalThruster.prefab",
+      "role": "block"
+    },
+    {
+      "partId": "a35e7daf17c02f749b9c0db621edda95",
+      "resourcePath": "Assets/Resources/Blocks/UniversalThrusterBig.prefab",
+      "role": "block"
+    }
+  ]
+}

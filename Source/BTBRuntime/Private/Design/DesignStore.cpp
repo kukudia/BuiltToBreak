@@ -1,0 +1,321 @@
+// Loads and saves exchange designs. Only validated documents replace the caller's current design.
+#include "Design/DesignStore.h"
+
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "Misc/Crc.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonSerializer.h"
+
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
+
+namespace BTB::Design
+{
+namespace
+{
+struct FExactStringKeys : BaseKeyFuncs<FString, FString>
+{
+    static const FString& GetSetKey(const FString& Key) { return Key; }
+    static bool Matches(const FString& A, const FString& B) { return A.Equals(B, ESearchCase::CaseSensitive); }
+    static uint32 GetKeyHash(const FString& Key) { return FCrc::StrCrc32(*Key); }
+};
+
+TSharedPtr<FJsonObject> ParseObject(const FString& Text)
+{
+    TSharedPtr<FJsonObject> Object;
+    FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Object);
+    return Object;
+}
+
+bool ReadString(const FJsonObject& Object, const TCHAR* Key, FString& Result)
+{
+    const auto Value = Object.TryGetField(Key);
+    return Value && Value->Type == EJson::String && Value->TryGetString(Result) && !Result.TrimStartAndEnd().IsEmpty();
+}
+
+bool ReadNumber(const FJsonObject& Object, const TCHAR* Key, double& Result)
+{
+    const auto Value = Object.TryGetField(Key);
+    return Value && Value->Type == EJson::Number && Value->TryGetNumber(Result) && FMath::IsFinite(Result);
+}
+
+bool IsGridDimension(double Value)
+{
+    return Value > 0 && Value <= MAX_int32 && FMath::FloorToDouble(Value) == Value;
+}
+
+bool ReadTransform(const FJsonObject& Block, FTransform& Result)
+{
+    const TCHAR* Fields[] = {TEXT("z"), TEXT("x"), TEXT("y"), TEXT("posZ"), TEXT("posX"), TEXT("posY"),
+        TEXT("rotZ"), TEXT("rotX"), TEXT("rotY"), TEXT("rotW")};
+    double Values[UE_ARRAY_COUNT(Fields)];
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Fields); ++Index)
+    {
+        if (!ReadNumber(Block, Fields[Index], Values[Index]) || (Index < 3 && !IsGridDimension(Values[Index])))
+        {
+            return false;
+        }
+    }
+
+    const FQuat Rotation(Values[6], Values[7], Values[8], Values[9]);
+    const FVector PositionCm = 100.0 * FVector(Values[3], Values[4], Values[5]);
+    if (PositionCm.ContainsNaN() || !FMath::IsNearlyEqual(Rotation.SizeSquared(), 1.0, 0.002))
+    {
+        return false;
+    }
+    // The cyclic permutation preserves handedness, so quaternion components can be reordered directly.
+    Result = FTransform(Rotation.GetNormalized(), PositionCm, FVector(Values[0], Values[1], Values[2]));
+    return true;
+}
+
+bool ResolvePart(FDesignPart& Part, const FDesignCatalog* Catalog, bool bLegacy, FString& Error)
+{
+    if (!Catalog)
+    {
+        return true;
+    }
+
+    const FDesignPartDefinition* Definition = Catalog->FindByPredicate([&Part, bLegacy](const auto& Entry)
+    {
+        return bLegacy ? Entry.UnityPath.Equals(Part.ResourcePath, ESearchCase::CaseSensitive)
+                       : Entry.Id.Equals(Part.TypeId, ESearchCase::CaseSensitive);
+    });
+    if (!Definition || (!Part.ResourcePath.IsEmpty() && !Definition->UnityPath.Equals(Part.ResourcePath, ESearchCase::CaseSensitive)))
+    {
+        Error = FString::Printf(TEXT("Unknown or conflicting part on instance %s (partId=%s, resourcePath=%s)"),
+            *Part.Id, *Part.TypeId, *Part.ResourcePath);
+        return false;
+    }
+    Part.TypeId = Definition->Id;
+    Part.ResourcePath = Definition->UnityPath;
+    Part.bTurret = Definition->bTurret;
+    return true;
+}
+
+bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
+    const FString& LegacyId, FDesignDocument& Out, FString& Error)
+{
+    if (!Root)
+    {
+        Error = TEXT("Invalid design JSON");
+        return false;
+    }
+
+    FDesignDocument Candidate;
+    double Version = 0;
+    const bool bLegacy = !Root->HasField(TEXT("schemaVersion"));
+    const TArray<TSharedPtr<FJsonValue>>* Blocks = nullptr;
+    if ((bLegacy && !Catalog) || (!bLegacy && (!ReadNumber(*Root, TEXT("schemaVersion"), Version) || Version != 1)) ||
+        !Root->TryGetArrayField(TEXT("blocks"), Blocks) || Blocks->IsEmpty())
+    {
+        Error = TEXT("Expected a supported schema and a nonempty blocks array");
+        return false;
+    }
+    if (!bLegacy && !ReadString(*Root, TEXT("designId"), Candidate.Id))
+    {
+        Error = TEXT("Missing designId");
+        return false;
+    }
+    if (bLegacy)
+    {
+        Candidate.Id = LegacyId;
+    }
+
+    if (Catalog)
+    {
+        Candidate.SourceFields = Root;
+    }
+    Candidate.Parts.Reserve(Blocks->Num());
+    TSet<FString, FExactStringKeys> InstanceIds;
+    for (const auto& Value : *Blocks)
+    {
+        const TSharedPtr<FJsonObject>* Block = nullptr;
+        FDesignPart Part;
+        if (!Value->TryGetObject(Block) || !*Block || !ReadString(**Block, TEXT("id"), Part.Id) || InstanceIds.Contains(Part.Id))
+        {
+            Error = FString::Printf(TEXT("Invalid or duplicate instance at index %d (%s)"), Candidate.Parts.Num(), *Part.Id);
+            return false;
+        }
+        const bool bHasAlias = (*Block)->HasField(TEXT("resourcePath"));
+        if ((!bLegacy && !ReadString(**Block, TEXT("partId"), Part.TypeId)) ||
+            ((bLegacy || bHasAlias) && !ReadString(**Block, TEXT("resourcePath"), Part.ResourcePath)) ||
+            !ReadTransform(**Block, Part.LocalTransform))
+        {
+            Error = FString::Printf(TEXT("Invalid part data on instance %s"), *Part.Id);
+            return false;
+        }
+        if (!ResolvePart(Part, Catalog, bLegacy, Error))
+        {
+            return false;
+        }
+        if (Catalog)
+        {
+            Part.SourceFields = *Block;
+        }
+        InstanceIds.Add(Part.Id);
+        Candidate.Parts.Add(MoveTemp(Part));
+    }
+
+    Out = MoveTemp(Candidate);
+    Error.Reset();
+    return true;
+}
+
+TSharedRef<FJsonObject> CopyFields(const TSharedPtr<const FJsonObject>& Original)
+{
+    auto Result = MakeShared<FJsonObject>();
+    if (Original)
+    {
+        Result->Values = Original->Values;
+    }
+    return Result;
+}
+
+TSharedRef<FJsonObject> Encode(const FDesignDocument& Design)
+{
+    auto Root = CopyFields(Design.SourceFields);
+    Root->SetNumberField(TEXT("schemaVersion"), 1);
+    Root->SetStringField(TEXT("designId"), Design.Id);
+    TArray<TSharedPtr<FJsonValue>> Blocks;
+    Blocks.Reserve(Design.Parts.Num());
+    for (const FDesignPart& Part : Design.Parts)
+    {
+        auto Block = CopyFields(Part.SourceFields);
+        Block->SetStringField(TEXT("id"), Part.Id);
+        Block->SetStringField(TEXT("partId"), Part.TypeId);
+        if (Part.ResourcePath.IsEmpty())
+        {
+            Block->RemoveField(TEXT("resourcePath"));
+        }
+        else
+        {
+            Block->SetStringField(TEXT("resourcePath"), Part.ResourcePath);
+        }
+
+        const FVector Size = Part.LocalTransform.GetScale3D();
+        const FVector PositionM = Part.LocalTransform.GetLocation() / 100.0;
+        const FQuat Rotation = Part.LocalTransform.GetRotation();
+        Block->SetNumberField(TEXT("x"), Size.Y);
+        Block->SetNumberField(TEXT("y"), Size.Z);
+        Block->SetNumberField(TEXT("z"), Size.X);
+        Block->SetNumberField(TEXT("posX"), PositionM.Y);
+        Block->SetNumberField(TEXT("posY"), PositionM.Z);
+        Block->SetNumberField(TEXT("posZ"), PositionM.X);
+        Block->SetNumberField(TEXT("rotX"), Rotation.Y);
+        Block->SetNumberField(TEXT("rotY"), Rotation.Z);
+        Block->SetNumberField(TEXT("rotZ"), Rotation.X);
+        Block->SetNumberField(TEXT("rotW"), Rotation.W);
+        Blocks.Add(MakeShared<FJsonValueObject>(Block));
+    }
+    Root->SetArrayField(TEXT("blocks"), MoveTemp(Blocks));
+    return Root;
+}
+
+bool PublishFile(const FString& Path, const FString& Text)
+{
+    const FString Destination = FPaths::ConvertRelativePathToFull(Path);
+    const FString Temp = Destination + TEXT(".") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT(".tmp");
+    auto& Files = IFileManager::Get();
+    if (!Files.MakeDirectory(*FPaths::GetPath(Destination), true))
+    {
+        return false;
+    }
+    if (FFileHelper::SaveStringToFile(Text, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+#if PLATFORM_WINDOWS
+        // IFileManager::Move deletes an existing destination before moving. Replace within the same directory instead.
+        if (::MoveFileExW(*Temp, *Destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+#else
+        if (Files.Move(*Destination, *Temp, false, false, false, true))
+#endif
+        {
+            return true;
+        }
+    }
+    Files.Delete(*Temp, false, false, true);
+    return false;
+}
+}
+
+bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, FString& OutError)
+{
+    FString Text;
+    const auto Root = FFileHelper::LoadFileToString(Text, *Path) ? ParseObject(Text) : nullptr;
+    double Version = 0;
+    const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+    if (!Root || !ReadNumber(*Root, TEXT("schemaVersion"), Version) || Version != 1 ||
+        !Root->TryGetArrayField(TEXT("parts"), Rows) || Rows->IsEmpty())
+    {
+        OutError = FString::Printf(TEXT("Invalid v1 part catalog: %s"), *Path);
+        return false;
+    }
+
+    FDesignCatalog Candidate;
+    TSet<FString, FExactStringKeys> Ids;
+    TSet<FString, FExactStringKeys> Paths;
+    for (const auto& Value : *Rows)
+    {
+        const TSharedPtr<FJsonObject>* Row = nullptr;
+        FDesignPartDefinition Part;
+        FString Role;
+        if (!Value->TryGetObject(Row) || !*Row || !ReadString(**Row, TEXT("partId"), Part.Id) ||
+            !ReadString(**Row, TEXT("resourcePath"), Part.UnityPath) || !ReadString(**Row, TEXT("role"), Role) ||
+            (Role != TEXT("block") && Role != TEXT("turret")) || Ids.Contains(Part.Id) || Paths.Contains(Part.UnityPath))
+        {
+            OutError = FString::Printf(TEXT("Invalid or duplicate catalog entry at index %d"), Candidate.Num());
+            return false;
+        }
+        Part.bTurret = Role == TEXT("turret");
+        Ids.Add(Part.Id);
+        Paths.Add(Part.UnityPath);
+        Candidate.Add(MoveTemp(Part));
+    }
+    OutCatalog = MoveTemp(Candidate);
+    OutError.Reset();
+    return true;
+}
+
+bool FDesignStore::Load(const FString& Path, const FDesignCatalog& Catalog, FDesignDocument& InOutDesign, FString& OutError)
+{
+    FString Source;
+    if (!FFileHelper::LoadFileToString(Source, *Path))
+    {
+        OutError = FString::Printf(TEXT("Cannot read design: %s"), *Path);
+        return false;
+    }
+    FString LegacyId = FPaths::GetBaseFilename(Path);
+    LegacyId.RemoveFromEnd(TEXT(".design"));
+    return Decode(ParseObject(Source), &Catalog, LegacyId, InOutDesign, OutError);
+}
+
+bool FDesignStore::Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design, FString& OutError)
+{
+    const auto Root = Encode(Design);
+    FDesignDocument Validated;
+    if (!Decode(Root, &Catalog, FString(), Validated, OutError))
+    {
+        return false;
+    }
+    // Always write the canonical path, including designs created directly from runtime records.
+    for (int32 Index = 0; Index < Validated.Parts.Num(); ++Index)
+    {
+        const auto& Block = Root->GetArrayField(TEXT("blocks"))[Index]->AsObject();
+        Block->SetStringField(TEXT("resourcePath"), Validated.Parts[Index].ResourcePath);
+    }
+    FString Text;
+    if (!FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text)) || !PublishFile(Path, Text))
+    {
+        OutError = FString::Printf(TEXT("Cannot save design: %s"), *Path);
+        return false;
+    }
+    return true;
+}
+
+bool FDesignStore::DecodeFixture(const FString& Json, FDesignDocument& OutDesign, FString& OutError)
+{
+    return Decode(ParseObject(Json), nullptr, FString(), OutDesign, OutError);
+}
+}

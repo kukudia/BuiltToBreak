@@ -1,6 +1,6 @@
 "ID","Module","Behavior","Phase","UnitySource","Sample","Acceptance","UEStatus","Owner"
 "B01","Building","网格建造与撤销","P1","Assets/Scripts/Features/Building/BuildManager.cs","空网格放置两种尺寸，旋转后撤销","吸附尺寸正确，撤销还原格位和部件数","待实现",""
-"B02","Building","构型存读","P1","Assets/Scripts/Features/Building/BlueprintLoading/BlueprintLoader.cs","Finch.design.json，另测未知部件","95 部件、15 类型、4 炮塔，失败不覆盖现有构型","待实现",""
+"B02","Building","构型存读","P1","Assets/Scripts/Features/Building/BlueprintLoading/BlueprintLoader.cs","Finch.design.json，另测未知部件","95 部件、15 类型、4 炮塔，失败不覆盖现有构型","UE JSON 存读与失败保护已实测，待场景装配",""
 "B03","Building","建筑与地基","P2","Assets/Scripts/Features/Building/Structures/Placement/BlueprintStructureValidation.cs","移除单一支撑的建筑样本","失撑分支和可拆除边界与 Unity 一致","待实现",""
 "B04","Building","机库部署","P3","Assets/Scripts/Features/Siege/Hangars/HangarShellBlueprint.cs","Unity MeridianSiegeTest","适配机库才部署，净空不符时扣费与编成不变","待实现",""
 "P01","Power","供电与失电","P1","Assets/Scripts/Features/Power/PowerNetwork.cs","发电机→中继→负载，移开中继","失电后清除旧分配并停用负载，重连恢复","待实现",""

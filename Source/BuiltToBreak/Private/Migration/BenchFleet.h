@@ -1,7 +1,8 @@
-
+// Declares the P0 benchmark entry and its run state.
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Design/DesignStore.h"
 
 class FJsonObject;
 class UInstancedStaticMeshComponent;
@@ -9,7 +10,7 @@ class USceneComponent;
 
 namespace BTB::Migration
 {
-struct FDesignPart;
+using Design::FDesignPart;
 
 /** Measures grouping instance records without mesh loading or registration. */
 int32 AssembleBenchRecords(const TArray<FDesignPart>& Parts, FJsonObject& Report);

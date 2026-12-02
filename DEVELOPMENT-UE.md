@@ -40,3 +40,38 @@ flowchart TD
 [实例化](Source/BuiltToBreak/Private/Migration/BenchFleet.cpp) ·
 [查询](Source/BuiltToBreak/Private/Migration/BenchQuery.cpp) ·
 [接触和切分](Source/BuiltToBreak/Private/Migration/BenchChaos.cpp)
+
+P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [Config/DesignParts.json](Config/DesignParts.json)。编辑器命令行和 P0 探针共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
+
+```text
+Source/
+├── BTBRuntime/
+│   ├── BTBRuntime.Build.cs
+│   ├── Public/Design/DesignStore.h
+│   └── Private/
+│       ├── BTBRuntime.cpp
+│       └── Design/
+│           ├── DesignStore.cpp
+│           └── Tests/DesignStoreTest.cpp
+└── BuiltToBreak/Private/Design/
+    └── BTBMigrateDesignCommandlet.{h,cpp}
+```
+
+```mermaid
+flowchart TD
+    A["UBTBMigrateDesignCommandlet::Main"] --> B["FDesignStore::LoadCatalog"]
+    B -->|成功| C["FDesignStore::Load"]
+    C --> D["Decode → ReadTransform / ResolvePart"]
+    D -->|全部通过| E["发布构型快照"]
+    B -->|失败| F["输出错误并退出"]
+    D -->|失败| F
+    E -->|指定输出| G["FDesignStore::Save → Encode → Decode"]
+    G -->|验证通过| H["PublishFile → 临时文件 → 替换"]
+    G -->|验证失败| F
+    H -->|写入或替换失败| F
+    I["LoadBenchDesign → FDesignStore::DecodeFixture"] --> D
+```
+
+[命令行入口](Source/BuiltToBreak/Private/Design/BTBMigrateDesignCommandlet.cpp) ·
+[构型读写](Source/BTBRuntime/Private/Design/DesignStore.cpp) ·
+[自动化案例](Source/BTBRuntime/Private/Design/Tests/DesignStoreTest.cpp)

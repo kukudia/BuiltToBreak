@@ -25,5 +25,26 @@ v0 读取依赖版本化路径映射，缺失或路径/ID 冲突时在实例化�
 ## 两端验收
 
 - Unity 的 `BlueprintLoader.TryRead → JsonUtility.FromJson<BlockDataList>` 读取现有格式字段。v1 样本保留其原有形状。实际改用共享数据时，通过构型加载入口确认原位姿、部件引用、数量和装配结果。
-- UE 的 `BTBMigrateDesign` 计划接入同一输入，先完成校验，再解析稳定 ID 和变换，最后输出可编辑数据资产。在每端用 95 部件、15 部件类型、4 炮塔及每实例的 ID/姿态作为第一道门槛。连接数、供电覆盖和世界包围盒须等真实装配后测量。
-- 当前可运行的 [参考校验器](../../Tools/Migration/verify-finch.mjs) 校验 Finch 数据、部件映射、数量、轴序，并可与 Unity 固定 Git 提交逐实例比对。Unity 6000.6.8f1 的批处理资产审计将源 Finch 判为 valid（95 部件）。Unity 运行时载入 v1、UE 转换器与装配属于 P1 的实际验收。
+- UE 通过 `BTBMigrateDesign` 验证或导出构型 JSON。连接数、供电覆盖和世界包围盒须等真实装配后测量。
+- 当前可运行的 [参考校验器](../../Tools/Migration/verify-finch.mjs) 校验 Finch 数据、部件映射、数量、轴序，并可与 Unity 固定 Git 提交逐实例比对。Unity 6000.6.8f1 的批处理资产审计将源 Finch 判为 valid（95 部件）。Unity 运行时载入 v1 与实际装配属于 P1 的后续验收。
+
+## UE 使用与验收
+
+`BTBRuntime` 的 [FDesignStore](../../Source/BTBRuntime/Public/Design/DesignStore.h) 负责构型读写。当前 [部件目录](../../Config/DesignParts.json) 来自 Finch 的 15 个部件定义，供 B02 验证用。v0 从文件名取得构型 ID，移除可选的 `.design` 后缀，再按路径查表。v1 按 ID 查表，有路径时同时核对。导入按文件顺序保留实例，验证全部通过后才替换当前构型。
+
+保存从 UE 局部位姿反向换算到交换坐标，并将 v0 升级为 v1。货舱等尚未接入玩法的字段按原 JSON 值保留。Windows 上先保存同目录临时文件，再替换目标。构型数据仍可直接编辑 JSON。映射到正式 UE 资源、可编辑 DataAsset 和场景组装待后续接入。
+
+从工程根目录验证并导出 Finch。省略 `-Output` 时只验证。
+
+```powershell
+$engine = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
+$project = (Resolve-Path BuiltToBreak.uproject).Path
+$inputPath = (Resolve-Path Docs/Migration/Fixtures/Finch.design.json).Path
+$outputPath = Join-Path $PWD 'Saved/DesignChecks/Finch.design.json'
+Start-Process -FilePath $engine -ArgumentList @(
+    ('"{0}"' -f $project), '-run=BTBMigrateDesign', '-unattended', '-nullrhi',
+    ('-Input="{0}"' -f $inputPath), ('-Output="{0}"' -f $outputPath)
+) -PassThru -Wait -WindowStyle Hidden
+```
+
+UE 5.9.0 CL 60738873 Development Editor 构建和 `BTB.Design.Store` Editor 自动化通过。命令行导出 Finch 得到 95 个部件、15 种类型、4 座炮塔。自动化验证逐部件往返位姿、v0 非对称尺寸与 90° 旋转、兼容字段保留、未知部件失败后保留当前构型，以及保存失败时的文件保护。P0 的 Catamaran 装配和 Finch Chaos 探针继续通过。Unity 运行时重新载入导出的 v1、正式 UE 资源和场景组装待验收。
