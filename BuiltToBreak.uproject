@@ -1,0 +1,22 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "{E2A44C80-40CD-BA7B-1939-9E963BDE5D27}",
+	"Category": "",
+	"Description": "",
+	"Modules": [
+		{
+			"Name": "BuiltToBreak",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ModelingToolsEditorMode",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		}
+	]
+}

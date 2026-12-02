@@ -1,0 +1,14 @@
+# Unreal and IDE output
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+/Builds/
+.vs/
+*.sln
+*.slnx
+*.VC.db
+*.VC.opendb
+
+# Local Unreal configuration
+/Config/User*.ini
