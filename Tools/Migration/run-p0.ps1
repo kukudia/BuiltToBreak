@@ -11,6 +11,11 @@ param(
     [ValidateSet('v0','v1')][string] $QueryVersion,
     [string] $Fixture,
     [string] $Report,
+    [string] $BudgetCsv,
+    [double] $FrameBudgetMs,
+    [double] $GpuBudgetMs,
+    [double] $VramBudgetMB,
+    [switch] $Strict,
     [switch] $NullRhi
 )
 
@@ -48,14 +53,34 @@ if ($PSBoundParameters.ContainsKey('SplitShips')) {
 }
 $arguments += $(if ($NullRhi) { '-nullrhi' } else { '-dx12' })
 if ($QueryVersion) { $arguments += "-QueryVersion=$QueryVersion" }
+if ($BudgetCsv) { $arguments += ('-BudgetCsv="{0}"' -f [IO.Path]::GetFullPath($BudgetCsv)) }
+if ($PSBoundParameters.ContainsKey('FrameBudgetMs')) { $arguments += "-BudgetFrameMs=$($FrameBudgetMs.ToString($format))" }
+if ($PSBoundParameters.ContainsKey('GpuBudgetMs')) { $arguments += "-BudgetGpuMs=$($GpuBudgetMs.ToString($format))" }
+if ($PSBoundParameters.ContainsKey('VramBudgetMB')) { $arguments += "-BudgetVramMB=$($VramBudgetMB.ToString($format))" }
+if ($Strict) { $arguments += '-BTBStrict' }
 New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($reportPath)) | Out-Null
 if (Test-Path -LiteralPath $reportPath) {
     throw "Report already exists. Choose a new -Report path: $reportPath"
 }
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden
-if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $reportPath)) {
-    throw "BTBBench exit $($process.ExitCode). See $reportPath.log"
+if (!(Test-Path -LiteralPath $reportPath)) {
+    throw "BTBBench produced no report (exit $($process.ExitCode)). See $reportPath.log"
 }
+
+# The report is the authority: Editor (-game) runs do not always propagate the
+# process exit code, while packaged builds do. Prefer a non-zero process code,
+# otherwise fall back to the verdict recorded in the report.
 $result = Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$effective = if ($process.ExitCode -ne 0) { $process.ExitCode } elseif ($null -ne $result.exitCode) { [int]$result.exitCode } else { 0 }
+switch ($effective) {
+    0 { }
+    2 {
+        $names = if ($result.budgetViolations) { ($result.budgetViolations | ForEach-Object { $_.name }) -join ', ' } else { 'unknown' }
+        throw "BTBBench budget exceeded (exit 2): $names. See $reportPath and the budget CSV."
+    }
+    3 { throw "BTBBench parity failure (exit 3). See $reportPath." }
+    4 { throw "BTBBench rejected the arguments (exit 4). See $reportPath.log" }
+    default { throw "BTBBench failed (exit $effective): $($result.error). See $reportPath.log" }
+}
 if (!$result.passed) { throw "BTBBench failed: $($result.error)" }
 Write-Output $reportPath

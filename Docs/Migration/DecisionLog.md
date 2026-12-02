@@ -21,3 +21,18 @@
 ## D-05 模块边界偏差（2026-12-03）
 
 保留 `BTBRuntime` 的名称，以其当前的 Core + Json 依赖承担纲领中的 `BTBCore` 职责。构型和图算法继续留在该纯逻辑模块。P0 通过后补 `BTBTests` 和 `BTBRender`，分别承载独立自动化测试与渲染管线。其余模块在出现具体调用者和依赖边界时按需建立。
+
+
+## D-06 唤醒审计推迟到 M8 之后（2026-12-03）
+
+`BTBWakeAudit` 需要对一个真实的激活集做"独立规则重算"。当前工程尚无 M8 激活集实现，此时建工具只能审计空集合，会产出假通过。
+
+决定：M8 落地前不实现，先在 ParityMatrix 登记依赖；工具接口在 M8 实现时同步确定。
+
+## D-07 P0 严格门禁与预算记录（2026-12-03）
+
+`BTBBench` 增加 `-BTBStrict`，用退出码表达结论：0 通过 / 2 预算越线 / 3 一致性失败 / 4 参数非法。
+
+预算由 `BTB::Budget::FGuard`（`BTBRuntime`，仅依赖 Core）逐帧记录，输出 `Saved/BTBBench/<场景>-budget.csv`。GPU 与显存门槛从 JSON 字段单独判定，不混入帧预算——两者量纲不同，混在一起会让"帧预算通过但显存爆"漏检。
+
+JSON 增补 `strict`、`budgetCsv`、`budgetViolations`、`worstFrameMs`、`worstFrameAtSeconds`、`worstFrameIndex`，用于定位单帧尖峰（batch-ism 曾出现 39.46ms 单帧）。

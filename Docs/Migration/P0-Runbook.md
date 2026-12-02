@@ -134,3 +134,24 @@ UE 5.9.0 CL 60738873 Development Editor 构建通过。四个 NullRHI 场景各�
 | Catamaran 密集 2 舰 | 2 | 4 | 2162 | 2 | 2.88 |
 
 耗时覆盖子体构建、登记、赋值、断言和旧 Actor 销毁。下一物理步的求解、恢复耗时、真实连接图断裂及正式玩法验收仍待测量。
+
+## 严格门禁与趋势（2026-12-03）
+
+`Tools/Migration/run-p0.ps1 -Strict` 向基准传入 `-BTBStrict`，结论由进程退出码表达：
+
+| 退出码 | 含义 |
+|---:|---|
+| 0 | 测量有效，预算未越线 |
+| 2 | 预算越线（GPU >14ms、显存 >6500MB、帧 p95 >16.67ms、装配 >300ms） |
+| 3 | 一致性失败（V0/V1 胜出候选或穿透深度不一致） |
+| 4 | 参数非法（场景、舰数、时长、SplitShips） |
+
+每次运行同时写 `Saved/BTBBench/<场景>-budget.csv`（逐帧 frameMs 与 instanceUpdate）。JSON 增补 `strict`、`budgetCsv`、`budgetViolations`、`worstFrameMs`、`worstFrameAtSeconds`、`worstFrameIndex`。
+
+趋势对照：
+
+```powershell
+node Tools/Migration/trend.mjs Docs/Migration/Results 10
+```
+
+任一指标准劣化超过 10% 时退出码为 2，可直接接入 CI。
