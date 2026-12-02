@@ -25,10 +25,14 @@ flowchart TD
     D -->|physics| C["FBenchChaos::Create"]
     F --> U["Tick → FBenchFleet::Update"]
     C --> X["Tick (PostPhysics) → FBenchChaos::Finish"]
+    X --> S["SplitProbeHull → 登记子体与验证"]
+    S -->|通过| P["销毁父 Actor"]
+    S -->|失败| R["销毁当前舰已生成的子 Actor"]
     Q --> J["ABTBBenchGameMode::Finish → JSON"]
     G --> J
     U --> J
-    X --> J
+    P --> J
+    R --> J
 ```
 
 [运行入口](Source/BuiltToBreak/Private/Migration/BTBBenchGameMode.cpp) ·

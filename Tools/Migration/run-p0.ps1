@@ -1,4 +1,5 @@
 
+# Runs a single P0 probe and requires a fresh, passing JSON report.
 param(
     [Parameter(Mandatory)][string] $Executable,
     [ValidateSet('query','chaos-sparse','chaos-dense','static-hism','root-ism','root-hism','batch-ism','assembly')]
@@ -6,6 +7,7 @@ param(
     [ValidateRange(2,40)][int] $Ships = 2,
     [ValidateRange(0,120)][double] $Warmup = 6,
     [ValidateRange(0.001,120)][double] $Duration = 22,
+    [ValidateRange(1,40)][int] $SplitShips,
     [string] $Fixture,
     [string] $Report,
     [switch] $NullRhi
@@ -30,6 +32,12 @@ $arguments = @(
 )
 if ([IO.Path]::GetFileName($exe) -match '^UnrealEditor(-Cmd)?\.exe$') {
     $arguments = @('"{0}"' -f $project) + $arguments
+}
+if ($PSBoundParameters.ContainsKey('SplitShips')) {
+    if ($Scenario -notlike 'chaos-*' -or $SplitShips -gt $Ships) {
+        throw 'SplitShips requires a Chaos scenario and must not exceed Ships.'
+    }
+    $arguments += "-SplitShips=$SplitShips"
 }
 $arguments += $(if ($NullRhi) { '-nullrhi' } else { '-dx12' })
 New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($reportPath)) | Out-Null

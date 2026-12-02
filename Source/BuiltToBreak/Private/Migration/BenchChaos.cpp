@@ -1,4 +1,5 @@
 
+// Registers compound hulls and measures contact and split publication in the P0 Chaos probe.
 #include "BenchChaos.h"
 
 #include "BenchCompoundBody.h"
@@ -7,6 +8,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 void UBenchCompoundBody::Initialize(TArray<FKBoxElem>&& Boxes)
 {
@@ -56,6 +58,10 @@ UBenchCompoundBody* SpawnBody(UWorld& World, const TArray<const FDesignPart*>& P
 	}
 
 	AActor* Actor = World.SpawnActor<AActor>();
+	if (!Actor)
+	{
+		return nullptr;
+	}
 	auto* Body = NewObject<UBenchCompoundBody>(Actor);
 	Actor->SetRootComponent(Body);
 	Body->Initialize(MoveTemp(Shapes));
@@ -83,7 +89,7 @@ bool FBenchChaos::Create(UWorld& World, const TArray<FDesignPart>& Parts, int32 
 		const FVector Origin(Side * (bDense ? 1800 : 9000), (Pair % 5 - 2) * 3500,
 			2000 + (Pair / 5) * 3500);
 		UBenchCompoundBody* Body = SpawnBody(World, All, FTransform(Origin));
-		if (!Body->IsSimulatingPhysics() || !Body->BodyInstance.IsValidBodyInstance())
+		if (!Body || !Body->IsSimulatingPhysics() || !Body->BodyInstance.IsValidBodyInstance())
 		{
 			return false;
 		}
@@ -93,7 +99,73 @@ bool FBenchChaos::Create(UWorld& World, const TArray<FDesignPart>& Parts, int32 
 	return true;
 }
 
-bool FBenchChaos::Finish(FJsonObject& Report)
+namespace
+{
+bool SplitProbeHull(UBenchCompoundBody& Parent, const TArray<const FDesignPart*> (&Fragments)[2],
+	int32 ExpectedParts, int32& PublishedCount)
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE(BTBBench_ChaosSplitHull);
+	const FTransform Pose = Parent.GetComponentTransform();
+	// Exercise omega cross r even when the contact itself produced no spin.
+	Parent.SetPhysicsAngularVelocityInRadians(FVector(0.15, -0.2, 0.25));
+	const FVector Angular = Parent.GetPhysicsAngularVelocityInRadians();
+	const FVector ParentCenter = Parent.GetCenterOfMass();
+	const FVector ParentVelocity = Parent.GetPhysicsLinearVelocity();
+
+	UBenchCompoundBody* Children[2] = {};
+	TSet<FString> PublishedIds;
+	bool bValid = !Angular.IsNearlyZero();
+	for (int32 FragmentIndex = 0; FragmentIndex < UE_ARRAY_COUNT(Children) && bValid; ++FragmentIndex)
+	{
+		const auto& Fragment = Fragments[FragmentIndex];
+		UBenchCompoundBody* Child = SpawnBody(*Parent.GetWorld(), Fragment, Pose);
+		Children[FragmentIndex] = Child;
+		if (!Child || !Child->IsSimulatingPhysics() || !Child->BodyInstance.IsValidBodyInstance())
+		{
+			bValid = false;
+			break;
+		}
+
+		const FVector ChildVelocity = ParentVelocity + FVector::CrossProduct(Angular, Child->GetCenterOfMass() - ParentCenter);
+		Child->SetPhysicsLinearVelocity(ChildVelocity);
+		Child->SetPhysicsAngularVelocityInRadians(Angular);
+		const auto& Shapes = Child->GetBodySetup()->AggGeom.BoxElems;
+		bValid = Shapes.Num() == Fragment.Num() && Child->GetComponentTransform().Equals(Pose, 0.01)
+			&& Child->GetPhysicsLinearVelocity().Equals(ChildVelocity, 0.01)
+			&& Child->GetPhysicsAngularVelocityInRadians().Equals(Angular, 0.01);
+
+		for (int32 Index = 0; Index < Fragment.Num() && bValid; ++Index)
+		{
+			const FDesignPart& Part = *Fragment[Index];
+			const FKBoxElem& Shape = Shapes[Index];
+			const FTransform LocalShape(Shape.Rotation, Shape.Center);
+			const FTransform Expected(Part.LocalTransform.GetRotation(), Part.LocalTransform.GetLocation());
+			const FVector ActualSize(Shape.X, Shape.Y, Shape.Z);
+			bValid = !PublishedIds.Contains(Part.Id) && ActualSize.Equals(Part.LocalTransform.GetScale3D() * 98, 0.01)
+				&& (LocalShape * Child->GetComponentTransform()).Equals(Expected * Pose, 0.01);
+			PublishedIds.Add(Part.Id);
+		}
+	}
+
+	if (bValid && PublishedIds.Num() == ExpectedParts && Parent.GetOwner()->Destroy())
+	{
+		PublishedCount += PublishedIds.Num();
+		return true;
+	}
+
+	// A failed replacement must not leave overlapping child bodies registered.
+	for (UBenchCompoundBody* Child : Children)
+	{
+		if (Child)
+		{
+			Child->GetOwner()->Destroy();
+		}
+	}
+	return false;
+}
+}
+
+bool FBenchChaos::Finish(FJsonObject& Report, int32 SplitShips)
 {
 	int32 ContactEvents = 0;
 	for (const UBenchCompoundBody* Body : Bodies)
@@ -104,16 +176,10 @@ bool FBenchChaos::Finish(FJsonObject& Report)
 	Report.SetNumberField(TEXT("boxShapesBeforeSplit"), Bodies.Num() * Fixture->Num());
 	Report.SetNumberField(TEXT("nonzeroImpulseHitEvents"), ContactEvents);
 	Report.SetBoolField(TEXT("dense"), bExpectContact);
+	Report.SetStringField(TEXT("splitStrategy"), TEXT("local-y-plane"));
+	Report.SetNumberField(TEXT("splitShipsRequested"), SplitShips);
 
-	// The P0 topology cut is fixed input. The old body is retired before the next physics step.
-	UBenchCompoundBody* Parent = Bodies[0];
-	const FTransform Pose = Parent->GetComponentTransform();
-	// Supply a nonzero angular velocity so that the child COM test exercises omega cross r.
-	const FVector Angular(0.15, -0.2, 0.25);
-	Parent->SetPhysicsAngularVelocityInRadians(Angular);
-	const FVector ParentCenter = Parent->GetCenterOfMass();
-	const FVector ParentVelocity = Parent->GetPhysicsLinearVelocity();
-
+	// Prepare the common synthetic cut once. All parents and children are published in this PostPhysics tick.
 	TArray<const FDesignPart*> Fragments[2];
 	for (const FDesignPart& Part : *Fixture)
 	{
@@ -123,37 +189,30 @@ bool FBenchChaos::Finish(FJsonObject& Report)
 	{
 		return false;
 	}
-	const double SplitStart = FPlatformTime::Seconds();
-	TSet<FString> PublishedIds;
-	int32 NewShapes = 0;
-	bool bValid = true;
-	for (const TArray<const FDesignPart*>& Fragment : Fragments)
-	{
-		UBenchCompoundBody* Child = SpawnBody(*Parent->GetWorld(), Fragment, Pose);
-		const FVector ChildVelocity = ParentVelocity + FVector::CrossProduct(Angular, Child->GetCenterOfMass() - ParentCenter);
-		Child->SetPhysicsLinearVelocity(ChildVelocity);
-		Child->SetPhysicsAngularVelocityInRadians(Angular);
-		bValid &= Child->BodyInstance.IsValidBodyInstance() && Child->GetComponentTransform().Equals(Pose, 0.01)
-			&& Child->GetPhysicsLinearVelocity().Equals(ChildVelocity, 0.01)
-			&& Child->GetPhysicsAngularVelocityInRadians().Equals(Angular, 0.01);
 
-		const auto& Shapes = Child->GetBodySetup()->AggGeom.BoxElems;
-		NewShapes += Shapes.Num();
-		for (int32 Index = 0; Index < Fragment.Num(); ++Index)
+	int32 SplitCount = 0;
+	int32 PublishedCount = 0;
+	const double SplitStart = FPlatformTime::Seconds();
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(BTBBench_ChaosSplitBatch);
+		for (int32 Index = 0; Index < SplitShips; ++Index)
 		{
-			const FDesignPart& Part = *Fragment[Index];
-			const FTransform LocalShape(Shapes[Index].Rotation, Shapes[Index].Center);
-			const FTransform Expected(Part.LocalTransform.GetRotation(), Part.LocalTransform.GetLocation());
-			bValid &= !PublishedIds.Contains(Part.Id) && (LocalShape * Child->GetComponentTransform()).Equals(Expected * Pose, 0.01);
-			PublishedIds.Add(Part.Id);
+			if (!SplitProbeHull(*Bodies[Index], Fragments, Fixture->Num(), PublishedCount))
+			{
+				Report.SetNumberField(TEXT("splitFailedShipIndex"), Index);
+				break;
+			}
+			++SplitCount;
 		}
 	}
-	bValid &= Parent->GetOwner()->Destroy();
+	const bool bValid = SplitCount == SplitShips && PublishedCount == SplitShips * Fixture->Num();
 	Report.SetNumberField(TEXT("splitGameThreadMs"), (FPlatformTime::Seconds() - SplitStart) * 1000);
-	Report.SetNumberField(TEXT("splitUniqueIds"), PublishedIds.Num());
-	Report.SetNumberField(TEXT("splitNewShapes"), NewShapes);
+	Report.SetNumberField(TEXT("splitShipsCompleted"), SplitCount);
+	Report.SetNumberField(TEXT("splitChildBodies"), SplitCount * 2);
+	// IDs are unique within each hull. The same fixture IDs repeat across hulls.
+	Report.SetNumberField(TEXT("splitUniqueIds"), PublishedCount);
+	Report.SetNumberField(TEXT("splitNewShapes"), PublishedCount);
 	Report.SetBoolField(TEXT("splitPoseAndVelocityPassed"), bValid);
-	return bValid && PublishedIds.Num() == Fixture->Num() && NewShapes == Fixture->Num()
-		&& (bExpectContact ? ContactEvents > 0 : ContactEvents == 0);
+	return bValid && (bExpectContact ? ContactEvents > 0 : ContactEvents == 0);
 }
 }

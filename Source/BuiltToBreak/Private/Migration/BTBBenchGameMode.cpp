@@ -1,4 +1,5 @@
 
+// Runs one P0 benchmark scenario and writes its JSON report.
 #include "Migration/BTBBenchGameMode.h"
 
 #include "BenchChaos.h"
@@ -41,6 +42,7 @@ struct FBTBBenchRun
 	TArray<double> TickMs;
 	TArray<double> UpdateMs;
 	int32 MaxAsyncTrees = 0;
+	int32 SplitShips = 1;
 	bool bFinished = false;
 };
 
@@ -122,6 +124,15 @@ void ABTBBenchGameMode::StartPlay()
 	Run->Report->SetNumberField(TEXT("ships"), Ships);
 	Run->Report->SetNumberField(TEXT("seed"), Seed);
 
+	const bool bDense = Run->Scenario == TEXT("chaos-dense");
+	const bool bChaos = bDense || Run->Scenario == TEXT("chaos-sparse");
+	const bool bHasSplitOption = FParse::Value(FCommandLine::Get(), TEXT("SplitShips="), Run->SplitShips);
+	if (bHasSplitOption && (!bChaos || Run->SplitShips < 1 || Run->SplitShips > Ships))
+	{
+		Finish(false, TEXT("SplitShips requires a Chaos scenario and must be between 1 and Ships"));
+		return;
+	}
+
 	if (Run->Scenario == TEXT("query"))
 	{
 		const bool bPassed = RunQueryProbe(*Run->Report);
@@ -134,9 +145,8 @@ void ABTBBenchGameMode::StartPlay()
 		{TEXT("root-hism"), EFleetPath::RootHism}, {TEXT("batch-ism"), EFleetPath::BatchIsm}
 	};
 	const EFleetPath* Path = FleetPaths.Find(Run->Scenario);
-	const bool bDense = Run->Scenario == TEXT("chaos-dense");
 	const bool bAssembly = Run->Scenario == TEXT("assembly");
-	if ((!Path && !bDense && !bAssembly && Run->Scenario != TEXT("chaos-sparse")) || Ships < 2 || Ships > 40 || Ships % 2 ||
+	if ((!Path && !bChaos && !bAssembly) || Ships < 2 || Ships > 40 || Ships % 2 ||
 		!FMath::IsFinite(Run->Duration) || !FMath::IsFinite(Run->Warmup) || Run->Duration <= 0 ||
 		Run->Duration > 120 || Run->Warmup < 0 || Run->Warmup > 120)
 	{
@@ -207,7 +217,7 @@ void ABTBBenchGameMode::Tick(float DeltaSeconds)
 		if (Run->PhysicsSeconds >= Run->Duration)
 		{
 			Run->Report->SetNumberField(TEXT("worldTickSeconds"), Run->PhysicsSeconds);
-			const bool bPassed = Run->Chaos.Finish(*Run->Report);
+			const bool bPassed = Run->Chaos.Finish(*Run->Report, Run->SplitShips);
 			Finish(bPassed, bPassed ? FString() : TEXT("Chaos contact or split invariant failed"));
 		}
 		return;

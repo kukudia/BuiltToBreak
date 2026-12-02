@@ -8,7 +8,7 @@
 | 实际引擎标识 | `5.9.0 / CL 60738873 / ++UE5+Release-5.9`，以 `Engine/Build/Build.version` 为准 |
 | 项目关联 | `BuiltToBreak.uproject` 通过本机注册 GUID 找到此安装。新机器用 UnrealVersionSelector 关联相同 CL。 |
 | 工具链 | MSVC 14.44.35207，Windows SDK 10.0.26100.0，UE 内置 .NET 10 |
-| 磁盘 | 2026-12-03 D 盘约 216 GB 可用，距离 P0 的 250 GB 门槛约差 34 GB |
+| 磁盘 | 2026-12-03 清理后 D 盘约 464 GB 可用，达到 P0 的 250 GB 门槛 |
 | 回退 | 先记录 Launcher 安装项并留存可恢复的 60738873 安装快照，记录来源与校验。仓库暂缺纲领所述 5.8.4 Spike 原档。已核实本机回退候选为 UE 5.8.4 / CL 58902052。取回原档后在隔离副本验证。 |
 
 从 UE 项目根目录构建。工作副本存在 Live Coding 会话时，在退出该 Editor 后运行，或在隔离副本额外加 `-NoHotReloadFromIDE`。本次隔离副本完成 BuiltToBreakEditor Win64 Development 全量编译，Fab 的 ToolsetRegistry 依赖声明警告仍存在。
@@ -97,4 +97,29 @@ node Tools/Migration/export-catamaran.mjs D:/git_projects/Unity/HY-Sandbox Saved
 两种 HISM 的采样均未观察到异步建树。这个采样只观察读取瞬间的状态，未统计建树全量次数。
 - Catamaran 的 1,081 条记录分入 10 组。打包程序的单次分组用时约 0.19 ms，包含 I/O、解析和转换的前置阶段约 12.77 ms。夹具 MD5 为 `19daae3f5c42f1cdf5b9d204064108d5`。这次装配只测实例记录。
 
-P0 尚需资产清权、引擎可回退归档和磁盘门槛。本轮打包后 D 盘剩约 195 GiB。性能还缺 2 / 10 / 20 舰的完整 DX12 采样、三次独立重复、参考画质、实际上传及可见实例计数、GPU/显存、物理宽相和求解耗时。Chaos 合并形状、同一步多舰切分、真实连通拓扑和记录重放留待后续验证。
+P0 尚需资产清权与引擎可回退归档。性能还缺 2 / 10 / 20 舰的完整 DX12 采样、三次独立重复、参考画质、实际上传及可见实例计数、GPU/显存、物理宽相和求解耗时。Chaos 合并形状、真实连通拓扑和记录重放留待后续验证。
+
+## 多舰切分探针（2026-12-03）
+
+`-SplitShips` 仅用于 Chaos 场景，默认 1，范围为 1 到舰数。达到请求的模拟时长后，在同一次 `TG_PostPhysics` Tick 用固定局部 Y 平面切分所选舰船。每舰独立核对部件 ID、碰撞盒数量、尺寸与世界位姿，以及子体质心线速度和角速度。单舰校验失败时销毁该舰已生成的子体，报告首个失败舰序号并退出。
+
+```powershell
+$editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
+$reportDir = "Saved/BTBBench/split-$(Get-Date -Format yyyyMMdd-HHmmss)"
+node Tools/Migration/export-catamaran.mjs D:/git_projects/Unity/HY-Sandbox Saved/BTBBench/Catamaran.design.json
+./Tools/Migration/run-p0.ps1 -Executable $editor -Scenario chaos-dense -Ships 40 -Duration 4 -NullRhi -Report "$reportDir/finch-40-single.json"
+./Tools/Migration/run-p0.ps1 -Executable $editor -Scenario chaos-dense -Ships 40 -SplitShips 40 -Duration 4 -NullRhi -Report "$reportDir/finch-40-batch.json"
+./Tools/Migration/run-p0.ps1 -Executable $editor -Scenario chaos-sparse -Ships 20 -SplitShips 20 -Duration 4 -NullRhi -Report "$reportDir/finch-20-sparse.json"
+./Tools/Migration/run-p0.ps1 -Executable $editor -Scenario chaos-dense -Ships 2 -SplitShips 2 -Duration 4 -NullRhi -Fixture Saved/BTBBench/Catamaran.design.json -Report "$reportDir/catamaran-2-batch.json"
+```
+
+UE 5.9.0 CL 60738873 Development Editor 构建通过。四个 NullRHI 场景各运行一次，原始结果见 [本轮报告](Results/2026-12-03-chaos-split/)。
+
+| 场景 | 切分舰数 | 子刚体 | 保留部件 | 非零冲量回调 | 游戏线程切分（ms） |
+|---|---:|---:|---:|---:|---:|
+| Finch 密集 40 舰 | 1 | 2 | 95 | 40 | 1.26 |
+| Finch 密集 40 舰 | 40 | 80 | 3800 | 40 | 6.42 |
+| Finch 稀疏 20 舰 | 20 | 40 | 1900 | 0 | 3.22 |
+| Catamaran 密集 2 舰 | 2 | 4 | 2162 | 2 | 2.88 |
+
+耗时覆盖子体构建、登记、赋值、断言和旧 Actor 销毁。下一物理步的求解、恢复耗时、真实连接图断裂及正式玩法验收仍待测量。
