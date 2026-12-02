@@ -36,3 +36,8 @@
 预算由 `BTB::Budget::FGuard`（`BTBRuntime`，仅依赖 Core）逐帧记录，输出 `Saved/BTBBench/<场景>-budget.csv`。GPU 与显存门槛从 JSON 字段单独判定，不混入帧预算——两者量纲不同，混在一起会让"帧预算通过但显存爆"漏检。
 
 JSON 增补 `strict`、`budgetCsv`、`budgetViolations`、`worstFrameMs`、`worstFrameAtSeconds`、`worstFrameIndex`，用于定位单帧尖峰（batch-ism 曾出现 39.46ms 单帧）。
+
+### 补充：单帧尖峰的归因与退出码口径（2026-12-03 实测）
+
+- 40 舰 `batch-ism` 在 Editor `-game` 下最慢帧 **32.87ms**（t=0.93s，第 88 帧），该帧 `instanceUpdate` 仅 **0.152ms**；而上传最慢的帧（0.298ms）帧时间正常。结论：**尖峰不来自实例上传**，来自本探针未覆盖的渲染/RHI/系统调度；打包版 39.46ms 尖峰同属此类，需用 Insights 抓该帧才能进一步归因。
+- Editor `-game` 模式下 `RequestExitWithStatus` 的进程退出码不总被传出（实测 JSON 记 `exitCode=2` 而进程返回 0）。因此 `run-p0.ps1` 以**报告中的 `exitCode` 为准**，进程码仅在非零时优先。打包版仍以进程码为准。
