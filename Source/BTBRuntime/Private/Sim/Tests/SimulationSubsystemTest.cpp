@@ -1,0 +1,121 @@
+// Exercises the engine's world tick through activation, power, hover and periodic wake auditing.
+#include "Sim/BTBSimulationSubsystem.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSimulationSubsystemTest, "BTB.Sim.World",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
+{
+    using namespace BTB::Sim;
+    using namespace BTB::Power;
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Game world"), World))
+    {
+        return false;
+    }
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+
+    UBTBSimulationSubsystem* Sim = World->GetSubsystem<UBTBSimulationSubsystem>();
+    if (!TestNotNull(TEXT("World owns the subsystem"), Sim))
+    {
+        return false;
+    }
+
+    FPowerNode Generator;
+    Generator.Role = EPowerRole::Generator;
+    Generator.OutputPower = 200.0f;
+    Generator.bEnabled = true;
+    FPowerNode Relay;
+    Relay.Role = EPowerRole::Relay;
+    Relay.bEnabled = true;
+    FPowerNode Load;
+    Load.Role = EPowerRole::Load;
+    Load.MinWorkingPower = 100.0f;
+    Load.StandardWorkingPower = 100.0f;
+    Load.bEnabled = true;
+    FHoverSettings Settings;
+    Settings.HeightP = 10.0f;
+    Settings.GravityCompensation = 0.0f;
+
+    const FUnitHandle Invalid = Sim->RegisterUnit({Generator, Relay, Load}, 2,
+        {{2, FVector::ZeroVector, 500.0f, 6000.0f}}, Settings);
+    TestEqual(TEXT("Controller cannot also be its own thruster load"), Invalid.Slot, INDEX_NONE);
+    const FUnitHandle Unit = Sim->RegisterUnit({Generator, Relay, Load, Load}, 2,
+        {{3, FVector::ZeroVector, 500.0f, 6000.0f}}, Settings);
+    if (!TestNotNull(TEXT("Registered unit output"), Sim->FindOutput(Unit)))
+    {
+        return false;
+    }
+    TestFalse(TEXT("Units do not simulate before BeginPlay"), Sim->IsTickable());
+
+    World->BeginPlay();
+    World->GetWorldSettings()->NotifyBeginPlay();
+    const auto AdvanceFrame = [World](float DeltaSeconds = 1.0f / 60.0f)
+    {
+        World->Tick(LEVELTICK_All, DeltaSeconds);
+    };
+
+    FUnitInput Input;
+    Input.bHoverRequested = true;
+    Input.MassKg = 10.0f;
+    Input.HeightErrorCm = 10.0f;
+    Sim->SubmitInput(Unit, Input);
+    AdvanceFrame();
+    TestEqual(TEXT("UE dispatches a single simulation step"), Sim->GetStepCount(), uint64(1));
+    TestTrue(TEXT("Hover can get power and publish a command on the first step"), Sim->FindOutput(Unit)->bHoverPowered);
+    TestEqual(TEXT("Powered lift"), Sim->FindOutput(Unit)->HoverForces[0], 100.0f, 0.001f);
+    const auto States = Sim->GetPowerStates(Unit);
+    if (!TestEqual(TEXT("Power state follows node order"), States.Num(), 4))
+    {
+        return false;
+    }
+    TestEqual(TEXT("Thruster request is allocated"), States[3].CurrentPower, 100.0f);
+
+    Sim->SetPowerNodeEnabled(Unit, 1, false);
+    AdvanceFrame();
+    TestFalse(TEXT("Losing the relay cuts the controller"), Sim->FindOutput(Unit)->bHoverPowered);
+    TestEqual(TEXT("Controller loss clears prior force"), Sim->FindOutput(Unit)->HoverForces[0], 0.0f);
+    TestEqual(TEXT("Controller loses power"), Sim->GetPowerStates(Unit)[2].CurrentPower, 0.0f);
+    Sim->SetPowerNodeEnabled(Unit, 1, true);
+    AdvanceFrame();
+    TestTrue(TEXT("Reconnecting restores hover"), Sim->FindOutput(Unit)->bHoverPowered);
+
+    Input.bHoverRequested = false;
+    Sim->SubmitInput(Unit, Input);
+    for (int32 Frame = 0; Frame < 65; ++Frame)
+    {
+        AdvanceFrame();
+    }
+    TestEqual(TEXT("Quiet distant unit sleeps"), Sim->FindOutput(Unit)->State, EUnitState::Sleeping);
+    TestEqual(TEXT("Wake audit runs once per ten world frames"), Sim->GetWakeAuditCount(), uint64(6));
+    TestEqual(TEXT("Sleep clears supply"), Sim->GetPowerStates(Unit)[3].CurrentPower, 0.0f);
+    Sim->QueueWake(Unit, EWakeReason::NeighborStateChange);
+    AdvanceFrame();
+    TestEqual(TEXT("Queued event wakes the unit on the next fixed step"), Sim->FindOutput(Unit)->State,
+        EUnitState::Active);
+
+    AdvanceFrame(0.2f);
+    TestEqual(TEXT("A hitch runs at most two fixed steps"), Sim->GetStepCount(), uint64(71));
+    TestTrue(TEXT("Dropped time is observable"), Sim->GetDroppedSeconds() > 0.0);
+
+    TestTrue(TEXT("Unit releases"), Sim->ReleaseUnit(Unit));
+    TestFalse(TEXT("No registered units leaves Tick idle"), Sim->IsTickable());
+    const FUnitHandle Replacement = Sim->RegisterUnit({});
+    TestEqual(TEXT("Slot was reused"), Replacement.Slot, Unit.Slot);
+    TestFalse(TEXT("An old handle cannot submit to the reused slot"), Sim->SubmitInput(Unit, Input));
+    TestNull(TEXT("An old handle cannot read the reused slot"), Sim->FindOutput(Unit));
+    return true;
+}
+#endif

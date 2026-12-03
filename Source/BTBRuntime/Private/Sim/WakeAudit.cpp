@@ -23,7 +23,7 @@ EWakeReason DecodePendingReason(uint8 Mask)
 }
 
 void FWakeAudit::Verify(const FActivationSet& Set, TConstArrayView<FActivationInput> Inputs,
-    TArray<FWakeViolation>& OutViolations)
+    TArray<FWakeViolation>& OutViolations, TConstArrayView<uint8> PreStepWakeMasks)
 {
     OutViolations.Reset();
     const FActivationSettings& Settings = Set.GetSettings();
@@ -34,7 +34,9 @@ void FWakeAudit::Verify(const FActivationSet& Set, TConstArrayView<FActivationIn
             continue;
         }
 
-        EWakeReason Expected = DecodePendingReason(Set.GetPendingWakeMask(Slot));
+        const uint8 Pending = PreStepWakeMasks.IsValidIndex(Slot)
+            ? PreStepWakeMasks[Slot] : Set.GetPendingWakeMask(Slot);
+        EWakeReason Expected = DecodePendingReason(Pending);
         if (Expected == EWakeReason::None && Inputs.IsValidIndex(Slot))
         {
             const FActivationInput& Input = Inputs[Slot];

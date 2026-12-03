@@ -1,4 +1,4 @@
-// Declares the runtime module and its private JSON dependency.
+// Declares the runtime module with Engine support for world ownership.
 using UnrealBuildTool;
 
 public class BTBRuntime : ModuleRules
@@ -6,7 +6,7 @@ public class BTBRuntime : ModuleRules
     public BTBRuntime(ReadOnlyTargetRules Target) : base(Target)
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-        PublicDependencyModuleNames.Add("Core");
+        PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
         PrivateDependencyModuleNames.Add("Json");
     }
 }

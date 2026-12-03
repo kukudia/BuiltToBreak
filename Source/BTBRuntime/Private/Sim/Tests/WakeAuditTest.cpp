@@ -96,6 +96,18 @@ bool FBTBWakeAuditTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Only sleeping units are audited"), Violations.Num(), 1);
     TestEqual(TEXT("The sleeping unit is the one reported"), Violations[0].Slot, Sleeping);
 
+    // Verify post-step auditing can still see an event that has left the live mask.
+    TArray<uint8> PreStepMasks;
+    PreStepMasks.SetNumZeroed(Set.GetCapacity());
+    PreStepMasks[Sleeping] = Set.GetPendingWakeMask(Sleeping);
+    Set.Step(Inputs, 0.0f);
+    FWakeAudit::Verify(Set, Inputs, Violations, PreStepMasks);
+    TestTrue(TEXT("A correctly handled wake is not a violation"), Violations.IsEmpty());
+    Set.Step(Inputs, 1.0f);
+    FWakeAudit::Verify(Set, Inputs, Violations, PreStepMasks);
+    TestTrue(TEXT("A sleeping unit with a captured event is still reported"),
+        Violations.Num() == 1 && Violations[0].ExpectedReason == EWakeReason::NeighborStateChange);
+
     // CSV report uses the fixed header and names both the state and reason.
     auto& Files = IFileManager::Get();
     const FString Dir = FPaths::ProjectSavedDir() / TEXT("WakeTests") / FGuid::NewGuid().ToString();

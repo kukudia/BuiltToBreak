@@ -1,0 +1,440 @@
+// Schedules activation, dirty power allocation and hover commands from the single world Tick.
+#include "Sim/BTBSimulationSubsystem.h"
+
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+
+using namespace BTB::Sim;
+using namespace BTB::Power;
+using namespace BTB::Flight;
+
+namespace
+{
+constexpr double FixedSeconds = 1.0 / 60.0;
+constexpr int32 MaxStepsPerFrame = 2;
+constexpr int32 WakeAuditFrames = 10;
+
+bool IsLoad(TConstArrayView<FPowerNode> Nodes, int32 Index)
+{
+    return Nodes.IsValidIndex(Index) && Nodes[Index].Role == EPowerRole::Load;
+}
+}
+
+bool UBTBSimulationSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) const
+{
+    return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UBTBSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    Units.SetNum(Activation.GetCapacity());
+    ActivationInputs.SetNum(Activation.GetCapacity());
+    PreStepWakeMasks.SetNumZeroed(Activation.GetCapacity());
+}
+
+void UBTBSimulationSubsystem::Deinitialize()
+{
+    Activation.Reset();
+    Units.Reset();
+    ActivationInputs.Reset();
+    WakeViolations.Reset();
+    PreStepWakeMasks.Reset();
+    HoverScratch.Reset();
+    WakeAuditDirectory.Reset();
+    AccumulatedSeconds = 0.0;
+    DroppedSeconds = 0.0;
+    StepCount = 0;
+    WakeAuditCount = 0;
+    FramesSinceAudit = 0;
+    Super::Deinitialize();
+}
+
+bool UBTBSimulationSubsystem::IsTickable() const
+{
+    return Super::IsTickable() && GetWorldRef().HasBegunPlay() && Activation.GetRegisteredCount() > 0;
+}
+
+TStatId UBTBSimulationSubsystem::GetStatId() const
+{
+    RETURN_QUICK_DECLARE_CYCLE_STAT(UBTBSimulationSubsystem, STATGROUP_Tickables);
+}
+
+FUnitHandle UBTBSimulationSubsystem::RegisterUnit(TArray<FPowerNode> PowerNodes, int32 HoverControllerNode,
+    TArray<FHoverThrusterBinding> Thrusters, const FHoverSettings& HoverSettings)
+{
+    if (!IsInitialized() || (HoverControllerNode == INDEX_NONE ? !Thrusters.IsEmpty()
+        : !IsLoad(PowerNodes, HoverControllerNode) || Thrusters.IsEmpty()))
+    {
+        return {};
+    }
+
+    TBitArray<> OwnedRequests(false, PowerNodes.Num());
+    if (HoverControllerNode != INDEX_NONE)
+    {
+        OwnedRequests[HoverControllerNode] = true;
+    }
+    for (const FHoverThrusterBinding& Thruster : Thrusters)
+    {
+        const int32 Index = Thruster.PowerNodeIndex;
+        if (!IsLoad(PowerNodes, Index) || OwnedRequests[Index] || Thruster.LocalPositionCm.ContainsNaN() ||
+            !FMath::IsFinite(Thruster.MaxForce) || Thruster.MaxForce <= 0.0f ||
+            !FMath::IsFinite(Thruster.MaxForceChangePerSecond) || Thruster.MaxForceChangePerSecond < 0.0f)
+        {
+            return {};
+        }
+        OwnedRequests[Index] = true;
+    }
+
+    const int32 Slot = Activation.RegisterUnit();
+    if (Slot == INDEX_NONE)
+    {
+        return {};
+    }
+
+    FUnit& Unit = Units[Slot];
+    Unit.Serial = ++NextSerial;
+    Unit.HoverControllerNode = HoverControllerNode;
+    Unit.PowerNodes = MoveTemp(PowerNodes);
+    Unit.Thrusters = MoveTemp(Thrusters);
+    Unit.HoverOwnedRequests = MoveTemp(OwnedRequests);
+    Unit.HoverSettings = HoverSettings;
+    for (int32 Index = 0; Index < Unit.PowerNodes.Num(); ++Index)
+    {
+        const FPowerNode& Node = Unit.PowerNodes[Index];
+        if (!Unit.HoverOwnedRequests[Index] && Node.Role == EPowerRole::Load && Node.bEnabled && Node.bWorkRequested)
+        {
+            ++Unit.ExternalRequestCount;
+        }
+    }
+    Unit.Output.HoverForces.Init(0.0f, Unit.Thrusters.Num());
+    return {Slot, Unit.Serial, FObjectKey(this)};
+}
+
+bool UBTBSimulationSubsystem::ReleaseUnit(FUnitHandle Handle)
+{
+    FUnit* Unit = FindUnit(Handle);
+    if (!Unit)
+    {
+        return false;
+    }
+    Activation.ReleaseUnit(Handle.Slot);
+    *Unit = FUnit();
+    if (Activation.GetRegisteredCount() == 0)
+    {
+        AccumulatedSeconds = 0.0;
+        FramesSinceAudit = 0;
+    }
+    return true;
+}
+
+bool UBTBSimulationSubsystem::SubmitInput(FUnitHandle Handle, const FUnitInput& Input)
+{
+    FUnit* Unit = FindUnit(Handle);
+    if (!Unit || (Input.bHoverRequested && Unit->HoverControllerNode == INDEX_NONE))
+    {
+        return false;
+    }
+    Unit->Input = Input;
+    return true;
+}
+
+bool UBTBSimulationSubsystem::SetPowerNodeEnabled(FUnitHandle Handle, int32 NodeIndex, bool bEnabled)
+{
+    FUnit* Unit = FindUnit(Handle);
+    if (!Unit || !Unit->PowerNodes.IsValidIndex(NodeIndex))
+    {
+        return false;
+    }
+    FPowerNode& Node = Unit->PowerNodes[NodeIndex];
+    if (Node.bEnabled != bEnabled)
+    {
+        if (Node.Role == EPowerRole::Load && !Unit->HoverOwnedRequests[NodeIndex] && Node.bWorkRequested)
+        {
+            Unit->ExternalRequestCount += bEnabled ? 1 : -1;
+        }
+        Node.bEnabled = bEnabled;
+        Unit->bPowerDirty = true;
+        Activation.QueueWake(Handle.Slot, EWakeReason::NeighborStateChange);
+    }
+    return true;
+}
+
+bool UBTBSimulationSubsystem::SetLoadRequested(FUnitHandle Handle, int32 NodeIndex, bool bRequested)
+{
+    FUnit* Unit = FindUnit(Handle);
+    if (!Unit || !IsLoad(Unit->PowerNodes, NodeIndex) || Unit->HoverOwnedRequests[NodeIndex])
+    {
+        return false;
+    }
+
+    FPowerNode& Node = Unit->PowerNodes[NodeIndex];
+    if (Node.bWorkRequested != bRequested)
+    {
+        if (Node.bEnabled)
+        {
+            Unit->ExternalRequestCount += bRequested ? 1 : -1;
+        }
+        Node.bWorkRequested = bRequested;
+        Unit->bPowerDirty = true;
+        if (bRequested)
+        {
+            Activation.QueueWake(Handle.Slot, EWakeReason::OrderChange);
+        }
+    }
+    return true;
+}
+
+bool UBTBSimulationSubsystem::QueueWake(FUnitHandle Handle, EWakeReason Reason)
+{
+    const uint8 Value = static_cast<uint8>(Reason);
+    return FindUnit(Handle) && Value > 0 && Value < static_cast<uint8>(EWakeReason::Count) &&
+        Activation.QueueWake(Handle.Slot, Reason);
+}
+
+bool UBTBSimulationSubsystem::SetStatic(FUnitHandle Handle, bool bStatic)
+{
+    FUnit* Unit = FindUnit(Handle);
+    if (!Unit || !Activation.SetStatic(Handle.Slot, bStatic))
+    {
+        return false;
+    }
+    Unit->Output.State = Activation.GetState(Handle.Slot);
+    if (bStatic)
+    {
+        SuspendUnit(*Unit);
+    }
+    return true;
+}
+
+void UBTBSimulationSubsystem::EndTimeSkip()
+{
+    Activation.EndTimeSkip();
+}
+
+const FUnitOutput* UBTBSimulationSubsystem::FindOutput(FUnitHandle Handle) const
+{
+    const FUnit* Unit = IsCurrentHandle(Handle) ? &Units[Handle.Slot] : nullptr;
+    return Unit ? &Unit->Output : nullptr;
+}
+
+TConstArrayView<FPowerNodeState> UBTBSimulationSubsystem::GetPowerStates(FUnitHandle Handle) const
+{
+    const FUnit* Unit = IsCurrentHandle(Handle) ? &Units[Handle.Slot] : nullptr;
+    return Unit ? Unit->PowerNetwork.GetStates() : TConstArrayView<FPowerNodeState>();
+}
+
+UBTBSimulationSubsystem::FUnit* UBTBSimulationSubsystem::FindUnit(FUnitHandle Handle)
+{
+    return IsCurrentHandle(Handle) ? &Units[Handle.Slot] : nullptr;
+}
+
+bool UBTBSimulationSubsystem::IsCurrentHandle(FUnitHandle Handle) const
+{
+    return Handle.Serial != 0 && Handle.Owner == FObjectKey(this) && Units.IsValidIndex(Handle.Slot) &&
+        Units[Handle.Slot].Serial == Handle.Serial;
+}
+
+void UBTBSimulationSubsystem::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SimulationTick);
+    if (!FMath::IsFinite(DeltaTime) || DeltaTime <= 0.0f)
+    {
+        return;
+    }
+
+    FramesSinceAudit = FMath::Min(FramesSinceAudit + 1, WakeAuditFrames);
+    AccumulatedSeconds += DeltaTime;
+    int32 Steps = 0;
+    while (AccumulatedSeconds >= FixedSeconds && Steps < MaxStepsPerFrame)
+    {
+        const bool bAudit = FramesSinceAudit == WakeAuditFrames;
+        StepFixed(static_cast<float>(FixedSeconds), bAudit);
+        if (bAudit)
+        {
+            FramesSinceAudit = 0;
+        }
+        AccumulatedSeconds -= FixedSeconds;
+        ++Steps;
+    }
+    if (AccumulatedSeconds >= FixedSeconds)
+    {
+        const double Remainder = FMath::Fmod(AccumulatedSeconds, FixedSeconds);
+        DroppedSeconds += AccumulatedSeconds - Remainder;
+        AccumulatedSeconds = Remainder;
+    }
+}
+
+void UBTBSimulationSubsystem::StepFixed(float DeltaTime, bool bAudit)
+{
+    // Preserve queued events for the audit before Activation.Step consumes them.
+    if (bAudit)
+    {
+        for (int32 Slot = 0; Slot < Units.Num(); ++Slot)
+        {
+            PreStepWakeMasks[Slot] = Activation.GetPendingWakeMask(Slot);
+        }
+    }
+    for (int32 Slot = 0; Slot < Units.Num(); ++Slot)
+    {
+        if (Units[Slot].Serial != 0)
+        {
+            const FUnitInput& Input = Units[Slot].Input;
+            ActivationInputs[Slot] = Input.Activation;
+            ActivationInputs[Slot].bHasPendingOrders |= Input.bHoverRequested || Units[Slot].ExternalRequestCount > 0;
+        }
+    }
+    Activation.Step(ActivationInputs, DeltaTime);
+
+    for (int32 Slot = 0; Slot < Units.Num(); ++Slot)
+    {
+        FUnit& Unit = Units[Slot];
+        if (Unit.Serial == 0)
+        {
+            continue;
+        }
+        const EUnitState Previous = Unit.Output.State;
+        Unit.Output.State = Activation.GetState(Slot);
+        if (Unit.Output.State != EUnitState::Active)
+        {
+            if (Previous == EUnitState::Active)
+            {
+                SuspendUnit(Unit);
+            }
+            continue;
+        }
+
+        RefreshHoverRequests(Unit);
+        if (Unit.bPowerDirty)
+        {
+            Unit.PowerNetwork.Rebuild(Unit.PowerNodes);
+            Unit.bPowerDirty = false;
+        }
+        if (Unit.HoverControllerNode != INDEX_NONE)
+        {
+            StepHover(Unit, DeltaTime);
+        }
+    }
+    ++StepCount;
+    if (bAudit)
+    {
+        RunWakeAudit();
+    }
+}
+
+void UBTBSimulationSubsystem::RefreshHoverRequests(FUnit& Unit)
+{
+    for (TConstSetBitIterator<> It(Unit.HoverOwnedRequests); It; ++It)
+    {
+        FPowerNode& Node = Unit.PowerNodes[It.GetIndex()];
+        if (Node.bWorkRequested != Unit.Input.bHoverRequested)
+        {
+            Node.bWorkRequested = Unit.Input.bHoverRequested;
+            Unit.bPowerDirty = true;
+        }
+    }
+}
+
+void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
+{
+    const FUnitInput& Input = Unit.Input;
+    const FPowerNodeState& Controller = Unit.PowerNetwork.GetState(Unit.HoverControllerNode);
+    const bool bCanHover = Input.bHoverRequested && Controller.bWorking && Input.MassKg > 0.0f;
+    if (!bCanHover)
+    {
+        ClearHover(Unit);
+        return;
+    }
+    Unit.Output.bHoverPowered = true;
+
+    const FHoverSettings& Settings = Unit.HoverSettings;
+    const FVector Up = Input.WorldRotation.GetUpVector();
+    const FVector Forward = Input.WorldRotation.GetForwardVector();
+    const float HeightForce = Unit.HoverSolver.StepHeight(Input.HeightErrorCm, Settings.HeightP, Settings.HeightI,
+        Settings.HeightD, DeltaTime);
+    const float GravityForce = FHoverControlSolver::CalculateGravityCompensation(Input.MassKg,
+        Input.GravityMagnitudeCmPerSecSquared, Settings.GravityCompensation, FMath::Abs(Input.HeightErrorCm),
+        Settings.HeightToleranceCm);
+    const auto Tilt = FHoverControlSolver::CalculateTilt(Up, Input.WorldAngularVelocityRadPerSec,
+        Settings.MaximumTiltCos, Settings.TiltP, Settings.TiltD);
+
+    // Rotate into world-relative axes for torque; translation cancels between thrusters and the COM.
+    HoverScratch.Reset(Unit.Thrusters.Num());
+    float TotalForce = 0.0f;
+    float MaxLeverArmCm = 0.0f;
+    for (const FHoverThrusterBinding& Thruster : Unit.Thrusters)
+    {
+        const FVector Arm = Thruster.LocalPositionCm - Input.LocalCenterOfMassCm;
+        const bool bEnabled = Unit.PowerNodes[Thruster.PowerNodeIndex].bEnabled;
+        HoverScratch.Add({Input.WorldRotation.RotateVector(Arm), Thruster.MaxForce, bEnabled});
+        TotalForce += Thruster.MaxForce;
+        MaxLeverArmCm = FMath::Max(MaxLeverArmCm, static_cast<float>(Arm.Length()));
+    }
+    AllocateHoverThrust(HoverScratch, FVector::ZeroVector, Up, TotalForce, MaxLeverArmCm,
+        HeightForce + GravityForce, Tilt, Unit.DesiredForces);
+
+    for (int32 Index = 0; Index < Unit.Thrusters.Num(); ++Index)
+    {
+        const FHoverThrusterBinding& Thruster = Unit.Thrusters[Index];
+        const FPowerNodeState& Supply = Unit.PowerNetwork.GetState(Thruster.PowerNodeIndex);
+        const float Target = ScaleThrustByPower(Unit.DesiredForces[Index],
+            Supply.bWorking ? Supply.SupplyEfficiency : 0.0f, Thruster.MaxForce);
+        float& LastForce = Unit.Output.HoverForces[Index];
+        LastForce = HoverScratch[Index].bActive
+            ? StepThrustRateLimit(LastForce, Target, Thruster.MaxForceChangePerSecond, DeltaTime)
+            : 0.0f;
+    }
+
+    FVector Stabilized = Input.WorldAngularVelocityRadPerSec;
+    FVector Correction;
+    if (FHoverControlSolver::TryCalculateAngularVelocity(Input.WorldRotation, Up, Settings.RotationSmoothing,
+        DeltaTime, Controller.SupplyEfficiency, Correction))
+    {
+        Stabilized = FMath::Lerp(Stabilized, Correction, 0.1);
+    }
+    Stabilized.Z = Unit.HoverSolver.StepHeading(Forward, Input.WorldAngularVelocityRadPerSec.Z,
+        Settings.HeadingResponse, DeltaTime, Controller.SupplyEfficiency);
+    Unit.Output.WorldAngularVelocityRadPerSec = Stabilized;
+}
+
+void UBTBSimulationSubsystem::ClearHover(FUnit& Unit)
+{
+    Unit.HoverSolver.Reset();
+    Unit.Output.bHoverPowered = false;
+    Unit.Output.WorldAngularVelocityRadPerSec = FVector::ZeroVector;
+    for (float& Force : Unit.Output.HoverForces)
+    {
+        Force = 0.0f;
+    }
+}
+
+void UBTBSimulationSubsystem::SuspendUnit(FUnit& Unit)
+{
+    ClearHover(Unit);
+    Unit.PowerNetwork.Clear();
+    Unit.bPowerDirty = true;
+}
+
+void UBTBSimulationSubsystem::RunWakeAudit()
+{
+    ++WakeAuditCount;
+    FWakeAudit::Verify(Activation, ActivationInputs, WakeViolations, PreStepWakeMasks);
+    if (WakeViolations.IsEmpty())
+    {
+        return;
+    }
+
+    if (WakeAuditDirectory.IsEmpty())
+    {
+        WakeAuditDirectory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BTBWakeAudit"),
+            FGuid::NewGuid().ToString(EGuidFormats::Digits));
+        IFileManager::Get().MakeDirectory(*WakeAuditDirectory, true);
+    }
+    const FString Path = FPaths::Combine(WakeAuditDirectory, TEXT("wake.csv"));
+    const bool bWritten = FWakeAudit::WriteCsv(Path, WakeViolations);
+    ensureMsgf(false, TEXT("BTBWakeAudit found %d missed wakes at sim step %llu. Report %s: %s"),
+        WakeViolations.Num(), StepCount, bWritten ? TEXT("written") : TEXT("write failed"), *Path);
+}

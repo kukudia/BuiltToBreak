@@ -29,7 +29,7 @@
 
 决定：M8 落地前不实现，先在 ParityMatrix 登记依赖；工具接口在 M8 实现时同步确定。
 
-> 落地（2026-12-03）：M8 激活集与 `FWakeAudit` 已实现（见 D-11）。接口固定为 `Verify(Set, Inputs, OutViolations)` + `WriteCsv`；每 10 帧的运行时挂钩随仿真子系统接入。
+> 落地（2026-12-03）：M8 激活集与 `FWakeAudit` 已实现（见 D-11）。接口固定为 `Verify(Set, Inputs, OutViolations)` + `WriteCsv`；世界子系统已接入每 10 个运行帧的审计（见 D-12）。
 
 ## D-07 P0 严格门禁与预算记录（2026-12-03）
 
@@ -95,6 +95,10 @@ Unity 固定提交 `a07efb53` 中 `Assets/Scripts/Features/Flight/Hover/Thruster
 | 六类唤醒 | 受损、玩家进入阈值、进入他舰射程、指令变更由单位输入直接判定；邻舰状态变化与时间跳跃结束走延迟事件队列。记录原因与计数，便于测试与审计。 |
 | 阈值 | 速度、睡眠距离、唤醒距离与睡眠延迟放在 `FActivationSettings`，不硬编码；睡眠与唤醒阈值差 20 m 滞回，防止边界抖动。Q3 的 300/600 m 由上层填值。 |
 | 检查粒度 | 每单位每步一次比较，不按部件轮询；不做空间查询，射程与邻舰信息由单位网格/武器系统提供。 |
-| 审计 | `FWakeAudit::Verify` 用独立代码重算"睡眠但应醒"，不调用 `Step`；`WriteCsv` 输出 `slot,state,expectedReason`。每 10 帧运行时挂钩待仿真子系统。 |
+| 审计 | `FWakeAudit::Verify` 用独立代码重算"睡眠但应醒"，不调用 `Step`；`WriteCsv` 输出 `slot,state,expectedReason`。世界子系统挂钩见 D-12。 |
 | 反转条件 | 若 M9 统计模式需要睡眠单位继续低频仿真，另加 `Statistical` 状态，不改六类唤醒条件。 |
-| 未覆盖 | 仿真子系统钩子、运行时 `wake.csv` 周期落盘、M9 可见但远覆盖、回放哈希。 |
+| 未覆盖 | M9 可见但远覆盖、回放哈希。 |
+
+## D-12 世界仿真子系统骨架（2026-12-03）
+
+Game / PIE 世界使用单个 `UBTBSimulationSubsystem::Tick` 调度。60 Hz 固定步依次推进激活集、活动单位的脏供电和悬浮命令。每帧最多补两步，丢弃的整步时间可读取。审计每 10 个运行帧在固定步之后独立检查，只有违反唤醒规则时写报告。世界自动化驱动真实 Tick。正式 Chaos 相位和载具绑定保留为集成边界。接口与流程见 [开发日志](../../DEVELOPMENT-UE.md#p1-仿真子系统)。

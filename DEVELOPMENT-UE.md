@@ -104,3 +104,42 @@ flowchart TD
     F -->|命令行| G["UPackage::SavePackage"]
     F -->|编辑器| H["标记关卡待保存"]
 ```
+
+## P1 仿真子系统
+
+[UBTBSimulationSubsystem](Source/BTBRuntime/Public/Sim/BTBSimulationSubsystem.h) 由 Game / PIE 世界创建。C++ 单位所有者调用 `RegisterUnit` 登记局部供电节点和可选悬浮绑定，按帧提交 `FUnitInput`，在退出时调用 `ReleaseUnit`。供电节点索引与悬浮绑定在该次注册期间固定。结构重组需要重新注册。推力、推力变化率和倾斜增益使用 UE 力单位，Unity 的对应参数需要乘 100。
+
+```text
+Source/BTBRuntime/
+├── Public/Sim/
+│   ├── ActivationSet.h
+│   ├── BTBSimulationSubsystem.h
+│   └── WakeAudit.h
+└── Private/Sim/
+    ├── ActivationSet.cpp
+    ├── BTBSimulationSubsystem.cpp
+    ├── WakeAudit.cpp
+    └── Tests/SimulationSubsystemTest.cpp
+```
+
+源码推导的运行时流程如下。
+
+```mermaid
+flowchart TD
+    A["单位所有者 RegisterUnit / SubmitInput"] -.-> B["UBTBSimulationSubsystem::Tick"]
+    W["QueueWake / EndTimeSkip"] -.-> C["StepFixed → FActivationSet::Step"]
+    B -->|60 Hz，每帧最多 2 步| C
+    C -->|活动| D["RefreshHoverRequests → 脏时 FPowerNetwork::Rebuild"]
+    C -->|离开活动| X["SuspendUnit → 清空供电与悬浮命令"]
+    D --> E["StepHover → 高度/姿态求解与逐推进器供电缩放"]
+    E --> F["FindOutput / GetPowerStates"]
+    B -->|每 10 个运行帧，在固定步之后| G["RunWakeAudit → FWakeAudit::Verify"]
+    G -->|存在漏唤醒| H["WriteCsv → wake.csv → ensure"]
+    R["ReleaseUnit / Deinitialize"] --> S["释放注册与状态"]
+```
+
+[调度与命令生成](Source/BTBRuntime/Private/Sim/BTBSimulationSubsystem.cpp) · [激活规则](Source/BTBRuntime/Private/Sim/ActivationSet.cpp) · [供电分配](Source/BTBRuntime/Private/Power/PowerNetwork.cpp) · [悬浮分配](Source/BTBRuntime/Private/Flight/HoverThrust.cpp) · [独立审计](Source/BTBRuntime/Private/Sim/WakeAudit.cpp) · [世界 Tick 自动化](Source/BTBRuntime/Private/Sim/Tests/SimulationSubsystemTest.cpp)
+
+游戏线程 Tick 读取最近一次提交的快照并发布命令。超过补步上限的整步时间计入 `GetDroppedSeconds()`。睡眠与静态单位跳过分配和飞行，退出活动或控制器失电会清空悬浮命令。审计仅在发现漏唤醒时写入 `Saved/BTBWakeAudit/<会话>/wake.csv` 并触发诊断断言。正式载具仍需按技术路线把物理快照和命令接到 Chaos 的同步边界。六向推进、玩家输入和正式载具在玩法阶段接入。
+
+验证入口为 `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'`。其中 `BTB.Sim.World` 通过真实 `UWorld::Tick` 验证调度、失电和恢复、睡眠与排队唤醒、审计频率、补步上限及槽位复用。
