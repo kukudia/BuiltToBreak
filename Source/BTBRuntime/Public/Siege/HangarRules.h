@@ -24,7 +24,7 @@ struct FHangarLimits
 
 // Unity Block.x/y/z in meters: width, height, depth. The UE design grid stores (X=depth, Y=width, Z=height), so
 // conversions go through FromDesignGrid/ToDesignGrid rather than swapping fields at call sites.
-struct FHangarSize
+struct BTBRUNTIME_API FHangarSize
 {
     int32 WidthM = 4;
     int32 HeightM = 4;

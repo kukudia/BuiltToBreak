@@ -1,46 +1,23 @@
-// Implements the siege stage: gray-box Meridian base, hangar deployment, wave spawning, attacker pursuit,
-// timed return and defeat latching. The match/wave/hangar rules stay in BTBRuntime; this file is the world adapter.
+// Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
 
 #include "Components/SceneComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
 #include "Design/DesignStore.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "Sim/BTBVehicle.h"
 #include "Sim/FleetPilot.h"
-#include "UObject/ConstructorHelpers.h"
+#include "Siege/Hangars/BTBSiegeHangar.h"
+#include "Sim/BTBHullBody.h"
 
 namespace
 {
-constexpr int32 BaseCoreRadiusCm = 800;
-
-FString ResolveProjectPath(const FString& Path)
+FString ResolveSiegeProjectPath(const FString& Path)
 {
     return FPaths::IsRelative(Path) ? FPaths::ProjectDir() / Path : Path;
 }
 
-// The four hangars of MeridianAirworks, expressed in Unity blueprint meters (x=width axis, z=depth axis).
-// Slot order follows the source blueprint so deployment scans the heavy bays first.
-struct FBayDefinition
-{
-    const TCHAR* Id;
-    int32 WidthM;
-    int32 HeightM;
-    int32 DepthM;
-    BTB::Siege::EHangarEntrance Entrance;
-    float UnityXM;
-    float UnityYM;
-    float UnityZM;
-};
-
-const FBayDefinition BayDefinitions[] = {
-    {TEXT("heavy-bay--1"), 22, 12, 32, BTB::Siege::EHangarEntrance::Front, -22.0f, 6.0f, 18.0f},
-    {TEXT("lift-bay--1"), 14, 10, 18, BTB::Siege::EHangarEntrance::Roof, -22.0f, 5.0f, -19.0f},
-    {TEXT("heavy-bay-1"), 22, 12, 32, BTB::Siege::EHangarEntrance::Front, 22.0f, 6.0f, 18.0f},
-    {TEXT("lift-bay-1"), 14, 10, 18, BTB::Siege::EHangarEntrance::Roof, 22.0f, 5.0f, -19.0f},
-};
 }
 
 ABTBSiegeStage::ABTBSiegeStage()
@@ -51,17 +28,9 @@ ABTBSiegeStage::ABTBSiegeStage()
     USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
     SetRootComponent(Root);
 
-    CoreMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Core"));
-    CoreMesh->SetupAttachment(Root);
-
     DefenderDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
     AttackerDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
     CatalogFile.FilePath = TEXT("Config/DesignParts.json");
-}
-
-void ABTBSiegeStage::BeginPlay()
-{
-    Super::BeginPlay();
 }
 
 double ABTBSiegeStage::NowSeconds() const
@@ -85,14 +54,14 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     bInitialized = true;
 
     BTB::Design::FDesignCatalog Catalog;
-    if (!BTB::Design::FDesignStore::LoadCatalog(ResolveProjectPath(CatalogFile.FilePath), Catalog, OutError))
+    if (!BTB::Design::FDesignStore::LoadCatalog(ResolveSiegeProjectPath(CatalogFile.FilePath), Catalog, OutError))
     {
         Status = OutError;
         return false;
     }
 
     BTB::Design::FDesignDocument DefenderDesign;
-    if (!BTB::Design::FDesignStore::Load(ResolveProjectPath(DefenderDesignFile.FilePath), Catalog, DefenderDesign,
+    if (!BTB::Design::FDesignStore::Load(ResolveSiegeProjectPath(DefenderDesignFile.FilePath), Catalog, DefenderDesign,
         OutError))
     {
         Status = OutError;
@@ -145,65 +114,78 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     AttackerOptions.Add(Raider);
 
     CoreHealth = BaseMaxHealth;
-    BuildBase();
-    if (Bays.Num() == 0)
+    if (!ReadBaseLayout(OutError))
     {
-        OutError = Status;
+        Status = OutError;
         return false;
     }
     StartedAt = NowSeconds();
     bInitializedOk = true;
     Status = TEXT("Siege stage ready.");
-    MarkMilestone(TEXT("Stage initialized with four hangars"));
+    MarkMilestone(FString::Printf(TEXT("Loaded authored base and %d hangars"), Bays.Num()));
     return true;
 }
 
-void ABTBSiegeStage::BuildBase()
+bool ABTBSiegeStage::ReadBaseLayout(FString& OutError)
 {
-    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-    if (!Cube || !CoreMesh)
+    TArray<ABTBSiegeHangar*> Hangars;
+    for (TActorIterator<ABTBSiegeHangar> It(GetWorld()); It; ++It)
     {
-        Status = TEXT("Missing the engine cube mesh for the gray-box base.");
-        return;
+        Hangars.Add(*It);
+    }
+    Hangars.Sort([](const ABTBSiegeHangar& Left, const ABTBSiegeHangar& Right)
+    {
+        return Left.Slot < Right.Slot;
+    });
+
+    TArray<BTB::Siege::FHangarPlacement> Placements;
+    TSet<FString> BayIds;
+    for (ABTBSiegeHangar* Hangar : Hangars)
+    {
+        if (Hangar->Slot != Placements.Num() || Hangar->BayId.IsEmpty() || BayIds.Contains(Hangar->BayId) ||
+            !Hangar->GetActorScale3D().Equals(FVector::OneVector))
+        {
+            OutError = TEXT("Use unique hangar IDs, consecutive slots starting at zero, and unit actor scale.");
+            return false;
+        }
+        Placements.Add(Hangar->GetPlacement());
+        BayIds.Add(Hangar->BayId);
+    }
+    if (Hangars.IsEmpty())
+    {
+        OutError = TEXT("Place at least one siege hangar in the level.");
+        return false;
+    }
+    if (!BTB::Siege::ValidateHangars(Placements, {}, OutError))
+    {
+        return false;
     }
 
-    CoreMesh->SetStaticMesh(Cube);
-    CoreMesh->SetMobility(EComponentMobility::Movable);
-    CoreMesh->SetRelativeLocation(FVector(0.0, 0.0, 400.0));
-    CoreMesh->SetRelativeScale3D(FVector(8.0, 8.0, 8.0));
-    CoreMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-    CoreMesh->SetCollisionProfileName(TEXT("BlockAll"));
-
-    Bays.Reset();
-    for (const FBayDefinition& Definition : BayDefinitions)
+    for (TActorIterator<AActor> It(GetWorld()); It; ++It)
     {
-        BTB::Siege::FHangarPlacement Placement;
-        Placement.Id = Definition.Id;
-        Placement.Size.WidthM = Definition.WidthM;
-        Placement.Size.HeightM = Definition.HeightM;
-        Placement.Size.DepthM = Definition.DepthM;
-        Placement.Entrance = Definition.Entrance;
+        if (It->ActorHasTag(TEXT("SiegeCore")))
+        {
+            if (CoreActor.IsValid())
+            {
+                OutError = TEXT("The siege map has multiple core actors.");
+                return false;
+            }
+            CoreActor = *It;
+        }
+    }
+    if (!CoreActor.IsValid())
+    {
+        OutError = TEXT("Place one core actor with the SiegeCore tag.");
+        return false;
+    }
 
-        // Unity meters (x=width, y=height, z=depth) become UE design centimeters (X=depth, Y=width, Z=height).
-        const FVector RelativeLocation(Definition.UnityZM * 100.0, Definition.UnityXM * 100.0,
-            Definition.UnityYM * 100.0);
-
+    for (int32 Index = 0; Index < Hangars.Num(); ++Index)
+    {
         FHangarBay& Bay = Bays.AddDefaulted_GetRef();
-        Bay.Placement = Placement;
-        Bay.WorldTransform = FTransform(GetActorTransform().GetRotation(),
-            GetActorTransform().TransformPosition(RelativeLocation));
-
-        // A thin pad marks the bay without hiding the hull or blocking the hover body.
-        UStaticMeshComponent* Pad = NewObject<UStaticMeshComponent>(this);
-        Pad->SetupAttachment(RootComponent);
-        Pad->RegisterComponent();
-        Pad->SetStaticMesh(Cube);
-        Pad->SetMobility(EComponentMobility::Movable);
-        Pad->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Pad->SetRelativeLocation(RelativeLocation + FVector(0.0, 0.0, -Definition.HeightM * 50.0 + 10.0));
-        Pad->SetRelativeScale3D(FVector(Definition.DepthM, Definition.WidthM, 0.2));
-        HangarMeshes.Add(Pad);
+        Bay.Placement = MoveTemp(Placements[Index]);
+        Bay.Hangar = Hangars[Index];
     }
+    return true;
 }
 
 int32 ABTBSiegeStage::GetDefenderPrice() const
@@ -229,9 +211,9 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
     for (const FHangarBay& Bay : Bays)
     {
         BTB::Siege::FDeploymentSlotState& Slot = Slots.AddDefaulted_GetRef();
-        Slot.bOccupied = Bay.Defender != nullptr;
+        Slot.bOccupied = Bay.Defender.IsValid();
         Slot.bHasHangar = true;
-        Slot.bOperational = Bay.bOperational;
+        Slot.bOperational = Bay.Hangar.IsValid();
         Slot.HangarSizeM = Bay.Placement.Size;
     }
 
@@ -248,7 +230,7 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
         return false;
     }
 
-    const FTransform Dock = BTB::Siege::GetHangarDockTransform(Bays[Slot].WorldTransform,
+    const FTransform Dock = BTB::Siege::GetHangarDockTransform(Bays[Slot].Hangar->GetActorTransform(),
         Bays[Slot].Placement.Size, DefenderBounds);
     ABTBVehicle* Vehicle = SpawnShip(DefenderDesignFile.FilePath, Dock.GetLocation(), Dock.Rotator(), OutError);
     if (!Vehicle)
@@ -263,7 +245,11 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
         return false;
     }
 
-    Bays[Slot].Defender = Vehicle;
+    FHangarBay& Bay = Bays[Slot];
+    Bay.Defender = Vehicle;
+    Bay.Dock = Dock;
+    Bay.Approach = Bay.Hangar->GetApproachLocation(Dock.GetLocation());
+    Vehicle->GetHull()->SetSimulatePhysics(false);
     MarkMilestone(FString::Printf(TEXT("Deployed defender in %s for %lld coins"), *Bays[Slot].Placement.Id, Price));
     OutError.Reset();
     return true;
@@ -298,7 +284,10 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     Waves.BeginWave(NowSeconds(), Match.GetWave());
     Clock.BeginBattle(WaveSpawnDelaySeconds);
     bReturning = false;
-    ReturnStartedAt = -1.0;
+    for (FHangarBay& Bay : Bays)
+    {
+        Bay.bLaunchedThisWave = false;
+    }
     AutoWaveAt = -1.0;
     Status = FString::Printf(TEXT("Wave %d in progress."), Match.GetWave());
     MarkMilestone(FString::Printf(TEXT("Wave %d begun"), Match.GetWave()));
@@ -383,7 +372,31 @@ int32 ABTBSiegeStage::GetDeployedCount() const
     int32 Count = 0;
     for (const FHangarBay& Bay : Bays)
     {
-        if (IsValid(Bay.Defender))
+        if (Bay.Defender.IsValid())
+        {
+            ++Count;
+        }
+    }
+    return Count;
+}
+
+int32 ABTBSiegeStage::GetLaunchedCount() const
+{
+    int32 Count = 0;
+    for (const FHangarBay& Bay : Bays)
+    {
+        Count += Bay.Defender.IsValid() && Bay.bLaunchedThisWave ? 1 : 0;
+    }
+    return Count;
+}
+
+int32 ABTBSiegeStage::GetDockedCount() const
+{
+    int32 Count = 0;
+    for (const FHangarBay& Bay : Bays)
+    {
+        if (Bay.Defender.IsValid() && Bay.RouteLeg == 0 &&
+            Bay.Defender->GetActorLocation().Equals(Bay.Dock.GetLocation(), 1.0))
         {
             ++Count;
         }
@@ -397,7 +410,7 @@ int32 ABTBSiegeStage::GetUsableHangarCount() const
     int32 Count = 0;
     for (const FHangarBay& Bay : Bays)
     {
-        if (Bay.Defender == nullptr && Bay.bOperational && BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Size))
+        if (!Bay.Defender.IsValid() && Bay.Hangar.IsValid() && BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Size))
         {
             ++Count;
         }
@@ -441,14 +454,113 @@ void ABTBSiegeStage::BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) 
 
 void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
 {
-    // Defenders hold station in their bays; hover and power come from the simulation unit registered by the vehicle.
-    for (const FHangarBay& Bay : Bays)
+    UpdateHangarRoutes(DeltaSeconds, false);
+    const double Now = NowSeconds();
+    for (FHangarBay& Bay : Bays)
     {
-        if (IsValid(Bay.Defender))
+        ABTBVehicle* Defender = Bay.Defender.Get();
+        if (!Defender || Bay.RouteLeg != 2 || Now < Bay.NextShotAt)
         {
-            Bay.Defender->SetBrakeRequested(true);
+            continue;
+        }
+        Bay.NextShotAt = Now + 0.55;
+        const TArray<FVector> Mounts = Defender->GetAliveTurretWorldLocations();
+        for (const FVector& Mount : Mounts)
+        {
+            for (const FSiegeAttacker& Attacker : Attackers)
+            {
+                ABTBVehicle* Target = Attacker.Vehicle;
+                if (!IsValid(Target) || Target->IsCockpitDestroyed())
+                {
+                    continue;
+                }
+                const FVector Aim = Target->GetCockpitLocation();
+                if (FVector::DistSquared(Mount, Aim) > FMath::Square(14500.0))
+                {
+                    continue;
+                }
+                FHitResult Hit;
+                const FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeDefenderSight), false, Defender);
+                if (GetWorld()->LineTraceSingleByChannel(Hit, Mount, Aim, ECC_Visibility, Query)
+                    && Hit.GetActor() == Target)
+                {
+                    Target->ApplyWeaponHit(Hit.ImpactPoint, 24.0f, Now);
+                    break;
+                }
+            }
         }
     }
+}
+
+bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase)
+{
+    bool bAllDocked = true;
+    for (FHangarBay& Bay : Bays)
+    {
+        ABTBVehicle* Vehicle = Bay.Defender.Get();
+        ABTBSiegeHangar* Hangar = Bay.Hangar.Get();
+        if (Vehicle && (!Hangar || Vehicle->IsCockpitDestroyed()))
+        {
+            Vehicle->Destroy();
+            Bay.Defender.Reset();
+            Bay.RouteLeg = 0;
+            Vehicle = nullptr;
+        }
+        if (!Hangar)
+        {
+            continue;
+        }
+        // A returning ship first descends outside the shell, then moves along the entrance axis.
+        const FVector Station = Bay.Approach + FVector(0.0, 0.0, 1400.0);
+        const bool bAtDock = Vehicle && Bay.RouteLeg == 0 && Vehicle->GetActorLocation().Equals(Bay.Dock.GetLocation(), 1.0);
+        const bool bNeedsDoor = Vehicle && (bReturningToBase ? !bAtDock : Bay.RouteLeg < 2);
+        Hangar->AdvanceDoor(DeltaSeconds, bNeedsDoor);
+        if (!Vehicle || (bReturningToBase && bAtDock) || (!bReturningToBase && Bay.RouteLeg == 2))
+        {
+            continue;
+        }
+
+        if (!Hangar->IsDoorOpen())
+        {
+            bAllDocked = false;
+            continue;
+        }
+
+        if (bReturningToBase && Bay.RouteLeg == 2)
+        {
+            Vehicle->GetHull()->SetSimulatePhysics(false);
+            Vehicle->SetActorRotation(Bay.Dock.GetRotation(), ETeleportType::TeleportPhysics);
+        }
+        const FVector Target = bReturningToBase
+            ? (Bay.RouteLeg == 2 ? Bay.Approach : Bay.Dock.GetLocation())
+            : (Bay.RouteLeg == 0 ? Bay.Approach : Station);
+        const FVector Next = FMath::VInterpConstantTo(Vehicle->GetActorLocation(), Target, DeltaSeconds,
+            FMath::Max(100.0f, ServiceSpeedCmPerSec));
+        Vehicle->SetActorLocation(Next, false, nullptr, ETeleportType::TeleportPhysics);
+        if (Next.Equals(Target, 1.0))
+        {
+            Bay.RouteLeg = FMath::Clamp(Bay.RouteLeg + (bReturningToBase ? -1 : 1), 0, 2);
+            if (!bReturningToBase && Bay.RouteLeg == 2)
+            {
+                Vehicle->SetTargetHeightCm(Station.Z);
+                Vehicle->SetBrakeRequested(true);
+                Vehicle->GetHull()->SetSimulatePhysics(true);
+                Vehicle->GetHull()->SetPhysicsLinearVelocity(FVector::ZeroVector);
+                Vehicle->GetHull()->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+                if (!Bay.bLaunchedThisWave)
+                {
+                    Bay.bLaunchedThisWave = true;
+                    MarkMilestone(FString::Printf(TEXT("Launched from %s"), *Bay.Placement.Id));
+                }
+            }
+            else if (bReturningToBase && Bay.RouteLeg == 0)
+            {
+                MarkMilestone(FString::Printf(TEXT("Docked in %s"), *Bay.Placement.Id));
+            }
+        }
+        bAllDocked &= Bay.RouteLeg == 0 && Next.Equals(Bay.Dock.GetLocation(), 1.0);
+    }
+    return bAllDocked;
 }
 
 void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
@@ -462,7 +574,7 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
             continue;
         }
 
-        const FVector Target = GetActorLocation() + FVector(0.0, 0.0, 400.0);
+        const FVector Target = CoreActor.IsValid() ? CoreActor->GetActorLocation() : GetActorLocation();
         const double DistanceCm = FVector::Dist2D(Vehicle->GetActorLocation(), Target);
         BTB::AI::FFleetUnitView View;
         View.LocationCm = Vehicle->GetActorLocation();
@@ -556,20 +668,26 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         bool bAnyAllyCanAct = false;
         for (const FHangarBay& Bay : Bays)
         {
-            if (IsValid(Bay.Defender) && !Bay.Defender->IsCockpitDestroyed())
+            if (Bay.Defender.IsValid() && !Bay.Defender->IsCockpitDestroyed())
             {
                 bAnyAllyCanAct = true;
                 break;
             }
         }
-        Waves.CheckStalemate(Now, Match, Snapshots, bAnyAllyCanAct, 5.0f);
+        if (Waves.CheckStalemate(Now, Match, Snapshots, bAnyAllyCanAct, 5.0f))
+        {
+            for (int32 Index = Attackers.Num() - 1; Index >= 0; --Index)
+            {
+                DestroyAttackerAt(Index);
+            }
+        }
 
         if (Match.GetPhase() == BTB::Siege::EPhase::Battle)
         {
             TArray<BTB::Siege::FPhaseShip> Ships;
             for (const FHangarBay& Bay : Bays)
             {
-                if (!IsValid(Bay.Defender))
+                if (!Bay.Defender.IsValid())
                 {
                     continue;
                 }
@@ -595,11 +713,10 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         if (!bReturning)
         {
             bReturning = true;
-            ReturnStartedAt = Now;
             Status = TEXT("Wave cleared; ships returning to their bays.");
             MarkMilestone(TEXT("Wave cleared: returning"));
         }
-        if (Now - ReturnStartedAt >= ReturnSettleSeconds && Match.CompleteReturn())
+        if (UpdateHangarRoutes(DeltaSeconds, true) && Match.CompleteReturn())
         {
             ++ReturnSettlements;
             bReturning = false;
@@ -611,6 +728,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     }
     case BTB::Siege::EPhase::Intermission:
     {
+        UpdateHangarRoutes(DeltaSeconds, true);
         if (bAutoAdvanceWaves && AutoWaveAt >= 0.0 && Now >= AutoWaveAt)
         {
             AutoWaveAt = -1.0;

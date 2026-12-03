@@ -1,0 +1,14 @@
+// Draws the siege stage's current state and keyboard actions in the overview.
+#pragma once
+
+#include "GameFramework/HUD.h"
+#include "BTBSiegeHUD.generated.h"
+
+UCLASS()
+class ABTBSiegeHUD : public AHUD
+{
+    GENERATED_BODY()
+
+public:
+    virtual void DrawHUD() override;
+};

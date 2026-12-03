@@ -123,11 +123,25 @@ UnrealEditor-Cmd.exe <project> -dx12 -windowed -unattended -nosplash `
 
 ```powershell
 ./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -LiveCombat -Render
 ```
 
-以 `-game -nullrhi` 启动 `L_FinchPreview`，并把 GameMode 覆盖为 `BTBSiegeGameMode`；脚本先编译，再按固定序列走完 Meridian 四机库部署、两波敌舰、返航结算与核心判负。报告默认写入 `Saved/BTBSiege/siege-smoke.json`（`-SiegeReport=` 可覆盖），日志在 `Saved/Logs/P3Siege-*.log`。
+脚本编译并启动 `L_MeridianSiege`，从已保存的关卡读取 GameMode、核心、机库和镜头。默认在两艘 Finch 完成出库后通过伤害入口触发敌舰击毁。使用 `-LiveCombat` 时，第一波由舰上的炮塔命中并清场。两种模式均验证返航结算和第二波核心判负。报告与可选截图位于 `Saved/BTBSiege/siege-smoke-*`，日志位于 `Saved/Logs/P3Siege-*.log`。
 
-判据：退出码 0、报告 `passed=true`、日志含 `BTBSiegeSmoke: PASS`。报告字段：`hangars`、`usableHangarsBeforeDeploy`、`deployed`、`spawnedAttackers`、`destroyedAttackers`、`coins`、`returnSettlements`、`phase`、`milestones`。限制：泊位与核心是灰盒，没有机库外壳/滑门/改造与返航飞行航线；敌舰对核心的伤害是 2 s/600 的简化模型，不是炮塔弹道；nullrhi 不覆盖渲染观感。
+判定依据为退出码 0、报告 `passed=true` 和日志 `BTBSiegeSmoke: PASS`。使用 `-Render` 会以 DX12 渲染 1280×720，并保存出库时的画面。
+
+重新烘焙时可指定一个尚未使用的关卡路径进行预览。命令会拒绝覆盖已保存关卡。默认源文件是 [Meridian 构型夹具](Fixtures/MeridianAirworks.layout.json)，也可传入 `-Source=<Unity 构型 JSON>`。
+
+```powershell
+$editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
+& $editor "$PWD/BuiltToBreak.uproject" -run=BTBBakeMeridian -Map=/Game/BTB/Maps/L_MeridianReview -nullrhi -unattended
+```
+
+环境设置可直接在关卡的 `Environment` 文件夹调整。想从源码重新应用晨景参数时，在 UE 关闭目标关卡后运行以下命令。它会更新该关卡的环境对象及总览相机。
+
+```powershell
+& $editor "$PWD/BuiltToBreak.uproject" -run=BTBBakeMeridian -Map=/Game/BTB/Maps/L_MeridianSiege -UpdateEnvironment -nullrhi -unattended
+```
 
 ## 已知限制汇总
 

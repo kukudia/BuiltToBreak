@@ -16,9 +16,11 @@ public:
     ABTBSiegeGameMode();
     virtual void StartPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+    const ABTBSiegeStage* GetStage() const { return Stage; }
+    const FString& GetCommandStatus() const { return CommandStatus; }
 
 private:
-    void BuildEnvironment();
+    void ReadPlayerCommands();
     void RunSmoke();
     void FinishSmoke(bool bPassed, const FString& Error);
 
@@ -26,6 +28,7 @@ private:
     TObjectPtr<ABTBSiegeStage> Stage;
 
     bool bSmoke = false;
+    bool bLiveCombatSmoke = false;
     bool bFinished = false;
     int32 Step = 0;
     double StepStartedAt = 0.0;
@@ -33,5 +36,8 @@ private:
     int64 CoinsAfterDeploy = 0;
     int32 DestroyedAttackers = 0;
     int32 SpawnedBeforeKill = 0;
+    int32 UsableHangarsBeforeDeploy = 0;
     FString OutputPath;
+    FString ScreenshotPath;
+    FString CommandStatus;
 };

@@ -3,6 +3,46 @@
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
+## P3 Meridian 攻城
+
+打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。
+
+```text
+Source/BuiltToBreak/
+├── Public/Siege/
+│   ├── BTBSiegeGameMode.h
+│   ├── BTBSiegeStage.h
+│   └── Hangars/BTBSiegeHangar.h
+└── Private/Siege/
+    ├── BTBSiegeGameMode.cpp
+    ├── BTBSiegeStage.cpp
+    ├── Editor/BTBBakeMeridianCommandlet.{h,cpp}
+    ├── Editor/MeridianEnvironment.{h,cpp}
+    ├── Hangars/BTBSiegeHangar.cpp
+    └── UI/BTBSiegeHUD.{h,cpp}
+```
+
+下图按源码推导运行次序。地图保存入口是 [BTBBakeMeridianCommandlet::Main](Source/BuiltToBreak/Private/Siege/Editor/BTBBakeMeridianCommandlet.cpp)，运行入口是 [ABTBSiegeGameMode::StartPlay](Source/BuiltToBreak/Private/Siege/BTBSiegeGameMode.cpp)。部署、路线和结算见 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)，门和壳由 [ABTBSiegeHangar](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 管理。
+
+地图烘焙与环境刷新共用 `ApplyMeridianEnvironment`。它使用 UE 5.9 自带天空与云素材，保存可编辑的环境 Actor，并生成关卡引用的地平面材质。规格以 DX12 总览镜头为基准，环境组件不参与玩法碰撞。[环境源码](Source/BuiltToBreak/Private/Siege/Editor/MeridianEnvironment.cpp)
+
+```mermaid
+flowchart TD
+    A["ABTBSiegeGameMode::StartPlay"] --> B["InitializeStage → ReadBaseLayout"]
+    B --> C["ReadPlayerCommands"]
+    C -->|D 或数字键| D["DeployDefender → FindDeploymentSlot"]
+    D -->|可容且成功生成| E["TrySpend → 记录泊位与航线"]
+    D -->|拒绝| F["HUD 显示原因"]
+    C -->|Space| G["BeginWave"]
+    G -.->|Tick / PrePhysics| H["UpdateHangarRoutes → 开门与出库"]
+    H --> I["UpdateDefenderAI → LineTrace → ApplyWeaponHit"]
+    I --> J["FWaveDirector::Tick"]
+    J -->|清波| K["UpdateHangarRoutes → 泊位"]
+    K -->|全部归位| L["FSiegeMatch::CompleteReturn"]
+    J -->|核心毁坏或战斗超时| M["ResolveDefeat"]
+    M -.->|R| N["OpenLevel"]
+```
+
 ## P2 可玩循环切片
 
 启动地图 `L_FinchPreview` 后，`ABTBPlayableGameMode` 会生成一艘 Finch 玩家舰和一艘目标舰。玩家控制器把 WASD、Q/E、Space、Shift 转成 `ABTBVehicle` 已有的巡航、升降、悬浮与制动命令；右键旋转跟随视角，左键在射程和无遮挡时攻击目标驾驶舱。击毁三艘目标舰获胜；目标每 4 秒尝试无遮挡回击玩家驾驶舱，玩家驾驶舱失效则失败。胜败后按 R 均可重新开始。玩家和目标以 Finch 部件盒生成实例化灰盒外观，关卡提供简易地面；HUD 显示耐久、目标距离/健康、悬浮状态、锁定提示与控制。

@@ -1,5 +1,4 @@
-// Runs one Meridian-style siege match in a real world: gray-box base with four hangar bays, defender deployment
-// through FHangarRules, wave spawning through FWaveDirector and a timed return settlement.
+// Coordinates a siege match using the level’s authored core and hangars.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -12,7 +11,7 @@
 #include "BTBSiegeStage.generated.h"
 
 class ABTBVehicle;
-class UStaticMeshComponent;
+class ABTBSiegeHangar;
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBSiegeStage : public AActor
@@ -23,8 +22,9 @@ public:
     ABTBSiegeStage();
     virtual void Tick(float DeltaSeconds) override;
 
-    // Loads the defender bounds, builds the gray-box base and resets the match. Repeated calls return the first result.
+    // Loads defender bounds and discovers the authored base. Repeated calls return the first result.
     bool InitializeStage(FString& OutError);
+    bool IsStageReady() const { return bInitializedOk; }
 
     // Attempts one defender deployment. INDEX_NONE picks the first usable bay; a failed attempt spends nothing.
     bool DeployDefender(int32 RequestedSlot, FString& OutError);
@@ -40,6 +40,8 @@ public:
     int32 GetHangarCount() const { return Bays.Num(); }
     int32 GetUsableHangarCount() const;
     int32 GetDeployedCount() const;
+    int32 GetLaunchedCount() const;
+    int32 GetDockedCount() const;
     int32 GetAttackerCount() const { return Attackers.Num(); }
     int32 GetAliveAttackerCount() const;
     int32 GetSpawnedAttackerTotal() const { return SpawnSerial; }
@@ -71,7 +73,7 @@ public:
     float SpawnIntervalSeconds = 3.0f;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
-    float ReturnSettleSeconds = 2.0f;
+    float ServiceSpeedCmPerSec = 2200.0f;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     bool bAutoAdvanceWaves = true;
@@ -91,16 +93,17 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     float AttackerFireRangeCm = 9000.0f;
 
-protected:
-    virtual void BeginPlay() override;
-
 private:
     struct FHangarBay
     {
         BTB::Siege::FHangarPlacement Placement;
-        FTransform WorldTransform = FTransform::Identity;
-        bool bOperational = true;
-        ABTBVehicle* Defender = nullptr;
+        TWeakObjectPtr<ABTBSiegeHangar> Hangar;
+        TWeakObjectPtr<ABTBVehicle> Defender;
+        FTransform Dock = FTransform::Identity;
+        FVector Approach = FVector::ZeroVector;
+        int32 RouteLeg = 0;
+        bool bLaunchedThisWave = false;
+        double NextShotAt = 0.0;
     };
 
     struct FSiegeAttacker
@@ -110,8 +113,9 @@ private:
         double NextShotAt = 0.0;
     };
 
-    void BuildBase();
+    bool ReadBaseLayout(FString& OutError);
     void UpdateDefenderAI(float DeltaSeconds);
+    bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
     void UpdateAttackerAI(float DeltaSeconds);
     void BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) const;
     ABTBVehicle* SpawnShip(const FString& DesignPath, const FVector& Location, const FRotator& Rotation,
@@ -123,11 +127,7 @@ private:
     double NowSeconds() const;
     int32 GetDefenderPrice() const;
 
-    UPROPERTY(VisibleAnywhere, Category = "Siege")
-    TObjectPtr<UStaticMeshComponent> CoreMesh;
-
-    UPROPERTY()
-    TArray<TObjectPtr<UStaticMeshComponent>> HangarMeshes;
+    TWeakObjectPtr<AActor> CoreActor;
 
     BTB::Siege::FSiegeMatch Match;
     BTB::Siege::FWaveDirector Waves;
@@ -143,7 +143,6 @@ private:
     int32 SpawnSerial = 0;
     int32 ReturnSettlements = 0;
     double StartedAt = 0.0;
-    double ReturnStartedAt = -1.0;
     double AutoWaveAt = -1.0;
     bool bReturning = false;
     bool bInitialized = false;

@@ -1,23 +1,26 @@
-# P3 当前状态（2026-12-03，运行时场景轮）
+# P3 当前状态（2026-12-03）
 
-本轮在规则核心之上接通了**运行时攻城场景**：`ABTBSiegeStage` 在真实 UE 世界里搭起 Meridian 灰盒四机库基地，按净空选槽并扣费部署两艘 Finch，用 `FWaveDirector` 生成真实 Chaos 敌舰，击毁后走返航待结、入账与下一波，核心血量归零判负。`run-p3-siege.ps1` 冒烟在 4.2 s 内依次验证部署、两波、结算与失败。
+P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.umap) 已从 HY-Sandbox 的 Meridian Airworks 构型烘焙。它保存了 612 项基地布局，包括核心与四座机库。模块以 UE 基础体块表达，机库尺寸、入口方向、槽位和位置可在 Details 中修改。
 
-P3 出口**未签**。仍缺跨引擎逐项对照、正式机库外壳/门、返航飞行航线、40 舰、音频预算、M9 与 `BTBSoak`/`BTBTrend`。规则核心与运行时冒烟的原始证据见 [P3 规则核心归档](Results/2026-12-03-p3-rules/index.md)；42 项 `BTB.*` 自动化全绿。
+环境采用冷色工业晨景。天空大气、体积云、高度雾、暖色主光、冷色补光和后处理都保存在场景的 `Environment` 文件夹。远景地面使用独立的无光照材质，并关闭碰撞。镜头调低后可同时看到天空、机库与出库的舰艇。
 
-## P3 ParityMatrix 行状态
+在 UE 中打开该地图后按 Play。按 **1–4** 指定机库部署，按 **D** 在首个适配的空位部署 Finch，按 **Space** 开始一波，失败后按 **R** 重开。重库可部署 Finch，升库净空不足，每次成功部署花费 475 币。
 
-| ID | 内容 | 本轮 | 剩余 |
-|---|---|---|---|
-| S01 | 守波、部署、返航 | **运行时切片通过（灰盒）**：4 机库/2 可用、2 艘 Finch 净空部署、2 波真实 Chaos 敌舰、击毁→返航→待结入账、核心毁坏判负；脚本冒烟通过 | 正式机库外壳与门、返航飞行航线、Meridian 正式场景、Unity 运行时对照 |
-| B04 | 机库部署 | **规则 + 实机部署**：偶尺码外壳/费用/校验、Finch 净空、泊位扫描；运行时重库通过、升库拒绝且不扣币（475/舰） | 机库外壳实例化、门/改造、真实机库模块、Unity 运行时对照 |
-| X01 | 两种模式切换 | **模式流核心完成**；`ABTBSiegeGameMode` 已作为单图攻城宿主运行 | Additive 关卡加载/卸载、共享服务与旧场景对象释放、Unity 运行时对照 |
-| T01 | 天气调度 | P1 已完成调度核心 | 天气表现与场景（P3） |
-| R01 | 回收与货舱持久化 | 未开始 | 货舱容量/持久化、返航入账 |
-| R02 | Bots 移动母舰返航 | 未开始 | 母舰接近/停靠/取消恢复 |
-| W01 | 地形与建筑流送 | 未开始 | 区域出入与返回无重复生成 |
-| W02 | 地形改动会话内持久化 | 未开始 | 同轮卸载重载保留、退出重置 |
+两艘 Finch 开门出库后，在固定战位通过视线命中敌舰。第一波清空后，两艘舰艇通过各自的入口航线回到泊位，结算奖励只发一次。机库航线使用预设路径，战位启用 Chaos，敌舰对核心仍使用简化伤害规则。
 
-## 本轮建立的规则核心
+| ParityMatrix | 当前结果 | 剩余 |
+|---|---|---|
+| B04 机库 | 源布局、前/顶门、净空、扣费和泊位可在 UE 验证 | 运行时改造/换购，升库实际舰型，Unity 对照 |
+| S01 攻城 | 部署、战斗、返航、结算、失败已通过 UE 冒烟 | 真实基地模块、敌舰编成、自主导航和 Unity 对照 |
+| X01 模式 | 规则核心已测，攻城可独立开图 | 进入探索、切换和世界卸载 |
+| T01 天气 | 已有排程规则 | 场景接线、表现和物理 |
+| R01/R02 回收及 Bot | 尚未移植 | 货舱、回收结算和移动母舰停靠 |
+| W01/W02 世界 | 尚未移植 | 区域流送、会话内地形改动 |
+| A01 与阶段门禁 | 已有音频骨架 | 40 舰满编、断裂、音频预算、M9 和长稳工具 |
+
+验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
+
+## 已有规则核心
 
 ### 攻城比赛（`BTB::Siege::FSiegeMatch`）
 
@@ -52,39 +55,3 @@ P3 出口**未签**。仍缺跨引擎逐项对照、正式机库外壳/门、返
 - 探索进入前检查可玩性（无驾驶舱则停留在 Choosing 并显示原因）；攻城跳过该检查。
 - 加载失败 → Returning → Failed，失败原因保留；探索返回走世界的 play-end 路径（状态保持 Exploring），`NotifyExplorationEnded` 后才返航。
 - `BlocksBuildInput`：除 Building 与 Exploring 外全部封锁放置与建造输入。
-
-## 运行时攻城场景
-
-`ABTBSiegeStage`（`Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp`）把四套核心接进真实世界，`ABTBSiegeGameMode` 负责环境、镜头与 `-BTBSiegeSmoke` 断言。
-
-- **基地**：按 [MeridianHangars.json](Fixtures/MeridianHangars.json) 放置 4 个灰盒机库泊位与 8×8×8 m 核心；机库只画地板标记，不生成外壳与门。
-- **部署**：用 `FHangarRules::FindDeploymentSlot` 对 Finch 包围盒选槽，`GetHangarDockTransform` 落位，生成后 `Match.TrySpend`；冒烟实测槽 0/2（重库）成功、槽 1（升库）以“净空不足”拒绝且余额不变；每舰 95 部件 × 5 = 475 币。
-- **波次**：`BeginWave` 后导演按 1 s（冒烟配置）延迟/间隔在 130 m 环带生成真实 `ABTBVehicle`，`FFleetPilot` 追踪核心并按 2 s/600 伤害攻击核心；击毁经真实 `ApplyWeaponHit`→耐久→驾驶舱销毁。
-- **返航**：清波进入 `Returning`，2 s 后 `CompleteReturn` 入账；冒烟为 2,050 + 2×120 + 350 = **2,640** 币，且只结算一次。
-- **失败**：核心血量归零 → `Match.LoseBase()`、清空来袭者、`Defeat`；冒烟在第 2 波用 `ApplyBaseDamage` 走同一路径。
-- **边界**：没有机库外壳/门/改造、返航飞行航线、炮塔对射与正式基地建筑；敌人武器是核心扣血的简化模型，不是炮塔弹道。
-
-冒烟时间线（`siege-smoke.json`）：0.00 初始化 → 0.17 两舰部署 → 0.17 第 1 波 → 1.17/2.17 生成 2 艘 → 2.17 清波 → 4.17 结算 2,640 → 4.17 第 2 波 → 4.17 判负。
-
-## 本轮验收命令
-
-```powershell
-./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
-./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
-```
-
-结果：42/42 `BTB.*` 自动化成功，0 Failed，0 Error（新增 `BTB.Siege.Match`、`BTB.Siege.WaveDirector`、`BTB.Siege.Hangar`、`BTB.Sim.GameModeFlow`）；攻城冒烟 PASS，报告见 [siege-smoke.json](Results/2026-12-03-p3-rules/siege-smoke.json)。日志与探针数据见 [P3 规则核心归档](Results/2026-12-03-p3-rules/index.md)。
-
-## 明确剩余
-
-1. **正式资产与场景**：机库外壳实例化与滑门、改造/换购、返航飞行航线与停靠、Meridian 正式基地蓝图与关卡；当前是灰盒泊位与 2 s 定时返航。
-2. **跨引擎数值对照**：B04 的扣费与编成、S01 的波次时序/奖励、X01 的场景生命周期仍需固定 Unity 提交的运行时采样。
-3. **X01 场景切换**：`ABTBSiegeGameMode` 是单图宿主；Additive 探索/攻城关卡加载、卸载与共享服务释放未接。
-4. **P3 其余四行**：R01 货舱持久化、R02 Bot 母舰返航、W01 世界流送、W02 地形改动持久化均未开始。
-5. **P3 预算门禁**：40 舰 60 s×3、断裂突发、音频 ≤1.5 ms/≤64 voice/丢弃 <5%、`BTBSoak`/`BTBTrend` 接入 CI、M9 统计模式与完整回放 hash 未测。
-6. **天气表现（T01）**：调度核心已在 P1 完成，Niagara/物理风场与场景接线仍在 P3。
-
-## 结论
-
-- **P3 规则层 + 攻城运行时切片：可交付**。42 项自动化与攻城冒烟覆盖了部署、波次、返航结算与失败路径。
-- **P3 出口：未签**。缺少正式机库/返航表现、跨引擎对照与预算门禁；下一批应补机库外壳与返航停靠，再跑 40 舰与音频预算。

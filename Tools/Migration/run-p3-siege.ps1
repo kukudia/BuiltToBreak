@@ -1,6 +1,8 @@
 # Runs the P3 siege stage smoke: Meridian-style base, two Finch defenders, one wave, return settlement and defeat.
 param(
-    [Parameter(Mandatory)][string] $Engine
+    [Parameter(Mandatory)][string] $Engine,
+    [switch] $LiveCombat,
+    [switch] $Render
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,16 +16,24 @@ $project = Join-Path $root 'BuiltToBreak.uproject'
 if ($LASTEXITCODE -ne 0) { throw "Editor build failed ($LASTEXITCODE)" }
 
 $editor = Join-Path $engineRoot 'Binaries/Win64/UnrealEditor-Cmd.exe'
-$report = Join-Path $root 'Saved/BTBSiege/siege-smoke.json'
+$report = Join-Path $root ("Saved/BTBSiege/siege-smoke-{0}.json" -f [guid]::NewGuid())
 New-Item -ItemType Directory -Force (Split-Path $report) | Out-Null
 $log = Join-Path $root ("Saved/Logs/P3Siege-{0}.log" -f [guid]::NewGuid())
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 $arguments = @(
     ('"{0}"' -f $project),
-    '"/Game/BTB/Maps/L_FinchPreview?game=/Script/BuiltToBreak.BTBSiegeGameMode"',
-    '-game', '-nullrhi', '-unattended', '-nosplash', '-nosound', '-BTBSiegeSmoke',
+    '"/Game/BTB/Maps/L_MeridianSiege"',
+    '-game', '-unattended', '-nosplash', '-nosound', '-BTBSiegeSmoke',
     ('-SiegeReport="{0}"' -f $report), ('-abslog="{0}"' -f $log)
 )
+if ($LiveCombat) { $arguments += '-BTBSiegeLiveCombat' }
+if ($Render) {
+    $screenshot = [IO.Path]::ChangeExtension($report, '.png')
+    $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',
+        ('-SiegeScreenshot="{0}"' -f $screenshot))
+} else {
+    $arguments += '-nullrhi'
+}
 $process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru
 if (!$process.WaitForExit(300000)) {
     Stop-Process -Id $process.Id
@@ -44,3 +54,7 @@ if ($process.ExitCode -ne 0 -or !$json.passed -or !$result -or $fatal) {
 Write-Output $result.Line
 Write-Output "report: $report"
 Write-Output "log: $log"
+if ($Render) {
+    if (!(Test-Path -LiteralPath $screenshot -PathType Leaf)) { throw "No screenshot was saved. See $log" }
+    Write-Output "screenshot: $screenshot"
+}

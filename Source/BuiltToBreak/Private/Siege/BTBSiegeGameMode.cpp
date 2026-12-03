@@ -1,13 +1,18 @@
-// Implements the siege host: gray-box environment, stage spawn and the staged smoke assertions.
+// Binds the authored siege stage, camera and player commands, and drives the runtime smoke.
 #include "Siege/BTBSiegeGameMode.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
-#include "Components/StaticMeshComponent.h"
+
 #include "Dom/JsonObject.h"
-#include "Engine/DirectionalLight.h"
-#include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
+
+
+#include "EngineUtils.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
@@ -42,6 +47,7 @@ FString PhaseName(BTB::Siege::EPhase Phase)
 ABTBSiegeGameMode::ABTBSiegeGameMode()
 {
     DefaultPawnClass = nullptr;
+    HUDClass = ABTBSiegeHUD::StaticClass();
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickGroup = TG_PostPhysics;
 }
@@ -50,42 +56,61 @@ void ABTBSiegeGameMode::StartPlay()
 {
     Super::StartPlay();
     bSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeSmoke"));
-    BuildEnvironment();
-
-    FActorSpawnParameters Params;
-    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    Stage = GetWorld()->SpawnActor<ABTBSiegeStage>(ABTBSiegeStage::StaticClass(), FVector::ZeroVector,
-        FRotator::ZeroRotator, Params);
-    if (!Stage)
+    bLiveCombatSmoke = bSmoke && FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeLiveCombat"));
+    for (TActorIterator<ABTBSiegeStage> It(GetWorld()); It; ++It)
     {
-        if (bSmoke)
+        if (Stage)
         {
-            FinishSmoke(false, TEXT("Could not spawn the siege stage."));
+            CommandStatus = TEXT("Place exactly one siege stage in the map.");
+            Stage = nullptr;
+            break;
         }
-        return;
+        Stage = *It;
+    }
+    if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
+    {
+        for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
+        {
+            if (It->ActorHasTag(TEXT("SiegeOverview")))
+            {
+                Controller->SetViewTarget(*It);
+                break;
+            }
+        }
     }
 
     if (bSmoke)
     {
         // The smoke drives waves explicitly so each phase is observable before the next transition.
-        Stage->bAutoAdvanceWaves = false;
-        Stage->WaveSpawnDelaySeconds = 1.0f;
-        Stage->SpawnIntervalSeconds = 1.0f;
-        Stage->ReturnSettleSeconds = 2.0f;
         OutputPath = FPaths::ProjectSavedDir() / TEXT("BTBSiege/siege-smoke.json");
         FString Override;
         if (FParse::Value(FCommandLine::Get(), TEXT("SiegeReport="), Override) && !Override.IsEmpty())
         {
             OutputPath = FPaths::ConvertRelativePathToFull(Override);
         }
+        FParse::Value(FCommandLine::Get(), TEXT("SiegeScreenshot="), ScreenshotPath);
     }
 
-    FString Error;
-    if (!Stage->InitializeStage(Error))
+    if (!Stage)
+    {
+        CommandStatus = TEXT("The map requires exactly one siege stage.");
+        if (bSmoke)
+        {
+            FinishSmoke(false, CommandStatus);
+        }
+        return;
+    }
+    if (bSmoke)
+    {
+        Stage->bAutoAdvanceWaves = false;
+        Stage->WaveSpawnDelaySeconds = 1.0f;
+        Stage->SpawnIntervalSeconds = 1.0f;
+    }
+    if (!Stage->InitializeStage(CommandStatus))
     {
         if (bSmoke)
         {
-            FinishSmoke(false, Error);
+            FinishSmoke(false, CommandStatus);
         }
         return;
     }
@@ -95,44 +120,11 @@ void ABTBSiegeGameMode::StartPlay()
 
     if (!bSmoke)
     {
-        // Standalone demo: two defenders in the heavy bays and the first wave, with waves advancing automatically.
-        FString DeployError;
-        Stage->DeployDefender(INDEX_NONE, DeployError);
-        Stage->DeployDefender(INDEX_NONE, DeployError);
-        Stage->BeginWave(DeployError);
         return;
     }
 
     UE_LOG(LogTemp, Display, TEXT("BTBSiegeSmoke: stage ready (hangars=%d, usable=%d)"),
         Stage->GetHangarCount(), Stage->GetUsableHangarCount());
-}
-
-void ABTBSiegeGameMode::BuildEnvironment()
-{
-    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-    if (Cube)
-    {
-        AStaticMeshActor* Floor = GetWorld()->SpawnActor<AStaticMeshActor>(FVector(0.0, 0.0, -50.0),
-            FRotator::ZeroRotator);
-        if (Floor)
-        {
-            Floor->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
-            Floor->GetStaticMeshComponent()->SetStaticMesh(Cube);
-            Floor->SetActorScale3D(FVector(300.0, 300.0, 1.0));
-        }
-    }
-
-    GetWorld()->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-55.0, -35.0, 0.0));
-    ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(FVector(0.0, -45000.0, 25000.0),
-        (FVector(0.0, 0.0, 1000.0) - FVector(0.0, -45000.0, 25000.0)).Rotation());
-    if (Camera)
-    {
-        Camera->GetCameraComponent()->SetFieldOfView(90.0f);
-        if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
-        {
-            Controller->SetViewTarget(Camera);
-        }
-    }
 }
 
 void ABTBSiegeGameMode::Tick(float DeltaSeconds)
@@ -141,6 +133,10 @@ void ABTBSiegeGameMode::Tick(float DeltaSeconds)
     if (bSmoke && !bFinished)
     {
         RunSmoke();
+    }
+    else if (!bSmoke)
+    {
+        ReadPlayerCommands();
     }
 }
 
@@ -170,7 +166,8 @@ void ABTBSiegeGameMode::RunSmoke()
             FinishSmoke(false, TEXT("The base did not expose four hangars."));
             return;
         }
-        if (Stage->GetUsableHangarCount() != 2)
+        UsableHangarsBeforeDeploy = Stage->GetUsableHangarCount();
+        if (UsableHangarsBeforeDeploy != 2)
         {
             FinishSmoke(false, FString::Printf(TEXT("Expected two Finch-capable hangars, found %d."),
                 Stage->GetUsableHangarCount()));
@@ -230,7 +227,24 @@ void ABTBSiegeGameMode::RunSmoke()
     }
     case 1:
     {
-        if (Stage->GetSpawnedAttackerTotal() >= 2 && Stage->GetAliveAttackerCount() >= 2)
+        if (!ScreenshotPath.IsEmpty() && Stage->GetLaunchedCount() == 2)
+        {
+            FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
+            ScreenshotPath.Reset();
+        }
+        if (bLiveCombatSmoke)
+        {
+            if (Stage->GetSpawnedAttackerTotal() == 2 && Stage->GetLaunchedCount() == 2 &&
+                Match.GetPhase() == BTB::Siege::EPhase::Returning)
+            {
+                SpawnedBeforeKill = 2;
+                DestroyedAttackers = 2;
+                Step = 2;
+                StepStartedAt = Now;
+            }
+        }
+        else if (Stage->GetSpawnedAttackerTotal() >= 2 && Stage->GetAliveAttackerCount() >= 2 &&
+            Stage->GetLaunchedCount() == 2)
         {
             SpawnedBeforeKill = Stage->GetSpawnedAttackerTotal();
             DestroyedAttackers = Stage->DestroyAttackers();
@@ -285,7 +299,7 @@ void ABTBSiegeGameMode::RunSmoke()
                     Match.GetCoins(), Expected));
                 return;
             }
-            if (Stage->GetReturnSettlements() != 1)
+            if (Stage->GetReturnSettlements() != 1 || Stage->GetDockedCount() != 2)
             {
                 FinishSmoke(false, TEXT("The return did not settle exactly once."));
                 return;
@@ -355,8 +369,10 @@ void ABTBSiegeGameMode::FinishSmoke(bool bPassed, const FString& Error)
     {
         const BTB::Siege::FSiegeMatch& Match = Stage->GetMatch();
         Report->SetNumberField(TEXT("hangars"), Stage->GetHangarCount());
-        Report->SetNumberField(TEXT("usableHangarsBeforeDeploy"), 2);
+        Report->SetBoolField(TEXT("liveCombat"), bLiveCombatSmoke);
+        Report->SetNumberField(TEXT("usableHangarsBeforeDeploy"), UsableHangarsBeforeDeploy);
         Report->SetNumberField(TEXT("deployed"), Stage->GetDeployedCount());
+        Report->SetNumberField(TEXT("docked"), Stage->GetDockedCount());
         Report->SetNumberField(TEXT("spawnedAttackers"), Stage->GetSpawnedAttackerTotal());
         Report->SetNumberField(TEXT("destroyedAttackers"), DestroyedAttackers);
         Report->SetNumberField(TEXT("spawnedBeforeKill"), SpawnedBeforeKill);
@@ -385,4 +401,36 @@ void ABTBSiegeGameMode::FinishSmoke(bool bPassed, const FString& Error)
     UE_LOG(LogTemp, Display, TEXT("BTBSiegeSmoke: %s | %s | %s"),
         bPassed && bSaved ? TEXT("PASS") : TEXT("FAIL"), *OutputPath, *Error);
     FPlatformMisc::RequestExitWithStatus(false, bPassed && bSaved ? 0 : 1);
+}
+
+void ABTBSiegeGameMode::ReadPlayerCommands()
+{
+    APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+    if (!Controller || !Stage || !Stage->IsStageReady())
+    {
+        return;
+    }
+    if (Controller->WasInputKeyJustPressed(EKeys::R) &&
+        Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
+    {
+        UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+        return;
+    }
+    const FKey SlotKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+    for (int32 Slot = 0; Slot < Stage->GetHangarCount() && Slot < UE_ARRAY_COUNT(SlotKeys); ++Slot)
+    {
+        if (Controller->WasInputKeyJustPressed(SlotKeys[Slot]))
+        {
+            Stage->DeployDefender(Slot, CommandStatus);
+            return;
+        }
+    }
+    if (Controller->WasInputKeyJustPressed(EKeys::D))
+    {
+        Stage->DeployDefender(INDEX_NONE, CommandStatus);
+    }
+    else if (Controller->WasInputKeyJustPressed(EKeys::SpaceBar))
+    {
+        Stage->BeginWave(CommandStatus);
+    }
 }
