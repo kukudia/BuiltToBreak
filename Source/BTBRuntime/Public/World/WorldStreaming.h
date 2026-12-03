@@ -1,5 +1,5 @@
-// Ports Unity's streaming world session: deterministic terrain columns around a focus, ring loading,
-// distance retirement and in-session retention of edits across unload/reload.
+// Ports Unity's streaming world session in UE axes: X/Y are horizontal and Z is height. The session keeps every
+// generated column, so an edit survives an unload/reload inside the same run; leaving the session drops the map.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -34,6 +34,8 @@ struct BTBRUNTIME_API FWorldColumn
     FVoxelWorldData Data;
     bool bLoaded = false;
     int32 LoadSerial = 0;
+    // Assigned once when the column is first generated; reused by every later load.
+    int32 GenerationSerial = 0;
 
     bool IsGenerated() const { return Data.IsValid(); }
 };
@@ -70,6 +72,8 @@ public:
     int32 GetGeneratedColumnCount() const { return Columns.Num(); }
     int32 GetColumnVersion() const { return ColumnVersion; }
     int32 GetLoadSerial() const { return LoadSerial; }
+    // 0 when the column has never been generated, otherwise the one-time generation serial.
+    int32 GetColumnGenerationSerial(FIntVector Column) const;
 
     FVector GetSpawnPositionCm() const;
     FBox GetWorldBoundsCm() const;
@@ -82,6 +86,7 @@ private:
     int32 LoadedCount = 0;
     int32 ColumnVersion = 0;
     int32 LoadSerial = 0;
+    int32 NextGenerationSerial = 0;
 };
 
 // The per-frame streaming step. It retires distant columns first, then loads the next ring column nearest the

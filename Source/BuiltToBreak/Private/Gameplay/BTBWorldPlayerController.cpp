@@ -1,0 +1,86 @@
+// Exploration input: frame generation for the vehicle and terrain editing under the crosshair.
+#include "Gameplay/BTBWorldPlayerController.h"
+
+#include "Engine/World.h"
+#include "Gameplay/BTBWorldGameMode.h"
+#include "Input/InputFrame.h"
+#include "InputCoreTypes.h"
+#include "Sim/BTBVehicle.h"
+#include "World/BTBWorldStage.h"
+
+void ABTBWorldPlayerController::SetupInputComponent()
+{
+    Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBWorldPlayerController::DigTerrain);
+    InputComponent->BindKey(EKeys::X, IE_Pressed, this, &ABTBWorldPlayerController::BuildTerrain);
+}
+
+void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
+{
+    Super::PlayerTick(DeltaSeconds);
+    ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+    if (!Mode)
+    {
+        return;
+    }
+    ABTBVehicle* Vehicle = Mode->GetPlayerVehicle();
+    if (!IsValid(Vehicle))
+    {
+        return;
+    }
+
+    if (IsInputKeyDown(EKeys::RightMouseButton))
+    {
+        float MouseX = 0.0f;
+        float MouseY = 0.0f;
+        GetInputMouseDelta(MouseX, MouseY);
+        CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f);
+    }
+    Vehicle->SetCameraYaw(CameraYaw);
+
+    BTB::Input::FInputFrame Frame;
+    Frame.MoveX = BTB::Input::FInputFrame::Quantize(
+        static_cast<float>(IsInputKeyDown(EKeys::W)) - static_cast<float>(IsInputKeyDown(EKeys::S)));
+    Frame.MoveY = BTB::Input::FInputFrame::Quantize(
+        static_cast<float>(IsInputKeyDown(EKeys::D)) - static_cast<float>(IsInputKeyDown(EKeys::A)));
+    Frame.Throttle = 255;
+    Frame.Mode = static_cast<uint8>(BTB::Input::EInputMode::Gameplay);
+    Frame.SetButton(BTB::Input::EInputButton::Hover, IsInputKeyDown(EKeys::SpaceBar));
+    Frame.SetButton(BTB::Input::EInputButton::LiftUp, IsInputKeyDown(EKeys::E));
+    Frame.SetButton(BTB::Input::EInputButton::LiftDown, IsInputKeyDown(EKeys::Q));
+    Frame.SetButton(BTB::Input::EInputButton::Brake, IsInputKeyDown(EKeys::LeftShift));
+    Vehicle->ApplyInputFrame(Frame, CameraYaw);
+}
+
+void ABTBWorldPlayerController::DigTerrain()
+{
+    EditTerrain(false);
+}
+
+void ABTBWorldPlayerController::BuildTerrain()
+{
+    EditTerrain(true);
+}
+
+void ABTBWorldPlayerController::EditTerrain(bool bBuild)
+{
+    ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+    ABTBVehicle* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
+    ABTBWorldStage* Stage = Mode ? Mode->GetStage() : nullptr;
+    if (!IsValid(Vehicle) || !IsValid(Stage))
+    {
+        return;
+    }
+
+    const FVector Aim = Vehicle->GetActorLocation() + Vehicle->GetActorForwardVector() * 1400.0f;
+    const FVector Start = Aim + FVector(0.0f, 0.0f, 3000.0f);
+    const FVector End = Aim - FVector(0.0f, 0.0f, 6000.0f);
+    FHitResult Hit;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(BTBWorldEdit), false, Vehicle);
+    if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+    {
+        Stage->EditTerrainAt(Hit.ImpactPoint, 1, bBuild ? 1 : -1);
+        return;
+    }
+    Stage->EditTerrainAt(Aim, 1, bBuild ? 1 : -1);
+}

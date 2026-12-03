@@ -15,10 +15,10 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 | X01 模式 | 规则核心已测，攻城可独立开图 | 进入探索、切换和世界卸载 |
 | T01 天气 | 已有排程规则 | 场景接线、表现和物理 |
 | R01/R02 回收及 Bot | 货舱、残骸掉落、采集机与返航写盘已在 UE 跑通；2 特殊部件 + 84 金币入库，二次写盘不翻倍 | Unity 运行时对照、据点残骸、维修 Bot、自由飞行母舰 |
-| W01/W02 世界 | 体素生成/编辑指纹、列流送与玩家边防护卫核心已测；列卸载后保留会话内编辑 | 可玩探索场景、区域 Actor、地形网格与建筑装载 |
+| W01/W02 世界 | 可玩探索世界已接：49 列体素地形与碰撞、环序流送、边防护卫、Z/X 地形编辑；跨 8 列往返与卸载重载编辑保留通过 | 建筑/敌人装载、正式地形材质、Unity 运行时对照 |
 | A01 与阶段门禁 | 已有音频骨架 | 40 舰满编、断裂、音频预算、M9 和长稳工具 |
 
-验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。回收/Bot 的自动化与运行时冒烟见 [P3 回收归档](Results/2026-12-03-p3-salvage/index.md)；本轮 `BTB.*` 为 52/52 Success。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
+验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。回收/Bot 的自动化与运行时冒烟见 [P3 回收归档](Results/2026-12-03-p3-salvage/index.md)，探索世界见 [P3 世界归档](Results/2026-12-03-p3-world/index.md)；本轮 `BTB.*` 为 52/52 Success。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
 
 ## 已有规则核心
 
@@ -72,8 +72,10 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 
 ### 世界流送与体素编辑（`BTB::World`）
 
-- 体素：16..128 × 16..64 × 16..128 的确定性高度场 + 6 处金属遗迹；`Get`/`Set` 维护实体计数，FNV-1a 指纹作为编辑基线。
+- 体素：16..128 × 16..128 × 16..64（X/Y 水平、Z 高度）的确定性高度场 + 6 处金属遗迹；`Get`/`Set` 维护实体计数，FNV-1a 指纹作为编辑基线。
 - 编辑：捕获与种子的差量；恢复前校验版本、种子、尺寸、基线指纹、重复单元、越界与材质范围，失败不改目标世界。
 - 流送：按 Chebyshev 环序选择下一列，先卸载超出 `unloadRadius` 的列再加载，焦点与列版本不变时限流；卸载只清加载位，保留本次会话的列数据，因此同轮重载保留编辑、重复生成计数不增加。
 - 边防护卫：水平边界钳制、单步速度限制、预测包围盒就绪检查；地形未就绪时冻结并记住目标位姿/速度，就绪后传送并恢复，取消时保留暂存数据。
+- 可玩世界：`ABTBWorldStage` 以 `ProceduralMeshComponent` 生成每列地表与侧面、开启复杂碰撞；开场同步装载 49 列后生成 Finch，`ABTBWorldGameMode` 每帧用守卫推进焦点，`ABTBWorldPlayerController` 复用统一输入帧并以 **Z 挖 / X 填** 编辑视线命中的地表。编辑只重建本列与四邻列网格；`-BTBWorldSmoke` 验证跨 8 列流送、旧列卸载、无重复生成与卸载重载后的编辑保留。
+- 表现：场景动态生成天空大气、太阳光与实时 SkyLight；地形使用灰盒顶点色/单色材质，当前仍有部分背面阴影偏黑，正式地形材质留待美术阶段。
 

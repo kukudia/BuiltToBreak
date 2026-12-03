@@ -1,0 +1,87 @@
+// Owns one playable exploration world: voxel columns, streaming actors and in-session terrain edits.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "World/WorldStreaming.h"
+#include "BTBWorldStage.generated.h"
+
+class ABTBWorldColumnActor;
+
+UCLASS(NotBlueprintable)
+class BUILTTOBREAK_API ABTBWorldStage : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    ABTBWorldStage();
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+    // Generates the initial ring synchronously so the player has collision when spawned.
+    bool InitializeWorld(FString& OutError);
+    bool IsWorldReady() const { return bReady; }
+
+    void SetFocus(const FVector& InFocus) { Focus = InFocus; }
+    const FVector& GetFocus() const { return Focus; }
+    FVector GetSpawnPositionCm() const;
+    int32 GetSeed() const { return Seed; }
+    const BTB::World::FWorldGenerationSettings& GetSettings() const { return Settings; }
+
+    int32 GetLoadedColumnCount() const;
+    int32 GetGeneratedColumnCount() const;
+    int32 GetColumnActorCount() const { return ColumnActors.Num(); }
+    bool HasColumnActor(const FIntVector& Coordinate) const;
+    int32 GetStreamingLoadSerial() const;
+    int32 GetColumnGenerationSerial(const FIntVector& Coordinate) const;
+    double GetElapsedSeconds() const;
+
+    // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
+    int32 EditTerrainAt(const FVector& WorldLocation, int32 RadiusCells, int32 Delta);
+    uint8 GetCellAt(const FVector& WorldLocation) const;
+    int32 GetSurfaceZAt(int32 WorldX, int32 WorldY) const;
+    // Generates the column on demand; used before teleporting to an area that is not loaded yet.
+    int32 EnsureSurfaceZAt(int32 WorldX, int32 WorldY);
+    // Fraction of columns under the box that are currently loaded, for the player streaming guard.
+    float GetAreaReadiness(const FBox& Bounds) const;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    int32 Seed = 14721;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    float CellSizeCm = 200.0f;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    int32 ChunkSize = 8;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    int32 WorldHeight = 24;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    int32 WorldRadiusInChunks = 32;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    int32 LoadRadius = 3;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    int32 UnloadRadius = 5;
+
+    UPROPERTY(EditAnywhere, Category = "World")
+    float SpawnClearanceCm = 600.0f;
+
+private:
+    void SpawnColumnActor(const FIntVector& Coordinate);
+    void DestroyColumnActor(const FIntVector& Coordinate);
+    void RebuildColumn(const FIntVector& Coordinate);
+    FIntVector LocationToCell(const FVector& WorldLocation) const;
+
+    UPROPERTY()
+    TMap<FIntVector, TObjectPtr<ABTBWorldColumnActor>> ColumnActors;
+
+    TUniquePtr<BTB::World::FWorldSession> Session;
+    TUniquePtr<BTB::World::FRegionStreaming> Streaming;
+    BTB::World::FWorldGenerationSettings Settings;
+    FVector Focus = FVector::ZeroVector;
+    double StartedAt = 0.0;
+    bool bReady = false;
+};

@@ -336,3 +336,22 @@ P3 剩余四行 R01/R02/W01/W02 先按“纯核心 + 世界接线 + 自动化”
 | 边界 | 采集机无避障与维修 Bot；据点/建筑残骸、货舱 UI、Unity 运行时对照未做；W01/W02 的可玩场景与区域 Actor 未接；40 舰/音频/M9/Soak 仍未做 |
 
 验证：`BTB.*` 52/52 Success；回收冒烟 `passed=true`（2 特殊部件、84 金币、2 次交付、二次写盘不翻倍）。证据见 [P3 回收归档](Results/2026-12-03-p3-salvage/index.md)。
+
+## D-29 可玩探索世界：轴序、流送网格与地形编辑（2026-12-03）
+
+W01/W02 从核心推进到可玩场景：`ABTBWorldStage` 持有流送会话和列 Actor，`ABTBWorldGameMode` 生成玩家与光照，`ABTBWorldPlayerController` 复用统一输入帧并处理编辑。场景入口沿用 `L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode`，不新增二进制地图。
+
+| 项 | 决策 |
+|---|---|
+| 轴序 | 世界核心从 Unity 的 X/Z 水平、Y 高度改为 UE 的 X/Y 水平、Z 高度。体素索引、噪声、列坐标、边防护卫和测试同步改写；越界/流送测试全部在新轴序下通过 |
+| 网格 | 每列生成高度场地表：逐格顶面 + 与四邻高度差形成的侧面；`ProceduralMeshComponent` 开启 `bCreateCollision`、复杂碰撞、WorldStatic。列 mesh 只在加载或编辑时重建 |
+| 接缝 | 高度缓存多取一圈邻格，列边界使用相邻列数据，避免列与列之间出现空隙；编辑后重建本列与四邻列 |
+| 背面 | 体素侧面从不同相机方向都可能可见，单绕序会在部分角度露出天空；侧面同时写入正反两种绕序，可见副本仍使用朝外法线 |
+| 流送 | 开场同步装载 49 列（半径 3）后再生成玩家，保证出生点有碰撞；运行期每帧由 `FRegionStreaming::LoadNext` 装载一列、卸载超出 5 列的列，`ColumnActors` 随加载/卸载创建/销毁，会话数据保留 |
+| 守卫 | `ABTBWorldGameMode` 每帧用 `FPlayerStreamingGuard` 推进焦点：目标区域未加载时冻结刚体在最后安全位姿，加载完成后传送并恢复速度；这也覆盖测试中的瞬移 |
+| 编辑 | `Z` 挖、`X` 填：控制器沿视线向下 trace 到地形，`EditTerrainAt` 对 3×3 单元取地表并改一格，标记本列与四邻列重建；会话内卸载/重载保留编辑，离开会话即丢弃 |
+| 光照 | 场景无光照资产时动态生成 SkyAtmosphere、方向光与实时 SkyLight；地形用 `BasicShapeMaterial` 的 Color 参数着色，保持灰盒可读性 |
+| 冒烟 | `-BTBWorldSmoke`：初始 49 列 → 东移 8 列（旧列卸载、新列装载）→ 挖一格 → 西移 8 列卸载 → 返回；断言编辑值、列 Actor 回归、`generatedColumns` 不增加，并输出报告 |
+| 边界 | 建筑/敌人/据点装载、磁盘持久化、正式地形材质与 Unity 运行时对照未做；地形是高度场，不支持洞穴/悬垂；编辑只改表层单元 |
+
+验证：`BTB.*` 52/52 Success；世界冒烟 `passed=true`（49 列、编辑 1→0 并在卸载重载后保留，编辑列 generation serial 不变）。证据见 [P3 世界归档](Results/2026-12-03-p3-world/index.md)。

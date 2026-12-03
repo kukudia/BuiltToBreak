@@ -156,6 +156,19 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 
 实测：5 个货仓、1 台采集机、2 个特殊部件交付、84 金币吸附、返航写盘成功、二次写盘仍为 2 个特殊部件。限制：采集机是无避障灰盒，没有货舱 UI、据点残骸和维修 Bot；Unity 运行时对照待做。
 
+## P3 探索世界冒烟
+
+```powershell
+./Tools/Migration/run-p3-world.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p3-world.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
+```
+
+脚本编译后以 `L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode` 启动 `-BTBWorldSmoke`。`ABTBWorldStage` 先同步生成 49 列体素地形（8×8×24 格/列、2 m 格、半径 3、卸载 5）并生成 Finch；随后向东移 8 列触发卸载/装载，挖掉一格，再向西移 8 列卸载，最后回到编辑点验证编辑仍在且生成列数不增加。`-Render` 会以 DX12 1280×720 保存截图。
+
+报告默认写入 `Saved/BTBWorld/world-smoke-*.json`，可用 `-WorldReport=` 覆盖；日志在 `Saved/Logs/P3World-*.log`。关键字段：`loadedColumns`、`generatedColumns`、`columnActors`、`generatedAtStart/Move/BeforeReturn`、`editBefore/editAfter`。判定依据为退出码 0、`passed=true` 和日志 `BTBWorldSmoke: PASS`。
+
+实测：初始 49 列；东移后生成 91 列、旧列卸载、新列 49 列；编辑 `1→0`；西移卸载、返回后编辑仍为 0、49 列重新装载，编辑列 generation serial 不变（回程流送可合法生成远列）。截图见 `Saved/BTBWorld/`（gitignored）。限制：地形是高度场，不支持洞穴/悬垂；建筑、敌人和正式材质未接；编辑只改表层一格。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。
@@ -164,3 +177,4 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 4. 所有性能数字是灰盒资产；正式资产、PSO、流式和打包会改变帧时与加载时间。
 5. 音频验收只到“总线 + SFX + 限流”，P3 的 ≤1.5 ms / ≤64 voice / 丢弃率与清权审计未做；当前每次 SFX 播放创建一个 procedural wave，P3 满编前需要池化以消除稳态 UObject 分配。
 6. 回收冒烟用固定 `SalvageFinch` 与两个 authored 特殊部件控制随机性；正式运行时仍按 8%/30% 掷骰，建筑/据点残骸与死亡清仓尚未接世界层。
+7. 探索世界是灰盒高度场，不支持洞穴/悬垂；建筑、敌人、正式地形材质与磁盘持久化未接，编辑只改表层一格。

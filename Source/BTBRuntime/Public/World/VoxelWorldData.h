@@ -1,5 +1,4 @@
-// Ports Unity's VoxelWorldData finite world: deterministic generation, sparse material edits and a baseline
-// fingerprint used to reject stale session edits.
+// Ports Unity's VoxelWorldData finite world in UE axes: X/Y are horizontal, Z is height.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -19,10 +18,10 @@ enum class EVoxelMaterial : uint8
 struct BTBRUNTIME_API FTerrainNoise
 {
     float OffsetX = 0.0f;
-    float OffsetZ = 0.0f;
+    float OffsetY = 0.0f;
 
     static FTerrainNoise FromSeed(int32 Seed);
-    int32 SurfaceHeight(int32 X, int32 Z, int32 MaximumHeight) const;
+    int32 SurfaceHeight(int32 X, int32 Y, int32 MaximumHeight) const;
 };
 
 struct BTBRUNTIME_API FVoxelWorldData
@@ -34,8 +33,7 @@ struct BTBRUNTIME_API FVoxelWorldData
 
     // Empty volumes are used by gameplay edits and tests; generation enforces the authored 16..128 ranges.
     bool InitializeEmpty(FIntVector Dimensions, FString& OutError);
-    bool Generate(FIntVector Dimensions, int32 Seed, FString& OutError);
-    bool IsValid() const;
+    bool Generate(FIntVector Dimensions, int32 Seed, FString& OutError);    bool IsValid() const;
     bool Contains(FIntVector Cell) const;
     uint8 Get(FIntVector Cell) const;
     // Returns false for out-of-range cells, materials above Metal, or a no-op write.

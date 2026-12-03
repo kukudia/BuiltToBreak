@@ -33,7 +33,7 @@ bool FBTBVoxelDataTest::RunTest(const FString& Parameters)
     FString Error;
     FVoxelWorldData World;
     TestFalse(TEXT("Too-small dimensions are rejected"), World.Generate(FIntVector(8, 16, 8), 7, Error));
-    TestFalse(TEXT("Too-tall dimensions are rejected"), World.Generate(FIntVector(16, 65, 16), 7, Error));
+    TestFalse(TEXT("Too-tall dimensions are rejected"), World.Generate(FIntVector(16, 16, 65), 7, Error));
     TestTrue(TEXT("A valid world generates"), World.Generate(FIntVector(32, 32, 32), 14721, Error));
     TestTrue(TEXT("The generated world is valid"), World.IsValid());
     TestEqual(TEXT("The cell count matches the volume"), World.GetCellCount(), 32 * 32 * 32);
@@ -46,7 +46,7 @@ bool FBTBVoxelDataTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("The same seed has the same fingerprint"), World.Fingerprint(), Same.Fingerprint());
     TestTrue(TEXT("A different seed changes the fingerprint"), World.Fingerprint() != Other.Fingerprint());
 
-    const FIntVector Cell(4, 30, 4);
+    const FIntVector Cell(4, 4, 30);
     const uint8 Before = World.Get(Cell);
     const int32 SolidBefore = World.SolidCount;
     TestEqual(TEXT("The sample cell starts as air"), Before, static_cast<uint8>(0));
@@ -80,13 +80,13 @@ bool FBTBVoxelEditsTest::RunTest(const FString& Parameters)
     FVoxelWorldData Current;
     TestTrue(TEXT("The edited world generates"), Current.Generate(Size, Seed, Error));
 
-    int32 SurfaceY = Size.Y - 1;
-    while (SurfaceY > 0 && Current.Get(FIntVector(3, SurfaceY, 3)) == 0)
+    int32 SurfaceZ = Size.Z - 1;
+    while (SurfaceZ > 0 && Current.Get(FIntVector(3, 3, SurfaceZ)) == 0)
     {
-        --SurfaceY;
+        --SurfaceZ;
     }
-    const FIntVector Carved(3, SurfaceY, 3);
-    const FIntVector Built(5, 20, 5);
+    const FIntVector Carved(3, 3, SurfaceZ);
+    const FIntVector Built(5, 5, 20);
     const uint8 CarvedBefore = Current.Get(Carved);
     TestTrue(TEXT("Carve a cell"), Current.Set(Carved, static_cast<uint8>(EVoxelMaterial::Air)));
     TestTrue(TEXT("Build a metal cell"), Current.Set(Built, static_cast<uint8>(EVoxelMaterial::Metal)));
@@ -159,6 +159,10 @@ bool FBTBWorldStreamingTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The center column is in bounds"), Session.IsColumnInBounds(FIntVector(0, 0, 0)));
     TestTrue(TEXT("A far column is out of bounds"),
         !Session.IsColumnInBounds(FIntVector(Settings.WorldRadiusInChunks + 1, 0, 0)));
+    // UE axes: X and Y are horizontal, so world-to-column keeps the same two axes.
+    TestTrue(TEXT("World X maps to column X and world Y to column Y"),
+        Session.WorldToColumn(FVector(Settings.GetColumnSpanCm() * 1.5f, -Settings.GetColumnSpanCm() * 0.5f, 900.0f)) ==
+            FIntVector(1, -1, 0));
 
     FRegionStreaming Streaming(Session, Settings);
     double Now = 0.0;
@@ -174,11 +178,13 @@ bool FBTBWorldStreamingTest::RunTest(const FString& Parameters)
         Session.HasColumn(FIntVector(Settings.LoadRadius + 1, 0, 0)));
 
     // In-session edit retention: modify, unload, reload, verify.
-    const FIntVector WorldCell(1, 10, 1);
+    const FIntVector WorldCell(1, 1, 10);
     const uint8 Before = Session.GetCell(WorldCell);
     TestTrue(TEXT("A terrain edit succeeds"), Session.SetCell(WorldCell, static_cast<uint8>(EVoxelMaterial::Metal)));
     TestEqual(TEXT("The edit is visible"), Session.GetCell(WorldCell), static_cast<uint8>(EVoxelMaterial::Metal));
     const int32 GeneratedBefore = Session.GetGeneratedColumnCount();
+    const int32 CenterGeneration = Session.GetColumnGenerationSerial(FIntVector(0, 0, 0));
+    TestTrue(TEXT("A generated column has a serial"), CenterGeneration > 0);
     TestTrue(TEXT("The center column unloads"), Session.UnloadColumn(FIntVector(0, 0, 0)));
     TestFalse(TEXT("The unloaded column is not present"), Session.HasColumn(FIntVector(0, 0, 0)));
     TestEqual(TEXT("The edited cell is retained while unloaded"), Session.GetCell(WorldCell),
@@ -187,6 +193,8 @@ bool FBTBWorldStreamingTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("The edit survives the reload"), Session.GetCell(WorldCell),
         static_cast<uint8>(EVoxelMaterial::Metal));
     TestEqual(TEXT("Reloading does not regenerate the column"), Session.GetGeneratedColumnCount(), GeneratedBefore);
+    TestEqual(TEXT("Reloading keeps the one-time generation serial"),
+        Session.GetColumnGenerationSerial(FIntVector(0, 0, 0)), CenterGeneration);
 
     // Moving the focus retires distant columns but keeps their data for the return trip.
     const FIntVector FarFocus(10, 0, 0);
