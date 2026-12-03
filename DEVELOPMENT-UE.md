@@ -290,3 +290,44 @@ Source/
 本阶段尚未闭环：Unity 运行时逐项对照、正式资产流式/cook 包加载、P3 的 40 舰 L1 与音频预算、完整输入回放。状态和剩余项见 [P2 状态](Docs/Migration/P2-Status.md)。
 
 编辑器 PIE 退出崩溃已修复：运行时 `USoundSubmix` 曾被音频设备加入 Root Set 且 Outer 是 PIE GameInstance，PIE 清理对 GameInstance 子对象调用 `MarkAsGarbage()` 时触发 `!IsRooted()`。Submix 现挂 transient package、用 `SetParentSubmix` 连接、在 `Deinitialize` 解除 Root；回归测试 `MigrationEditor.PIEExit` 验证 rooted 对象为 0 且 PIE 正常结束。见 [D-25](Docs/Migration/DecisionLog.md)。
+
+## P3 攻城规则核心
+
+P3 先落可自动化的规则层：比赛规则、波次导演、机库规则与双模式流。四者不持有 Actor、不加载关卡；世界层回填快照、执行生成/销毁与场景切换。
+
+```text
+Source/BTBRuntime/
+├── Public/Siege/{SiegeMatch.h, WaveDirector.h, HangarRules.h}
+├── Private/Siege/{SiegeMatch.cpp, WaveDirector.cpp, HangarRules.cpp}
+├── Public/Sim/GameModeFlow.h
+├── Private/Sim/GameModeFlow.cpp
+└── Private/{Siege,Sim}/Tests/*.cpp
+```
+
+```mermaid
+flowchart TD
+    A["FSiegeMatch::BeginNextWave"] --> B["配额：first + (wave-1)×growth，封顶"]
+    B --> C["FWaveDirector::BeginWave → 首舰延迟 5 s"]
+    C --> D["Tick：先结算击毁/消失/孤舱，再按间隔生成"]
+    D --> E["FAttackerSpawnRequest → 世界生成 → RegisterSpawned"]
+    D --> F["FAttackerResolution → 世界销毁 Actor"]
+    B --> G["清空配额与敌机 → 天气目标 → 清波奖励"]
+    G --> H["EnableReturnSettlement ? Returning : Intermission"]
+    H --> I["FPhaseClock 返航时限/停滞判定"]
+    I --> J["CompleteReturn → 待结金币入账"]
+    K["FHangarRules::ValidateHangars"] --> L["数量≤6、直立、净空≥3×2×3 m"]
+    M["FindDeploymentSlot"] --> N["净空/占用/操作状态 → 选槽，不扣金币"]
+    O["FGameModeFlow"] --> P["Building/Choosing/Loading/Exploring/Siege/Returning/Failed"]
+```
+
+[比赛规则](Source/BTBRuntime/Private/Siege/SiegeMatch.cpp) · [波次导演](Source/BTBRuntime/Private/Siege/WaveDirector.cpp) · [机库规则](Source/BTBRuntime/Private/Siege/HangarRules.cpp) · [模式流](Source/BTBRuntime/Private/Sim/GameModeFlow.cpp) · [状态](Docs/Migration/P3-Status.md) · [D-26](Docs/Migration/DecisionLog.md)
+
+实测数据：Finch 装配包围盒 17.9×7.4×17.9 m；MeridianAirworks 的 4 个机库中 2 个重库（内空 20×10×30 m）可容 Finch、2 个升库（12×8×16 m）净空不足；20×10×24 机库外壳 372/309 瓦片、费用 9,280/8,020。波次第 3 波蜂群 8 艘、第 5 波精英 6 艘且击毁奖励 240；返航结算下 3,000 币 → 待结 470 → 返回后 3,470。
+
+```powershell
+./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+结果 42/42 `BTB.*` 成功（新增 `BTB.Siege.Match`、`BTB.Siege.WaveDirector`、`BTB.Siege.Hangar`、`BTB.Sim.GameModeFlow`），构建成功、0 Fail。原始清单见 [P3 规则核心归档](Docs/Migration/Results/2026-12-03-p3-rules/index.md)。
+
+尚未闭环：MeridianSiegeTest 场景、舰队生成/返航飞行、机库外壳实例化与门、Additive 关卡加载/卸载、Unity 运行时逐项对照，以及 40 舰/音频预算/M9/Soak/Trend。P3 出口未签，详见 [P3 状态](Docs/Migration/P3-Status.md)。

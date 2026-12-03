@@ -278,3 +278,24 @@ HUD 的 Canvas 版本保留为历史代码但不再挂载（`HUDClass=AHUD`）�
 | 生命周期 | `Deinitialize` 中若 Submix 仍处于 Root Set 则 `RemoveFromRoot()`，让下一次 PIE/GC 回收 |
 | 回归 | 新增 `MigrationEditor.PIEExit`：真实 PIE 启动 → 2 s → 扫描 GameInstance 下 rooted 对象 → 请求结束 PIE；要求 rooted 数 = 0、PIE 正常结束、无崩溃 |
 | 边界 | 不改变 P3 的音频预算/池化；每次 SFX 仍创建一个 procedural wave，P3 再池化 |
+
+## D-26 P3 规则核心与机库部署口径（2026-12-03）
+
+P3 先落可自动化的规则核心，再接场景与表现。四套核心放在 `BTBRuntime`，世界层（`BuiltToBreak`）持有 Actor、关卡与生成，核心只消费快照并发布请求。
+
+| 项 | 决策 |
+|---|---|
+| 分层 | `FSiegeMatch`/`FWaveDirector`/`FHangarRules`/`FGameModeFlow` 不依赖 UWorld；世界层回填 `FAttackerSnapshot`、执行生成/销毁、加载关卡 |
+| 随机 | 用 `FRandomStream(SpawnSeed=14741)` 取代 `System.Random`。两者序列不同，因此跨引擎对照只比时序/数量/奖励，不逐值比较随机数 |
+| 结算 | 击毁即时发奖；开启返航结算后改为待结，`CompleteReturn` 只入账一次；清波奖励跟随同一规则 |
+| 孤舱退场 | 仅“有船体、只剩驾驶舱、无推进/武器”的敌舰，2 Hz 扫描、2 m 位移窗口、12 s 超时；`0` 关闭。核心发布 `bStranded` 的零奖励 `FAttackerResolution` 供世界销毁 Actor；Unity 的 HUD 击杀横幅不触发，保持一致 |
+| 失能清波 | 来袭者与友舰都无可用推进/武器并持续 `disabledGrace`（默认 5 s）后整波无奖励释放；友舰恢复能力则重置窗口 |
+| 机库轴 | `FHangarSize` 保留 Unity 的 width/height/depth 语义；UE 设计网格是 `(X=depth, Y=width, Z=height)`，只经 `FromDesignGrid`/`ToDesignGrid` 转换，禁止在调用点手换轴 |
+| 外壳费用 | 瓦片数 × 4 × 金属单价（`BlockMaterialCatalog` metal `coinsPerCell`=5）+ authored 外表面积 × 每平方米装配费；数量上限按 `HangarLimits` 钳制 1–6 |
+| 净空 | 用 `FShipBody::BoundsCm`（碰撞代理，1 m 方块按 90 cm）而非网格尺寸：Finch 17.9×7.4×17.9 m，可进 Meridian 重库（20×10×30 内空），不可进升库（12×8×16） |
+| 部署顺序 | 选槽只做校验与定位，不改金币与编成；世界层生成成功后再 `TrySpend`，失败保持余额与编成（与 `SiegeFleet.DeployAt` 顺序一致） |
+| 模式流 | 把 `GameModeController` 的协程拆成显式通知：`Select` → `NotifyLoadSucceeded/Failed` → `Returning` → `NotifyReturnFinished`；探索返回委托世界 play-end，`NotifyExplorationEnded` 才进入返航；单场景计数 0/1 由核心断言 |
+| 夹具 | 新增 `Fixtures/MeridianHangars.json`，从 Unity `MeridianAirworks.json` 的 4 个 `Hangars/Hangar` 方块提取尺寸与入口，作为净空与泊位样板 |
+| 边界 | 本轮不含 Meridian 场景、舰队生成/返航飞行、机库外壳实例化、Additive 关卡加载、40 舰/音频/M9/Soak |
+
+验证：`./Tools/CI/verify.ps1` 42/42 `BTB.*` 成功；证据见 [P3 规则核心归档](Results/2026-12-03-p3-rules/index.md)。
