@@ -1,0 +1,40 @@
+﻿{
+    "schemaVersion":  1,
+    "tool":  "BTBSoak",
+    "minutes":  15,
+    "ships":  20,
+    "turrets":  80,
+    "scheduledSeconds":  900,
+    "measuredSeconds":  878.9,
+    "memorySamples":  878,
+    "physical":  {
+                     "startMB":  2795.94,
+                     "endMB":  383.5,
+                     "peakMB":  2800.51,
+                     "growthMB":  -2412.44,
+                     "limitMB":  139.8,
+                     "slopeMBPerMinute":  -139.566
+                 },
+    "vram":  {
+                 "startMB":  628.45,
+                 "endMB":  698.01,
+                 "peakMB":  698.01,
+                 "growthMB":  69.56,
+                 "limitMB":  200,
+                 "slopeMBPerMinute":  4.3
+             },
+    "objects":  {
+                    "start":  59172,
+                    "end":  59172,
+                    "peak":  59172,
+                    "growth":  0,
+                    "limit":  5917,
+                    "slopePerMinute":  0
+                },
+    "shots":  144880,
+    "hits":  144880,
+    "report":  "D:\\git_projects\\UE\\BuiltToBreak\\Saved\\BTBBench\\soak-engagement.json",
+    "memCsv":  "D:\\git_projects\\UE\\BuiltToBreak\\Saved\\BTBBench\\soak-mem.csv",
+    "log":  "",
+    "passed":  true
+}

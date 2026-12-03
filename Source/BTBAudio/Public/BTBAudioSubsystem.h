@@ -42,6 +42,17 @@ public:
     const BTB::Audio::FVoiceLimiter& GetVoiceLimiter() const { return Limiter; }
     const BTB::Audio::FCombatMixer& GetMixer() const { return Mixer; }
 
+    // P3 audit counters. Disabled by default so normal play pays no extra timing cost.
+    void SetAuditEnabled(bool bEnabled);
+    bool IsAuditEnabled() const { return bAuditEnabled; }
+    int32 GetPeakActiveVoices() const { return PeakActiveVoices; }
+    int32 GetPeakVirtualVoices() const { return PeakVirtualVoices; }
+    int32 GetCulledCount() const { return CulledCount; }
+    int32 GetAuditCallCount() const { return AuditCalls; }
+    double GetAuditTotalMs() const { return AuditTotalMs; }
+    double GetAuditMaxMs() const { return AuditMaxMs; }
+    void ResetAudit();
+
 private:
     struct FPlayback
     {
@@ -53,6 +64,7 @@ private:
     void EnsureBuses();
     void ApplyBusGains();
     double NowSeconds() const;
+    void RecordAudit(double StartSeconds);
     class USoundSubmix* GetSubmixForCategory(BTB::Audio::EAudioCategory Category) const;
 
     BTB::Audio::FVoiceLimiter Limiter;
@@ -70,4 +82,11 @@ private:
     TArray<FPlayback> Playbacks;
     bool bBusesBuilt = false;
     int32 PlayedCount = 0;
+    bool bAuditEnabled = false;
+    int32 PeakActiveVoices = 0;
+    int32 PeakVirtualVoices = 0;
+    int32 CulledCount = 0;
+    int32 AuditCalls = 0;
+    double AuditTotalMs = 0.0;
+    double AuditMaxMs = 0.0;
 };

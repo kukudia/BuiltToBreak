@@ -25,11 +25,13 @@ bool FBTBAudioMixTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("The ninth turret voice is dropped"), Limiter.Request(EAudioCategory::Turret, 0.2f, 0.0), INDEX_NONE);
     TestEqual(TEXT("The dropped voice is virtualized"), Limiter.GetVirtualCount(), 1);
     TestEqual(TEXT("The drop counter increments"), Limiter.GetDroppedCount(), 1);
+    TestEqual(TEXT("Virtualization is not a hard drop"), Limiter.GetHardDropCount(), 0);
 
     const int32 HighId = Limiter.Request(EAudioCategory::Turret, 0.9f, 0.01);
     TestTrue(TEXT("A higher-priority voice preempts a low one"), HighId != INDEX_NONE);
     TestEqual(TEXT("The cap still holds after preemption"), Limiter.GetActiveCount(), 8);
     TestEqual(TEXT("The evicted voice counts as dropped"), Limiter.GetDroppedCount(), 2);
+    TestEqual(TEXT("Preemption is not a hard drop"), Limiter.GetHardDropCount(), 0);
 
     for (const int32 Id : Ids)
     {
@@ -60,6 +62,7 @@ bool FBTBAudioMixTest::RunTest(const FString& Parameters)
     Limiter.SetLimits(Muted);
     TestEqual(TEXT("A zero category cap drops the request"),
         Limiter.Request(EAudioCategory::UI, 1.0f, 0.0), INDEX_NONE);
+    TestEqual(TEXT("A disabled category is a hard drop"), Limiter.GetHardDropCount(), 1);
 
     TestEqual(TEXT("Turret maps to the SFX bus"), GetBusForCategory(EAudioCategory::Turret), EAudioBus::SFX);
     TestEqual(TEXT("Hit maps to the SFX bus"), GetBusForCategory(EAudioCategory::Hit), EAudioBus::SFX);

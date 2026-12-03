@@ -175,12 +175,48 @@ double UBTBAudioSubsystem::NowSeconds() const
     return FPlatformTime::Seconds();
 }
 
+void UBTBAudioSubsystem::SetAuditEnabled(bool bEnabled)
+{
+    bAuditEnabled = bEnabled;
+    if (bEnabled)
+    {
+        ResetAudit();
+    }
+}
+
+void UBTBAudioSubsystem::ResetAudit()
+{
+    PeakActiveVoices = Limiter.GetActiveCount();
+    PeakVirtualVoices = Limiter.GetVirtualCount();
+    CulledCount = 0;
+    AuditCalls = 0;
+    AuditTotalMs = 0.0;
+    AuditMaxMs = 0.0;
+}
+
+void UBTBAudioSubsystem::RecordAudit(double StartSeconds)
+{
+    if (!bAuditEnabled)
+    {
+        return;
+    }
+    const double ElapsedMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
+    ++AuditCalls;
+    AuditTotalMs += ElapsedMs;
+    AuditMaxMs = FMath::Max(AuditMaxMs, ElapsedMs);
+    PeakActiveVoices = FMath::Max(PeakActiveVoices, Limiter.GetActiveCount());
+    PeakVirtualVoices = FMath::Max(PeakVirtualVoices, Limiter.GetVirtualCount());
+}
+
 bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Location, bool b2D, float Volume)
 {
+    const double AuditStart = bAuditEnabled ? FPlatformTime::Seconds() : 0.0;
     const int32 SfxIndex = static_cast<int32>(Sfx);
     if (!SynthWaves.IsValidIndex(SfxIndex) || SynthWaves[SfxIndex].Samples.IsEmpty() ||
         Playbacks.Num() >= MaxLivePlaybacks)
     {
+        ++CulledCount;
+        RecordAudit(AuditStart);
         return false;
     }
     EnsureBuses();
@@ -189,6 +225,7 @@ bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Locatio
     const int32 VoiceId = Limiter.Request(Category, PriorityFor(Sfx), Now);
     if (VoiceId == INDEX_NONE)
     {
+        RecordAudit(AuditStart);
         return false;
     }
     // Stop is asynchronous. A wave belongs to one playback so the mixer can finish
@@ -213,9 +250,11 @@ bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Locatio
     if (!Component)
     {
         // Short 3D sounds outside every listener's attenuation range are culled by design.
+        ++CulledCount;
         UE_LOG(LogBTBAudio, Verbose, TEXT("BTBAudio skipped %s at %s (out of range or no device)"),
             BTB::Audio::FSynth::GetName(Sfx), *Location.ToCompactString());
         Limiter.Release(VoiceId);
+        RecordAudit(AuditStart);
         return false;
     }
 
@@ -227,6 +266,7 @@ bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Locatio
             BTB::Audio::FSynth::GetName(Sfx), VoiceId, Limiter.GetActiveCount(), Limiter.GetVirtualCount(),
             Limiter.GetDroppedCount());
     }
+    RecordAudit(AuditStart);
     return true;
 }
 
@@ -259,6 +299,11 @@ void UBTBAudioSubsystem::Tick(float DeltaTime)
         }
     }
     Limiter.Update(Now, 2.0f, 0.0f);
+    if (bAuditEnabled)
+    {
+        PeakActiveVoices = FMath::Max(PeakActiveVoices, Limiter.GetActiveCount());
+        PeakVirtualVoices = FMath::Max(PeakVirtualVoices, Limiter.GetVirtualCount());
+    }
 }
 
 TStatId UBTBAudioSubsystem::GetStatId() const

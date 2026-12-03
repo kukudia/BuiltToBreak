@@ -49,6 +49,11 @@ float FVoiceLimiter::GetDropRate() const
     return Requests > 0 ? static_cast<float>(Dropped) / static_cast<float>(Requests) : 0.0f;
 }
 
+float FVoiceLimiter::GetHardDropRate() const
+{
+    return Requests > 0 ? static_cast<float>(GetHardDropCount()) / static_cast<float>(Requests) : 0.0f;
+}
+
 int32 FVoiceLimiter::FindLowestPriorityInCategory(EAudioCategory Category) const
 {
     int32 BestIndex = INDEX_NONE;
@@ -99,10 +104,12 @@ int32 FVoiceLimiter::Request(EAudioCategory Category, float Priority, double Now
         {
             Active.RemoveAt(Weakest);
             ++Dropped;
+            ++Preempted;
         }
         else
         {
             ++Dropped;
+            ++Virtualized;
             Virtual.Add({Category, Priority, NowSeconds});
             return INDEX_NONE;
         }
@@ -115,10 +122,12 @@ int32 FVoiceLimiter::Request(EAudioCategory Category, float Priority, double Now
         {
             Active.RemoveAt(Weakest);
             ++Dropped;
+            ++Preempted;
         }
         else
         {
             ++Dropped;
+            ++Virtualized;
             Virtual.Add({Category, Priority, NowSeconds});
             return INDEX_NONE;
         }

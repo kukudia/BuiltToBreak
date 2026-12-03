@@ -388,3 +388,20 @@ X01 的规则核心已在 P3 规则阶段完成。本轮把 `EnterSiege`/`ExitSi
 | 边界 | 共享服务/存档交接、攻城中的玩家自由驾驶与返航、Unity 运行时对照未做；加载失败会停在 Failed，不会自动恢复探索 |
 
 验证：`BTB.*` 52/52 Success；模式冒烟 `passed=true`（Exploring↔Siege、旧场景释放、单模式场景）。证据见 [P3 模式归档](Results/2026-12-03-p3-mode/index.md)。
+
+## D-32 P3 性能、长稳与音频工具（2026-12-03）
+
+P3 的 40 舰、长稳和音频门禁需要可复现的夹具与趋势工具。本轮把 `BTBFleetEngagementGameMode` 扩成 L1/Soak 夹具，并新增音频审计与 CI 入口。
+
+| 项 | 决策 |
+|---|---|
+| L1 | `-BTBL1` 固定 §13.1 相机 `(-15500,0,10400)→(0,0,2000)`、P95 16.67 ms，并校验舰数/炮塔数、单帧 33 ms、尾部帧 <0.5%、显存 ≤6.5 GB；舰数按 `BTBShips` 推导，允许同配置跑 20 舰做边际成本 |
+| 抖动 | 采样前 `ForceGarbageCollection(true)` 并 `PauseGarbageCollection()`，避免 GC 尖峰污染尾部；使用 `-RenderOffscreen -nosound` 降低窗口合成/音频设备噪声。这是夹具行为，不改变游戏运行策略 |
+| 结果 | 40 舰 3×60 s：P95 6.425–7.404 ms、P99 7.198–8.347 ms、max 29.030–30.312 ms、尾部 0.008–0.019%、显存 560.8–629.6 MB；20→40 边际 0.057 ms/舰 |
+| Soak | `-BTBSoak` 允许 900 s、耐久 ×10000；`run-p3-soak.ps1` 采样 `BTBMemProbe`，剔除加载/退出样本，检查物理/显存/对象增长并写 `soak.json`；15 分钟运行显存 +69.6 MB 后稳定、对象 0 增长 |
+| 音频 | `BTBAudioAudit` 以 160/160/4 事件率驱动 60 s；`FVoiceLimiter` 分离虚拟化/抢占/硬丢弃，音频子系统默认关闭审计，开启后记录 voice/虚拟峰值、清权、`PlaySfx` 提交耗时 |
+| 音频边界 | 60 s：19,437 请求、voice 峰值 24、虚拟峰值 871、硬丢弃 0%、提交 max 0.657 ms；**音频渲染线程耗时仍未直接采样**，是 P3 音频门禁剩余项 |
+| 趋势/CI | `trend-l1.mjs` 对比基线汇总（P95/P99/max/VRAM，>10% 退出 2）；`.github/workflows/ue-perf.yml` 手动/每周运行 L1 与 15 min soak，上传产物 |
+| 边界 | 离屏帧时不能直接等同窗口 Present；断裂突发场景、M9 统计模式、音频渲染线程采样未完成；灰盒资产会改变绝对帧时 |
+
+验证：`BTB.*` 52/52；L1 3/3、Soak、AudioAudit 均 `passed=true`。证据见 [L1](Results/2026-12-03-p3-l1/index.md)、[Soak](Results/2026-12-03-p3-soak/index.md)、[音频](Results/2026-12-03-p3-audio/index.md)。

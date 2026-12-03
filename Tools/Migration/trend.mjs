@@ -23,14 +23,20 @@ function collect(dir, out = []) {
 function load(path) {
   // Strip a UTF-8 BOM written by some Windows tooling.
   const data = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
-  const p95 = data.worldTickIntervalMs?.p95 ?? null;
+  // L1 and soak runs have dedicated comparison tools; do not bucket their raw rounds as ad-hoc trend entries.
+  if (data.l1 || data.soak) return null;
+  const p95 = data.frameIntervalMs?.p95 ?? data.worldTickIntervalMs?.p95 ?? null;
   return {
     path,
-    scenario: data.scenario ?? 'unknown',
+    scenario: data.scenario ?? data.tool ?? 'unknown',
     ships: data.ships ?? 0,
-    gpu: data.gpuFrameMs ?? null,
+    gpu: typeof data.gpuFrameMs === 'number' ? data.gpuFrameMs : data.gpuFrameMs?.p95 ?? null,
     vram: data.vramMB ?? null,
     frameP95: p95,
+    worst: data.worstFrameMs ?? null,
+    tail: data.overBudgetFraction ?? null,
+    pilot: data.pilotWorkMs?.p95 ?? null,
+    turret: data.turretWorkMs?.p95 ?? null,
     assembly: data.totalAssemblyMs ?? null,
     queryMs: data.totalQueryMs ?? null,
     engine: data.engine ?? '',
@@ -48,6 +54,7 @@ function main() {
     } catch {
       continue;
     }
+    if (!entry) continue;
     const key = `${entry.scenario}/${entry.ships}`;
     const bucket = groups.get(key) ?? [];
     bucket.push({ ...entry, mtime: statSync(file).mtimeMs });
@@ -67,6 +74,10 @@ function main() {
     const metrics = [
       ['gpu', 'gpu'],
       ['frameP95', 'frameP95'],
+      ['worst', 'worst'],
+      ['tail', 'tail'],
+      ['pilotP95', 'pilot'],
+      ['turretP95', 'turret'],
       ['assembly', 'assembly'],
       ['query', 'queryMs'],
     ];

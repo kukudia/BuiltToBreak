@@ -195,6 +195,32 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 
 实测：起始 Exploring → Siege（探索 Stage 无效、攻城 Stage 有效、模式场景 1）→ 返回 Exploring（新世界与玩家有效、攻城 Stage/流送层为空、旧弱引用失效）。限制：未接共享服务/存档交接，攻城中的玩家自由驾驶与返航仍属后续工作。
 
+## P3 L1 40 舰满编
+
+```powershell
+./Tools/Migration/run-p3-l1.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p3-l1.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -ShipsPerTeam 10 -Runs 1
+node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-summary.json Saved/BTBBench/L1-40-summary.json 10
+```
+
+`-BTBL1` 固定 §13.1 相机与 P95 16.67 ms，并校验 40 舰/160 炮塔、单帧 33 ms、尾部帧 <0.5%、显存 ≤6.5 GB。脚本连续 3 轮写 `Saved/BTBBench/L1-40-summary.json`；`-ShipsPerTeam 10` 用同一配置跑 20 舰做边际成本。实测 40 舰 P95 6.425–7.404 ms、max 29.030–30.312 ms、尾部 0.008–0.019%、显存 560.8–629.6 MB，边际 0.057 ms/舰。限制：`-RenderOffscreen` 帧时不等同窗口 Present，灰盒资产未覆盖正式材质/PSO。
+
+## P3 15 分钟长稳
+
+```powershell
+./Tools/Migration/run-p3-soak.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Minutes 15
+```
+
+`-BTBSoak` 允许 900 s、耐久 ×10000；脚本以 `BTBMemProbe` 1 s 采样，剔除加载/退出窗口后计算物理/显存/对象增长并写 `Saved/BTBBench/soak.json`。实测稳态 878.9 s、显存 +69.6 MB 后稳定、UObject 0 增长、开火/命中 144,880。`-ExistingMemCsv`/`-ExistingReport` 可对已归档样本重算。限制：20 舰负载、1 s 采样间隔、物理内存受 Windows 工作集回收影响。
+
+## P3 音频预算
+
+```powershell
+./Tools/Migration/run-p3-audio.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+`BTBAudioAudit` 以炮塔 160/s、命中 160/s、爆炸 4/s 驱动 60 s，报告 voice 峰值、虚拟峰值、硬丢弃率与 `PlaySfx` game-thread 提交耗时。实测 19,437 请求、voice 峰值 24、虚拟峰值 871、硬丢弃 0%、提交 max 0.657 ms。限制：音频渲染线程耗时仍由引擎 mixer 持有，当前未直接采样。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。
@@ -206,3 +232,6 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 7. 探索世界是灰盒高度场，不支持洞穴/悬垂；建筑、敌人、正式地形材质与磁盘持久化未接，编辑只改表层一格。
 8. 天气冒烟用 1 s 预警和 2 s 事件缩短等待；陨石不结算伤害，龙卷只有简化风力，正式 VFX/音效与 Unity 对照未做。
 9. 模式冒烟验证切换、释放与返回，但不覆盖共享服务/存档交接、攻城内自由驾驶与失败恢复 UI。
+10. L1 使用 `-RenderOffscreen`；它证明 DX12 渲染负载，但绝对帧时不能直接等同窗口 Present。
+11. 长稳是 20 舰、1 s 采样；物理内存受 Windows 工作集回收影响，趋势以对象数与显存为主。
+12. 音频审计只覆盖 voice/丢弃/game-thread 提交，音频渲染线程耗时仍未直接采样。

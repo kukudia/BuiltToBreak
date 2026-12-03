@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"tool": "BTBAudioAudit",
+	"passed": true,
+	"durationSeconds": 60.00040148809785,
+	"emitted": 19437,
+	"requests": 19437,
+	"peakActiveVoices": 24,
+	"peakVirtualVoices": 871,
+	"virtualized": 14793,
+	"preempted": 0,
+	"hardDrops": 0,
+	"hardDropRate": 0,
+	"culled": 0,
+	"gameThreadCalls": 19437,
+	"gameThreadAverageMs": 0.028164184962230596,
+	"gameThreadMaxMs": 0.65699964761734009,
+	"audioThreadBudgetMs": 1.5,
+	"audioThreadNote": "Audio render-thread time is owned by the engine mixer; this run bounds the game-thread SFX submission path."
+}

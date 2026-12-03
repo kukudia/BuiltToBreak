@@ -57,7 +57,13 @@ public:
     int32 GetVirtualCount() const;
     int32 GetDroppedCount() const { return Dropped; }
     int32 GetRequestCount() const { return Requests; }
+    // Sub-counts of Dropped: virtualized voices are LOD, preempted voices were replaced by a higher priority.
+    int32 GetVirtualizedCount() const { return Virtualized; }
+    int32 GetPreemptedCount() const { return Preempted; }
+    // Hard drops exclude virtualization/preemption, matching the P3 steady-state drop gate.
+    int32 GetHardDropCount() const { return FMath::Max(0, Dropped - Virtualized - Preempted); }
     float GetDropRate() const;
+    float GetHardDropRate() const;
 
 private:
     struct FVoice
@@ -83,6 +89,8 @@ private:
     int32 NextId = 1;
     int32 Requests = 0;
     int32 Dropped = 0;
+    int32 Virtualized = 0;
+    int32 Preempted = 0;
 };
 
 class BTBRUNTIME_API FCombatMixer
