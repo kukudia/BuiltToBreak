@@ -30,7 +30,7 @@ const FStatDefinition Definitions[StatCount] = {
     {TEXT("BTB.Assembly.Fragments"), true},
 };
 
-double Values[StatCount] = {};
+double CounterValues[StatCount] = {};
 
 bool IsValid(EStat Stat)
 {
@@ -62,7 +62,7 @@ void FStatChannel::SetNumber(EStat Stat, double Value)
 {
     if (IsValid(Stat) && FMath::IsFinite(Value))
     {
-        Values[static_cast<int32>(Stat)] = Value;
+        CounterValues[static_cast<int32>(Stat)] = Value;
     }
 }
 
@@ -70,23 +70,23 @@ void FStatChannel::Add(EStat Stat, double Delta)
 {
     if (IsValid(Stat) && FMath::IsFinite(Delta))
     {
-        Values[static_cast<int32>(Stat)] += Delta;
+        CounterValues[static_cast<int32>(Stat)] += Delta;
     }
 }
 
 int64 FStatChannel::GetInteger(EStat Stat)
 {
-    return IsValid(Stat) ? static_cast<int64>(Values[static_cast<int32>(Stat)]) : 0;
+    return IsValid(Stat) ? static_cast<int64>(CounterValues[static_cast<int32>(Stat)]) : 0;
 }
 
 double FStatChannel::GetNumber(EStat Stat)
 {
-    return IsValid(Stat) ? Values[static_cast<int32>(Stat)] : 0.0;
+    return IsValid(Stat) ? CounterValues[static_cast<int32>(Stat)] : 0.0;
 }
 
 void FStatChannel::Reset()
 {
-    for (double& Value : Values)
+    for (double& Value : CounterValues)
     {
         Value = 0.0;
     }
@@ -115,11 +115,11 @@ FString FStatChannel::ToCsv()
         const FStatDefinition& Definition = Definitions[Index];
         if (Definition.bInteger)
         {
-            Csv += FString::Printf(TEXT("%s,int,%lld\n"), Definition.Name, static_cast<int64>(Values[Index]));
+            Csv += FString::Printf(TEXT("%s,int,%lld\n"), Definition.Name, static_cast<int64>(CounterValues[Index]));
         }
         else
         {
-            Csv += FString::Printf(TEXT("%s,float,%.3f\n"), Definition.Name, Values[Index]);
+            Csv += FString::Printf(TEXT("%s,float,%.3f\n"), Definition.Name, CounterValues[Index]);
         }
     }
     return Csv;
