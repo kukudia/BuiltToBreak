@@ -1,0 +1,72 @@
+// Workshop input and HUD owner. It translates keyboard/mouse into build-core intents; it never edits
+// the construct or the file system directly.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "BTBBuildPlayerController.generated.h"
+
+class ABTBBuildGameMode;
+class ABTBBuildStage;
+class UBTBBuildWidget;
+
+UCLASS()
+class BUILTTOBREAK_API ABTBBuildPlayerController : public APlayerController
+{
+    GENERATED_BODY()
+
+public:
+    virtual void BeginPlay() override;
+    virtual void PlayerTick(float DeltaSeconds) override;
+    virtual void SetupInputComponent() override;
+
+    UBTBBuildWidget* GetBuildWidget() const { return BuildWidget; }
+
+private:
+    void EnsureWidget();
+    ABTBBuildGameMode* GetBuildMode() const;
+    ABTBBuildStage* GetStage() const;
+    void ShowError(const FString& Error);
+
+    UFUNCTION()
+    void HandleIntent(FName Intent, FString Value, int32 Index);
+
+    void PlaceOrSelect();
+    void DeleteBlock();
+    void UndoKey();
+    void RedoKey();
+    void SaveKey();
+    void RotatePendingKey();
+    void ToggleDebugKey();
+    void ExitWorkshop();
+    void UseHotbar(int32 Index);
+    void UpdateNavigation(float DeltaSeconds);
+    bool IsEditingWorld() const;
+
+    bool GetCursorRay(FVector& OutOrigin, FVector& OutDirection) const;
+    void UpdateCamera(float DeltaSeconds);
+    void UpdateGhostPreview();
+    void ManipulateSelection();
+    void FocusCamera();
+    static FVector NearestWorldAxis(float YawDegrees);
+
+    UPROPERTY()
+    TObjectPtr<UBTBBuildWidget> BuildWidget;
+
+    float CameraYaw = -45.0f;
+    float CameraPitch = -20.0f;
+    bool bFocusedConstruct = false;
+    bool bConfiguredPawn = false;
+    bool bNavigating = false;
+    bool bNavigationBlocked = false;
+    double NavigationPressedAt = -1.0;
+
+    UPROPERTY(EditDefaultsOnly, Category="Workshop|Navigation", meta=(ClampMin="0", Units="s"))
+    float NavigationHoldSeconds = 0.18f;
+
+    UPROPERTY(EditDefaultsOnly, Category="Workshop|Navigation", meta=(ClampMin="0"))
+    float FreeFlySpeedCmPerSecond = 1000.0f;
+
+    UPROPERTY(EditDefaultsOnly, Category="Workshop|Navigation", meta=(ClampMin="1"))
+    float SprintMultiplier = 2.0f;
+};

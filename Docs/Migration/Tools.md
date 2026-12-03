@@ -245,6 +245,22 @@ node Tools/Migration/parity-check.mjs
 
 探索世界生成 4 艘真实 Finch 远巡逻队（出生点西侧 350 m），按 300/150 m 滞回与 5 Hz 统计路径切换；`-BTBM9Smoke` 验证起始抽象、2 s 位移约 802 cm（10 步）、传送到 120 m 后恢复 tick/物理。实测 `passed=true`。限制：巡逻队不参与战斗，伤害/资源公式由核心对照覆盖。
 
+## 建造工坊冒烟
+
+`ABTBBuildGameMode` 在 `L_BuildWorkshop` 中打开四类构型目标、建造 HUD 与 DrawDebug。`run-build-workshop.ps1` 先构建 Editor，缺少地图时用 `-run=BTBBakeWorkshop` 烘焙，然后以 `/Game/BTB/Maps/L_BuildWorkshop -game -BTBBuildSmoke` 跑脚本：Design 放驾驶舱+方块、撤销/重做、写盘回读；Enemy 放 2×2×2；Building 验证驾驶舱被拒后放方块；Base 放方块；最后验证 Ghost、渲染实例数、HUD 目标文本和 DrawDebug 开关。
+
+```powershell
+./Tools/Migration/run-build-workshop.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-build-workshop.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
+```
+
+- 每次运行在 `Saved/BTBBuild/<GUID>/` 写入独立的构型和 `workshop-smoke.json`。日志位于 `Saved/Logs/BuildWorkshop-*.log`。
+- `BTB.Editor.WorkshopEntry` 在当前 checkout 的 Editor 中按直接开图、主菜单点击两条路径进入 PIE，检查工坊 GameMode、Controller、HUD 和初始工具。
+- headless 下 `-nosound` 使 `feedbackSounds=0` 是预期；`-Render` 会实际创建音频组件并记录非零 `feedbackSounds`。
+- 截图：`LocalArtifacts/BuildWorkshop/workshop.png`（gitignored）。
+- 地图重新生成用 `-Rebake`；会删除并重建 `Content/BTB/Maps/L_BuildWorkshop.umap`。
+- 限制：连接器精确配对/自动朝向、鼠标轴拖拽手柄、foundation/outpost 持久化、Unity 运行时对照未做；见 [建造工坊归档](Results/2026-12-04-build-workshop/index.md)。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。

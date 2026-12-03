@@ -1,4 +1,5 @@
 #include "UI/BTBMainMenuWidget.h"
+#include "Build/BuildLibrary.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "BTBAudioSubsystem.h"
@@ -85,6 +86,8 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
     {
         ScanDesigns(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures"), DesignPaths);
         ScanDesigns(FPaths::ProjectSavedDir() / TEXT("BTBBench"), DesignPaths);
+        const BTB::Build::FBuildLibrary WorkshopLibrary;
+        ScanDesigns(WorkshopLibrary.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign), DesignPaths);
     }
 
     // Only list designs the current catalog can actually assemble. This keeps stale or
@@ -220,6 +223,12 @@ void UBTBMainMenuWidget::HandleResumeClicked()
     OnResumeRequested.Broadcast();
 }
 
+void UBTBMainMenuWidget::HandleWorkshopClicked()
+{
+    PlayUiClick(this);
+    OnWorkshopRequested.Broadcast();
+}
+
 TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
 {
     if (!WidgetTree->RootWidget)
@@ -291,6 +300,11 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         ResumeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleResumeClicked);
         ResumeButton->SetVisibility(ESlateVisibility::Collapsed);
         AddMenuRow(Column, ResumeButton, 10.0f);
+
+        UButton* WorkshopButton = MakeMenuButton(WidgetTree, TEXT("WorkshopButton"), TEXT("BUILD WORKSHOP"),
+            FLinearColor(0.08f, 0.38f, 0.48f, 1.0f), Style.BodyFontSize);
+        WorkshopButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleWorkshopClicked);
+        AddMenuRow(Column, WorkshopButton, 10.0f);
 
         StatusText = MakeMenuText(WidgetTree, TEXT("MenuStatus"), Style.HintFontSize, Style.MutedColor,
             ETextJustify::Center);

@@ -101,8 +101,11 @@ class BTBRUNTIME_API FDesignStore
 public:
     // Both calls publish their output only on success.
     static bool LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, FString& OutError);
-    static bool Load(const FString& Path, const FDesignCatalog& Catalog, FDesignDocument& InOutDesign, FString& OutError);
-    static bool Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design, FString& OutError);
+    // Only the workshop accepts empty drafts. Runtime assembly still requires a nonempty construct.
+    static bool Load(const FString& Path, const FDesignCatalog& Catalog, FDesignDocument& InOutDesign, FString& OutError,
+        bool bAllowEmpty = false);
+    static bool Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design, FString& OutError,
+        bool bAllowEmpty = false);
 
     // P0 fixtures may contain types outside the current P1 catalog. They still share the v1 structural codec.
     static bool DecodeFixture(const FString& Json, FDesignDocument& OutDesign, FString& OutError);

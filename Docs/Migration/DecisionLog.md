@@ -252,7 +252,7 @@ HUD 的 Canvas 版本保留为历史代码但不再挂载（`HUDClass=AHUD`）�
 | 总线 | Master/SFX/UI/Music/Ambience/Voice 六条 `USoundSubmix`，子总线动态连接到 Master |
 | 限流 | `FVoiceLimiter` 默认炮塔 8、爆炸 4、命中 12、UI 4、音乐 2、氛围 3、Voice 4，总 64；按优先级抢占，超额转虚拟态 |
 | 混音 | `FCombatMixer` 由 `CombatIntensity` 压低音乐/氛围并提高 SFX 压缩；总线增益写入 Submix |
-| SFX | 64 槽 `UBTBSynthWave` 池，48 kHz 单声道，5 种确定性合成波形；不引入外部音频资产 |
+| SFX | 64 槽 `UBTBSynthWave` 池，48 kHz 单声道，5 种确定性合成波形（D-38 增至 9 种）；不引入外部音频资产 |
 | 预算 | P2 只验证可用与限流；P3 按 ≤1.5 ms / ≤64 voice / 稳态丢弃 <5% 验收，正式资产须登记 `AssetManifest.csv` |
 
 ## D-24 统一输入帧与运行时断裂语义（2026-12-03）
@@ -480,3 +480,23 @@ M9 核心一致性已通过，但世界层没有真实远端舰队。本轮在�
 | 边界 | 巡逻队不参与战斗，伤害/资源公式由 `BTB.Sim.FleetAbstraction` 对照；探索世界用 300/150 m，600/300 m 由核心测试覆盖 |
 
 验证：`BTB.*` 53/53；M9 world `passed=true`。证据见 [P3 M9 世界归档](Results/2026-12-03-p3-m9-world/index.md)。
+
+## D-38 建造工坊与四类目标（2026-12-04）
+
+Unity `BuildManager` / `SaveManager` 的建造流程原本依赖 Main 场景的相机、面板单例和逐帧加载器。本轮把它拆成独立工坊地图、纯 C++ 核心和 Actor 表现层，便于当前 UE 架构复用与自动化。
+
+| 项 | 决策 |
+|---|---|
+| 分层 | `FBuildWorkshop` / `FBuildLibrary` / `FBuildSession` 不依赖 Actor；`ABTBBuildStage` / `ABTBBuildPlayerController` / `ABTBBuildGameMode` 负责渲染、输入、UI 和音效 |
+| 目录 | `Saved/BTB/Workshop` 下 `Designs/EnemyDesigns/BuildingDesigns/BaseDesigns`，后缀 `.design.json`；空构型写 v1 占位 |
+| 目标切换 | 每类记住最近名称；缺失 Player/Enemy 创建空文件，结构缺失打开空编辑器不落盘；加载失败不替换当前构型 |
+| 编辑 | Place/Delete/Move/Rotate 都先做非变更校验；单驾驶舱；结构禁驾驶舱；每次成功编辑自动写盘 |
+| Ghost | 命中块时按面法线+包络半宽吸附，否则地面半格；范围 15 m、结构 30 m；连接器精确配对和自动朝向后续补 |
+| UI | C++ UMG 页签/库 CRUD/部件/工具/统计/动作计数/DrawDebug；行按钮用 `UBTBBuildEntryButton` 携带 payload |
+| DrawDebug | 网格、范围环、占用盒、连接点法线、选中轴、Ghost 合法性、拒绝原因；统计留在 HUD 防止覆盖 |
+| 音效/特效 | 新增 `BuildPlace/BuildDelete/BuildRotate/BuildError`；放置/删除/移动/旋转触发线框脉冲和地面环 |
+| 地图 | `BTBBakeWorkshop` 生成 `L_BuildWorkshop`；主菜单 BUILD WORKSHOP 进入，Esc 回 `L_FinchPreview` |
+| 结果 | `BTB.*` 55/55；`-BTBBuildSmoke` passed（Design 2 / Enemy 1 / Building 1 / Base 1、驾驶舱拒绝、往返、UI、Ghost）；渲染截图在 `LocalArtifacts/BuildWorkshop/workshop.png` |
+| 边界 | 鼠标轴拖拽、连接器配对/自动朝向、foundation/outpost 持久化、正式美术与 Unity 运行时对照未做 |
+
+验证：`Automation RunTests BTB` 55/55 Success；`./Tools/Migration/run-build-workshop.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render` passed。证据见 [建造工坊归档](Results/2026-12-04-build-workshop/index.md)。

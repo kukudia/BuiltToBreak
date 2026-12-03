@@ -26,6 +26,11 @@ BTB::Audio::EAudioCategory CategoryFor(BTB::Audio::EBTBSfx Sfx)
     case BTB::Audio::EBTBSfx::Explosion: return BTB::Audio::EAudioCategory::Explosion;
     case BTB::Audio::EBTBSfx::UI: return BTB::Audio::EAudioCategory::UI;
     case BTB::Audio::EBTBSfx::Hover: return BTB::Audio::EAudioCategory::Ambience;
+    // Workshop feedback is UI-bus audio so it stays audible while the build HUD owns the cursor.
+    case BTB::Audio::EBTBSfx::BuildPlace:
+    case BTB::Audio::EBTBSfx::BuildDelete:
+    case BTB::Audio::EBTBSfx::BuildRotate:
+    case BTB::Audio::EBTBSfx::BuildError: return BTB::Audio::EAudioCategory::UI;
     default: return BTB::Audio::EAudioCategory::UI;
     }
 }
@@ -37,6 +42,10 @@ float PriorityFor(BTB::Audio::EBTBSfx Sfx)
     case BTB::Audio::EBTBSfx::Explosion: return 1.0f;
     case BTB::Audio::EBTBSfx::Hit: return 0.8f;
     case BTB::Audio::EBTBSfx::UI: return 0.9f;
+    case BTB::Audio::EBTBSfx::BuildPlace:
+    case BTB::Audio::EBTBSfx::BuildDelete:
+    case BTB::Audio::EBTBSfx::BuildRotate:
+    case BTB::Audio::EBTBSfx::BuildError: return 0.85f;
     case BTB::Audio::EBTBSfx::Fire: return 0.6f;
     default: return 0.3f;
     }

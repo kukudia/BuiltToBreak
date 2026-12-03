@@ -12,6 +12,12 @@ enum class EBTBSfx : uint8
     Explosion,
     UI,
     Hover,
+    // Workshop feedback. Kept after the combat/UI set so existing SFX ids stay stable for saved data
+    // and benchmarks.
+    BuildPlace,
+    BuildDelete,
+    BuildRotate,
+    BuildError,
     Count,
 };
 

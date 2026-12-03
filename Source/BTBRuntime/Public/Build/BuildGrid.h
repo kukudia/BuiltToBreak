@@ -16,6 +16,10 @@ struct FPlacedBlock
     FIntVector Dimensions = FIntVector(1, 1, 1);
     FVector CenterCm = FVector::ZeroVector;
     FQuat Rotation = FQuat::Identity;
+    // The gameplay pick ID is local; the persisted ID links data such as cargo and siegeCoreId.
+    FString DesignPartId;
+    TOptional<TArray<Salvage::FCargoItem>> Cargo;
+    TSharedPtr<const FJsonObject> SourceFields;
 };
 
 // Unity BuildPlacementGeometry. Placement, move and rotate share one integer anchor so a turned block keeps
@@ -58,6 +62,9 @@ public:
     // Snaps the requested pose, rejects unknown parts, a second cockpit and overlapping placements.
     bool Place(const FString& PartTypeId, const FVector& RequestedCenterCm, const FQuat& RequestedRotation,
         FString& OutReason);
+    // Same checks as Place without mutating the construct or history. Ghost previews use this.
+    bool ValidatePlacement(const FString& PartTypeId, const FVector& RequestedCenterCm,
+        const FQuat& RequestedRotation, FString& OutReason) const;
     bool Delete(int32 BlockId, FString& OutReason);
     bool Rotate(int32 BlockId, const FQuat& RequestedRotation, FString& OutReason);
     bool Move(int32 BlockId, const FVector& DeltaCm, FString& OutReason);
@@ -88,6 +95,9 @@ private:
     };
 
     const Design::FDesignPartDefinition* FindDefinition(const FString& PartTypeId) const;
+    // Resolves a definition into the exact block Place would commit, including the snapped pose.
+    bool BuildCandidate(const FString& PartTypeId, const FVector& RequestedCenterCm,
+        const FQuat& RequestedRotation, FPlacedBlock& OutBlock, FString& OutReason) const;
     bool IsBlocked(const FPlacedBlock& Candidate, int32 IgnoreBlockId) const;
     void ApplyState(const FAction& Action, bool bBefore);
     void Push(const FAction& Action);
@@ -96,6 +106,7 @@ private:
     const Design::FDesignCatalog* Catalog = nullptr;
     FBuildGeometry Geometry;
     TArray<FPlacedBlock> Blocks;
+    TSharedPtr<const FJsonObject> DesignSourceFields;
     TArray<FAction> UndoStack;
     TArray<FAction> RedoStack;
     int32 NextBlockId = 0;

@@ -1,0 +1,693 @@
+// Translates the workshop's keys and cursor into build-core calls. UI intents and world input share the
+// same target/selection state, so a toolbar click and a keyboard shortcut cannot diverge.
+#include "Build/BTBBuildPlayerController.h"
+
+#include "Build/BTBBuildGameMode.h"
+#include "Build/BTBBuildStage.h"
+#include "Build/BuildWorkshop.h"
+#include "HAL/PlatformTime.h"
+#include "HAL/PlatformMisc.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/SpectatorPawn.h"
+#include "InputCoreTypes.h"
+#include "UI/BTBBuildWidget.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogBTBBuildInput, Log, All);
+
+void ABTBBuildPlayerController::BeginPlay()
+{
+    Super::BeginPlay();
+    // The workshop drives the spectator camera itself; the stock pawn bindings would double the arrows.
+    if (ASpectatorPawn* Spectator = Cast<ASpectatorPawn>(GetPawn()))
+    {
+        Spectator->bAddDefaultMovementBindings = false;
+        if (USphereComponent* Collision = Spectator->GetCollisionComponent())
+        {
+            Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        }
+        if (UStaticMeshComponent* Mesh = Spectator->GetMeshComponent())
+        {
+            Mesh->SetVisibility(false);
+        }
+    }
+    EnsureWidget();
+    if (IsValid(GetPawn()))
+    {
+        const FRotator Current = GetControlRotation();
+        CameraYaw = Current.Yaw;
+        CameraPitch = Current.Pitch;
+    }
+    FocusCamera();
+}
+
+ABTBBuildGameMode* ABTBBuildPlayerController::GetBuildMode() const
+{
+    return GetWorld() ? GetWorld()->GetAuthGameMode<ABTBBuildGameMode>() : nullptr;
+}
+
+ABTBBuildStage* ABTBBuildPlayerController::GetStage() const
+{
+    const ABTBBuildGameMode* Mode = GetBuildMode();
+    return Mode ? Mode->GetStage() : nullptr;
+}
+
+void ABTBBuildPlayerController::EnsureWidget()
+{
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    if (!Mode || !Mode->GetWorkshop() || BuildWidget)
+    {
+        return;
+    }
+    BuildWidget = CreateWidget<UBTBBuildWidget>(this, UBTBBuildWidget::StaticClass());
+    if (!BuildWidget)
+    {
+        return;
+    }
+    BuildWidget->SetWorkshop(Mode->GetWorkshop());
+    BuildWidget->SetStage(Mode->GetStage());
+    BuildWidget->OnIntent.AddDynamic(this, &ABTBBuildPlayerController::HandleIntent);
+    BuildWidget->AddToViewport(0);
+    // Panels stay clickable while empty world areas keep sending clicks to the controller.
+    BuildWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+    BuildWidget->Refresh();
+
+    bShowMouseCursor = true;
+    FInputModeGameAndUI InputMode;
+    InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+    InputMode.SetHideCursorDuringCapture(false);
+    SetInputMode(InputMode);
+}
+
+void ABTBBuildPlayerController::SetupInputComponent()
+{
+    Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABTBBuildPlayerController::PlaceOrSelect);
+    InputComponent->BindKey(EKeys::Delete, IE_Pressed, this, &ABTBBuildPlayerController::DeleteBlock);
+    InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBBuildPlayerController::UndoKey);
+    InputComponent->BindKey(EKeys::Y, IE_Pressed, this, &ABTBBuildPlayerController::RedoKey);
+    InputComponent->BindKey(EKeys::S, IE_Pressed, this, &ABTBBuildPlayerController::SaveKey);
+    InputComponent->BindKey(EKeys::R, IE_Pressed, this, &ABTBBuildPlayerController::RotatePendingKey);
+    InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ABTBBuildPlayerController::ToggleDebugKey);
+    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBBuildPlayerController::ExitWorkshop);
+    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ABTBBuildPlayerController::FocusCamera);
+    const FKey HotbarKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+        EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight };
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(HotbarKeys); ++Index)
+    {
+        FInputKeyBinding Binding(FInputChord(HotbarKeys[Index], false, false, false, false), IE_Pressed);
+        Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &ABTBBuildPlayerController::UseHotbar, Index);
+        InputComponent->KeyBindings.Add(MoveTemp(Binding));
+        FInputKeyBinding AssignBinding(FInputChord(HotbarKeys[Index], true, false, false, false), IE_Pressed);
+        AssignBinding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &ABTBBuildPlayerController::UseHotbar, Index);
+        InputComponent->KeyBindings.Add(MoveTemp(AssignBinding));
+    }
+}
+
+void ABTBBuildPlayerController::PlayerTick(float DeltaSeconds)
+{
+    Super::PlayerTick(DeltaSeconds);
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    if (!Mode || !Mode->IsReady())
+    {
+        return;
+    }
+    if (!BuildWidget)
+    {
+        // The controller can BeginPlay before the game mode finishes loading the workshop.
+        EnsureWidget();
+        if (!BuildWidget)
+        {
+            return;
+        }
+    }
+    if (APawn* ControlledPawn = GetPawn())
+    {
+        if (!bConfiguredPawn)
+        {
+            if (ASpectatorPawn* Spectator = Cast<ASpectatorPawn>(ControlledPawn))
+            {
+                Spectator->bAddDefaultMovementBindings = false;
+                if (USphereComponent* Collision = Spectator->GetCollisionComponent())
+                {
+                    Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                }
+            }
+            bConfiguredPawn = true;
+        }
+        if (!bFocusedConstruct)
+        {
+            FocusCamera();
+            bFocusedConstruct = true;
+        }
+        UpdateNavigation(DeltaSeconds);
+        Mode->GetWorkshop()->SetCameraLocation(ControlledPawn->GetActorLocation());
+    }
+    if (IsEditingWorld())
+    {
+        ManipulateSelection();
+    }
+    UpdateGhostPreview();
+}
+
+bool ABTBBuildPlayerController::IsEditingWorld() const
+{
+    return !bNavigating && (!BuildWidget || !BuildWidget->BlocksWorldInput());
+}
+
+void ABTBBuildPlayerController::UpdateNavigation(float DeltaSeconds)
+{
+    const bool bHeld = IsInputKeyDown(EKeys::RightMouseButton);
+    const double Now = FPlatformTime::Seconds();
+    if (!bHeld)
+    {
+        NavigationPressedAt = -1.0;
+        bNavigationBlocked = false;
+    }
+    else if (NavigationPressedAt < 0.0)
+    {
+        NavigationPressedAt = Now;
+        bNavigationBlocked = BuildWidget && BuildWidget->BlocksWorldInput();
+    }
+
+    const bool bShouldNavigate = bHeld && !bNavigationBlocked && Now - NavigationPressedAt >= NavigationHoldSeconds;
+    if (bNavigating != bShouldNavigate)
+    {
+        bNavigating = bShouldNavigate;
+        bShowMouseCursor = !bNavigating;
+        if (bNavigating)
+        {
+            FInputModeGameOnly InputMode;
+            InputMode.SetConsumeCaptureMouseDown(false);
+            SetInputMode(InputMode);
+        }
+        else
+        {
+            FInputModeGameAndUI InputMode;
+            InputMode.SetHideCursorDuringCapture(false);
+            SetInputMode(InputMode);
+        }
+    }
+    if (bNavigating)
+    {
+        UpdateCamera(DeltaSeconds);
+    }
+}
+
+void ABTBBuildPlayerController::UpdateCamera(float DeltaSeconds)
+{
+    APawn* ControlledPawn = GetPawn();
+    float MouseX = 0.0f;
+    float MouseY = 0.0f;
+    GetInputMouseDelta(MouseX, MouseY);
+    const FRotator Current = GetControlRotation();
+    CameraYaw = FMath::UnwindDegrees(Current.Yaw + MouseX * 2.2f);
+    CameraPitch = FMath::ClampAngle(Current.Pitch - MouseY * 2.2f, -89.0f, 89.0f);
+    const FRotator Rotation(CameraPitch, CameraYaw, 0.0f);
+    SetControlRotation(Rotation);
+
+    const auto Held = [this](const FKey& Key) { return IsInputKeyDown(Key); };
+    const float Forward = (Held(EKeys::W) || Held(EKeys::Up)) - (Held(EKeys::S) || Held(EKeys::Down));
+    const float Right = (Held(EKeys::D) || Held(EKeys::Right)) - (Held(EKeys::A) || Held(EKeys::Left));
+    const float Up = Held(EKeys::E) - Held(EKeys::Q);
+    const FRotationMatrix Axes(Rotation);
+    const FVector Move = Axes.TransformVector(FVector(Forward, Right, Up));
+    const float Speed = FreeFlySpeedCmPerSecond * (Held(EKeys::LeftShift) ? SprintMultiplier : 1.0f);
+    ControlledPawn->AddActorWorldOffset(Move * Speed * DeltaSeconds);
+}
+
+void ABTBBuildPlayerController::ManipulateSelection()
+{
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    if (!Mode || !Mode->GetWorkshop())
+    {
+        return;
+    }
+    BTB::Build::FBuildWorkshop* Workshop = Mode->GetWorkshop();
+    const BTB::Build::EBuildTool Tool = Workshop->GetTool();
+    if ((Tool != BTB::Build::EBuildTool::Move && Tool != BTB::Build::EBuildTool::Rotate) ||
+        !Workshop->GetSelectedBlock())
+    {
+        return;
+    }
+
+    const int32 ForwardStep = (WasInputKeyJustPressed(EKeys::W) ? 1 : 0) -
+        (WasInputKeyJustPressed(EKeys::S) ? 1 : 0);
+    const int32 RightStep = (WasInputKeyJustPressed(EKeys::D) ? 1 : 0) -
+        (WasInputKeyJustPressed(EKeys::A) ? 1 : 0);
+    const int32 UpStep = (WasInputKeyJustPressed(EKeys::E) ? 1 : 0) -
+        (WasInputKeyJustPressed(EKeys::Q) ? 1 : 0);
+    if (ForwardStep == 0 && RightStep == 0 && UpStep == 0)
+    {
+        return;
+    }
+
+    const FVector Forward = NearestWorldAxis(CameraYaw);
+    const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+    const FVector Up = FVector::UpVector;
+    const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+    FString Error;
+    bool bApplied = false;
+
+    if (Tool == BTB::Build::EBuildTool::Move)
+    {
+        if (ForwardStep != 0)
+        {
+            bApplied = Workshop->MoveSelected(Forward, ForwardStep, bShift, Error);
+        }
+        else if (RightStep != 0)
+        {
+            bApplied = Workshop->MoveSelected(Right, RightStep, bShift, Error);
+        }
+        else
+        {
+            bApplied = Workshop->MoveSelected(Up, UpStep, bShift, Error);
+        }
+    }
+    else
+    {
+        if (ForwardStep != 0)
+        {
+            bApplied = Workshop->RotateSelected(Forward, 90.0f * ForwardStep, Error);
+        }
+        else if (RightStep != 0)
+        {
+            bApplied = Workshop->RotateSelected(Right, 90.0f * RightStep, Error);
+        }
+        else
+        {
+            bApplied = Workshop->RotateSelected(Up, 90.0f * UpStep, Error);
+        }
+    }
+
+    if (!bApplied)
+    {
+        if (Error.IsEmpty())
+        {
+            Error = TEXT("That edit is not possible.");
+        }
+        ShowError(Error);
+        if (const BTB::Build::FPlacedBlock* Selected = Workshop->GetSelectedBlock())
+        {
+            if (ABTBBuildStage* Stage = GetStage())
+            {
+                Stage->PlayRejectedFeedback(Selected->CenterCm);
+            }
+        }
+    }
+    else if (BuildWidget)
+    {
+        BuildWidget->ClearToast();
+    }
+}
+
+void ABTBBuildPlayerController::UpdateGhostPreview()
+{
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    ABTBBuildStage* Stage = GetStage();
+    if (!Mode || !Mode->GetWorkshop() || !Stage)
+    {
+        return;
+    }
+    BTB::Build::FBuildWorkshop* Workshop = Mode->GetWorkshop();
+    if (!IsEditingWorld())
+    {
+        Stage->ClearGhost();
+        return;
+    }
+    if (Workshop->GetTool() != BTB::Build::EBuildTool::Build)
+    {
+        Stage->ClearGhost();
+        if (!BuildWidget)
+        {
+            return;
+        }
+        if (Workshop->GetSelectedBlock())
+        {
+            BuildWidget->SetHint(Workshop->GetTool() == BTB::Build::EBuildTool::Move
+                ? TEXT("MOVE: W/A/S/D + Q/E   SHIFT duplicates   DEL removes")
+                : Workshop->GetTool() == BTB::Build::EBuildTool::Rotate
+                    ? TEXT("ROTATE: W/A/S/D + Q/E quarter turns   DEL removes")
+                    : TEXT("SELECT: LMB picks a block   choose a part to build   F3 debug draw"));
+        }
+        else
+        {
+            BuildWidget->SetHint(TEXT("SELECT: LMB picks a block   TAB to Build   F3 debug draw"));
+        }
+        return;
+    }
+
+    FVector Origin = FVector::ZeroVector;
+    FVector Direction = FVector::ZeroVector;
+    if (!GetCursorRay(Origin, Direction))
+    {
+        Stage->ClearGhost();
+        if (BuildWidget)
+        {
+            BuildWidget->SetHint(TEXT("BUILD: move the cursor over the grid"));
+        }
+        return;
+    }
+    BTB::Build::FBuildPreviewResult Preview;
+    Workshop->PreviewAt(Origin, Direction, Preview);
+    Stage->SetGhost(Preview);
+    if (BuildWidget)
+    {
+        if (!Preview.bHit)
+        {
+            BuildWidget->SetHint(FString::Printf(TEXT("BUILD: %s   R rotates the ghost"),
+                Preview.Reason.IsEmpty() ? TEXT("aim at the grid") : *Preview.Reason));
+        }
+        else if (!Preview.bValid)
+        {
+            BuildWidget->SetHint(FString::Printf(TEXT("BUILD: BLOCKED - %s"), *Preview.Reason));
+        }
+        else
+        {
+            BuildWidget->SetHint(TEXT("BUILD: LMB places   R rotates   F3 debug"));
+        }
+    }
+}
+
+void ABTBBuildPlayerController::PlaceOrSelect()
+{
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    ABTBBuildStage* Stage = GetStage();
+    if (!Mode || !Mode->GetWorkshop() || !Stage || !IsEditingWorld())
+    {
+        return;
+    }
+    BTB::Build::FBuildWorkshop* Workshop = Mode->GetWorkshop();
+    FVector Origin = FVector::ZeroVector;
+    FVector Direction = FVector::ZeroVector;
+    if (!GetCursorRay(Origin, Direction))
+    {
+        return;
+    }
+
+    if (Workshop->GetTool() == BTB::Build::EBuildTool::Build)
+    {
+        FString Error;
+        if (!Workshop->PlacePreview(Origin, Direction, Error))
+        {
+            ShowError(Error.IsEmpty() ? TEXT("The block cannot be placed here.") : Error);
+            const BTB::Build::FBuildPreviewResult& Preview = Stage->GetLastPreview();
+            const FVector RejectPoint = Preview.bHit
+                ? Preview.CenterCm
+                : (GetPawn() ? GetPawn()->GetActorLocation() + Direction * 500.0f : Origin + Direction * 500.0f);
+            Stage->PlayRejectedFeedback(RejectPoint);
+            return;
+        }
+        if (BuildWidget)
+        {
+            BuildWidget->ClearToast();
+        }
+        return;
+    }
+
+    int32 BlockId = INDEX_NONE;
+    FVector Point = FVector::ZeroVector;
+    FVector Normal = FVector::ZeroVector;
+    if (Workshop->PickBlock(Origin, Direction, Workshop->GetBuildRangeCm(), BlockId, Point, Normal))
+    {
+        if (Workshop->GetSelectedBlockId() == BlockId)
+        {
+            Workshop->ClearSelection();
+        }
+        else
+        {
+            Workshop->SelectBlock(BlockId);
+        }
+    }
+    else
+    {
+        Workshop->ClearSelection();
+    }
+}
+
+void ABTBBuildPlayerController::DeleteBlock()
+{
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    if (!Mode || !Mode->GetWorkshop() || !IsEditingWorld())
+    {
+        return;
+    }
+    FString Error;
+    if (!Mode->GetWorkshop()->DeleteSelected(Error))
+    {
+        ShowError(Error);
+        return;
+    }
+    if (BuildWidget)
+    {
+        BuildWidget->ClearToast();
+    }
+}
+
+void ABTBBuildPlayerController::UndoKey()
+{
+    if ((!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl)) ||
+        !IsEditingWorld())
+    {
+        return;
+    }
+    HandleIntent(TEXT("Undo"), FString(), 0);
+}
+
+void ABTBBuildPlayerController::RedoKey()
+{
+    if ((!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl)) ||
+        !IsEditingWorld())
+    {
+        return;
+    }
+    HandleIntent(TEXT("Redo"), FString(), 0);
+}
+
+void ABTBBuildPlayerController::SaveKey()
+{
+    if (!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl))
+    {
+        return;
+    }
+    HandleIntent(TEXT("Save"), FString(), 0);
+}
+
+void ABTBBuildPlayerController::RotatePendingKey()
+{
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    if (!Mode || !Mode->GetWorkshop() || !IsEditingWorld())
+    {
+        return;
+    }
+    Mode->GetWorkshop()->RotatePending(1);
+}
+
+void ABTBBuildPlayerController::ToggleDebugKey()
+{
+    if (ABTBBuildStage* Stage = GetStage())
+    {
+        Stage->ToggleDebugDraw();
+    }
+    if (BuildWidget)
+    {
+        BuildWidget->Refresh();
+    }
+}
+
+void ABTBBuildPlayerController::ExitWorkshop()
+{
+    if (ABTBBuildGameMode* Mode = GetBuildMode())
+    {
+        if (BuildWidget && !bNavigating)
+        {
+            BuildWidget->Back();
+        }
+    }
+}
+
+void ABTBBuildPlayerController::UseHotbar(int32 Index)
+{
+    if (BuildWidget && !bNavigating && !BuildWidget->IsTextInputFocused())
+    {
+        const bool bAssign = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+        BuildWidget->UseHotbar(Index, bAssign);
+    }
+}
+
+void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 Index)
+{
+    ABTBBuildGameMode* Mode = GetBuildMode();
+    ABTBBuildStage* Stage = GetStage();
+    if (!Mode || !Mode->GetWorkshop() || !Stage)
+    {
+        return;
+    }
+    BTB::Build::FBuildWorkshop* Workshop = Mode->GetWorkshop();
+    FString Error;
+    bool bHandled = true;
+    bool bRefocus = false;
+
+    if (Intent == TEXT("TargetKind"))
+    {
+        const BTB::Build::EBuildTargetKind Kind = static_cast<BTB::Build::EBuildTargetKind>(
+            FMath::Clamp(Index, 0, 3));
+        bHandled = Mode->SwitchTargetKind(Kind, Error);
+        bRefocus = bHandled;
+    }
+    else if (Intent == TEXT("LoadDesign"))
+    {
+        bHandled = Workshop->SwitchTarget(Workshop->GetTargetKind(), Value, Error);
+        bRefocus = bHandled;
+    }
+    else if (Intent == TEXT("New"))
+    {
+        const FString Name = Value.TrimStartAndEnd();
+        if (Name.IsEmpty())
+        {
+            Error = TEXT("Type a name in the design field first.");
+            bHandled = false;
+        }
+        else
+        {
+            bHandled = Workshop->NewTarget(Workshop->GetTargetKind(), Name, Error);
+        }
+        bRefocus = bHandled;
+    }
+    else if (Intent == TEXT("Rename"))
+    {
+        const FString Name = Value.TrimStartAndEnd();
+        if (Name.IsEmpty())
+        {
+            Error = TEXT("Type the new name in the design field first.");
+            bHandled = false;
+        }
+        else
+        {
+            bHandled = Workshop->RenameTarget(Name, Error);
+        }
+    }
+    else if (Intent == TEXT("Duplicate"))
+    {
+        FString CopyName;
+        bHandled = Workshop->DuplicateTarget(CopyName, Error);
+        bRefocus = bHandled;
+    }
+    else if (Intent == TEXT("DeleteDesign"))
+    {
+        bHandled = Workshop->DeleteTarget(Workshop->GetTargetKind(), Value, Error);
+        bRefocus = bHandled;
+    }
+    else if (Intent == TEXT("ImportUnity"))
+    {
+        const FString Profile = FPlatformMisc::GetEnvironmentVariable(TEXT("USERPROFILE"));
+        const FString UnityRoot = Profile / TEXT("AppData/LocalLow/DefaultCompany/HY-Sandbox");
+        FString Summary;
+        const bool bImported = !Profile.IsEmpty() && Workshop->ImportUnityDesigns(UnityRoot, Summary);
+        BuildWidget->SetToast(Summary.IsEmpty() ? TEXT("Unity's save directory was not found.") : Summary, !bImported);
+        return;
+    }
+    else if (Intent == TEXT("Part"))
+    {
+        bHandled = Workshop->SetPendingPart(Value, Error);
+    }
+    else if (Intent == TEXT("Tool"))
+    {
+        Workshop->SetTool(static_cast<BTB::Build::EBuildTool>(FMath::Clamp(Index, 0, 3)));
+    }
+    else if (Intent == TEXT("Undo"))
+    {
+        bHandled = Workshop->Undo(Error);
+    }
+    else if (Intent == TEXT("Redo"))
+    {
+        bHandled = Workshop->Redo(Error);
+    }
+    else if (Intent == TEXT("Delete"))
+    {
+        bHandled = Workshop->DeleteSelected(Error);
+    }
+    else if (Intent == TEXT("Save"))
+    {
+        bHandled = Workshop->SaveCurrent(Error);
+    }
+    else if (Intent == TEXT("ToggleDebug"))
+    {
+        Stage->SetDebugDrawEnabled(Index != 0);
+    }
+    else if (Intent == TEXT("Exit"))
+    {
+        Mode->ReturnToWorkshopEntry();
+        return;
+    }
+    else
+    {
+        bHandled = false;
+        Error = FString::Printf(TEXT("Unknown workshop intent: %s"), *Intent.ToString());
+    }
+
+    if (!bHandled)
+    {
+        ShowError(Error.IsEmpty() ? TEXT("That workshop action failed.") : Error);
+        return;
+    }
+    if (bRefocus)
+    {
+        FocusCamera();
+    }
+    if (BuildWidget)
+    {
+        BuildWidget->ClearToast();
+        BuildWidget->Refresh();
+    }
+}
+
+void ABTBBuildPlayerController::FocusCamera()
+{
+    if (bNavigating || (BuildWidget && BuildWidget->IsTextInputFocused()))
+    {
+        return;
+    }
+    if (ABTBBuildStage* Stage = GetStage())
+    {
+        if (const ABTBBuildGameMode* Mode = GetBuildMode(); Mode && Mode->GetWorkshop())
+        {
+            if (const BTB::Build::FPlacedBlock* Block = Mode->GetWorkshop()->GetSelectedBlock(); Block && GetPawn())
+            {
+                const FVector Look = GetControlRotation().Vector();
+                GetPawn()->SetActorLocation(Block->CenterCm - Look * 500.0);
+                return;
+            }
+        }
+        Stage->FocusCameraOnConstruct(GetPawn());
+    }
+    const FRotator Current = GetControlRotation();
+    CameraYaw = Current.Yaw;
+    CameraPitch = Current.Pitch;
+}
+
+void ABTBBuildPlayerController::ShowError(const FString& Error)
+{
+    UE_LOG(LogBTBBuildInput, Warning, TEXT("Workshop: %s"), *Error);
+    if (BuildWidget)
+    {
+        BuildWidget->SetToast(Error, true);
+    }
+}
+
+bool ABTBBuildPlayerController::GetCursorRay(FVector& OutOrigin, FVector& OutDirection) const
+{
+    return DeprojectMousePositionToWorld(OutOrigin, OutDirection) && !OutDirection.IsNearlyZero();
+}
+
+FVector ABTBBuildPlayerController::NearestWorldAxis(float YawDegrees)
+{
+    const FVector Forward = FRotationMatrix(FRotator(0.0f, YawDegrees, 0.0f)).GetUnitAxis(EAxis::X);
+    if (FMath::Abs(Forward.X) >= FMath::Abs(Forward.Y))
+    {
+        return FVector(Forward.X >= 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f);
+    }
+    return FVector(0.0f, Forward.Y >= 0.0f ? 1.0f : -1.0f, 0.0f);
+}

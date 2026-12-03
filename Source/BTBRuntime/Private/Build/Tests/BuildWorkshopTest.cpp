@@ -1,0 +1,319 @@
+// Covers the SaveManager port (directories, CRUD, empty designs) and the BuildManager port (target
+// switching, ghost placement, structure rules, move/rotate/delete, undo/redo and autosave).
+#include "Build/BuildLibrary.h"
+#include "Build/BuildWorkshop.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
+#include "Misc/Paths.h"
+
+using namespace BTB::Build;
+using namespace BTB::Design;
+
+namespace
+{
+FString MakeTestRoot(const TCHAR* Name)
+{
+    return FPaths::ProjectSavedDir() / TEXT("BTB/Tests") /
+        FString::Printf(TEXT("%s-%s"), Name, *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+}
+
+void CleanupRoot(const FString& Root)
+{
+    IFileManager::Get().DeleteDirectory(*Root, false, true);
+}
+
+FString CatalogPath()
+{
+    return FPaths::ProjectConfigDir() / TEXT("DesignParts.json");
+}
+
+const FDesignPartDefinition* FindPartByPrefab(const FDesignCatalog& Catalog, const TCHAR* Prefab)
+{
+    return Catalog.FindByPredicate([Prefab](const FDesignPartDefinition& Entry)
+    {
+        return Entry.UnityPath.EndsWith(Prefab);
+    });
+}
+
+bool LoadCatalog(FDesignCatalog& OutCatalog, FAutomationTestBase& Test)
+{
+    FString Error;
+    if (!FDesignStore::LoadCatalog(CatalogPath(), OutCatalog, Error))
+    {
+        Test.AddError(Error);
+        return false;
+    }
+    return true;
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBuildLibraryTest, "BTB.Build.Library",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBBuildLibraryTest::RunTest(const FString& Parameters)
+{
+    const FString Root = MakeTestRoot(TEXT("Library"));
+    FBuildLibrary Library(Root);
+
+    FDesignCatalog Catalog;
+    if (!LoadCatalog(Catalog, *this))
+    {
+        CleanupRoot(Root);
+        return false;
+    }
+    const FDesignPartDefinition* Cockpit = FindPartByPrefab(Catalog, TEXT("Cockpit.prefab"));
+    if (!TestNotNull(TEXT("Cockpit part"), Cockpit))
+    {
+        CleanupRoot(Root);
+        return false;
+    }
+
+    FString Error;
+    TestTrue(TEXT("Create an empty player design"), Library.Create(EBuildTargetKind::PlayerDesign, TEXT("Alpha"),
+        false, Error));
+    TestFalse(TEXT("Refuse to overwrite an existing design"),
+        Library.Create(EBuildTargetKind::PlayerDesign, TEXT("Alpha"), false, Error));
+    TestTrue(TEXT("Error explains the collision"), Error.Contains(TEXT("already exists")));
+
+    TArray<FString> Names;
+    TestTrue(TEXT("List player designs"), Library.List(EBuildTargetKind::PlayerDesign, Names, Error));
+    TestEqual(TEXT("One design is listed"), Names.Num(), 1);
+    TestEqual(TEXT("The listed name matches"), Names[0], FString(TEXT("Alpha")));
+
+    // Empty documents are a valid source state and must load as an empty design.
+    FDesignDocument Empty;
+    TestTrue(TEXT("An empty design loads"), Library.Load(EBuildTargetKind::PlayerDesign, TEXT("Alpha"), Catalog,
+        Empty, Error));
+    TestEqual(TEXT("An empty design has no parts"), Empty.Parts.Num(), 0);
+
+    FBuildSession Session(Catalog);
+    TestTrue(TEXT("Place a cockpit"), Session.Place(Cockpit->Id, FVector(0, 0, 100), FQuat::Identity, Error));
+    FDesignDocument Saved = Session.ExportDesign(TEXT("Alpha"));
+    TestTrue(TEXT("Save a nonempty design"), Library.Save(EBuildTargetKind::PlayerDesign, TEXT("Alpha"), Catalog,
+        Saved, Error));
+    TestTrue(TEXT("Saved file has bytes"), Library.GetSizeBytes(EBuildTargetKind::PlayerDesign, TEXT("Alpha")) > 0);
+
+    FDesignDocument Loaded;
+    TestTrue(TEXT("Reload the saved design"), Library.Load(EBuildTargetKind::PlayerDesign, TEXT("Alpha"), Catalog,
+        Loaded, Error));
+    TestEqual(TEXT("Reload preserves the part count"), Loaded.Parts.Num(), 1);
+    TestEqual(TEXT("Reload uses the library name"), Loaded.Id, FString(TEXT("Alpha")));
+
+    TestTrue(TEXT("Rename the design"), Library.Rename(EBuildTargetKind::PlayerDesign, TEXT("Alpha"), TEXT("Beta"),
+        Error));
+    TestFalse(TEXT("The old name is gone"), Library.Exists(EBuildTargetKind::PlayerDesign, TEXT("Alpha")));
+    TestTrue(TEXT("The new name exists"), Library.Exists(EBuildTargetKind::PlayerDesign, TEXT("Beta")));
+
+    FString Duplicate;
+    TestTrue(TEXT("Duplicate the design"), Library.Duplicate(EBuildTargetKind::PlayerDesign, TEXT("Beta"),
+        Duplicate, Error));
+    TestEqual(TEXT("The copy is named like the source"), Duplicate, FString(TEXT("Beta Copy")));
+    TestTrue(TEXT("The copy exists"), Library.Exists(EBuildTargetKind::PlayerDesign, Duplicate));
+
+    TestTrue(TEXT("Delete the copy"), Library.Delete(EBuildTargetKind::PlayerDesign, Duplicate, Error));
+    TestFalse(TEXT("The deleted copy is gone"), Library.Exists(EBuildTargetKind::PlayerDesign, Duplicate));
+    TestFalse(TEXT("Deleting a missing design fails"),
+        Library.Delete(EBuildTargetKind::PlayerDesign, TEXT("Nope"), Error));
+
+    TestFalse(TEXT("Reject path traversal"), FBuildLibrary::IsValidName(TEXT("../escape"), Error));
+    TestFalse(TEXT("Reject a trailing period"), FBuildLibrary::IsValidName(TEXT("name."), Error));
+    TestTrue(TEXT("Spaces are legal"), FBuildLibrary::IsValidName(TEXT("Finch Mk II"), Error));
+
+    // Each kind has its own directory and cannot see the others.
+    TestTrue(TEXT("Create an enemy design"), Library.Create(EBuildTargetKind::EnemyDesign, TEXT("Raider"), false,
+        Error));
+    TestTrue(TEXT("Enemy list has its own entry"), Library.List(EBuildTargetKind::EnemyDesign, Names, Error) &&
+        Names.Num() == 1 && Names[0] == TEXT("Raider"));
+    TestTrue(TEXT("Building list stays empty"), Library.List(EBuildTargetKind::BuildingDesign, Names, Error) &&
+        Names.Num() == 0);
+
+    CleanupRoot(Root);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorkshopUnitySaveTest, "BTB.Build.WorkshopUnitySave",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBWorkshopUnitySaveTest::RunTest(const FString& Parameters)
+{
+    const FString Root = MakeTestRoot(TEXT("UnitySave"));
+    const FString SourceRoot = Root / TEXT("Unity");
+    const FString Original = SourceRoot / TEXT("BuildingBlueprints/Old Outpost.json");
+    IFileManager::Get().MakeDirectory(*(SourceRoot / TEXT("BuildingBlueprints")), true);
+    const FString Legacy = TEXT(R"json({"siegeCoreId":"old-core","foundation":{"width":8},"outpost":{"radius":12},"blocks":[{"id":"old-core","resourcePath":"Assets/Resources/Blocks/1x1x1.prefab","x":1,"y":1,"z":1,"posX":0.5,"posY":0.5,"posZ":0.5,"rotX":0,"rotY":0,"rotZ":0,"rotW":1,"cargo":[{"opaque":17}]}]})json");
+    FBuildWorkshop Workshop;
+    FString Error;
+    if (!TestTrue(TEXT("Write Unity-format source"), FFileHelper::SaveStringToFile(Legacy, *Original)) ||
+        !TestTrue(TEXT("Start in a separate UE library"), Workshop.Initialize(CatalogPath(), Root / TEXT("UE"), Error)) ||
+        !TestTrue(TEXT("Import Unity library"), Workshop.ImportUnityDesigns(SourceRoot, Error)) ||
+        !TestTrue(TEXT("Open the named imported building"),
+            Workshop.SwitchTarget(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost"), Error)))
+    {
+        AddError(Error);
+        CleanupRoot(Root);
+        return false;
+    }
+    const FPlacedBlock& First = Workshop.GetSession().GetBlocks()[0];
+    Workshop.SelectBlock(First.Id);
+    TestTrue(TEXT("Move the legacy block and autosave"), Workshop.MoveSelected(FVector::ForwardVector, 1, false, Error));
+    FDesignDocument Reloaded;
+    const FString Path = Workshop.GetCurrentPath();
+    TestTrue(TEXT("Read autosave with the normal runtime reader"),
+        FDesignStore::Load(Path, Workshop.GetCatalog(), Reloaded, Error));
+    if (TestEqual(TEXT("Saved block count"), Reloaded.Parts.Num(), 1))
+    {
+        TestEqual(TEXT("Stable part ID survives"), Reloaded.Parts[0].Id, FString(TEXT("old-core")));
+        TestEqual(TEXT("The position changed"), Reloaded.Parts[0].LocalTransform.GetLocation().X, 150.0);
+        TestTrue(TEXT("Legacy opaque cargo survives"),
+            Reloaded.Parts[0].SourceFields && Reloaded.Parts[0].SourceFields->HasField(TEXT("cargo")));
+    }
+    TestTrue(TEXT("Construction metadata survives"), Reloaded.SourceFields &&
+        Reloaded.SourceFields->GetStringField(TEXT("siegeCoreId")) == TEXT("old-core") &&
+        Reloaded.SourceFields->HasField(TEXT("foundation")) && Reloaded.SourceFields->HasField(TEXT("outpost")));
+    FString BeforeReimport;
+    FFileHelper::LoadFileToString(BeforeReimport, *Path);
+    TestTrue(TEXT("A second import skips the edited UE file"), Workshop.ImportUnityDesigns(SourceRoot, Error));
+    FString AfterReimport, AfterSource;
+    FFileHelper::LoadFileToString(AfterReimport, *Path);
+    FFileHelper::LoadFileToString(AfterSource, *Original);
+    TestEqual(TEXT("Reimport does not replace saved edits"), AfterReimport, BeforeReimport);
+    TestEqual(TEXT("Unity source stays byte-for-byte unchanged"), AfterSource, Legacy);
+    CleanupRoot(Root);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBuildWorkshopTest, "BTB.Build.Workshop",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBBuildWorkshopTest::RunTest(const FString& Parameters)
+{
+    const FString Root = MakeTestRoot(TEXT("Workshop"));
+    FBuildWorkshop Workshop;
+    FString Error;
+    if (!TestTrue(TEXT("Workshop initializes"), Workshop.Initialize(CatalogPath(), Root, Error)))
+    {
+        AddError(Error);
+        CleanupRoot(Root);
+        return false;
+    }
+    const FDesignPartDefinition* Cockpit = FindPartByPrefab(Workshop.GetCatalog(), TEXT("Cockpit.prefab"));
+    const FDesignPartDefinition* Small = FindPartByPrefab(Workshop.GetCatalog(), TEXT("1x1x1.prefab"));
+    const FDesignPartDefinition* Large = FindPartByPrefab(Workshop.GetCatalog(), TEXT("2x2x2.prefab"));
+    if (!TestNotNull(TEXT("Cockpit"), Cockpit) || !TestNotNull(TEXT("Small block"), Small) ||
+        !TestNotNull(TEXT("Large block"), Large))
+    {
+        CleanupRoot(Root);
+        return false;
+    }
+
+    Workshop.SetCameraLocation(FVector(0, 0, 500));
+    TestTrue(TEXT("Open the first player design"), Workshop.SwitchTargetKind(EBuildTargetKind::PlayerDesign, Error));
+    TestTrue(TEXT("Player target is active"), Workshop.GetTargetKind() == EBuildTargetKind::PlayerDesign);
+    TestEqual(TEXT("A fresh design starts empty"), Workshop.GetSession().GetBlockCount(), 0);
+    TestFalse(TEXT("Opening an untouched draft does not create a save"),
+        Workshop.GetLibrary().Exists(EBuildTargetKind::PlayerDesign, Workshop.GetCurrentName()));
+
+    TestTrue(TEXT("Choose the cockpit"), Workshop.SetPendingPart(Cockpit->Id, Error));
+    TestTrue(TEXT("Choosing a part enters Build"), Workshop.GetTool() == EBuildTool::Build);
+    const FVector Down(0, 0, -1);
+    TestTrue(TEXT("Place the first cockpit"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    TestEqual(TEXT("One block after the cockpit"), Workshop.GetSession().GetBlockCount(), 1);
+    TestTrue(TEXT("First edit persists without the Save button"),
+        Workshop.GetLibrary().Exists(EBuildTargetKind::PlayerDesign, Workshop.GetCurrentName()));
+    TestEqual(TEXT("Cockpit stat is one"), Workshop.GetStats().CockpitCount, 1);
+
+    TestTrue(TEXT("Choose a small block"), Workshop.SetPendingPart(Small->Id, Error));
+    TestTrue(TEXT("Place a block beside the cockpit"), Workshop.PlacePreview(FVector(300, 0, 1000), Down, Error));
+    TestEqual(TEXT("Two blocks placed"), Workshop.GetSession().GetBlockCount(), 2);
+    TestEqual(TEXT("Stats count both blocks"), Workshop.GetStats().BlockCount, 2);
+    TestTrue(TEXT("Mass is accumulated"), Workshop.GetStats().MassKg > 0.0f);
+
+    // A second cockpit is refused by the session rule before any file write.
+    TestTrue(TEXT("Choose the cockpit again"), Workshop.SetPendingPart(Cockpit->Id, Error));
+    FBuildPreviewResult Rejected;
+    TestFalse(TEXT("Preview rejects a second cockpit"), Workshop.PreviewAt(FVector(-300, 0, 1000), Down, Rejected));
+    TestTrue(TEXT("Reason mentions the cockpit rule"), Rejected.Reason.Contains(TEXT("Cockpit")));
+
+    // Undo/redo restore the exact part counts and counters.
+    TestTrue(TEXT("Undo the block"), Workshop.Undo(Error));
+    TestEqual(TEXT("Undo removes one block"), Workshop.GetSession().GetBlockCount(), 1);
+    TestTrue(TEXT("Redo restores it"), Workshop.Redo(Error));
+    TestEqual(TEXT("Redo brings the count back"), Workshop.GetSession().GetBlockCount(), 2);
+    TestEqual(TEXT("Undo counter is one"), Workshop.GetActionCounts().Undone, 1);
+    TestEqual(TEXT("Redo counter is one"), Workshop.GetActionCounts().Redone, 1);
+
+    // Pick, move, rotate and delete the small block.
+    int32 PickedId = INDEX_NONE;
+    FVector Point = FVector::ZeroVector;
+    FVector Normal = FVector::ZeroVector;
+    // Ground placement puts an odd footprint on half cells, so the 1x1x1 sits at (250, 50, 50).
+    TestTrue(TEXT("Ray pick finds the small block"),
+        Workshop.PickBlock(FVector(250, 50, 1000), Down, 2000, PickedId, Point, Normal));
+    TestTrue(TEXT("Picked block is selected"), Workshop.SelectBlock(PickedId));
+    TestEqual(TEXT("Picked id matches the selection"), Workshop.GetSelectedBlockId(), PickedId);
+    TestTrue(TEXT("Normal points up"), Normal.Equals(FVector::UpVector, 0.01));
+    TestTrue(TEXT("Move the block one cell"), Workshop.MoveSelected(FVector::ForwardVector, 1, false, Error));
+    const FPlacedBlock* Moved = Workshop.GetSession().FindBlock(PickedId);
+    TestNotNull(TEXT("Moved block exists"), Moved);
+    TestTrue(TEXT("Move snaps to the grid"), Moved && Moved->CenterCm.Equals(FVector(350, 50, 50), 0.1));
+    TestTrue(TEXT("Rotate the block"), Workshop.RotateSelected(FVector::UpVector, 90, Error));
+    TestTrue(TEXT("Delete the block"), Workshop.DeleteSelected(Error));
+    TestEqual(TEXT("Delete leaves the cockpit"), Workshop.GetSession().GetBlockCount(), 1);
+
+    TestTrue(TEXT("Save the player design"), Workshop.SaveCurrent(Error));
+    TestTrue(TEXT("Autosave wrote the file"), Workshop.GetLibrary().Exists(EBuildTargetKind::PlayerDesign,
+        Workshop.GetCurrentName()));
+
+    // Enemy target: independent file and name.
+    TestTrue(TEXT("Switch to an enemy design"),
+        Workshop.SwitchTarget(EBuildTargetKind::EnemyDesign, TEXT("Raider Test"), Error));
+    TestTrue(TEXT("Enemy target is active"), Workshop.GetTargetKind() == EBuildTargetKind::EnemyDesign);
+    TestTrue(TEXT("Enemy design starts empty"), Workshop.GetSession().GetBlockCount() == 0);
+    TestTrue(TEXT("Choose a block for the enemy"), Workshop.SetPendingPart(Large->Id, Error));
+    TestTrue(TEXT("Place an enemy block"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+
+    // Building target: no cockpit, but ordinary blocks are allowed.
+    TestTrue(TEXT("Switch to a building design"),
+        Workshop.SwitchTarget(EBuildTargetKind::BuildingDesign, TEXT("Wall Test"), Error));
+    TestTrue(TEXT("Choose a cockpit for a building"), Workshop.SetPendingPart(Cockpit->Id, Error));
+    TestFalse(TEXT("Building placement rejects a cockpit"),
+        Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    TestTrue(TEXT("Reason mentions ground support"), Error.Contains(TEXT("ground support")));
+    TestTrue(TEXT("Choose a building block"), Workshop.SetPendingPart(Small->Id, Error));
+    TestTrue(TEXT("Place a building block"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    TestTrue(TEXT("The building file is created by autosave"),
+        Workshop.GetLibrary().Exists(EBuildTargetKind::BuildingDesign, TEXT("Wall Test")));
+
+    // Base target: same structure rules, separate directory.
+    TestTrue(TEXT("Switch to a base design"), Workshop.SwitchTarget(EBuildTargetKind::BaseDesign,
+        TEXT("Fort Test"), Error));
+    TestTrue(TEXT("Place a base block"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    TestTrue(TEXT("The base file is created"), Workshop.GetLibrary().Exists(EBuildTargetKind::BaseDesign,
+        TEXT("Fort Test")));
+
+    // Switching back reloads the player file rather than the last edited structure.
+    TestTrue(TEXT("Return to the player design"), Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign,
+        TEXT("My Design"), Error));
+    TestEqual(TEXT("Player design survived the round trip"), Workshop.GetSession().GetBlockCount(), 1);
+    TestEqual(TEXT("Player stat is one cockpit"), Workshop.GetStats().CockpitCount, 1);
+    TestTrue(TEXT("SwitchTargetKind remembers the enemy target"),
+        Workshop.SwitchTargetKind(EBuildTargetKind::EnemyDesign, Error) &&
+        Workshop.GetCurrentName() == TEXT("Raider Test"));
+
+    // Rename and duplicate through the workshop keep the active target consistent.
+    TestTrue(TEXT("Rename the enemy design"), Workshop.RenameTarget(TEXT("Raider Renamed"), Error));
+    TestTrue(TEXT("Renamed file exists"), Workshop.GetLibrary().Exists(EBuildTargetKind::EnemyDesign,
+        TEXT("Raider Renamed")));
+    FString CopyName;
+    TestTrue(TEXT("Duplicate the enemy design"), Workshop.DuplicateTarget(CopyName, Error));
+    TestEqual(TEXT("Duplicate becomes active"), Workshop.GetCurrentName(), CopyName);
+
+    CleanupRoot(Root);
+    return true;
+}
+#endif

@@ -1,0 +1,644 @@
+// Workshop presentation. The actor never edits the construct: it mirrors the core session, draws the
+// grid/ghost/connectors/selection through DrawDebug and plays build audio plus transient wire pulses.
+#include "Build/BTBBuildStage.h"
+
+#include "BTBAudioSubsystem.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/GameInstance.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogBTBBuildStage, Log, All);
+
+namespace
+{
+constexpr float GridExtentCm = 3000.0f;
+constexpr float GridStepCm = 100.0f;
+constexpr int32 MaxConnectorHints = 512;
+constexpr int32 MaxEffects = 16;
+
+FColor ColorForKind(BTB::Build::EBuildTargetKind Kind)
+{
+    switch (Kind)
+    {
+    case BTB::Build::EBuildTargetKind::PlayerDesign: return FColor(80, 220, 120);
+    case BTB::Build::EBuildTargetKind::EnemyDesign: return FColor(235, 90, 80);
+    case BTB::Build::EBuildTargetKind::BuildingDesign: return FColor(240, 170, 70);
+    case BTB::Build::EBuildTargetKind::BaseDesign: return FColor(90, 190, 240);
+    default: return FColor::White;
+    }
+}
+
+FLinearColor LinearForKind(BTB::Build::EBuildTargetKind Kind)
+{
+    return FLinearColor::FromSRGBColor(ColorForKind(Kind));
+}
+}
+
+ABTBBuildStage::ABTBBuildStage()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickGroup = TG_PostPhysics;
+
+    SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
+    RootComponent = SceneRoot;
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+    Floor = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BuildFloor"));
+    Floor->SetupAttachment(SceneRoot);
+    Floor->SetMobility(EComponentMobility::Movable);
+    Floor->SetStaticMesh(Cube.Object);
+    Floor->SetRelativeLocation(FVector(0.0f, 0.0f, -10.0f));
+    Floor->SetRelativeScale3D(FVector(120.0f, 120.0f, 0.2f));
+    Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Floor->SetCastShadow(false);
+
+    Parts = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ConstructParts"));
+    Parts->SetupAttachment(SceneRoot);
+    Parts->SetMobility(EComponentMobility::Movable);
+    Parts->SetStaticMesh(Cube.Object);
+    Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Parts->SetCastShadow(true);
+
+    Ghost = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BuildGhost"));
+    Ghost->SetupAttachment(SceneRoot);
+    Ghost->SetMobility(EComponentMobility::Movable);
+    Ghost->SetStaticMesh(Cube.Object);
+    Ghost->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Ghost->SetCastShadow(false);
+    Ghost->SetVisibility(false);
+
+    Selection = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BuildSelection"));
+    Selection->SetupAttachment(SceneRoot);
+    Selection->SetMobility(EComponentMobility::Movable);
+    Selection->SetStaticMesh(Cube.Object);
+    Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Selection->SetCastShadow(false);
+    Selection->SetVisibility(false);
+
+    Foundation = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BuildFoundation"));
+    Foundation->SetupAttachment(SceneRoot);
+    Foundation->SetMobility(EComponentMobility::Movable);
+    Foundation->SetStaticMesh(Cube.Object);
+    Foundation->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Foundation->SetCastShadow(false);
+    Foundation->SetVisibility(false);
+}
+
+void ABTBBuildStage::BeginPlay()
+{
+    Super::BeginPlay();
+    EnsureMaterials();
+    if (Workshop)
+    {
+        ApplyTargetPalette();
+        RefreshBlocks();
+        UpdateSelection();
+    }
+}
+
+void ABTBBuildStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (Workshop)
+    {
+        Workshop->OnChanged.RemoveAll(this);
+        Workshop->OnAction.RemoveAll(this);
+    }
+    Workshop = nullptr;
+    Super::EndPlay(EndPlayReason);
+}
+
+void ABTBBuildStage::EnsureMaterials()
+{
+    if (!Floor || !Parts || !Ghost || !Selection || !Foundation)
+    {
+        return;
+    }
+    if (BaseMaterial)
+    {
+        return;
+    }
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (Cube)
+    {
+        if (!Floor->GetStaticMesh())
+        {
+            Floor->SetStaticMesh(Cube);
+        }
+        if (!Parts->GetStaticMesh())
+        {
+            Parts->SetStaticMesh(Cube);
+        }
+        if (!Ghost->GetStaticMesh())
+        {
+            Ghost->SetStaticMesh(Cube);
+        }
+        if (!Selection->GetStaticMesh())
+        {
+            Selection->SetStaticMesh(Cube);
+        }
+        if (!Foundation->GetStaticMesh())
+        {
+            Foundation->SetStaticMesh(Cube);
+        }
+    }
+
+    // WorldGridMaterial keeps the 1 m build cells readable in the graybox; BasicShapeMaterial is the
+    // fallback and the color-parameter base for ghost/selection.
+    if (UMaterialInterface* GridMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial")))
+    {
+        Floor->SetMaterial(0, GridMaterial);
+    }
+    BaseMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+    if (BaseMaterial)
+    {
+        if (!Floor->GetMaterial(0))
+        {
+            Floor->SetMaterial(0, BaseMaterial);
+        }
+        PartsMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+        GhostMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+        SelectionMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+        FoundationMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+        if (PartsMaterial)
+        {
+            Parts->SetMaterial(0, PartsMaterial);
+        }
+        if (GhostMaterial)
+        {
+            Ghost->SetMaterial(0, GhostMaterial);
+        }
+        if (SelectionMaterial)
+        {
+            Selection->SetMaterial(0, SelectionMaterial);
+        }
+        if (FoundationMaterial)
+        {
+            FoundationMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.15f, 0.18f, 1.0f));
+            Foundation->SetMaterial(0, FoundationMaterial);
+        }
+    }
+    ApplyTargetPalette();
+}
+
+void ABTBBuildStage::ApplyTargetPalette()
+{
+    if (!Workshop)
+    {
+        return;
+    }
+    const FLinearColor Color = LinearForKind(Workshop->GetTargetKind());
+    if (PartsMaterial)
+    {
+        // Keep hulls readable against the grid: a desaturated faction tint, not a neon overlay.
+        PartsMaterial->SetVectorParameterValue(TEXT("Color"), Color * 0.45f + FLinearColor(0.16f, 0.18f, 0.2f, 1.0f));
+    }
+    if (SelectionMaterial)
+    {
+        SelectionMaterial->SetVectorParameterValue(TEXT("Color"), Color * 0.8f + FLinearColor(0.2f, 0.2f, 0.2f, 1.0f));
+    }
+    if (GhostMaterial)
+    {
+        const FLinearColor GhostColor = LastPreview.bValid
+            ? FLinearColor(0.15f, 1.0f, 0.45f, 1.0f)
+            : FLinearColor(1.0f, 0.18f, 0.12f, 0.7f);
+        GhostMaterial->SetVectorParameterValue(TEXT("Color"), GhostColor);
+    }
+}
+
+void ABTBBuildStage::InitializeStage(BTB::Build::FBuildWorkshop* InWorkshop)
+{
+    if (Workshop)
+    {
+        Workshop->OnChanged.RemoveAll(this);
+        Workshop->OnAction.RemoveAll(this);
+    }
+    Workshop = InWorkshop;
+    if (Workshop)
+    {
+        Workshop->OnChanged.AddUObject(this, &ABTBBuildStage::HandleWorkshopChanged);
+        Workshop->OnAction.AddUObject(this, &ABTBBuildStage::HandleWorkshopAction);
+    }
+    EnsureMaterials();
+    ApplyTargetPalette();
+    RefreshBlocks();
+    UpdateSelection();
+    bInitialized = true;
+}
+
+void ABTBBuildStage::HandleWorkshopChanged()
+{
+    ApplyTargetPalette();
+    RefreshBlocks();
+    UpdateSelection();
+}
+
+void ABTBBuildStage::HandleWorkshopAction(BTB::Build::EBuildAction Action, int32 BlockId)
+{
+    PlayBuildFeedback(Action, BlockId);
+}
+
+void ABTBBuildStage::RefreshBlocks()
+{
+    if (!Parts || !Foundation)
+    {
+        return;
+    }
+    Parts->ClearInstances();
+    RenderedBlockCount = 0;
+    if (!Workshop || !Workshop->HasSession())
+    {
+        return;
+    }
+    FBox Bounds(ForceInit);
+    for (const BTB::Build::FPlacedBlock& Block : Workshop->GetSession().GetBlocks())
+    {
+        const FVector Scale(Block.Dimensions.X, Block.Dimensions.Y, Block.Dimensions.Z);
+        Parts->AddInstance(FTransform(Block.Rotation, Block.CenterCm, Scale), false);
+        Bounds += Workshop->GetSession().GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
+        ++RenderedBlockCount;
+    }
+
+    const bool bShowFoundation = Workshop->GetTarget().IsStructure() && Bounds.IsValid && RenderedBlockCount > 0;
+    Foundation->SetVisibility(bShowFoundation);
+    if (bShowFoundation)
+    {
+        const FVector Extent = Bounds.GetExtent();
+        const FVector Center = Bounds.GetCenter();
+        Foundation->SetWorldLocation(FVector(Center.X, Center.Y, Bounds.Min.Z - 5.0f));
+        // One empty grid cell of padding, matching BuildManager.FootprintPadding = 1.
+        Foundation->SetWorldScale3D(FVector((Extent.X * 2.0f + 200.0f) / 100.0f,
+            (Extent.Y * 2.0f + 200.0f) / 100.0f, 0.1f));
+    }
+}
+
+void ABTBBuildStage::UpdateSelection()
+{
+    if (!Selection)
+    {
+        return;
+    }
+    const BTB::Build::FPlacedBlock* Selected = Workshop ? Workshop->GetSelectedBlock() : nullptr;
+    if (!Selected)
+    {
+        Selection->SetVisibility(false);
+        return;
+    }
+    LastSelectionCenterCm = Selected->CenterCm;
+    const FVector Scale = FVector(Selected->Dimensions.X, Selected->Dimensions.Y, Selected->Dimensions.Z) * 1.04f;
+    Selection->SetWorldLocationAndRotation(Selected->CenterCm, Selected->Rotation);
+    Selection->SetWorldScale3D(Scale);
+    Selection->SetVisibility(true);
+    if (SelectionMaterial)
+    {
+        const FLinearColor Color = Workshop->GetTool() == BTB::Build::EBuildTool::Rotate
+            ? FLinearColor(0.2f, 0.85f, 1.0f, 1.0f)
+            : FLinearColor(1.0f, 0.82f, 0.25f, 1.0f);
+        SelectionMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+    }
+}
+
+void ABTBBuildStage::SetGhost(const BTB::Build::FBuildPreviewResult& Preview)
+{
+    LastPreview = Preview;
+    if (!Ghost)
+    {
+        return;
+    }
+    if (!Preview.bHit)
+    {
+        Ghost->SetVisibility(false);
+        return;
+    }
+    const FVector Scale(Preview.Dimensions.X, Preview.Dimensions.Y, Preview.Dimensions.Z);
+    Ghost->SetWorldLocationAndRotation(Preview.CenterCm, Preview.Rotation);
+    Ghost->SetWorldScale3D(Scale);
+    Ghost->SetVisibility(true);
+    if (GhostMaterial)
+    {
+        GhostMaterial->SetVectorParameterValue(TEXT("Color"), Preview.bValid
+            ? FLinearColor(0.15f, 1.0f, 0.45f, 1.0f)
+            : FLinearColor(1.0f, 0.16f, 0.10f, 0.7f));
+    }
+}
+
+void ABTBBuildStage::ClearGhost()
+{
+    LastPreview = BTB::Build::FBuildPreviewResult();
+    if (Ghost)
+    {
+        Ghost->SetVisibility(false);
+    }
+}
+
+FBox ABTBBuildStage::GetConstructBounds() const
+{
+    FBox Bounds(ForceInit);
+    if (Workshop && Workshop->HasSession())
+    {
+        for (const BTB::Build::FPlacedBlock& Block : Workshop->GetSession().GetBlocks())
+        {
+            Bounds += Workshop->GetSession().GetGeometry().GetBounds(Block.CenterCm, Block.Rotation,
+                Block.Dimensions);
+        }
+    }
+    if (!Bounds.IsValid)
+    {
+        Bounds = FBox(FVector(-500.0f, -500.0f, 0.0f), FVector(500.0f, 500.0f, 300.0f));
+    }
+    return Bounds;
+}
+
+void ABTBBuildStage::FocusCameraOnConstruct(APawn* Pawn) const
+{
+    if (!Pawn)
+    {
+        return;
+    }
+    const FBox Bounds = GetConstructBounds();
+    const FVector Center = Bounds.GetCenter();
+    const double Radius = FMath::Max(700.0, Bounds.GetExtent().Size() * 1.8);
+    const FVector Location = Center + FVector(-Radius * 0.85, -Radius * 1.15, Radius * 0.75);
+    Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+    const FRotator Facing = (Center - Location).Rotation();
+    if (AController* Controller = Pawn->GetController())
+    {
+        Controller->SetControlRotation(Facing);
+    }
+    else
+    {
+        Pawn->SetActorRotation(Facing);
+    }
+}
+
+void ABTBBuildStage::SetDebugDrawEnabled(bool bEnabled)
+{
+    bDrawDebug = bEnabled;
+}
+
+void ABTBBuildStage::ToggleDebugDraw()
+{
+    bDrawDebug = !bDrawDebug;
+}
+
+void ABTBBuildStage::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    TickEffects(DeltaSeconds);
+    if (!bDrawDebug || !Workshop)
+    {
+        return;
+    }
+    DrawDebugScene();
+}
+
+void ABTBBuildStage::DrawDebugScene()
+{
+    UWorld* World = GetWorld();
+    if (!World)
+    {
+        return;
+    }
+    const FColor KindColor = ColorForKind(Workshop->GetTargetKind());
+    const FVector Camera = Workshop->GetCameraLocation();
+    const float Range = Workshop->GetBuildRangeCm();
+
+    // Build floor grid. Major lines every 5 cells stay visible while minor cells guide snapping.
+    for (int32 Offset = -static_cast<int32>(GridExtentCm); Offset <= static_cast<int32>(GridExtentCm);
+         Offset += static_cast<int32>(GridStepCm))
+    {
+        const bool bMajor = Offset % 500 == 0;
+        const FColor Color = bMajor ? FColor(110, 125, 145) : FColor(55, 65, 78);
+        const float Thickness = bMajor ? 1.5f : 0.8f;
+        DrawDebugLine(World, FVector(Offset, -GridExtentCm, 0.5f), FVector(Offset, GridExtentCm, 0.5f), Color,
+            false, -1.0f, 0, Thickness);
+        DrawDebugLine(World, FVector(-GridExtentCm, Offset, 0.5f), FVector(GridExtentCm, Offset, 0.5f), Color,
+            false, -1.0f, 0, Thickness);
+    }
+    DrawDebugLine(World, FVector(-GridExtentCm, 0, 1.0f), FVector(GridExtentCm, 0, 1.0f), FColor(180, 60, 60),
+        false, -1.0f, 0, 2.0f);
+    DrawDebugLine(World, FVector(0, -GridExtentCm, 1.0f), FVector(0, GridExtentCm, 1.0f), FColor(60, 180, 80),
+        false, -1.0f, 0, 2.0f);
+
+    // Build range. The source draws a range gizmo but hides it while browsing UI; our HUD owns the cursor,
+    // so the ring stays visible as a faint boundary while debug draw is on.
+    DrawDebugCircle(World, FVector(Camera.X, Camera.Y, 1.0f), Range, 64, FColor(50, 70, 90), false, -1.0f, 0,
+        1.0f, FVector::ForwardVector, FVector::RightVector, false);
+
+    const BTB::Build::FBuildSession& Session = Workshop->GetSession();
+
+    // Occupied cells and nearby connectors.
+    int32 ConnectorHints = 0;
+    for (const BTB::Build::FPlacedBlock& Block : Session.GetBlocks())
+    {
+        const FBox Bounds = Session.GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
+        DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent(), Block.Rotation, KindColor, false, -1.0f, 0, 0.8f);
+
+        if (ConnectorHints >= MaxConnectorHints || FVector::DistSquared(Block.CenterCm, Camera) > 900.0 * 900.0)
+        {
+            continue;
+        }
+        const BTB::Design::FDesignPartDefinition* Definition = Workshop->FindPart(Block.PartTypeId);
+        if (!Definition || !Definition->Connection.IsSet())
+        {
+            continue;
+        }
+        for (const BTB::Design::FDesignConnector& Connector : Definition->Connection->Connectors)
+        {
+            if (ConnectorHints++ >= MaxConnectorHints)
+            {
+                break;
+            }
+            const FVector WorldPosition = Block.CenterCm + Block.Rotation.RotateVector(Connector.PositionCm);
+            const FVector WorldNormal = Block.Rotation.RotateVector(Connector.Normal);
+            DrawDebugPoint(World, WorldPosition, 4.0f, FColor(255, 220, 90), false, -1.0f, 0);
+            DrawDebugLine(World, WorldPosition, WorldPosition + WorldNormal * 25.0f, FColor(255, 120, 60), false,
+                -1.0f, 0, 1.0f);
+        }
+    }
+
+    // Selection and its camera-aligned manipulation axes.
+    if (const BTB::Build::FPlacedBlock* Selected = Workshop->GetSelectedBlock())
+    {
+        const FBox Bounds = Session.GetGeometry().GetBounds(Selected->CenterCm, Selected->Rotation,
+            FIntVector(Selected->Dimensions.X, Selected->Dimensions.Y, Selected->Dimensions.Z));
+        DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent() * 1.06f, Selected->Rotation,
+            FColor(255, 220, 90), false, -1.0f, 0, 3.0f);
+        const BTB::Build::EBuildTool Tool = Workshop->GetTool();
+        if (Tool == BTB::Build::EBuildTool::Move || Tool == BTB::Build::EBuildTool::Rotate)
+        {
+            const double AxisLength = FMath::Max(150.0, Bounds.GetExtent().GetMax() * 1.8);
+            DrawDebugDirectionalArrow(World, Selected->CenterCm, Selected->CenterCm + FVector(AxisLength, 0, 0),
+                AxisLength * 0.18f, FColor(230, 70, 60), false, -1.0f, 0, 2.0f);
+            DrawDebugDirectionalArrow(World, Selected->CenterCm, Selected->CenterCm + FVector(0, AxisLength, 0),
+                AxisLength * 0.18f, FColor(70, 220, 90), false, -1.0f, 0, 2.0f);
+            DrawDebugDirectionalArrow(World, Selected->CenterCm, Selected->CenterCm + FVector(0, 0, AxisLength),
+                AxisLength * 0.18f, FColor(70, 140, 240), false, -1.0f, 0, 2.0f);
+            if (Tool == BTB::Build::EBuildTool::Rotate)
+            {
+                DrawDebugCircle(World, Selected->CenterCm, AxisLength * 0.9f, 32, FColor(80, 210, 255), false,
+                    -1.0f, 0, 1.5f, FVector::ForwardVector, FVector::RightVector, false);
+            }
+        }
+    }
+
+    // Ghost validity box; the solid ghost mesh covers the same cell when the material is available.
+    if (LastPreview.bHit)
+    {
+        const FVector GhostExtent(LastPreview.Dimensions.X, LastPreview.Dimensions.Y, LastPreview.Dimensions.Z);
+        DrawDebugBox(World, LastPreview.CenterCm, GhostExtent * 50.0f, LastPreview.Rotation,
+            LastPreview.bValid ? FColor(40, 255, 120) : FColor(255, 50, 40), false, -1.0f, 0, 2.5f);
+    }
+
+    // Only the rejection reason is drawn in world space; block/action statistics live in the HUD panel so
+    // debug text cannot cover the palette or the toolbar.
+    if (LastPreview.bHit && !LastPreview.bValid && !LastPreview.Reason.IsEmpty())
+    {
+        DrawDebugString(World, LastPreview.CenterCm + FVector(0, 0, 120.0), LastPreview.Reason, nullptr,
+            FColor(255, 90, 70), 0.0f, true, 1.1f);
+    }
+}
+
+void ABTBBuildStage::AddPulse(const FVector& CenterCm, const FVector& ExtentCm, const FLinearColor& Color,
+    float Duration, bool bRing)
+{
+    if (Effects.Num() >= MaxEffects)
+    {
+        Effects.RemoveAt(0);
+    }
+    FBuildPulse& Pulse = Effects.AddDefaulted_GetRef();
+    Pulse.CenterCm = CenterCm;
+    Pulse.ExtentCm = ExtentCm;
+    Pulse.Color = Color;
+    Pulse.DurationSeconds = FMath::Max(0.05f, Duration);
+    Pulse.bRing = bRing;
+}
+
+void ABTBBuildStage::TickEffects(float DeltaSeconds)
+{
+    UWorld* World = GetWorld();
+    for (int32 Index = Effects.Num() - 1; Index >= 0; --Index)
+    {
+        FBuildPulse& Pulse = Effects[Index];
+        Pulse.AgeSeconds += DeltaSeconds;
+        const float Alpha = Pulse.AgeSeconds / Pulse.DurationSeconds;
+        if (Alpha >= 1.0f)
+        {
+            Effects.RemoveAt(Index);
+            continue;
+        }
+        if (!World)
+        {
+            continue;
+        }
+        const float Expand = 1.0f + Alpha * 1.8f;
+        const FColor Color = Pulse.Color.ToFColor(true);
+        DrawDebugBox(World, Pulse.CenterCm, Pulse.ExtentCm * Expand, FQuat::Identity, Color, false, -1.0f, 0,
+            2.5f * (1.0f - Alpha) + 0.5f);
+        if (Pulse.bRing)
+        {
+            DrawDebugCircle(World, FVector(Pulse.CenterCm.X, Pulse.CenterCm.Y, 1.5f),
+                Pulse.ExtentCm.GetMax() * Expand, 32, Color, false, -1.0f, 0, 1.5f, FVector::ForwardVector,
+                FVector::RightVector, false);
+        }
+    }
+}
+
+void ABTBBuildStage::PlayBuildFeedback(BTB::Build::EBuildAction Action, int32 BlockId)
+{
+    FVector Location = LastFeedbackLocationCm;
+    FVector Extent(50.0f);
+    BTB::Audio::EBTBSfx Sfx = BTB::Audio::EBTBSfx::UI;
+    FLinearColor Color = FLinearColor(0.2f, 0.9f, 1.0f, 1.0f);
+    bool bRing = true;
+
+    if (Workshop && Workshop->HasSession())
+    {
+        if (const BTB::Build::FPlacedBlock* Block = Workshop->GetSession().FindBlock(BlockId))
+        {
+            Location = Block->CenterCm;
+            Extent = FVector(Block->Dimensions.X, Block->Dimensions.Y, Block->Dimensions.Z) * 50.0f;
+            LastFeedbackLocationCm = Location;
+        }
+        else if (BlockId == INDEX_NONE && Action == BTB::Build::EBuildAction::Placed &&
+            !Workshop->GetSession().GetBlocks().IsEmpty())
+        {
+            const BTB::Build::FPlacedBlock& NewBlock = Workshop->GetSession().GetBlocks().Last();
+            Location = NewBlock.CenterCm;
+            Extent = FVector(NewBlock.Dimensions.X, NewBlock.Dimensions.Y, NewBlock.Dimensions.Z) * 50.0f;
+            LastFeedbackLocationCm = Location;
+        }
+    }
+
+    switch (Action)
+    {
+    case BTB::Build::EBuildAction::Placed:
+        Sfx = BTB::Audio::EBTBSfx::BuildPlace;
+        Color = FLinearColor(0.2f, 1.0f, 0.55f, 1.0f);
+        break;
+    case BTB::Build::EBuildAction::Deleted:
+        Sfx = BTB::Audio::EBTBSfx::BuildDelete;
+        Color = FLinearColor(1.0f, 0.42f, 0.1f, 1.0f);
+        Location = LastSelectionCenterCm;
+        break;
+    case BTB::Build::EBuildAction::Moved:
+    case BTB::Build::EBuildAction::Rotated:
+        Sfx = BTB::Audio::EBTBSfx::BuildRotate;
+        Color = FLinearColor(0.2f, 0.85f, 1.0f, 1.0f);
+        break;
+    case BTB::Build::EBuildAction::Undone:
+    case BTB::Build::EBuildAction::Redone:
+        Sfx = BTB::Audio::EBTBSfx::UI;
+        Color = FLinearColor(0.55f, 0.7f, 0.9f, 1.0f);
+        Location = LastSelectionCenterCm;
+        break;
+    case BTB::Build::EBuildAction::Saved:
+    case BTB::Build::EBuildAction::Loaded:
+    case BTB::Build::EBuildAction::TargetChanged:
+        // These are document-level events; a world pulse at a stale block location would be noise.
+        LastFeedback = BTB::Build::BuildActionName(Action);
+        PlaySfx(BTB::Audio::EBTBSfx::UI, Location);
+        return;
+    default:
+        break;
+    }
+
+    AddPulse(Location, Extent, Color, 0.45f, bRing);
+    LastFeedback = BTB::Build::BuildActionName(Action);
+    PlaySfx(Sfx, Location);
+}
+
+void ABTBBuildStage::PlayRejectedFeedback(const FVector& PositionCm)
+{
+    LastFeedbackLocationCm = PositionCm;
+    LastFeedback = TEXT("Rejected");
+    AddPulse(PositionCm, FVector(60.0f), FLinearColor(1.0f, 0.18f, 0.1f, 1.0f), 0.4f, true);
+    PlaySfx(BTB::Audio::EBTBSfx::BuildError, PositionCm);
+}
+
+void ABTBBuildStage::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& LocationCm)
+{
+    UWorld* World = GetWorld();
+    UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+    if (!GameInstance)
+    {
+        return;
+    }
+    if (UBTBAudioSubsystem* Audio = GameInstance->GetSubsystem<UBTBAudioSubsystem>())
+    {
+        if (Audio->PlaySfx(Sfx, LocationCm, true, 0.8f))
+        {
+            ++FeedbackSoundCount;
+        }
+    }
+}

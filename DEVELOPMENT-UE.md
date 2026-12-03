@@ -3,6 +3,46 @@
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
+## 建造工坊（BuildManager / SaveManager）
+
+主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，右键按住 0.18 秒后暂时进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
+
+```text
+Source/
+├── BTBRuntime/Public/Build/{BuildTypes.h,BuildLibrary.h,BuildWorkshop.h,BuildGrid.h}
+├── BTBRuntime/Private/Build/{BuildLibrary.cpp,BuildWorkshop.cpp,BuildGrid.cpp}
+├── BuiltToBreak/Public/Build/{BTBBuildGameMode.h,BTBBuildPlayerController.h,BTBBuildStage.h}
+├── BuiltToBreak/Public/UI/{BTBBuildWidget.h,BTBBuildEntryButton.h}
+└── BuiltToBreak/Private/Build/Editor/BTBBakeWorkshopCommandlet.{h,cpp}
+```
+
+```mermaid
+flowchart TD
+    A["主菜单 BUILD WORKSHOP"] --> B["OpenLevel L_BuildWorkshop"]
+    B --> C["ABTBBuildGameMode::StartPlay"]
+    C --> D["FBuildWorkshop::Initialize → FBuildLibrary"]
+    D --> E["SwitchTargetKind PlayerDesign"]
+    E --> F["ABTBBuildStage::InitializeStage → ISM/Floor/Ghost"]
+    C --> G["ABTBBuildPlayerController::EnsureWidget → UBTBBuildWidget"]
+    G -->|目标页签| H["SwitchTargetKind: Designs/EnemyDesigns/BuildingDesigns/BaseDesigns"]
+    G -->|部件或热栏 1–8 / 工具| I["SetPendingPart / SetTool"]
+    G -->|右键长按 / 松开| R["UpdateNavigation → 自由飞行 / 恢复编辑"]
+    G -->|库内导入| S["ImportUnityDesigns → FBuildLibrary::ImportUnityDesign"]
+    G -->|Esc → Back to Menu| T["ReturnToWorkshopEntry"]
+    I --> J["PreviewAt → ValidatePlacement"]
+    J -->|LMB| K["PlacePreview → FBuildSession::Place"]
+    G -->|Delete/Ctrl+Z/Y| L["Delete/Undo/Redo"]
+    K --> M["Autosave → FDesignStore::Save"]
+    L --> M
+    H --> N["SwitchTarget → FDesignStore::Load → ImportDesign"]
+    K --> O["OnAction → ABTBBuildStage::PlayBuildFeedback → SFX + 线框脉冲"]
+    G -->|W/A/S/D Q/E| P["MoveSelected / RotateSelected"]
+    P --> M
+    F --> Q["DrawDebug: 网格/范围/连接点/选中轴/Ghost"]
+```
+
+主要文件位于 [输入控制器](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)、[工坊 HUD](Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)、[构型会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) 和 [构型库](Source/BTBRuntime/Private/Build/BuildLibrary.cpp)。验证范围与 Unity 对照见 [验收记录](Docs/Migration/Results/2026-12-04-build-workshop/acceptance.md)。
+
 ## P3 Meridian 攻城
 
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。

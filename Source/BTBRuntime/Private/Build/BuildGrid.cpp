@@ -1,5 +1,6 @@
 // Implements the grid anchor math and the undo stack for editing one construct.
 #include "Build/BuildGrid.h"
+#include "Misc/Guid.h"
 
 namespace BTB::Build
 {
@@ -139,8 +140,8 @@ const FPlacedBlock* FBuildSession::FindBlock(int32 BlockId) const
     });
 }
 
-bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCenterCm,
-    const FQuat& RequestedRotation, FString& OutReason)
+bool FBuildSession::BuildCandidate(const FString& PartTypeId, const FVector& RequestedCenterCm,
+    const FQuat& RequestedRotation, FPlacedBlock& OutBlock, FString& OutReason) const
 {
     const Design::FDesignPartDefinition* Definition = FindDefinition(PartTypeId);
     if (!Definition)
@@ -159,24 +160,44 @@ bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCen
         return false;
     }
 
-    FPlacedBlock Block;
-    Block.Id = NextBlockId;
-    Block.PartTypeId = PartTypeId;
-    Block.Dimensions = Definition->GridSizeCells;
-    Block.Rotation = FBuildGeometry::SnapRotationToGrid(RequestedRotation);
-    Block.CenterCm = Geometry.SnapCenterByMinCorner(RequestedCenterCm, RequestedRotation, Block.Dimensions);
-    if (!IsFiniteTransform(Block.CenterCm, Block.Rotation))
+    OutBlock = FPlacedBlock();
+    OutBlock.Id = NextBlockId;
+    OutBlock.PartTypeId = PartTypeId;
+    OutBlock.Dimensions = Definition->GridSizeCells;
+    OutBlock.Rotation = FBuildGeometry::SnapRotationToGrid(RequestedRotation);
+    OutBlock.CenterCm = Geometry.SnapCenterByMinCorner(RequestedCenterCm, RequestedRotation, OutBlock.Dimensions);
+    if (!IsFiniteTransform(OutBlock.CenterCm, OutBlock.Rotation))
     {
         OutReason = TEXT("Placement is not finite");
         return false;
     }
-    if (IsBlocked(Block, INDEX_NONE))
+    if (IsBlocked(OutBlock, INDEX_NONE))
     {
         OutReason = TEXT("Placement overlaps another block");
         return false;
     }
+    OutReason.Reset();
+    return true;
+}
+
+bool FBuildSession::ValidatePlacement(const FString& PartTypeId, const FVector& RequestedCenterCm,
+    const FQuat& RequestedRotation, FString& OutReason) const
+{
+    FPlacedBlock Candidate;
+    return BuildCandidate(PartTypeId, RequestedCenterCm, RequestedRotation, Candidate, OutReason);
+}
+
+bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCenterCm,
+    const FQuat& RequestedRotation, FString& OutReason)
+{
+    FPlacedBlock Block;
+    if (!BuildCandidate(PartTypeId, RequestedCenterCm, RequestedRotation, Block, OutReason))
+    {
+        return false;
+    }
 
     ++NextBlockId;
+    Block.DesignPartId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
     Blocks.Add(Block);
     FAction Action;
     Action.Before = AbsentBlock();
@@ -350,11 +371,14 @@ Design::FDesignDocument FBuildSession::ExportDesign(const FString& DesignId) con
 {
     Design::FDesignDocument Design;
     Design.Id = DesignId;
+    Design.SourceFields = DesignSourceFields;
     Design.Parts.Reserve(Blocks.Num());
     for (const FPlacedBlock& Block : Blocks)
     {
         Design::FDesignPart Part;
-        Part.Id = FString::Printf(TEXT("block-%d"), Block.Id);
+        Part.Id = Block.DesignPartId;
+        Part.Cargo = Block.Cargo;
+        Part.SourceFields = Block.SourceFields;
         Part.TypeId = Block.PartTypeId;
         if (const Design::FDesignPartDefinition* Definition = FindDefinition(Block.PartTypeId))
         {
@@ -410,12 +434,16 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
         FPlacedBlock& Block = Candidate.AddDefaulted_GetRef();
         Block.Id = Candidate.Num() - 1;
         Block.PartTypeId = Part.TypeId;
+        Block.DesignPartId = Part.Id;
+        Block.Cargo = Part.Cargo;
+        Block.SourceFields = Part.SourceFields;
         Block.Dimensions = Dimensions;
         Block.CenterCm = Part.LocalTransform.GetLocation();
         Block.Rotation = FBuildGeometry::SnapRotationToGrid(Part.LocalTransform.GetRotation());
     }
 
     Blocks = MoveTemp(Candidate);
+    DesignSourceFields = Design.SourceFields;
     NextBlockId = Blocks.Num();
     ClearHistory();
     OutError.Reset();

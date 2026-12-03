@@ -1,0 +1,686 @@
+// Presents workshop tools, hotbar and the design library; the controller owns edits.
+#include "UI/BTBBuildWidget.h"
+
+#include "Blueprint/WidgetTree.h"
+#include "Build/BTBBuildStage.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/CheckBox.h"
+#include "Components/EditableTextBox.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/ScrollBox.h"
+#include "Components/SizeBox.h"
+#include "Components/SlateWrapperTypes.h"
+#include "Components/Spacer.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Styling/CoreStyle.h"
+#include "Styling/SlateColor.h"
+#include "UI/BTBBuildEntryButton.h"
+#include "UI/BTBUIStyle.h"
+
+namespace
+{
+UTextBlock* MakeBuildText(UWidgetTree* Tree, const TCHAR* Name, int32 Size, const FLinearColor& Color,
+    ETextJustify::Type Justify = ETextJustify::Left)
+{
+    UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(Name));
+    Text->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", Size));
+    Text->SetColorAndOpacity(FSlateColor(Color));
+    Text->SetJustification(Justify);
+    Text->SetAutoWrapText(true);
+    return Text;
+}
+
+UBorder* MakeBuildPanel(UWidgetTree* Tree, const TCHAR* Name, const FLinearColor& Color, float Padding)
+{
+    UBorder* Panel = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), FName(Name));
+    Panel->SetBrushColor(Color);
+    Panel->SetPadding(FMargin(Padding));
+    return Panel;
+}
+
+UHorizontalBoxSlot* AddBuildRow(UHorizontalBox* Row, UWidget* Child, float RightPadding = 4.0f, bool bFill = false)
+{
+    UHorizontalBoxSlot* Slot = Cast<UHorizontalBoxSlot>(Row->AddChildToHorizontalBox(Child));
+    Slot->SetPadding(FMargin(0.0f, 0.0f, RightPadding, 0.0f));
+    if (bFill)
+    {
+        Slot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    }
+    return Slot;
+}
+
+UVerticalBoxSlot* AddBuildColumnRow(UVerticalBox* Column, UWidget* Child, float BottomPadding = 6.0f)
+{
+    UVerticalBoxSlot* Slot = Cast<UVerticalBoxSlot>(Column->AddChildToVerticalBox(Child));
+    Slot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, BottomPadding));
+    return Slot;
+}
+
+void PlacePanel(UCanvasPanel* Canvas, UWidget* Panel, const FAnchors& Anchors, const FMargin& Offsets,
+    const FVector2D& Alignment = FVector2D::ZeroVector)
+{
+    UCanvasPanelSlot* Slot = Cast<UCanvasPanelSlot>(Canvas->AddChildToCanvas(Panel));
+    Slot->SetAnchors(Anchors);
+    Slot->SetOffsets(Offsets);
+    Slot->SetAlignment(Alignment);
+}
+}
+
+void UBTBBuildWidget::SetWorkshop(BTB::Build::FBuildWorkshop* InWorkshop)
+{
+    if (Workshop)
+    {
+        Workshop->OnChanged.RemoveAll(this);
+    }
+    Workshop = InWorkshop;
+    if (Workshop)
+    {
+        Workshop->OnChanged.AddUObject(this, &UBTBBuildWidget::HandleWorkshopChanged);
+    }
+    if (RootCanvas)
+    {
+        RebuildPartPalette();
+        Refresh();
+    }
+}
+
+void UBTBBuildWidget::HandleWorkshopChanged()
+{
+    Refresh();
+}
+
+void UBTBBuildWidget::SetStage(ABTBBuildStage* InStage)
+{
+    Stage = InStage;
+}
+
+TSharedRef<SWidget> UBTBBuildWidget::RebuildWidget()
+{
+    if (!WidgetTree->RootWidget)
+    {
+        BuildLayout();
+    }
+    return Super::RebuildWidget();
+}
+
+void UBTBBuildWidget::BuildLayout()
+{
+    const UBTBUISettings& Style = UBTBUISettings::Get();
+    RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("BuildRoot"));
+    WidgetTree->RootWidget = RootCanvas;
+
+    // Top command bar: title, four target kinds and the current target.
+    UBorder* TopBar = MakeBuildPanel(WidgetTree, TEXT("BuildTopBar"), FLinearColor(0.01f, 0.03f, 0.05f, 0.92f),
+        10.0f);
+    UHorizontalBox* TopRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+        TEXT("BuildTopRow"));
+    TopBar->SetContent(TopRow);
+    TitleText = MakeBuildText(WidgetTree, TEXT("BuildTitle"), 20, Style.AccentColor);
+    TitleText->SetText(FText::FromString(TEXT("BUILD WORKSHOP")));
+    AddBuildRow(TopRow, TitleText, 18.0f);
+
+    const TCHAR* KindLabels[4] = {TEXT("DESIGN"), TEXT("ENEMY"), TEXT("BUILDING"), TEXT("BASE")};
+    const FLinearColor KindTints[4] = {FLinearColor(0.08f, 0.3f, 0.16f, 0.95f), FLinearColor(0.34f, 0.08f, 0.07f, 0.95f),
+        FLinearColor(0.32f, 0.2f, 0.05f, 0.95f), FLinearColor(0.06f, 0.2f, 0.32f, 0.95f)};
+    for (int32 Index = 0; Index < 4; ++Index)
+    {
+        UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("KindButton%d"), Index),
+            FString::FromInt(Index), KindLabels[Index], KindTints[Index < 4 ? Index : 0], 13);
+        Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleKindEntryClicked);
+        AddBuildRow(TopRow, Button, 4.0f);
+    }
+
+    USpacer* Spacer = WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass(), TEXT("TopSpacer"));
+    Spacer->SetSize(FVector2D(1.0f, 1.0f));
+    AddBuildRow(TopRow, Spacer, 4.0f, true);
+
+    TargetText = MakeBuildText(WidgetTree, TEXT("BuildTarget"), 16, Style.TextColor);
+    TargetText->SetAutoWrapText(false);
+    USizeBox* TargetSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("BuildTargetSize"));
+    TargetSize->SetWidthOverride(280.0f);
+    TargetSize->SetContent(TargetText);
+    AddBuildRow(TopRow, TargetSize, 12.0f);
+
+    UBTBBuildEntryButton* SaveButton = MakeEntry(TEXT("TopSave"), TEXT("Library"), TEXT("LIBRARY"),
+        FLinearColor(0.1f, 0.32f, 0.22f, 0.95f), 13);
+    SaveButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildRow(TopRow, SaveButton, 4.0f);
+    UBTBBuildEntryButton* ExitButton = MakeEntry(TEXT("TopExit"), TEXT("Menu"), TEXT("MENU"),
+        FLinearColor(0.28f, 0.1f, 0.1f, 0.95f), 13);
+    ExitButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildRow(TopRow, ExitButton, 0.0f);
+    PlacePanel(RootCanvas, TopBar, FAnchors(0.0f, 0.0f, 1.0f, 0.0f), FMargin(16.0f, 16.0f, 16.0f, 64.0f));
+
+    // Left library panel.
+    UBorder* LeftPanel = MakeBuildPanel(WidgetTree, TEXT("BuildLibraryPanel"), Style.PanelColor, 12.0f);
+    LibraryPanel = LeftPanel;
+    SetLibraryOpen(false);
+    UVerticalBox* LeftColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(),
+        TEXT("BuildLibraryColumn"));
+    LeftPanel->SetContent(LeftColumn);
+    LibraryHeaderText = MakeBuildText(WidgetTree, TEXT("LibraryHeader"), 16, Style.AccentColor);
+    AddBuildColumnRow(LeftColumn, LibraryHeaderText, 8.0f);
+
+    NameInput = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(),
+        TEXT("BuildNameInput"));
+    NameInput->SetHintText(FText::FromString(TEXT("design name")));
+    NameInput->SetForegroundColor(FLinearColor(0.04f, 0.07f, 0.1f, 1.0f));
+    AddBuildColumnRow(LeftColumn, NameInput, 8.0f);
+
+    UHorizontalBox* FileRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+        TEXT("BuildFileRow"));
+    const TCHAR* FileCommands[4] = {TEXT("New"), TEXT("Rename"), TEXT("Duplicate"), TEXT("DeleteDesign")};
+    const TCHAR* FileLabels[4] = {TEXT("NEW"), TEXT("RENAME"), TEXT("COPY"), TEXT("DELETE")};
+    for (int32 Index = 0; Index < 4; ++Index)
+    {
+        UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("FileButton%d"), Index), FileCommands[Index],
+            FileLabels[Index], FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+        Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+        AddBuildRow(FileRow, Button, 3.0f, true);
+    }
+    AddBuildColumnRow(LeftColumn, FileRow, 10.0f);
+    UBTBBuildEntryButton* ImportButton = MakeEntry(TEXT("ImportUnity"), TEXT("ImportUnity"), TEXT("IMPORT UNITY SAVES"),
+        Style.PanelColor, 12);
+    ImportButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildColumnRow(LeftColumn, ImportButton);
+
+    UTextBlock* ListLabel = MakeBuildText(WidgetTree, TEXT("LibraryListLabel"), 13, Style.MutedColor);
+    ListLabel->SetText(FText::FromString(TEXT("SAVED TARGETS")));
+    AddBuildColumnRow(LeftColumn, ListLabel, 4.0f);
+
+    DesignList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildDesignList"));
+    UVerticalBoxSlot* DesignListSlot = AddBuildColumnRow(LeftColumn, DesignList, 0.0f);
+    DesignListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    PlacePanel(RootCanvas, LeftPanel, FAnchors(0.0f, 0.0f, 0.0f, 1.0f), FMargin(16.0f, 92.0f, 340.0f, -96.0f));
+
+    // Right palette / tools / statistics panel.
+    UBorder* RightPanel = MakeBuildPanel(WidgetTree, TEXT("BuildPalettePanel"), Style.PanelColor, 12.0f);
+    PalettePanel = RightPanel;
+    UVerticalBox* RightColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(),
+        TEXT("BuildPaletteColumn"));
+    RightPanel->SetContent(RightColumn);
+    UTextBlock* PartHeader = MakeBuildText(WidgetTree, TEXT("PaletteHeader"), 16, Style.AccentColor);
+    PartHeader->SetText(FText::FromString(TEXT("PART PALETTE")));
+    AddBuildColumnRow(RightColumn, PartHeader, 6.0f);
+
+    PartList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildPartList"));
+    USizeBox* PartSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("BuildPartSize"));
+    PartSize->SetHeightOverride(250.0f);
+    PartSize->SetContent(PartList);
+    AddBuildColumnRow(RightColumn, PartSize, 10.0f);
+
+    UTextBlock* ToolHeader = MakeBuildText(WidgetTree, TEXT("ToolHeader"), 14, Style.AccentColor);
+    ToolHeader->SetText(FText::FromString(TEXT("TOOL")));
+    AddBuildColumnRow(RightColumn, ToolHeader, 4.0f);
+    UHorizontalBox* ToolRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+        TEXT("BuildToolRow"));
+    const TCHAR* ToolLabels[] = {TEXT("SELECT"), TEXT("MOVE"), TEXT("ROTATE")};
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(ToolLabels); ++Index)
+    {
+        UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("ToolButton%d"), Index),
+            FString::FromInt(Index), ToolLabels[Index], FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+        Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleToolEntryClicked);
+        ToolButtons.Add(Button);
+        AddBuildRow(ToolRow, Button, 3.0f, true);
+    }
+    AddBuildColumnRow(RightColumn, ToolRow, 8.0f);
+
+    UHorizontalBox* ActionRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+        TEXT("BuildActionRow"));
+    const TCHAR* ActionCommands[] = {TEXT("Undo"), TEXT("Redo"), TEXT("Delete")};
+    const TCHAR* ActionLabels[] = {TEXT("UNDO"), TEXT("REDO"), TEXT("DELETE")};
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(ActionCommands); ++Index)
+    {
+        UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("ActionButton%d"), Index),
+            ActionCommands[Index], ActionLabels[Index], FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+        Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+        AddBuildRow(ActionRow, Button, 3.0f, true);
+        if (Index == 2)
+        {
+            DeleteBlockButton = Button;
+        }
+    }
+    AddBuildColumnRow(RightColumn, ActionRow, 10.0f);
+
+    UHorizontalBox* DebugRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+        TEXT("BuildDebugRow"));
+    DebugCheck = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass(), TEXT("BuildDebugCheck"));
+    DebugCheck->SetIsChecked(true);
+    DebugCheck->OnCheckStateChanged.AddDynamic(this, &UBTBBuildWidget::HandleDebugChanged);
+    AddBuildRow(DebugRow, DebugCheck, 6.0f);
+    UTextBlock* DebugLabel = MakeBuildText(WidgetTree, TEXT("BuildDebugLabel"), 13, Style.MutedColor);
+    DebugLabel->SetText(FText::FromString(TEXT("DEBUG GRID")));
+    DebugLabel->SetAutoWrapText(false);
+    AddBuildRow(DebugRow, DebugLabel, 0.0f);
+    AddBuildColumnRow(RightColumn, DebugRow, 10.0f);
+
+    StatsText = MakeBuildText(WidgetTree, TEXT("BuildStats"), 13, Style.TextColor);
+    AddBuildColumnRow(RightColumn, StatsText, 4.0f);
+    CountsText = MakeBuildText(WidgetTree, TEXT("BuildCounts"), 12, Style.MutedColor);
+    AddBuildColumnRow(RightColumn, CountsText, 4.0f);
+    HintText = MakeBuildText(WidgetTree, TEXT("BuildHint"), 12, Style.AccentColor);
+    AddBuildColumnRow(RightColumn, HintText, 0.0f);
+    PlacePanel(RootCanvas, RightPanel, FAnchors(1.0f, 0.0f, 1.0f, 1.0f), FMargin(-356.0f, 92.0f, 340.0f, -96.0f));
+
+    // Bottom status strip.
+    UBorder* BottomBar = MakeBuildPanel(WidgetTree, TEXT("BuildBottomBar"),
+        FLinearColor(0.01f, 0.03f, 0.05f, 0.9f), 8.0f);
+    UHorizontalBox* BottomRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+        TEXT("BuildBottomRow"));
+    BottomBar->SetContent(BottomRow);
+    StatusText = MakeBuildText(WidgetTree, TEXT("BuildStatus"), 13, Style.MutedColor);
+    AddBuildRow(BottomRow, StatusText, 0.0f, true);
+    PlacePanel(RootCanvas, BottomBar, FAnchors(0.0f, 1.0f, 1.0f, 1.0f), FMargin(16.0f, -76.0f, 16.0f, 60.0f));
+
+    UHorizontalBox* Hotbar = WidgetTree->ConstructWidget<UHorizontalBox>(
+        UHorizontalBox::StaticClass(), TEXT("WorkshopHotbar"));
+    HotbarParts.SetNum(8);
+    for (int32 Index = 0; Index < HotbarParts.Num(); ++Index)
+    {
+        GConfig->GetString(TEXT("BTB.WorkshopHotbar"), *FString::FromInt(Index), HotbarParts[Index], GGameUserSettingsIni);
+        UBTBBuildEntryButton* HotbarButton = MakeEntry(TEXT("Hotbar"), FString::FromInt(Index), FString(), Style.PanelColor, 12);
+        HotbarButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleHotbarClicked);
+        HotbarButtons.Add(HotbarButton);
+        AddBuildRow(Hotbar, HotbarButton, 4.0f, true);
+    }
+    PlacePanel(RootCanvas, Hotbar, FAnchors(0.22f, 1.0f, 0.72f, 1.0f), FMargin(0, -118, 0, 36));
+
+    PausePanel = MakeBuildPanel(WidgetTree, TEXT("WorkshopPause"), Style.PanelColor, 12.0f);
+    UVerticalBox* PauseActions = WidgetTree->ConstructWidget<UVerticalBox>();
+    PausePanel->SetContent(PauseActions);
+    for (const TCHAR* Action : { TEXT("Resume"), TEXT("Back to Menu") })
+    {
+        UBTBBuildEntryButton* Button = MakeEntry(TEXT("PauseAction"), Action, Action, Style.PanelColor, 16);
+        Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+        AddBuildColumnRow(PauseActions, Button);
+    }
+    PlacePanel(RootCanvas, PausePanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 220, 100), FVector2D(0.5f, 0.5f));
+    PausePanel->SetVisibility(ESlateVisibility::Collapsed);
+
+    // Toast floats above the world and is hidden until something fails.
+    ToastBorder = MakeBuildPanel(WidgetTree, TEXT("BuildToast"), FLinearColor(0.35f, 0.04f, 0.03f, 0.96f), 10.0f);
+    ToastText = MakeBuildText(WidgetTree, TEXT("BuildToastText"), 15, FLinearColor(1.0f, 0.86f, 0.8f, 1.0f),
+        ETextJustify::Center);
+    ToastBorder->SetContent(ToastText);
+    ToastBorder->SetVisibility(ESlateVisibility::Collapsed);
+    UCanvasPanelSlot* ToastSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(ToastBorder));
+    ToastSlot->SetAnchors(FAnchors(0.5f, 0.0f, 0.5f, 0.0f));
+    ToastSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+    ToastSlot->SetPosition(FVector2D(0.0f, 92.0f));
+    ToastSlot->SetAutoSize(true);
+
+    if (Workshop)
+    {
+        RebuildPartPalette();
+        Refresh();
+    }
+}
+
+UBTBBuildEntryButton* UBTBBuildWidget::MakeEntry(const FString& Name, const FString& Payload, const FString& Label,
+    const FLinearColor& Tint, int32 FontSize)
+{
+    const FName WidgetName(*FString::Printf(TEXT("%s%d"), *Name, EntrySerial++));
+    UBTBBuildEntryButton* Button = WidgetTree->ConstructWidget<UBTBBuildEntryButton>(
+        UBTBBuildEntryButton::StaticClass(), WidgetName);
+    Button->Configure(Payload, Label, Tint, FontSize);
+    return Button;
+}
+
+void UBTBBuildWidget::RebuildPartPalette()
+{
+    if (!PartList || !Workshop)
+    {
+        return;
+    }
+    PartList->ClearChildren();
+    for (const FString& PartId : Workshop->GetPartIds())
+    {
+        const BTB::Design::FDesignPartDefinition* Definition = Workshop->FindPart(PartId);
+        if (!Definition)
+        {
+            continue;
+        }
+        FString Label = BTB::Build::FBuildWorkshop::PartDisplayName(*Definition);
+        if (Definition->bCockpit)
+        {
+            Label += TEXT("  [COCKPIT]");
+        }
+        else if (Definition->bTurret)
+        {
+            Label += TEXT("  [TURRET]");
+        }
+        const FLinearColor Tint = Definition->bCockpit
+            ? FLinearColor(0.3f, 0.24f, 0.06f, 0.95f)
+            : Definition->bTurret ? FLinearColor(0.26f, 0.08f, 0.12f, 0.95f)
+                                  : FLinearColor(0.06f, 0.11f, 0.16f, 0.95f);
+        UBTBBuildEntryButton* Entry = MakeEntry(TEXT("PartEntry"), PartId, Label, Tint, 12);
+        Entry->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandlePartEntryClicked);
+        PartList->AddChild(Entry);
+    }
+}
+
+void UBTBBuildWidget::RebuildDesignList()
+{
+    if (!DesignList || !Workshop)
+    {
+        return;
+    }
+    DesignList->ClearChildren();
+    const TArray<FString> Names = Workshop->ListTargets(Workshop->GetTargetKind());
+    for (const FString& Name : Names)
+    {
+        const bool bActive = Name.Equals(Workshop->GetCurrentName(), ESearchCase::CaseSensitive);
+        const FString Label = FString::Printf(TEXT("%s\n%s"), *Name,
+            *BTB::Build::FBuildLibrary::FormatSize(Workshop->GetLibrary().GetSizeBytes(Workshop->GetTargetKind(),
+                Name)));
+        const FLinearColor Tint = bActive ? FLinearColor(0.06f, 0.3f, 0.46f, 0.98f)
+                                          : FLinearColor(0.05f, 0.1f, 0.14f, 0.95f);
+        UBTBBuildEntryButton* Entry = MakeEntry(TEXT("DesignEntry"), Name, Label, Tint, 13);
+        Entry->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleDesignEntryClicked);
+        DesignList->AddChild(Entry);
+    }
+}
+
+void UBTBBuildWidget::RefreshToolButtons()
+{
+    if (!Workshop)
+    {
+        return;
+    }
+    for (int32 Index = 0; Index < ToolButtons.Num(); ++Index)
+    {
+        if (ToolButtons[Index])
+        {
+            const bool bActive = static_cast<int32>(Workshop->GetTool()) == Index;
+            ToolButtons[Index]->SetBackgroundColor(bActive ? FLinearColor(0.08f, 0.38f, 0.5f, 0.98f)
+                                                           : FLinearColor(0.08f, 0.14f, 0.2f, 0.95f));
+        }
+    }
+}
+
+void UBTBBuildWidget::Refresh()
+{
+    if (!Workshop || !RootCanvas)
+    {
+        return;
+    }
+    const BTB::Build::FBuildWorkshopStats& Stats = Workshop->GetStats();
+    const BTB::Build::FBuildActionCounts& Counts = Workshop->GetActionCounts();
+    TargetText->SetText(FText::FromString(FString::Printf(TEXT("%s  /  %s"), Workshop->GetTarget().GetDisplayName(),
+        *Workshop->GetCurrentName())));
+    LibraryHeaderText->SetText(FText::FromString(FString::Printf(TEXT("LIBRARY  /  %s"),
+        Workshop->GetTarget().GetDisplayName())));
+    StatsText->SetText(FText::FromString(FString::Printf(
+        TEXT("BLOCKS %d   TYPES %d   COCKPITS %d\nMASS %.2f t   DURABILITY %.0f\nPOWER %.0f / %.0f"),
+        Stats.BlockCount, Stats.UniquePartTypes, Stats.CockpitCount, Stats.MassKg / 1000.0, Stats.MaxDurability,
+        Stats.RequiredPower, Stats.GeneratorOutput)));
+    CountsText->SetText(FText::FromString(FString::Printf(
+        TEXT("ACTIONS %d  C%d D%d M%d R%d   UNDO %d   REDO %d"), Counts.Total, Counts.Created, Counts.Deleted,
+        Counts.Moved, Counts.Rotated, Workshop->GetSession().GetUndoCount(), Workshop->GetSession().GetRedoCount())));
+
+    FString Status = Workshop->GetStatus();
+    if (!Workshop->GetLastError().IsEmpty())
+    {
+        Status += TEXT("  |  ") + Workshop->GetLastError();
+    }
+    StatusText->SetText(FText::FromString(Status));
+
+    if (NameInput && DisplayedTargetName != Workshop->GetCurrentName())
+    {
+        DisplayedTargetName = Workshop->GetCurrentName();
+        NameInput->SetText(FText::GetEmpty());
+    }
+    if (DebugCheck && Stage.IsValid())
+    {
+        bUpdatingDebugCheck = true;
+        DebugCheck->SetIsChecked(Stage->IsDebugDrawEnabled());
+        bUpdatingDebugCheck = false;
+    }
+    DeleteBlockButton->SetVisibility(Workshop->GetSelectedBlock() ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+    RefreshHotbar();
+    if (LibraryPanel->IsVisible())
+    {
+        RebuildDesignList();
+    }
+    RefreshToolButtons();
+}
+
+void UBTBBuildWidget::SetHint(const FString& InHint)
+{
+    if (HintText)
+    {
+        HintText->SetText(FText::FromString(InHint));
+    }
+}
+
+void UBTBBuildWidget::SetToast(const FString& InToast, bool bError)
+{
+    if (!ToastBorder || !ToastText)
+    {
+        return;
+    }
+    ToastText->SetText(FText::FromString(InToast));
+    ToastBorder->SetBrushColor(bError ? FLinearColor(0.35f, 0.04f, 0.03f, 0.96f)
+                                      : FLinearColor(0.03f, 0.18f, 0.12f, 0.96f));
+    ToastBorder->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UBTBBuildWidget::ClearToast()
+{
+    if (ToastBorder)
+    {
+        ToastBorder->SetVisibility(ESlateVisibility::Collapsed);
+    }
+}
+
+void UBTBBuildWidget::EmitIntent(FName Intent, const FString& Value, int32 Index)
+{
+    OnIntent.Broadcast(Intent, Value, Index);
+}
+
+void UBTBBuildWidget::HandleDesignEntryClicked(FString Payload)
+{
+    PendingDeleteName.Reset();
+    EmitIntent(TEXT("LoadDesign"), Payload);
+}
+
+void UBTBBuildWidget::HandlePartEntryClicked(FString Payload)
+{
+    EmitIntent(TEXT("Part"), Payload);
+}
+
+void UBTBBuildWidget::HandleKindEntryClicked(FString Payload)
+{
+    PendingDeleteName.Reset();
+    EmitIntent(TEXT("TargetKind"), FString(), FCString::Atoi(*Payload));
+}
+
+void UBTBBuildWidget::HandleToolEntryClicked(FString Payload)
+{
+    EmitIntent(TEXT("Tool"), FString(), FCString::Atoi(*Payload));
+}
+
+void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
+{
+    if (Payload == TEXT("Library"))
+    {
+        SetLibraryOpen(!LibraryPanel->IsVisible());
+        return;
+    }
+    if (Payload == TEXT("Menu") || Payload == TEXT("Resume"))
+    {
+        Back();
+        return;
+    }
+    if (Payload == TEXT("Back to Menu"))
+    {
+        EmitIntent(TEXT("Exit"));
+        return;
+    }
+    if (Payload == TEXT("DeleteDesign") && Workshop)
+    {
+        if (PendingDeleteName != Workshop->GetCurrentName() || PendingDeleteName.IsEmpty())
+        {
+            PendingDeleteName = Workshop->GetCurrentName();
+            SetToast(FString::Printf(TEXT("Delete '%s'? Press DELETE again to confirm or Esc to cancel."),
+                *PendingDeleteName), true);
+            return;
+        }
+        const FString ConfirmedName = MoveTemp(PendingDeleteName);
+        PendingDeleteName.Reset();
+        EmitIntent(TEXT("DeleteDesign"), ConfirmedName);
+        return;
+    }
+    PendingDeleteName.Reset();
+    if (Payload == TEXT("New") || Payload == TEXT("Rename"))
+    {
+        EmitIntent(*Payload, GetNameInput());
+        return;
+    }
+    EmitIntent(*Payload);
+}
+
+void UBTBBuildWidget::HandleDebugChanged(bool bChecked)
+{
+    if (bUpdatingDebugCheck)
+    {
+        return;
+    }
+    EmitIntent(TEXT("ToggleDebug"), FString(), bChecked ? 1 : 0);
+}
+
+FString UBTBBuildWidget::GetNameInput() const
+{
+    return NameInput ? NameInput->GetText().ToString() : FString();
+}
+
+bool UBTBBuildWidget::IsTextInputFocused() const
+{
+    return NameInput && (NameInput->HasKeyboardFocus() || NameInput->HasFocusedDescendants());
+}
+
+void UBTBBuildWidget::SetLibraryOpen(bool bOpen)
+{
+    PendingDeleteName.Reset();
+    LibraryPanel->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    if (bOpen)
+    {
+        RebuildDesignList();
+    }
+    else
+    {
+        ClearToast();
+    }
+}
+
+void UBTBBuildWidget::Back()
+{
+    if (LibraryPanel->IsVisible())
+    {
+        SetLibraryOpen(false);
+        return;
+    }
+    PausePanel->SetVisibility(PausePanel->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+}
+
+bool UBTBBuildWidget::BlocksWorldInput() const
+{
+    if (IsTextInputFocused() || (PausePanel && PausePanel->IsVisible()))
+    {
+        return true;
+    }
+    if (!FSlateApplication::IsInitialized())
+    {
+        return false;
+    }
+    const FVector2D CursorPosition = FSlateApplication::Get().GetCursorPos();
+    const UWidget* Panels[] = { PalettePanel, LibraryPanel,
+        WidgetTree->FindWidget(TEXT("BuildTopBar")), WidgetTree->FindWidget(TEXT("WorkshopHotbar")) };
+    for (const UWidget* Panel : Panels)
+    {
+        if (Panel && Panel->IsVisible() && Panel->GetCachedGeometry().IsUnderLocation(CursorPosition))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void UBTBBuildWidget::HandleHotbarClicked(FString Payload)
+{
+    UseHotbar(FCString::Atoi(*Payload), false);
+}
+
+void UBTBBuildWidget::UseHotbar(int32 Index, bool bAssign)
+{
+    if (!Workshop || !HotbarParts.IsValidIndex(Index) || (PausePanel && PausePanel->IsVisible()))
+    {
+        return;
+    }
+    if (bAssign && Workshop->GetTool() == BTB::Build::EBuildTool::Build)
+    {
+        HotbarParts[Index] = Workshop->GetPendingPartId();
+        GConfig->SetString(TEXT("BTB.WorkshopHotbar"), *FString::FromInt(Index), *HotbarParts[Index], GGameUserSettingsIni);
+        GConfig->Flush(false, GGameUserSettingsIni);
+        RefreshHotbar();
+    }
+    else if (!bAssign && !HotbarParts[Index].IsEmpty())
+    {
+        EmitIntent(TEXT("Part"), HotbarParts[Index]);
+    }
+}
+
+void UBTBBuildWidget::RefreshHotbar()
+{
+    for (int32 Index = 0; Index < HotbarButtons.Num(); ++Index)
+    {
+        const FString& Id = HotbarParts[Index];
+        const auto* Part = Workshop->GetCatalog().FindByPredicate([&Id](const auto& Entry) { return Entry.Id == Id; });
+        const FString PartName = Part ? FPaths::GetBaseFilename(Part->UnityPath) : TEXT("-");
+        HotbarButtons[Index]->SetLabel(FString::Printf(TEXT("%d  %s"), Index + 1, *PartName));
+        const bool bActive = Part && Workshop->GetTool() == BTB::Build::EBuildTool::Build && Workshop->GetPendingPartId() == Id;
+        HotbarButtons[Index]->SetBackgroundColor(bActive ? FLinearColor(0.08f, 0.38f, 0.5f) : UBTBUISettings::Get().PanelColor);
+    }
+}
+
+FString UBTBBuildWidget::GetTargetLabel() const
+{
+    return TargetText ? TargetText->GetText().ToString() : FString();
+}
+
+FString UBTBBuildWidget::GetStatusLabel() const
+{
+    return StatusText ? StatusText->GetText().ToString() : FString();
+}
+
+FString UBTBBuildWidget::GetStatsLabel() const
+{
+    return StatsText ? StatsText->GetText().ToString() : FString();
+}
+
+FString UBTBBuildWidget::GetToastLabel() const
+{
+    return ToastText ? ToastText->GetText().ToString() : FString();
+}
+
+FString UBTBBuildWidget::GetHintLabel() const
+{
+    return HintText ? HintText->GetText().ToString() : FString();
+}
+
+void UBTBBuildWidget::NativeDestruct()
+{
+    if (Workshop)
+    {
+        Workshop->OnChanged.RemoveAll(this);
+    }
+    Workshop = nullptr;
+    Super::NativeDestruct();
+}

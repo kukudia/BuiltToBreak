@@ -14,6 +14,7 @@ class UVerticalBox;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBTBMenuLaunchRequested, FString, DesignPath);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBTBMenuResumeRequested);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBTBMenuWorkshopRequested);
 
 UCLASS()
 class BUILTTOBREAK_API UBTBMainMenuWidget : public UUserWidget
@@ -31,6 +32,9 @@ public:
     UPROPERTY(BlueprintAssignable)
     FBTBMenuResumeRequested OnResumeRequested;
 
+    UPROPERTY(BlueprintAssignable)
+    FBTBMenuWorkshopRequested OnWorkshopRequested;
+
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
 
@@ -40,6 +44,9 @@ private:
 
     UFUNCTION()
     void HandleResumeClicked();
+
+    UFUNCTION()
+    void HandleWorkshopClicked();
 
     UFUNCTION()
     void HandleDesignChanged(FString SelectedItem, ESelectInfo::Type SelectionType);

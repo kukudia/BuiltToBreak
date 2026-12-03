@@ -1,0 +1,154 @@
+// C++-only workshop UI. Reads the build core and raises one intent delegate; the player controller is
+// the only owner of flow, target, file and selection changes.
+#pragma once
+
+#include "Blueprint/UserWidget.h"
+#include "Build/BuildWorkshop.h"
+#include "Build/BuildTypes.h"
+#include "CoreMinimal.h"
+#include "BTBBuildWidget.generated.h"
+
+class ABTBBuildStage;
+class UBorder;
+class UCheckBox;
+class UCanvasPanel;
+class UEditableTextBox;
+class UScrollBox;
+class UTextBlock;
+class UBTBBuildEntryButton;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FBTBBuildWidgetIntent, FName, Intent, FString, Value, int32, Index);
+
+UCLASS()
+class BUILTTOBREAK_API UBTBBuildWidget : public UUserWidget
+{
+    GENERATED_BODY()
+
+public:
+    void SetWorkshop(BTB::Build::FBuildWorkshop* InWorkshop);
+    void SetStage(ABTBBuildStage* InStage);
+    void Refresh();
+    void SetHint(const FString& InHint);
+    void SetToast(const FString& InToast, bool bError);
+    void ClearToast();
+
+    FString GetNameInput() const;
+    bool IsTextInputFocused() const;
+    bool BlocksWorldInput() const;
+    void UseHotbar(int32 Index, bool bAssign);
+    void Back();
+    FString GetTargetLabel() const;
+    FString GetStatusLabel() const;
+    FString GetStatsLabel() const;
+    FString GetToastLabel() const;
+    FString GetHintLabel() const;
+
+    UPROPERTY(BlueprintAssignable)
+    FBTBBuildWidgetIntent OnIntent;
+
+protected:
+    virtual TSharedRef<SWidget> RebuildWidget() override;
+    virtual void NativeDestruct() override;
+
+private:
+    void BuildLayout();
+    void RebuildDesignList();
+    void RebuildPartPalette();
+    void RefreshToolButtons();
+    void HandleWorkshopChanged();
+    void RefreshHotbar();
+    void SetLibraryOpen(bool bOpen);
+    void EmitIntent(FName Intent, const FString& Value = FString(), int32 Index = 0);
+
+    UFUNCTION()
+    void HandleDesignEntryClicked(FString Payload);
+
+    UFUNCTION()
+    void HandlePartEntryClicked(FString Payload);
+
+    UFUNCTION()
+    void HandleKindEntryClicked(FString Payload);
+
+    UFUNCTION()
+    void HandleToolEntryClicked(FString Payload);
+
+    UFUNCTION()
+    void HandleCommandEntryClicked(FString Payload);
+
+    UFUNCTION()
+    void HandleDebugChanged(bool bChecked);
+
+    UFUNCTION()
+    void HandleHotbarClicked(FString Payload);
+
+    UBTBBuildEntryButton* MakeEntry(const FString& Name, const FString& Payload, const FString& Label,
+        const FLinearColor& Tint, int32 FontSize = 14);
+
+    UPROPERTY()
+    TObjectPtr<UCanvasPanel> RootCanvas;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> TitleText;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> TargetText;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> StatusText;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> StatsText;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> CountsText;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> HintText;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> ToastText;
+
+    UPROPERTY()
+    TObjectPtr<UBorder> ToastBorder;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> LibraryHeaderText;
+
+    UPROPERTY()
+    TObjectPtr<UBorder> LibraryPanel;
+
+    UPROPERTY()
+    TObjectPtr<UBorder> PausePanel;
+
+    UPROPERTY()
+    TObjectPtr<UBorder> PalettePanel;
+
+    UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> DeleteBlockButton;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UBTBBuildEntryButton>> HotbarButtons;
+
+    UPROPERTY()
+    TObjectPtr<UEditableTextBox> NameInput;
+
+    UPROPERTY()
+    TObjectPtr<UScrollBox> DesignList;
+
+    UPROPERTY()
+    TObjectPtr<UScrollBox> PartList;
+
+    UPROPERTY()
+    TObjectPtr<UCheckBox> DebugCheck;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UBTBBuildEntryButton>> ToolButtons;
+
+    BTB::Build::FBuildWorkshop* Workshop = nullptr;
+    TWeakObjectPtr<ABTBBuildStage> Stage;
+    int32 EntrySerial = 0;
+    FString PendingDeleteName;
+    FString DisplayedTargetName;
+    TArray<FString> HotbarParts;
+    bool bUpdatingDebugCheck = false;
+};

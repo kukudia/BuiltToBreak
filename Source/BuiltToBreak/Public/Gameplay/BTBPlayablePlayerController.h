@@ -40,6 +40,9 @@ private:
     UFUNCTION()
     void HandleResumeRequested();
 
+    UFUNCTION()
+    void HandleWorkshopRequested();
+
     UPROPERTY()
     TObjectPtr<UBTBHudViewModel> HudViewModel;
 

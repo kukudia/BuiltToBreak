@@ -36,7 +36,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBAudioSynthTest, "BTB.Audio.Synth",
 
 bool FBTBAudioSynthTest::RunTest(const FString& Parameters)
 {
-    TestEqual(TEXT("Five SFX types are defined"), FSynth::GetSfxCount(), 5);
+    TestEqual(TEXT("Nine SFX types are defined"), FSynth::GetSfxCount(), 9);
 
     for (int32 Index = 0; Index < FSynth::GetSfxCount(); ++Index)
     {

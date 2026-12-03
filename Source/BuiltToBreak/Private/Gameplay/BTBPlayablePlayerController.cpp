@@ -6,6 +6,7 @@
 #include "Gameplay/BTBPlayableGameMode.h"
 #include "Input/InputFrame.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Sim/BTBVehicle.h"
 #include "UI/BTBHudViewModel.h"
@@ -40,6 +41,7 @@ void ABTBPlayablePlayerController::EnsureWidgets()
         {
             MenuWidget->OnLaunchRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleLaunchRequested);
             MenuWidget->OnResumeRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleResumeRequested);
+            MenuWidget->OnWorkshopRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleWorkshopRequested);
         }
     }
 }
@@ -309,4 +311,11 @@ void ABTBPlayablePlayerController::HandleResumeRequested()
     {
         Mode->ResumeMission();
     }
+}
+
+void ABTBPlayablePlayerController::HandleWorkshopRequested()
+{
+    // The workshop lives in its own baked map so its game mode, camera and UI are isolated from the trial.
+    UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/BTB/Maps/L_BuildWorkshop")), true,
+        TEXT("game=/Script/BuiltToBreak.BTBBuildGameMode"));
 }

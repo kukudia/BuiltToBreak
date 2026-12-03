@@ -27,6 +27,8 @@
 | [P3 M9 归档](Results/2026-12-03-p3-m9/index.md) | 统计模式滞回、时间跳跃与全步进一致性 |
 | [P3 M9 世界归档](Results/2026-12-03-p3-m9-world/index.md) | 探索世界 4 舰真实巡逻的抽象与恢复 |
 | [P3 Parity 归档](Results/2026-12-03-p3-parity/index.md) | 22/22 行覆盖、9/9 P3 证据与 CI 门禁 |
+| [建造工坊复验](Results/2026-12-04-build-workshop/acceptance.md) | 两条 PIE 入口、旧存档导入往返、DX12 工坊冒烟及保真缺口 |
+| [L_BuildWorkshop](../../Content/BTB/Maps/L_BuildWorkshop.umap) | 建造工坊地图（BTBBakeWorkshop 生成） |
 | [SalvageFinch.design.json](Fixtures/SalvageFinch.design.json) | 回收冒烟用 95 部件构型（2 特殊仓、1 金币仓、1 采集机容器） |
 | [HeavyFinch.design.json](Fixtures/HeavyFinch.design.json) | 1,129 部件大舰加载夹具 |
 | [MeridianHangars.json](Fixtures/MeridianHangars.json) | Meridian 基地 4 个机库的尺寸/入口样板 |

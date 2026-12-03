@@ -334,7 +334,7 @@ bool ResolvePart(FDesignPart& Part, const FDesignCatalog* Catalog, bool bLegacy,
     return true;}
 
 bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
-    const FString& LegacyId, FDesignDocument& Out, FString& Error)
+    const FString& LegacyId, FDesignDocument& Out, FString& Error, bool bAllowEmpty = false)
 {
     if (!Root)
     {
@@ -347,7 +347,7 @@ bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
     const bool bLegacy = !Root->HasField(TEXT("schemaVersion"));
     const TArray<TSharedPtr<FJsonValue>>* Blocks = nullptr;
     if ((bLegacy && !Catalog) || (!bLegacy && (!ReadNumber(*Root, TEXT("schemaVersion"), Version) || Version != 1)) ||
-        !Root->TryGetArrayField(TEXT("blocks"), Blocks) || Blocks->IsEmpty())
+        !Root->TryGetArrayField(TEXT("blocks"), Blocks) || (!bAllowEmpty && Blocks->IsEmpty()))
     {
         Error = TEXT("Expected a supported schema and a nonempty blocks array");
         return false;
@@ -582,7 +582,8 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
     return true;
 }
 
-bool FDesignStore::Load(const FString& Path, const FDesignCatalog& Catalog, FDesignDocument& InOutDesign, FString& OutError)
+bool FDesignStore::Load(const FString& Path, const FDesignCatalog& Catalog, FDesignDocument& InOutDesign,
+    FString& OutError, bool bAllowEmpty)
 {
     FString Source;
     if (!FFileHelper::LoadFileToString(Source, *Path))
@@ -592,14 +593,15 @@ bool FDesignStore::Load(const FString& Path, const FDesignCatalog& Catalog, FDes
     }
     FString LegacyId = FPaths::GetBaseFilename(Path);
     LegacyId.RemoveFromEnd(TEXT(".design"));
-    return Decode(ParseObject(Source), &Catalog, LegacyId, InOutDesign, OutError);
+    return Decode(ParseObject(Source), &Catalog, LegacyId, InOutDesign, OutError, bAllowEmpty);
 }
 
-bool FDesignStore::Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design, FString& OutError)
+bool FDesignStore::Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design,
+    FString& OutError, bool bAllowEmpty)
 {
     const auto Root = Encode(Design);
     FDesignDocument Validated;
-    if (!Decode(Root, &Catalog, FString(), Validated, OutError))
+    if (!Decode(Root, &Catalog, FString(), Validated, OutError, bAllowEmpty))
     {
         return false;
     }
