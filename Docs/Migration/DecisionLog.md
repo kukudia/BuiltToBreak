@@ -55,3 +55,16 @@ Unity 的供电以 `ControlUnit` 为单位：`PowerGeneratingUnit`、`PowerTrans
 | 重建时机 | 按脏标记重建，不逐帧。当前复杂度 `O(R² + R(G+L))`；暂不移植 Unity 的 `PowerPositionIndex`，大舰实测越线后再做空间索引 A/B。 |
 | 交接 | 负载的 `bWorkRequested` 由后续飞行/武器控制设置。F01/F02 接入时只改请求标志，不直连电网。 |
 | 未覆盖 | Unity 运行时同一场景的分配数值、真实控制驱动、40 舰重建耗时。 |
+
+## D-09 悬浮飞行核心与 F02 源修正（2026-12-03）
+
+Unity 固定提交 `a07efb53` 中 `Assets/Scripts/Features/Flight/Hover/ThrusterAllocator.cs` 没有被任何脚本引用。实际运行的是 `HoverFlightController.DistributeThrust`（按最大推力比例分配升降推力并叠加倾斜助力）与 `Thruster.GetPoweredThrust / ApplyThrustChangeRateLimit`（供电缩放、最大值夹紧、变化率）。UE 因此按运行中的实现移植，并把 ParityMatrix F02 的 UnitySource 改为 `HoverFlightController.cs`。
+
+| 决策 | 内容 |
+|---|---|
+| 源修正 | 若 Unity 以后接线 `ThrusterAllocator`，用新夹具重开 F02 对照；当前不移植未运行的求解器。 |
+| 单位 | 核心统一用厘米、kg、kg·cm/s² 与 rad/s。误差与重力同比例缩放，源 PID/补偿常数可直接沿用。 |
+| 分配 | 升降需求先夹在 `[0, totalMaxThrust]`，再按各推进器 `maxThrust/totalMaxThrust` 分配；停用推进器份额不重分配；倾斜项按力臂、`cross(positionFromCOM, up)` 与倾斜方向的投影加权，并逐推进器夹紧。 |
+| 供电 | `PowerEfficiency = isWorking ? efficiency : 0`。先缩放目标推力并夹到组件最大值，再按最大变化率从上次输出逼近；移除工作请求后的残余推力仍按变化率衰减。 |
+| 坐标系 | 航向用 UE 的 XY 平面（Unity 用 XZ），固定 90° 轴差在差角里抵消；角速度用 rad/s，`FQuat::ToAxisAndAngle` 的角度 >180° 时折算为负角以对齐 Unity。 |
+| 未实现 | 刚体施力、输入（Q/E、WASD）、失电退出、六向推力预算（技术路线中的 `FThrustModel`）与 AI 航迹控制。F01/F02 的飞行验收需 P2 载具集成后才能签。 |
