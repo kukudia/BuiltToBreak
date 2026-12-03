@@ -4,7 +4,7 @@
 
 - UE 5.9.0 / CL 60738873，`BuiltToBreakEditor Win64 Development`，`-nullrhi` 自动化。
 - 复跑：`./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'`
-- 结果：编译通过，**19 项 `BTB.*` 自动化全部 Success**。日志在 `Saved/Logs/CI-<guid>.log`。
+- 结果：编译通过，**19 项 `BTB.*` 自动化全部 Success**（后续加入天气/攻城核心后仓库共 21 项）。日志在 `Saved/Logs/CI-<guid>.log`。
 
 ## 夹具数值
 

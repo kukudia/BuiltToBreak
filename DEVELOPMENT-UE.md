@@ -194,3 +194,25 @@ flowchart TD
 [装配](Source/BTBRuntime/Private/Assembly/ShipAssembly.cpp) · [伤害](Source/BTBRuntime/Private/Combat/DamageModel.cpp) · [建造与撤销](Source/BTBRuntime/Private/Build/BuildGrid.cpp) · [计数器](Source/BTBRuntime/Private/Diag/StatChannel.cpp) · [推进控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) · [生产刚体](Source/BuiltToBreak/Private/Sim/BTBHullBody.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
 固定步内的悬浮输出经 `IUnitBody` 直接写入刚体，不依赖 Actor Tick 顺序；失电只停止输出，重力继续作用。通用推进器按每个固定步一次的六向预算与油门/制动迟滞施力。断裂目前止于装配计划：运行时碎片刚体、速度继承与供电重注册按 C01 在 P2 接入。结果与边界见 [装配与载具归档](Docs/Migration/Results/2026-12-03-assembly/index.md)。
+## P1 Siege/天气调度核心
+
+纲领 §2.5 第 6 步的两项玩法在 P1 只落调度核心，表现与场景留到 P3：
+
+- [FWeatherDirector](Source/BTBRuntime/Public/Weather/WeatherDirector.h)：探索波次、事件概率、15 s 预警、流星/龙卷时长与生成请求。
+- [FPhaseClock](Source/BTBRuntime/Public/Siege/PhaseClock.h)：准备期、战斗/返航时限与逐舰停滞判定。
+
+```mermaid
+flowchart TD
+    A["FWeatherDirector::StartExploration(now, seed)"] --> B["TickExploration → 波次到期"]
+    B --> C["BeginWave → 概率判定 → 事件类型"]
+    C --> D["预警期：只倒计时"]
+    C -->|流星| E["Tick → 间隔与末段截断 → FMeteorSpawn*"]
+    C -->|龙卷| F["Tick → 一次 FTornadoSpawn"]
+    E --> G["世界侧实例化与销毁（P3）"]
+    F --> G
+    H["FPhaseClock::BeginBattle(prep)"] --> I["Tick(phase, dt) → 准备期/战斗/返航时限"]
+    I --> J["返航：逐舰停滞与位移阈值 → FPhaseFailure*"]
+    J --> K["返航指引与场景失败处理（P3）"]
+```
+
+[天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)
