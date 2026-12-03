@@ -23,7 +23,7 @@
 | [P3 L1 归档](Results/2026-12-03-p3-l1/index.md) | 40 舰 3×60 s、边际成本、L1 判定与趋势工具 |
 | [P3 断裂归档](Results/2026-12-03-p3-fracture/index.md) | 16 舰同帧断裂的耗时、碎片与对象增量 |
 | [P3 长稳归档](Results/2026-12-03-p3-soak/index.md) | 15 分钟 soak 的内存/显存/对象趋势 |
-| [P3 音频归档](Results/2026-12-03-p3-audio/index.md) | 60 s 持续事件的 voice/丢弃/提交耗时 |
+| [P3 音频归档](Results/2026-12-03-p3-audio/index.md) | 60 s 持续事件的 voice/丢弃、提交与音频线程耗时 |
 | [P3 M9 归档](Results/2026-12-03-p3-m9/index.md) | 统计模式滞回、时间跳跃与全步进一致性 |
 | [SalvageFinch.design.json](Fixtures/SalvageFinch.design.json) | 回收冒烟用 95 部件构型（2 特殊仓、1 金币仓、1 采集机容器） |
 | [HeavyFinch.design.json](Fixtures/HeavyFinch.design.json) | 1,129 部件大舰加载夹具 |

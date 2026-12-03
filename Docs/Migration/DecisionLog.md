@@ -437,3 +437,17 @@ M9 要求远端、离屏、无交互的舰队按期望值抽象，并在回场�
 | 边界 | 世界层尚未把真实远端敌舰队切到统计模式；未抽象逐部件损伤分布、炮塔交互或资源消耗；没有 Unity 对照 |
 
 验证：`BTB.*` 53/53，`BTB.Sim.FleetAbstraction` Success。证据见 [P3 M9 归档](Results/2026-12-03-p3-m9/index.md)。
+
+## D-35 音频渲染线程采样（2026-12-04）
+
+D-32 的音频审计只测了 game-thread 提交与 voice/丢弃，未覆盖音频渲染线程 ≤1.5 ms。本轮补上 OS 线程 CPU 采样。
+
+| 项 | 决策 |
+|---|---|
+| 线程选择 | `CreateToolhelp32Snapshot` 枚举进程线程，`GetThreadDescription` 取名；优先 `AudioMixerRenderThread`，其次 `AudioDeviceThread`，拒绝 `Null` 与 `ServiceWatcher` |
+| 计时 | `GetThreadTimes` 取 kernel+user，60 s 前后差值；回调数 = 时长 × 采样率 / `GetBufferLength()` |
+| 结果 | 真实 WASAPI（Minifuse 2，48 kHz / 1024 帧）：音频线程 CPU 1.078 s、2,813 回调、**0.383 ms/回调**；voice 峰值 24、硬丢弃 0%、game-thread 提交最大 0.927 ms |
+| 校验 | `run-p3-audio.ps1` 要求 `audioThreadMeasured=true`、线程名含 `Render`/`Device`、每回调 ≤1.5 ms；Null 设备会被拒绝 |
+| 边界 | 是每回调平均 CPU，不是 P99；未覆盖单个回调尖峰、遮挡/混响变化；合成 SFX 无外部资产差异 |
+
+验证：`BTB.*` 53/53；AudioAudit `passed=true`。证据见 [P3 音频归档](Results/2026-12-03-p3-audio/index.md)。

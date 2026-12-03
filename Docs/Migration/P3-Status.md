@@ -16,7 +16,7 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 | T01 天气 | 流星/龙卷场景、预警、物理与清理已接；强制事件冒烟通过 | 陨石伤害、正式 VFX/音效、Unity 运行时对照 |
 | R01/R02 回收及 Bot | 货舱、残骸掉落、采集机与返航写盘已在 UE 跑通；2 特殊部件 + 84 金币入库，二次写盘不翻倍 | Unity 运行时对照、据点残骸、维修 Bot、自由飞行母舰 |
 | W01/W02 世界 | 可玩探索世界已接：49 列体素地形与碰撞、环序流送、边防护卫、Z/X 地形编辑；跨 8 列往返与卸载重载编辑保留通过 | 建筑/敌人装载、正式地形材质、Unity 运行时对照 |
-| A01 与阶段门禁 | 40 舰 3×60 s、15 min 长稳、16 舰断裂突发、音频 voice/丢弃/提交预算、M9 核心一致性已通过 | 音频渲染线程采样、M9 远端舰队世界接线 |
+| A01 与阶段门禁 | 40 舰 3×60 s、15 min 长稳、16 舰断裂突发、音频线程/voice/丢弃预算、M9 核心一致性已通过 | M9 远端舰队世界接线 |
 
 验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。回收/Bot 的自动化与运行时冒烟见 [P3 回收归档](Results/2026-12-03-p3-salvage/index.md)，探索世界见 [P3 世界归档](Results/2026-12-03-p3-world/index.md)，天气见 [P3 天气归档](Results/2026-12-03-p3-weather/index.md)，双模式切换见 [P3 模式归档](Results/2026-12-03-p3-mode/index.md)，性能门禁见 [L1](Results/2026-12-03-p3-l1/index.md)、[Soak](Results/2026-12-03-p3-soak/index.md)、[断裂](Results/2026-12-03-p3-fracture/index.md)、[音频](Results/2026-12-03-p3-audio/index.md)；本轮 `BTB.*` 为 53/53 Success。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
 
@@ -99,9 +99,9 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 
 - **L1 40 舰**：`-BTBL1` 固定 L1 相机，40 舰/160 炮塔、3,800 部件、×100 耐久、6 s 暖机 + 60 s×3。P95 6.425–7.404 ms、P99 7.198–8.347 ms、单帧最大 29.030–30.312 ms、尾部帧 0.008–0.019%、显存 560.8–629.6 MB；3 轮全过。20→40 P95 边际成本 0.057 ms/舰。
 - **长稳**：`-BTBSoak` 20 舰 15 分钟，稳态 878.9 s；显存 +69.6 MB 后稳定、UObject 0 增长、开火/命中 144,880；`soak.json` 通过。
-- **音频**：`BTBAudioAudit` 60 s 以 160/160/4 事件率驱动，19,437 请求、活跃 voice 峰值 24（≤64）、虚拟峰值 871、硬丢弃 0%、`PlaySfx` 提交最大 0.657 ms。**音频渲染线程耗时未直接采样**，仍是剩余门禁。
+- **音频**：`BTBAudioAudit` 60 s 以 160/160/4 事件率驱动，19,437 请求、活跃 voice 峰值 24（≤64）、硬丢弃 0%、`PlaySfx` 提交最大 0.927 ms；选中真实 `AudioMixerRenderThread(1)`，60 s 音频线程 CPU 1.078 s / 2,813 次回调 = **0.383 ms/回调**（≤1.5 ms）。
 - **断裂突发**：`-BTBFractureBurst` 16 舰同帧断裂，299 个碎片、1,316 个保留部件，当帧重建 5.695 ms，2 s 后 UObject 增量 300（≤1,000），全部 16 舰逻辑一致。
 - **趋势/CI**：`run-p3-l1.ps1` + `trend-l1.mjs` 与 `run-p3-soak.ps1` 已写入 `.github/workflows/ue-perf.yml`（手动/每周），L1 对比已提交基线，超过 10% 退出码 2；15 分钟 soak 产物随 workflow 上传。
 - **M9**：`BTB.Sim.FleetAbstraction` 覆盖 600 m 进入/300 m 退出滞回、离屏/交互禁用、5 Hz 期望值积分、时间跳跃补算与同状态确定性；10 舰全步进对照位置/生命一致。世界层远端舰队接入尚未做（当前没有真实远端敌舰队场景）。
-- **剩余**：音频渲染线程采样、M9 远端舰队世界接线。
+- **剩余**：M9 远端舰队世界接线。
 

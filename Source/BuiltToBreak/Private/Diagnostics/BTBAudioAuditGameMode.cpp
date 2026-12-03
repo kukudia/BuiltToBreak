@@ -2,14 +2,24 @@
 #include "Diagnostics/BTBAudioAuditGameMode.h"
 
 #include "BTBAudioSubsystem.h"
+#include "AudioDevice.h"
+#include "AudioDeviceManager.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/ThreadManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
+
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <tlhelp32.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
 
 ABTBAudioAuditGameMode::ABTBAudioAuditGameMode()
 {
@@ -17,6 +27,140 @@ ABTBAudioAuditGameMode::ABTBAudioAuditGameMode()
     HUDClass = nullptr;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickGroup = TG_PostPhysics;
+}
+
+namespace
+{
+#if PLATFORM_WINDOWS
+double FileTimeSeconds(const FILETIME& Time)
+{
+    ULARGE_INTEGER Value;
+    Value.LowPart = Time.dwLowDateTime;
+    Value.HighPart = Time.dwHighDateTime;
+    return static_cast<double>(Value.QuadPart) / 10000000.0;
+}
+#endif
+}
+
+bool ABTBAudioAuditGameMode::FindAudioThread()
+{
+    if (AudioThreadHandle)
+    {
+        return true;
+    }
+#if PLATFORM_WINDOWS
+    const DWORD ProcessId = ::GetCurrentProcessId();
+    int32 BestScore = -1;
+    HANDLE Snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (Snapshot == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    THREADENTRY32 Entry;
+    Entry.dwSize = sizeof(THREADENTRY32);
+    for (BOOL bValid = ::Thread32First(Snapshot, &Entry); bValid; bValid = ::Thread32Next(Snapshot, &Entry))
+    {
+        if (Entry.th32OwnerProcessID != ProcessId)
+        {
+            continue;
+        }
+        HANDLE Handle = ::OpenThread(THREAD_QUERY_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION, 0,
+            Entry.th32ThreadID);
+        if (!Handle)
+        {
+            continue;
+        }
+        PWSTR Description = nullptr;
+        FString Name;
+        if (SUCCEEDED(::GetThreadDescription(Handle, &Description)) && Description)
+        {
+            Name = Description;
+            ::LocalFree(Description);
+        }
+        const bool bAudioName = (Name.Contains(TEXT("Audio")) || Name.Contains(TEXT("Mixer")) ||
+            Name.Contains(TEXT("Wasapi"))) && !Name.Contains(TEXT("AsyncWriter"));
+        if (bAudioName)
+        {
+            UE_LOG(LogTemp, Verbose, TEXT("BTBAudioAudit: candidate thread %u %s"), Entry.th32ThreadID, *Name);
+            int32 Score = 2;
+            if (Name.Contains(TEXT("AudioMixerRenderThread")))
+            {
+                Score = 5;
+            }
+            else if (Name.Contains(TEXT("AudioDeviceThread")))
+            {
+                Score = 4;
+            }
+            else if (Name.Contains(TEXT("ServiceWatcher")) || Name.Contains(TEXT("Null")))
+            {
+                Score = 0;
+            }
+            if (Score > BestScore)
+            {
+                if (AudioThreadHandle)
+                {
+                    ::CloseHandle(static_cast<HANDLE>(AudioThreadHandle));
+                }
+                BestScore = Score;
+                AudioThreadId = Entry.th32ThreadID;
+                AudioThreadName = Name;
+                AudioThreadHandle = Handle;
+                continue;
+            }
+        }
+        ::CloseHandle(Handle);
+    }
+    ::CloseHandle(Snapshot);
+#else
+    FThreadManager::Get().ForEachThread([this](uint32 ThreadId, FRunnableThread* Thread)
+    {
+        if (AudioThreadHandle || !Thread)
+        {
+            return;
+        }
+        const FString& Name = Thread->GetThreadName();
+        if (Name.Contains(TEXT("Audio")))
+        {
+            AudioThreadId = ThreadId;
+            AudioThreadName = Name;
+        }
+    });
+#endif
+    if (!AudioThreadHandle)
+    {
+        return false;
+    }
+
+    if (FAudioDevice* Device = FAudioDevice::GetAudioDeviceManager()->GetMainAudioDeviceRaw())
+    {
+        AudioSampleRate = FMath::RoundToInt(Device->GetSampleRate());
+        AudioBufferFrames = Device->GetBufferLength();
+    }
+    AudioThreadCpuStartSeconds = GetAudioThreadCpuSeconds();
+    UE_LOG(LogTemp, Display, TEXT("BTBAudioAudit: audio thread '%s' id=%u cpu=%.3fs"),
+        *AudioThreadName, AudioThreadId, AudioThreadCpuStartSeconds);
+    return true;
+}
+
+double ABTBAudioAuditGameMode::GetAudioThreadCpuSeconds() const
+{
+#if PLATFORM_WINDOWS
+    if (!AudioThreadHandle)
+    {
+        return -1.0;
+    }
+    FILETIME Creation;
+    FILETIME Exit;
+    FILETIME Kernel;
+    FILETIME User;
+    if (!::GetThreadTimes(static_cast<HANDLE>(AudioThreadHandle), &Creation, &Exit, &Kernel, &User))
+    {
+        return -1.0;
+    }
+    return FileTimeSeconds(Kernel) + FileTimeSeconds(User);
+#else
+    return -1.0;
+#endif
 }
 
 void ABTBAudioAuditGameMode::StartPlay()
@@ -38,6 +182,7 @@ void ABTBAudioAuditGameMode::StartPlay()
     }
     Audio->SetAuditEnabled(true);
     Audio->SetCombatIntensity(0.8f);
+    FindAudioThread();
     StartSeconds = GetWorld()->GetTimeSeconds();
     bRunning = true;
 }
@@ -64,6 +209,10 @@ void ABTBAudioAuditGameMode::Tick(float DeltaSeconds)
     if (!bRunning || !Audio)
     {
         return;
+    }
+    if (!AudioThreadHandle)
+    {
+        FindAudioThread();
     }
     if (GetWorld()->GetTimeSeconds() - StartSeconds >= DurationSeconds)
     {
@@ -92,14 +241,28 @@ void ABTBAudioAuditGameMode::Finish()
     const double AverageMs = Audio && Audio->GetAuditCallCount() > 0
         ? Audio->GetAuditTotalMs() / Audio->GetAuditCallCount()
         : 0.0;
+    const double Elapsed = GetWorld() ? GetWorld()->GetTimeSeconds() - StartSeconds : 0.0;
+    const double EndCpu = GetAudioThreadCpuSeconds();
+    const double CpuSeconds = AudioThreadCpuStartSeconds >= 0.0 && EndCpu >= 0.0
+        ? EndCpu - AudioThreadCpuStartSeconds
+        : -1.0;
+    const int32 BufferFrames = FMath::Max(1, AudioBufferFrames);
+    const int32 Callbacks = AudioSampleRate > 0
+        ? FMath::RoundToInt(Elapsed * static_cast<double>(AudioSampleRate) / static_cast<double>(BufferFrames))
+        : 0;
+    const double MsPerCallback = CpuSeconds >= 0.0 && Callbacks > 0
+        ? CpuSeconds * 1000.0 / static_cast<double>(Callbacks)
+        : -1.0;
+    const bool bThreadMeasured = MsPerCallback >= 0.0;
     const bool bPassed = Audio && Requests > 0 && Audio->GetPeakActiveVoices() > 0 &&
-        Audio->GetPeakActiveVoices() <= 64 && HardDropRate < 0.05 && MaxMs <= 1.5;
+        Audio->GetPeakActiveVoices() <= 64 && HardDropRate < 0.05 && MaxMs <= 1.5 &&
+        bThreadMeasured && MsPerCallback <= 1.5;
 
     TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
     Report->SetNumberField(TEXT("schemaVersion"), 1);
     Report->SetStringField(TEXT("tool"), TEXT("BTBAudioAudit"));
     Report->SetBoolField(TEXT("passed"), bPassed);
-    Report->SetNumberField(TEXT("durationSeconds"), GetWorld() ? GetWorld()->GetTimeSeconds() - StartSeconds : 0.0);
+    Report->SetNumberField(TEXT("durationSeconds"), Elapsed);
     Report->SetNumberField(TEXT("emitted"), Emitted);
     Report->SetNumberField(TEXT("requests"), Requests);
     Report->SetNumberField(TEXT("peakActiveVoices"), Audio ? Audio->GetPeakActiveVoices() : 0);
@@ -113,16 +276,31 @@ void ABTBAudioAuditGameMode::Finish()
     Report->SetNumberField(TEXT("gameThreadAverageMs"), AverageMs);
     Report->SetNumberField(TEXT("gameThreadMaxMs"), MaxMs);
     Report->SetNumberField(TEXT("audioThreadBudgetMs"), 1.5);
+    Report->SetStringField(TEXT("audioThreadName"), AudioThreadName);
+    Report->SetNumberField(TEXT("audioThreadId"), AudioThreadId);
+    Report->SetNumberField(TEXT("audioThreadCpuSeconds"), CpuSeconds);
+    Report->SetNumberField(TEXT("audioCallbacks"), Callbacks);
+    Report->SetNumberField(TEXT("audioThreadMsPerCallback"), MsPerCallback);
+    Report->SetBoolField(TEXT("audioThreadMeasured"), bThreadMeasured);
+    Report->SetNumberField(TEXT("audioSampleRate"), AudioSampleRate);
+    Report->SetNumberField(TEXT("audioBufferFrames"), AudioBufferFrames);
     Report->SetStringField(TEXT("audioThreadNote"),
-        TEXT("Audio render-thread time is owned by the engine mixer; this run bounds the game-thread SFX submission path."));
+        TEXT("Sampled from the OS audio-thread CPU time and the mixer callback rate (sample rate / buffer frames)."));
 
     FString Json;
     const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
     FJsonSerializer::Serialize(Report.ToSharedRef(), Writer);
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutputPath), true);
     const bool bSaved = FFileHelper::SaveStringToFile(Json, *OutputPath);
-    UE_LOG(LogTemp, Display, TEXT("BTBAudioAudit: %s | %s | peak=%d hardDrop=%.3f%% max=%.3fms"),
+    UE_LOG(LogTemp, Display, TEXT("BTBAudioAudit: %s | %s | peak=%d hardDrop=%.3f%% submit=%.3fms audio=%.3fms"),
         bPassed && bSaved ? TEXT("PASS") : TEXT("FAIL"), *OutputPath,
-        Audio ? Audio->GetPeakActiveVoices() : 0, HardDropRate * 100.0, MaxMs);
+        Audio ? Audio->GetPeakActiveVoices() : 0, HardDropRate * 100.0, MaxMs, MsPerCallback);
+    if (AudioThreadHandle)
+    {
+#if PLATFORM_WINDOWS
+        ::CloseHandle(static_cast<HANDLE>(AudioThreadHandle));
+#endif
+        AudioThreadHandle = nullptr;
+    }
     FPlatformMisc::RequestExitWithStatus(false, bPassed && bSaved ? 0 : 1);
 }

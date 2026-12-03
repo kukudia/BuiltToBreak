@@ -227,7 +227,7 @@ node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-
 ./Tools/Migration/run-p3-audio.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
 ```
 
-`BTBAudioAudit` 以炮塔 160/s、命中 160/s、爆炸 4/s 驱动 60 s，报告 voice 峰值、虚拟峰值、硬丢弃率与 `PlaySfx` game-thread 提交耗时。实测 19,437 请求、voice 峰值 24、虚拟峰值 871、硬丢弃 0%、提交 max 0.657 ms。限制：音频渲染线程耗时仍由引擎 mixer 持有，当前未直接采样。
+`BTBAudioAudit` 以炮塔 160/s、命中 160/s、爆炸 4/s 驱动 60 s，报告 voice 峰值、虚拟峰值、硬丢弃率与 `PlaySfx` game-thread 提交耗时。实测 19,437 请求、voice 峰值 24、硬丢弃 0%、提交 max 0.927 ms；选中真实 `AudioMixerRenderThread(1)`，60 s CPU 1.078 s / 2,813 回调 = **0.383 ms/回调**（≤1.5 ms）。脚本要求 `audioThreadMeasured=true` 且线程名含 `Render`/`Device`，Null 设备会被拒绝。
 
 ## 已知限制汇总
 
@@ -242,4 +242,4 @@ node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-
 9. 模式冒烟验证切换、释放与返回，但不覆盖共享服务/存档交接、攻城内自由驾驶与失败恢复 UI。
 10. L1 使用 `-RenderOffscreen`；它证明 DX12 渲染负载，但绝对帧时不能直接等同窗口 Present。
 11. 长稳是 20 舰、1 s 采样；物理内存受 Windows 工作集回收影响，趋势以对象数与显存为主。
-12. 音频审计只覆盖 voice/丢弃/game-thread 提交，音频渲染线程耗时仍未直接采样。
+12. 音频线程是每回调平均 CPU，不是 P99；未覆盖单个回调尖峰、遮挡/混响变化。

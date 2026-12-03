@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 $arguments = @(
     ('"{0}"' -f $project),
     '"/Game/BTB/Maps/L_FinchPreview?game=/Script/BuiltToBreak.BTBAudioAuditGameMode"',
-    '-game', '-nullrhi', '-unattended', '-nosplash',
+    '-game', '-dx12', '-RenderOffscreen', '-windowed', '-ResX=320', '-ResY=180', '-unattended', '-nosplash',
     '-BTBAudioAudit', "-AudioDuration=$Seconds", ('-AudioReport="{0}"' -f $report),
     ('-abslog="{0}"' -f $log)
 )
@@ -36,9 +36,10 @@ $json = Get-Content $report -Raw | ConvertFrom-Json
 Write-Output ("passed={0} peakVoices={1} virtualPeak={2} requests={3} hardDrop={4:P2} maxSubmission={5:N3}ms" -f `
     $json.passed, $json.peakActiveVoices, $json.peakVirtualVoices, $json.requests, $json.hardDropRate,
     $json.gameThreadMaxMs)
+$threadOk = $json.audioThreadMeasured -and $json.audioThreadMsPerCallback -le 1.5 -and $json.audioThreadName -match 'Render|Device'
 $result = Select-String -LiteralPath $log -SimpleMatch 'BTBAudioAudit: PASS'
 $fatal = Select-String -LiteralPath $log -Pattern 'Assertion failed|Fatal error|Ensure condition failed'
-if ($process.ExitCode -ne 0 -or !$json.passed -or !$result -or $fatal) {
+if ($process.ExitCode -ne 0 -or !$json.passed -or !$threadOk -or !$result -or $fatal) {
     throw "P3 audio audit failed (exit $($process.ExitCode)). See $log and $report"
 }
 Write-Output $result.Line

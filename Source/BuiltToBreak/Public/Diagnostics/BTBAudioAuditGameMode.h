@@ -32,6 +32,8 @@ public:
 private:
     void Emit(float& Carry, float Rate, float DeltaSeconds, int32 Sfx, float Volume);
     void Finish();
+    bool FindAudioThread();
+    double GetAudioThreadCpuSeconds() const;
 
     UPROPERTY()
     TObjectPtr<UBTBAudioSubsystem> Audio;
@@ -43,4 +45,10 @@ private:
     float HitCarry = 0.0f;
     float ExplosionCarry = 0.0f;
     int32 Emitted = 0;
+    FString AudioThreadName;
+    uint32 AudioThreadId = 0;
+    void* AudioThreadHandle = nullptr;
+    double AudioThreadCpuStartSeconds = -1.0;
+    int32 AudioSampleRate = 0;
+    int32 AudioBufferFrames = 0;
 };
