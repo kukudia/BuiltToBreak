@@ -10,6 +10,7 @@
 | [Fixtures/Finch.design.json](Fixtures/Finch.design.json) | 95 部件构型样本 |
 | [AssetManifest.csv](AssetManifest.csv) | Finch 的 15 个部件引用、尺寸、直接网格来源和导入状态 |
 | [DecisionLog.md](DecisionLog.md) | 本次落实的命名、基准与兼容决策 |
+| [P1-Status.md](P1-Status.md) | P1 出口逐项证据、ParityMatrix 剩余项与阶段边界 |
 
 在 UE 仓库根目录运行 `node Tools/Migration/verify-finch.mjs`。提供 Unity 仓库路径可额外执行源提交比对。
 
