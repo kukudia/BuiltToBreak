@@ -2,11 +2,15 @@
 #include "Sim/BTBVehicle.h"
 
 #include "Design/DesignTopology.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Engine/World.h"
 #include "Flight/ThrustModel.h"
 #include "Misc/Paths.h"
 #include "Power/PowerNetwork.h"
 #include "Sim/BTBHullBody.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -28,6 +32,23 @@ ABTBVehicle::ABTBVehicle()
     // The root exists from construction so spawn transforms apply to the hull before BeginPlay.
     Hull = CreateDefaultSubobject<UBTBHullBody>(TEXT("Hull"));
     SetRootComponent(Hull);
+    VisualParts = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("VisualParts"));
+    VisualParts->SetupAttachment(Hull);
+    VisualParts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    VisualParts->SetCastShadow(true);
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    VisualParts->SetStaticMesh(Cube.Object);
+    CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+    CameraBoom->SetupAttachment(Hull);
+    CameraBoom->TargetArmLength = 1800.0f;
+    CameraBoom->SetRelativeLocation(FVector(0.0f, 0.0f, 450.0f));
+    CameraBoom->SetRelativeRotation(FRotator(-12.0f, 0.0f, 0.0f));
+    CameraBoom->bEnableCameraLag = true;
+    CameraBoom->SetUsingAbsoluteRotation(true);
+    CameraBoom->CameraLagSpeed = 4.0f;
+    CameraBoom->bDoCollisionTest = false;
+    FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+    FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 }
 
 bool ABTBVehicle::BuildAssemblies(const FString& DesignPath, const FString& CatalogPath, FString& OutError)
@@ -74,10 +95,22 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
     {
         return false;
     }
+    VisualParts->ClearInstances();
+    for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
+    {
+        const FVector Scale = Part.Box.SizeCm / 100.0;
+        const FTransform PartTransform(Part.Box.Rotation, Part.Box.CenterCm, Scale);
+        VisualParts->AddInstance(PartTransform, false);
+    }
     SetActorTransform(SpawnPose);
     Hull->SetLinearDamping(GroupLinearDamping);
     Hull->SetAngularDamping(GroupAngularDamping);
     Hull->SetSimulatePhysics(true);
+    if (!Hull->IsSimulatingPhysics())
+    {
+        OutError = TEXT("Chaos did not create a simulated body for the hull");
+        return false;
+    }
     Hull->SetMassOverrideInKg(NAME_None, Body.MassKg, true);
     TargetHeightCm = Hull->GetComponentLocation().Z;
     Damage.Initialize(Body);
@@ -263,6 +296,52 @@ bool ABTBVehicle::SetPowerNodeEnabled(int32 NodeIndex, bool bEnabled)
     }
     PowerNodes[NodeIndex].bEnabled = bEnabled;
     return true;
+}
+
+bool ABTBVehicle::ApplyWeaponHit(const FVector& WorldHit, float DamageAmount, double TimeSeconds)
+{
+    if (!bInitialized || Body.Parts.IsEmpty())
+    {
+        return false;
+    }
+
+    int32 ClosestPart = INDEX_NONE;
+    double ClosestDistanceSquared = TNumericLimits<double>::Max();
+    const FTransform HullTransform = Hull->GetComponentTransform();
+    for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
+    {
+        // The trial retains the compound hull until defeat. Subsequent hits penetrate dead parts.
+        if (Damage.IsDestroyed(Part.PartIndex))
+        {
+            continue;
+        }
+        const FVector PartCenter = HullTransform.TransformPosition(Part.Box.CenterCm);
+        const double DistanceSquared = FVector::DistSquared(WorldHit, PartCenter);
+        if (DistanceSquared < ClosestDistanceSquared)
+        {
+            ClosestDistanceSquared = DistanceSquared;
+            ClosestPart = Part.PartIndex;
+        }
+    }
+
+    return Damage.ApplyDamage(ClosestPart, DamageAmount, TimeSeconds);
+}
+
+bool ABTBVehicle::IsCockpitDestroyed() const
+{
+    return Damage.IsDestroyed(Body.CockpitPartIndex);
+}
+
+FVector ABTBVehicle::GetCockpitLocation() const
+{
+    return Body.Parts.IsValidIndex(Body.CockpitPartIndex)
+        ? GetActorTransform().TransformPosition(Body.Parts[Body.CockpitPartIndex].Box.CenterCm)
+        : GetActorLocation();
+}
+
+void ABTBVehicle::SetCameraYaw(float Degrees)
+{
+    CameraBoom->SetWorldRotation(FRotator(-8.0f, Degrees, 0.0f));
 }
 
 void ABTBVehicle::SubmitSimulationInput()

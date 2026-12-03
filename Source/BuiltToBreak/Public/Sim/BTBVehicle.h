@@ -4,6 +4,9 @@
 #include "Assembly/ShipAssembly.h"
 #include "Combat/DamageModel.h"
 #include "CoreMinimal.h"
+#include "Camera/CameraComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Design/DesignStore.h"
 #include "Flight/PropulsionControl.h"
 #include "GameFramework/Actor.h"
@@ -53,7 +56,12 @@ public:
     BTB::Sim::FUnitHandle GetUnit() const { return Unit; }
     const TArray<BTB::Power::FPowerNode>& GetPowerNodes() const { return PowerNodes; }
     bool SetPowerNodeEnabled(int32 NodeIndex, bool bEnabled);
+    bool ApplyWeaponHit(const FVector& WorldHit, float Damage, double TimeSeconds);
+    bool IsCockpitDestroyed() const;
+    FVector GetCockpitLocation() const;
+    void SetCameraYaw(float Degrees);
     BTB::Combat::FDamageModel& GetDamageModel() { return Damage; }
+    const BTB::Combat::FDamageModel& GetDamageModel() const { return Damage; }
     const BTB::Flight::FPropulsionCommand& GetPropulsionCommand() const { return PropulsionCommand; }
     int32 GetThrusterApplicationCount() const { return ThrusterApplications; }
     int32 GetTickCount() const { return TickCount; }
@@ -87,6 +95,15 @@ private:
 
     UPROPERTY()
     TObjectPtr<UBTBHullBody> Hull;
+
+    UPROPERTY(VisibleAnywhere, Category = "Vehicle|Visual")
+    TObjectPtr<UInstancedStaticMeshComponent> VisualParts;
+
+    UPROPERTY(VisibleAnywhere, Category = "Vehicle|Camera")
+    TObjectPtr<USpringArmComponent> CameraBoom;
+
+    UPROPERTY(VisibleAnywhere, Category = "Vehicle|Camera")
+    TObjectPtr<UCameraComponent> FollowCamera;
 
     BTB::Design::FDesignCatalog Catalog;
     BTB::Design::FDesignDocument Design;

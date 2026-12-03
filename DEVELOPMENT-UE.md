@@ -3,6 +3,47 @@
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
+## P2 可玩循环切片
+
+启动地图 `L_FinchPreview` 后，`ABTBPlayableGameMode` 会生成一艘 Finch 玩家舰和一艘目标舰。玩家控制器把 WASD、Q/E、Space、Shift 转成 `ABTBVehicle` 已有的巡航、升降、悬浮与制动命令；右键旋转跟随视角，左键在射程和无遮挡时攻击目标驾驶舱。击毁三艘目标舰获胜；目标每 4 秒尝试无遮挡回击玩家驾驶舱，玩家驾驶舱失效则失败。胜败后按 R 均可重新开始。玩家和目标以 Finch 部件盒生成实例化灰盒外观，关卡提供简易地面；HUD 显示耐久、目标距离/健康、悬浮状态、锁定提示与控制。
+
+```text
+Source/BuiltToBreak/
+├── Public/Gameplay/{BTBPlayableGameMode.h,BTBPlayablePlayerController.h,BTBPlayableHUD.h}
+├── Private/Gameplay/{BTBPlayableGameMode.cpp,BTBPlayablePlayerController.cpp,BTBPlayableHUD.cpp}
+└── Public/Sim/BTBVehicle.h
+```
+
+```mermaid
+flowchart TD
+    A[GameDefaultMap: L_FinchPreview] --> B[ABTBPlayableGameMode::StartPlay]
+    B --> C[Spawn player and target ABTBVehicle]
+    C --> D[ABTBPlayablePlayerController::PlayerTick]
+    D --> E[Vehicle input commands -> BTBSimulationSubsystem -> Chaos]
+    F[Left mouse] --> G[Range and visibility lock]
+    G --> H[ABTBVehicle::ApplyWeaponHit -> FDamageModel]
+    H --> I{Target cockpit health}
+    I -->|alive| J[HUD refreshes health]
+    I -->|destroyed| K[Count kill -> spawn next target]
+    L[4-second return-fire timer] --> M[Damage player hull]
+    M --> N{Player cockpit health}
+    N -->|alive| J
+    N -->|depleted| O[Show ship lost]
+    O -->|R| P[RestartMission]
+    P --> C
+```
+
+这只是 P2 的玩法闭环探针，不代表 P2 出口完成：当前 HUD 仍为临时 Canvas 绘制，操作尚未走统一量化输入帧，回击是定时模拟而非敌舰 AI；炮塔、碰撞伤害接线、真实断裂碎片、UMG ViewModel/路由/样式、音频和 20 舰打包性能验收仍未完成。验证以 UE 编译、自动化、编辑器载图和 PIE 为准，不能用空场景自动化替代实际试玩。
+
+用 UE 5.9 CL 60738873 重现代码自动化与玩法 smoke：
+
+```powershell
+./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-trial-smoke.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+玩法 smoke 在真实地图与 Chaos 游戏世界里自动执行三次目标击毁、胜利重开、驾驶舱失效和失败重开；它验证世界路径和状态转换，不验证渲染画面或键鼠手感。详细阶段差距见 [P2 状态](Docs/Migration/P2-Status.md)。
+
 ```text
 Source/BuiltToBreak/
 ├── Public/Migration/

@@ -12,6 +12,8 @@ public class BuiltToBreak : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "Json", "PhysicsCore", "RHI" });
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/Finch.design.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Config/DesignParts.json", StagedFileType.NonUFS);
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PublicSystemLibraries.Add("dxgi.lib");

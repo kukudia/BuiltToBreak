@@ -2,15 +2,13 @@
 #pragma once
 
 #include "Assembly/ShipAssembly.h"
-#include "Components/BoxComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "CoreMinimal.h"
 #include "Sim/UnitBody.h"
 #include "BTBHullBody.generated.h"
 
-class UBodySetup;
-
 UCLASS()
-class BUILTTOBREAK_API UBTBHullBody : public UBoxComponent, public BTB::Sim::IUnitBody
+class BUILTTOBREAK_API UBTBHullBody : public UPrimitiveComponent, public BTB::Sim::IUnitBody
 {
     GENERATED_BODY()
 
@@ -36,5 +34,7 @@ private:
     void BuildShapeSetup(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices);
 
     BTB::Assembly::FShipBody Assembly;
+    UPROPERTY(Transient)
+    TObjectPtr<UBodySetup> RuntimeBodySetup;
     int32 ThrustApplications = 0;
 };

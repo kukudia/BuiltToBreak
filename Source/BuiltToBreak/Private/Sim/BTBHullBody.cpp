@@ -8,6 +8,7 @@ UBTBHullBody::UBTBHullBody()
     PrimaryComponentTick.bCanEverTick = false;
     SetCollisionProfileName(TEXT("PhysicsActor"));
     SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
     SetGenerateOverlapEvents(false);
     SetNotifyRigidBodyCollision(true);
     SetLinearDamping(0.0f);
@@ -30,6 +31,12 @@ bool UBTBHullBody::Initialize(const BTB::Assembly::FShipBody& Body, FString& Out
     }
     Assembly = Body;
     BuildShapeSetup(Assembly, AllParts);
+    // A spawned component can register before its design is loaded, with no geometry yet.
+    if (IsRegistered())
+    {
+        RecreatePhysicsState();
+        UpdateBounds();
+    }
     SetMassOverrideInKg(NAME_None, Assembly.MassKg, true);
     OutError.Reset();
     return true;
@@ -37,19 +44,19 @@ bool UBTBHullBody::Initialize(const BTB::Assembly::FShipBody& Body, FString& Out
 
 void UBTBHullBody::BuildShapeSetup(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices)
 {
-    // UShapeComponent already owns ShapeBodySetup; rebuild the aggregate in place.
-    if (!ShapeBodySetup)
+    // A generic primitive supports the whole aggregate; UBoxComponent asserts that it owns one box only.
+    if (!RuntimeBodySetup)
     {
-        ShapeBodySetup = NewObject<UBodySetup>(this);
+        RuntimeBodySetup = NewObject<UBodySetup>(this);
     }
-    ShapeBodySetup->CollisionTraceFlag = CTF_UseSimpleAsComplex;
-    ShapeBodySetup->bNeverNeedsCookedCollisionData = true;
-    ShapeBodySetup->AggGeom.EmptyElements();
-    ShapeBodySetup->AggGeom.BoxElems.Reserve(PartIndices.Num());
+    RuntimeBodySetup->CollisionTraceFlag = CTF_UseSimpleAsComplex;
+    RuntimeBodySetup->bNeverNeedsCookedCollisionData = true;
+    RuntimeBodySetup->AggGeom.EmptyElements();
+    RuntimeBodySetup->AggGeom.BoxElems.Reserve(PartIndices.Num());
     for (const int32 PartIndex : PartIndices)
     {
         const BTB::Assembly::FPartBox& Box = Body.Parts[PartIndex].Box;
-        FKBoxElem& Elem = ShapeBodySetup->AggGeom.BoxElems.AddDefaulted_GetRef();
+        FKBoxElem& Elem = RuntimeBodySetup->AggGeom.BoxElems.AddDefaulted_GetRef();
         Elem.X = static_cast<float>(Box.SizeCm.X);
         Elem.Y = static_cast<float>(Box.SizeCm.Y);
         Elem.Z = static_cast<float>(Box.SizeCm.Z);
@@ -57,7 +64,7 @@ void UBTBHullBody::BuildShapeSetup(const BTB::Assembly::FShipBody& Body, TConstA
         Elem.Rotation = Box.Rotation.Rotator();
     }
     // BodySetup caches no bounds here; CalcBounds reads the aggregates directly.
-    ShapeBodySetup->AggGeom.BoxElems.Shrink();
+    RuntimeBodySetup->AggGeom.BoxElems.Shrink();
 }
 
 void UBTBHullBody::ApplyHoverThrust(int32 ThrusterIndex, const FVector& LocalPositionCm, float ForceKgCmPerSec2)
@@ -82,11 +89,11 @@ void UBTBHullBody::SetWorldAngularVelocity(const FVector& RadPerSec)
 
 UBodySetup* UBTBHullBody::GetBodySetup()
 {
-    return ShapeBodySetup ? ShapeBodySetup.Get() : Super::GetBodySetup();
+    return RuntimeBodySetup ? RuntimeBodySetup.Get() : Super::GetBodySetup();
 }
 FBoxSphereBounds UBTBHullBody::CalcBounds(const FTransform& LocalToWorld) const
 {
-    return ShapeBodySetup
-        ? FBoxSphereBounds(ShapeBodySetup->AggGeom.CalcAABB(LocalToWorld))
+    return RuntimeBodySetup
+        ? FBoxSphereBounds(RuntimeBodySetup->AggGeom.CalcAABB(LocalToWorld))
         : Super::CalcBounds(LocalToWorld);
 }
