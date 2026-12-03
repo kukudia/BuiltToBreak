@@ -26,12 +26,13 @@ struct FPowerPartDefinition
     float StandardWorkingPower = 0.0f;
 };
 
-// Resolved participant for one placed part. Refresh position and request flags before rebuilding.
+// Resolved participant for one placed part. Refresh the unit-local position and request flags before rebuilding.
 struct FPowerNode
 {
     int32 PartIndex = INDEX_NONE;
     EPowerRole Role = EPowerRole::None;
-    FVector PositionCm = FVector::ZeroVector;
+    // Unit-local centimeters. Coverage is measured in the hull frame so a hull rotation cannot change it.
+    FVector LocalPositionCm = FVector::ZeroVector;
     float OutputPower = 0.0f;
     float PowerRangeCm = 0.0f;
     float ConnectionRangeCm = 0.0f;

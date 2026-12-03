@@ -44,7 +44,7 @@ node Tools/Migration/export-design-parts.mjs D:/git_projects/Unity/HY-Sandbox --
 
 部件目录还可附带 `power`，描述 Prefab 上的无线供电组件。`generator` 用 `outputPower`，`relay` 用 `powerRangeCm` 与 `connectionRangeCm`，`load` 用 `minWorkingPower` 与 `standardWorkingPower`，三者都带 `offsetCm`（组件相对部件原点的位置，按 UE 轴序用厘米表示）。Unity 的供电范围以米保存，导出时乘 100。上面的 `--check` 命令同时核对连接点与供电数据。
 
-`BTBRuntime` 的 [FPowerNetwork](../../Source/BTBRuntime/Public/Power/PowerNetwork.h) 按轴对齐盒把中继与发电机连成电网，再按已启动负载的剩余需求比例分配；同一负载可被多个独立电网叠加补足，空闲负载不占功率。`BTB.Power.Network` 验证阈值、边界、叠加与禁用，`BTB.Power.Catalog` 验证导出字段与失败隔离，`BTB.Power.Finch` 验证样本的 2 发电机、8 中继、28 负载分配，以及移开唯一覆盖中继后的失电和重连恢复。真实工作请求由后续飞行与武器控制设置，尚无玩法入口。
+`BTBRuntime` 的 [FPowerNetwork](../../Source/BTBRuntime/Public/Power/PowerNetwork.h) 按单位局部坐标的轴对齐盒把中继与发电机连成电网，再按已启动负载的剩余需求比例分配；覆盖固定在船体坐标系，转向与移动不改变电网成员。同一负载可被多个独立电网叠加补足，空闲负载不占功率。`BTB.Power.Network` 验证阈值、边界、叠加、禁用与对角覆盖，`BTB.Power.Catalog` 验证导出字段和失败隔离，`BTB.Power.Finch` 用样本验证 2 发电机、8 中继、28 负载的分配，以及移开唯一覆盖中继后的失电和重连恢复。真实工作请求由后续飞行与武器控制设置，尚无玩法入口。
 
 UE 5.9 Editor 命令行实测 Finch 共 125 条静态边，95 个部件属于同一个连通分量。`BTB.Design.Topology` 验证了双向邻接、连接方向及桥接部件移除后的分组。
 

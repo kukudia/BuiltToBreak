@@ -91,7 +91,7 @@ void FPowerNetwork::Rebuild(TConstArrayView<FPowerNode> Nodes)
         const FPowerNode& Relay = Nodes[RelayIndices[RelayEntry]];
         for (int32 GeneratorEntry = 0; GeneratorEntry < GeneratorIndices.Num(); ++GeneratorEntry)
         {
-            if (IsWithinBoxRange(Relay.PositionCm, Nodes[GeneratorIndices[GeneratorEntry]].PositionCm,
+            if (IsWithinBoxRange(Relay.LocalPositionCm, Nodes[GeneratorIndices[GeneratorEntry]].LocalPositionCm,
                 Relay.ConnectionRangeCm))
             {
                 RelayGenerators[RelayEntry].Add(GeneratorEntry);
@@ -107,7 +107,7 @@ void FPowerNetwork::Rebuild(TConstArrayView<FPowerNode> Nodes)
         {
             const float Range = FMath::Min(Nodes[RelayIndices[First]].ConnectionRangeCm,
                 Nodes[RelayIndices[Second]].ConnectionRangeCm);
-            if (IsWithinBoxRange(Nodes[RelayIndices[First]].PositionCm, Nodes[RelayIndices[Second]].PositionCm,
+            if (IsWithinBoxRange(Nodes[RelayIndices[First]].LocalPositionCm, Nodes[RelayIndices[Second]].LocalPositionCm,
                 Range))
             {
                 RelayNeighbors[First].Add(Second);
@@ -218,7 +218,7 @@ void FPowerNetwork::SupplyComponent(TConstArrayView<FPowerNode> Nodes)
             {
                 continue;
             }
-            if (IsWithinBoxRange(Load.PositionCm, Relay.PositionCm, Relay.PowerRangeCm))
+            if (IsWithinBoxRange(Load.LocalPositionCm, Relay.LocalPositionCm, Relay.PowerRangeCm))
             {
                 LoadCollected[NodeIndex] = true;
                 ComponentLoads.Add(NodeIndex);
@@ -262,7 +262,7 @@ const FPowerNodeState& FPowerNetwork::GetState(int32 NodeIndex) const
 }
 
 bool FPowerNetwork::BuildNodes(const Design::FDesignDocument& Design, const Design::FDesignCatalog& Catalog,
-    const FTransform& RootTransform, TArray<FPowerNode>& OutNodes, FString& OutError)
+    TArray<FPowerNode>& OutNodes, FString& OutError)
 {
     TArray<FPowerNode> Candidate;
     for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
@@ -288,12 +288,12 @@ bool FPowerNetwork::BuildNodes(const Design::FDesignDocument& Design, const Desi
             OutError = FString::Printf(TEXT("Missing power role for catalog part %s"), *Definition->Id);
             return false;
         }
-        // Grid scale only stores dimensions; connector and power offsets keep the prefab's physical size.
-        const FTransform PartTransform = Part.LocalTransform * RootTransform;
+        // Grid scale only stores dimensions; power offsets keep the prefab's physical size. The unit's world pose is
+        // deliberately absent so a hull rotation cannot move coverage.
         FPowerNode Node;
         Node.PartIndex = PartIndex;
         Node.Role = Power.Role;
-        Node.PositionCm = PartTransform.TransformPositionNoScale(Power.OffsetCm);
+        Node.LocalPositionCm = Part.LocalTransform.TransformPositionNoScale(Power.OffsetCm);
         Node.OutputPower = Power.OutputPower;
         Node.PowerRangeCm = Power.PowerRangeCm;
         Node.ConnectionRangeCm = Power.ConnectionRangeCm;

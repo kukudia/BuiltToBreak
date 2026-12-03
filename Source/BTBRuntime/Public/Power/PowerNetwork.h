@@ -10,7 +10,9 @@ class BTBRUNTIME_API FPowerNetwork
 {
 public:
     // Rebuilds the whole allocation from the current nodes. Call it when the assembly or a request changes,
-    // not every frame. Pairwise box tests cost O(R^2 + R*(G + L)) for R relays, G generators and L loads.
+    // not every frame. Nodes carry unit-local positions and the network never sees a world pose, so rotating or
+    // moving the hull cannot change coverage. Pairwise box tests cost O(R^2 + R*(G + L)) for R relays, G generators
+    // and L loads.
     void Rebuild(TConstArrayView<FPowerNode> Nodes);
 
     // Drops the topology and clears every state, matching the last relay leaving the unit.
@@ -20,10 +22,10 @@ public:
     TConstArrayView<FPowerNodeState> GetStates() const { return States; }
     const FPowerNodeState& GetState(int32 NodeIndex) const;
 
-    // Resolves catalog power metadata for a design placed at RootTransform; work requests start false.
+    // Resolves catalog power metadata for a design. Positions are unit-local; work requests start false.
     // Publishes only after every part resolves.
     static bool BuildNodes(const Design::FDesignDocument& Design, const Design::FDesignCatalog& Catalog,
-        const FTransform& RootTransform, TArray<FPowerNode>& OutNodes, FString& OutError);
+        TArray<FPowerNode>& OutNodes, FString& OutError);
 
 private:
     // Supplies the component found by the last breadth-first pass; Node indices are node order.

@@ -41,3 +41,9 @@ node Tools/Migration/export-design-parts.mjs D:/git_projects/Unity/HY-Sandbox --
 - 真实飞行/武器控制对 `bWorkRequested` 的驱动（F01/F02 接入口）。
 - 40 舰供电重建耗时与空间索引 A/B；当前为按脏标记重建的 `O(R² + R(G+L))` 盒检查。
 - 编辑器可视化、UI 与音效反馈。
+
+## 补充：覆盖改为单位局部坐标（2026-12-03）
+
+用户要求供电不使用世界轴对齐盒：舰体原地转向不应改变覆盖。实现改为 `FPowerNode` 只保存单位局部坐标，`BuildNodes` 去掉根变换参数，`FPowerNetwork` 不接收世界位姿；盒仍轴对齐，但固定为船体局部轴。Unity 仍用世界 AABB，跨引擎对照需固定同一姿态或先把参与点转到局部。
+
+回归用例：中继覆盖 500 cm、负载局部偏移 `(400, 400)` 在覆盖内；同一偏移若按世界 AABB 在 45° 转向后为 `(0, 565.7)`，会掉出范围。`BTB.Power.Network` 断言局部覆盖成立，并验证该世界盒反例。

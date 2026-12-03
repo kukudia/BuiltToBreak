@@ -18,7 +18,7 @@ FPowerNode MakeGenerator(const FVector& Position, float OutputPower = 1000.0f)
 {
     FPowerNode Node;
     Node.Role = EPowerRole::Generator;
-    Node.PositionCm = Position;
+    Node.LocalPositionCm = Position;
     Node.OutputPower = OutputPower;
     Node.bEnabled = true;
     return Node;
@@ -28,7 +28,7 @@ FPowerNode MakeRelay(const FVector& Position, float PowerRangeCm = 500.0f, float
 {
     FPowerNode Node;
     Node.Role = EPowerRole::Relay;
-    Node.PositionCm = Position;
+    Node.LocalPositionCm = Position;
     Node.PowerRangeCm = PowerRangeCm;
     Node.ConnectionRangeCm = ConnectionRangeCm;
     Node.bEnabled = true;
@@ -40,7 +40,7 @@ FPowerNode MakeLoad(const FVector& Position, float MinWorkingPower = 10.0f, floa
 {
     FPowerNode Node;
     Node.Role = EPowerRole::Load;
-    Node.PositionCm = Position;
+    Node.LocalPositionCm = Position;
     Node.MinWorkingPower = MinWorkingPower;
     Node.StandardWorkingPower = StandardWorkingPower;
     Node.bWorkRequested = bWorkRequested;
@@ -55,7 +55,7 @@ float ExpectedPower(const FPowerNode& Load)
 
 bool Covers(const FPowerNode& Load, const FPowerNode& Relay)
 {
-    const FVector Offset = Load.PositionCm - Relay.PositionCm;
+    const FVector Offset = Load.LocalPositionCm - Relay.LocalPositionCm;
     const double Range = FMath::Max(0.0f, Relay.PowerRangeCm);
     return FMath::Abs(Offset.X) <= Range && FMath::Abs(Offset.Y) <= Range && FMath::Abs(Offset.Z) <= Range;
 }
@@ -99,7 +99,7 @@ bool FBTBPowerNetworkTest::RunTest(const FString& Parameters)
     Nodes = {MakeGenerator(FVector(1000, 0, 0)), MakeRelay(FVector::ZeroVector)};
     Network.Rebuild(Nodes);
     TestEqual(TEXT("Relay connects at the connection limit"), Network.GetState(1).AvailableNetworkPower, 1000.0f);
-    Nodes[0].PositionCm = FVector(1000.5, 0, 0);
+    Nodes[0].LocalPositionCm = FVector(1000.5, 0, 0);
     Network.Rebuild(Nodes);
     TestEqual(TEXT("Relay drops the generator past the limit"), Network.GetState(1).AvailableNetworkPower, 0.0f);
 
@@ -107,11 +107,23 @@ bool FBTBPowerNetworkTest::RunTest(const FString& Parameters)
         MakeLoad(FVector(500, 0, 0))};
     Network.Rebuild(Nodes);
     TestEqual(TEXT("Load is covered at the power limit"), Network.GetState(2).CurrentPower, 100.0f, 0.001f);
-    Nodes[2].PositionCm = FVector(500.5, 0, 0);
+    Nodes[2].LocalPositionCm = FVector(500.5, 0, 0);
     Network.Rebuild(Nodes);
     TestEqual(TEXT("Load is uncovered past the power limit"), Network.GetState(2).CurrentPower, 0.0f);
     TestFalse(TEXT("Uncovered requested load does not work"), Network.GetState(2).bWorking);
     TestEqual(TEXT("Uncovered requested load reports no efficiency"), Network.GetState(2).SupplyEfficiency, 0.0f);
+
+    // Coverage is measured in the hull frame. A diagonal pair that a world-aligned box would drop after a 45-degree
+    // hull yaw stays covered because node positions never rotate with the hull.
+    Nodes = {MakeGenerator(FVector::ZeroVector, 100.0f), MakeRelay(FVector::ZeroVector),
+        MakeLoad(FVector(400, 400, 0))};
+    Network.Rebuild(Nodes);
+    TestEqual(TEXT("Diagonal offset stays covered in the hull frame"), Network.GetState(2).CurrentPower, 100.0f,
+        0.001f);
+    const FVector WorldOffset = FQuat(FVector::UpVector, FMath::DegreesToRadians(45.0f)).RotateVector(
+        FVector(400, 400, 0));
+    TestTrue(TEXT("A world-aligned box would drop the diagonal load after a hull yaw"),
+        FMath::Abs(WorldOffset.Y) > 500.0);
 
     // Working threshold and efficiency follow the source Power component.
     Nodes = {MakeGenerator(FVector::ZeroVector, 30.0f), MakeRelay(FVector::ZeroVector),
@@ -297,21 +309,22 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
     Design.Parts.Add(Part);
 
     TArray<FPowerNode> Nodes;
-    if (!TestTrue(TEXT("Resolve power nodes with the unit root"),
-        FPowerNetwork::BuildNodes(Design, Synthetic, FTransform(FVector(1000, 0, 0)), Nodes, Error)))
+    if (!TestTrue(TEXT("Resolve power nodes in unit space"),
+        FPowerNetwork::BuildNodes(Design, Synthetic, Nodes, Error)))
     {
         AddError(Error);
         return false;
     }
     TestEqual(TEXT("Only power parts become nodes"), Nodes.Num(), 1);
-    TestTrue(TEXT("Rotated offset and root place the relay"), Nodes[0].PositionCm.Equals(FVector(1000, 100, 0)));
+    TestTrue(TEXT("Part rotation places the offset in unit space"),
+        Nodes[0].LocalPositionCm.Equals(FVector(0, 100, 0)));
     TestEqual(TEXT("Node keeps its design part index"), Nodes[0].PartIndex, 0);
     TestTrue(TEXT("Build starts with no work request"), Nodes[0].bEnabled && !Nodes[0].bWorkRequested);
 
     Design.Parts[0].TypeId = TEXT("missing-part");
     const FPowerNode* PreviousNodes = Nodes.GetData();
-    TestFalse(TEXT("Unknown catalog part rejects assembly"), FPowerNetwork::BuildNodes(Design, Synthetic,
-        FTransform::Identity, Nodes, Error));
+    TestFalse(TEXT("Unknown catalog part rejects assembly"),
+        FPowerNetwork::BuildNodes(Design, Synthetic, Nodes, Error));
     TestTrue(TEXT("Failed assembly keeps the previous nodes"), Nodes.GetData() == PreviousNodes);
     return true;
 }
@@ -328,7 +341,7 @@ bool FBTBPowerFinchTest::RunTest(const FString& Parameters)
     if (!FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error) ||
         !FDesignStore::Load(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json"), Catalog, Design,
             Error) ||
-        !FPowerNetwork::BuildNodes(Design, Catalog, FTransform::Identity, Nodes, Error))
+        !FPowerNetwork::BuildNodes(Design, Catalog, Nodes, Error))
     {
         AddError(Error);
         return false;
@@ -430,8 +443,8 @@ bool FBTBPowerFinchTest::RunTest(const FString& Parameters)
 
     TArray<FPowerNodeState> Powered;
     Powered.Append(Network.GetStates().GetData(), Network.GetStates().Num());
-    const FVector RelayHome = Nodes[OwnerRelayIndex].PositionCm;
-    Nodes[OwnerRelayIndex].PositionCm += FVector(100000, 0, 0);
+    const FVector RelayHome = Nodes[OwnerRelayIndex].LocalPositionCm;
+    Nodes[OwnerRelayIndex].LocalPositionCm += FVector(100000, 0, 0);
     Network.Rebuild(Nodes);
     TestEqual(TEXT("Removing the only covering relay clears the allocation"),
         Network.GetState(SingleLoadIndex).CurrentPower, 0.0f);
@@ -443,7 +456,7 @@ bool FBTBPowerFinchTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Loads covered elsewhere keep their allocation"),
         Network.GetState(SharedLoadIndex).CurrentPower, Powered[SharedLoadIndex].CurrentPower, 0.001f);
 
-    Nodes[OwnerRelayIndex].PositionCm = RelayHome;
+    Nodes[OwnerRelayIndex].LocalPositionCm = RelayHome;
     Network.Rebuild(Nodes);
     bool bRestored = Powered.Num() == Network.GetStates().Num();
     for (int32 Index = 0; bRestored && Index < Powered.Num(); ++Index)

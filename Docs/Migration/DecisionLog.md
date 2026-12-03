@@ -56,6 +56,8 @@ Unity 的供电以 `ControlUnit` 为单位：`PowerGeneratingUnit`、`PowerTrans
 | 交接 | 负载的 `bWorkRequested` 由后续飞行/武器控制设置。F01/F02 接入时只改请求标志，不直连电网。 |
 | 未覆盖 | Unity 运行时同一场景的分配数值、真实控制驱动、40 舰重建耗时。 |
 
+> 更正：D-10 将覆盖与互连改为单位局部坐标盒，本节的世界坐标 AABB 不再代表 UE 语义。
+
 ## D-09 悬浮飞行核心与 F02 源修正（2026-12-03）
 
 Unity 固定提交 `a07efb53` 中 `Assets/Scripts/Features/Flight/Hover/ThrusterAllocator.cs` 没有被任何脚本引用。实际运行的是 `HoverFlightController.DistributeThrust`（按最大推力比例分配升降推力并叠加倾斜助力）与 `Thruster.GetPoweredThrust / ApplyThrustChangeRateLimit`（供电缩放、最大值夹紧、变化率）。UE 因此按运行中的实现移植，并把 ParityMatrix F02 的 UnitySource 改为 `HoverFlightController.cs`。
@@ -68,3 +70,15 @@ Unity 固定提交 `a07efb53` 中 `Assets/Scripts/Features/Flight/Hover/Thruster
 | 供电 | `PowerEfficiency = isWorking ? efficiency : 0`。先缩放目标推力并夹到组件最大值，再按最大变化率从上次输出逼近；移除工作请求后的残余推力仍按变化率衰减。 |
 | 坐标系 | 航向用 UE 的 XY 平面（Unity 用 XZ），固定 90° 轴差在差角里抵消；角速度用 rad/s，`FQuat::ToAxisAndAngle` 的角度 >180° 时折算为负角以对齐 Unity。 |
 | 未实现 | 刚体施力、输入（Q/E、WASD）、失电退出、六向推力预算（技术路线中的 `FThrustModel`）与 AI 航迹控制。F01/F02 的飞行验收需 P2 载具集成后才能签。 |
+
+## D-10 供电覆盖改用单位局部坐标（2026-12-03）
+
+用户要求：供电不得使用世界轴对齐盒，因为舰体原地转向会改变覆盖。世界 AABB 把船体局部几何与世界朝向耦合，同一对角偏移会随转向进出范围，表现为供电无故中断。此项有意偏离 Unity（Unity 使用世界坐标 AABB）。
+
+| 决策 | 内容 |
+|---|---|
+| 坐标 | `FPowerNode` 只保存单位局部坐标（cm）；`FPowerNetwork` 不接收世界位姿，覆盖、互连和分配全在船体坐标系计算。 |
+| 语义 | 盒仍按轴对齐，但轴向固定在船体局部轴。转向与平移不改变任何电网成员或负载覆盖。 |
+| 偏差登记 | Unity 仍用世界 AABB。跨引擎对照必须固定同一船体姿态，或先把 Unity 参与点转到局部再比较；差异登记在 ParityMatrix P01。 |
+| 反转条件 | 若将来需要世界空间供电场（外部供电塔等），另建世界查询层，不改变单位内电网语义。 |
+| 影响 | `BuildNodes` 去掉根变换参数；`BTB.Power.Network` 增加对角覆盖回归与世界盒反例。 |
