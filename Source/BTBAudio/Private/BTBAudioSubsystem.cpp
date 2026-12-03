@@ -66,6 +66,30 @@ void UBTBAudioSubsystem::Deinitialize()
         }
     }
     Playbacks.Reset();
+
+    // Runtime submixes are rooted by the audio device while registered. They must not be
+    // outered to the PIE GameInstance: PIE teardown marks every GameInstance child as garbage
+    // and asserts on rooted objects. They live in the transient package instead, and are
+    // unrooted here so the next session can collect them.
+    const auto ReleaseSubmix = [](USoundSubmix* Submix)
+    {
+        if (Submix && Submix->IsRooted())
+        {
+            Submix->RemoveFromRoot();
+        }
+    };
+    ReleaseSubmix(MasterSubmix);
+    for (const TObjectPtr<UBTBDynamicSubmix>& Submix : DynamicBusSubmixes)
+    {
+        ReleaseSubmix(Submix);
+    }
+    DynamicBusSubmixes.Reset();
+    MasterSubmix = nullptr;
+    SFXSubmix = nullptr;
+    UISubmix = nullptr;
+    MusicSubmix = nullptr;
+    AmbienceSubmix = nullptr;
+    VoiceSubmix = nullptr;
     SynthWaves.Reset();
     Super::Deinitialize();
 }
@@ -76,13 +100,12 @@ void UBTBAudioSubsystem::EnsureBuses()
     {
         return;
     }
-    DynamicMasterSubmix = NewObject<UBTBDynamicSubmix>(this, TEXT("BTBMasterSubmix"));
+    DynamicMasterSubmix = NewObject<UBTBDynamicSubmix>(GetTransientPackage(), NAME_None, RF_Transient);
     MasterSubmix = DynamicMasterSubmix;
     DynamicBusSubmixes.Reset();
-    for (const TCHAR* Name : {TEXT("BTBSFXSubmix"), TEXT("BTBUISubmix"), TEXT("BTBMusicSubmix"),
-        TEXT("BTBAmbienceSubmix"), TEXT("BTBVoiceSubmix")})
+    for (int32 BusIndex = 0; BusIndex < 5; ++BusIndex)
     {
-        UBTBDynamicSubmix* Submix = NewObject<UBTBDynamicSubmix>(this, Name);
+        UBTBDynamicSubmix* Submix = NewObject<UBTBDynamicSubmix>(GetTransientPackage(), NAME_None, RF_Transient);
         DynamicBusSubmixes.Add(Submix);
     }
     SFXSubmix = DynamicBusSubmixes[0];
@@ -91,20 +114,13 @@ void UBTBAudioSubsystem::EnsureBuses()
     AmbienceSubmix = DynamicBusSubmixes[3];
     VoiceSubmix = DynamicBusSubmixes[4];
 
-    UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
     for (USoundSubmix* Submix : {SFXSubmix.Get(), UISubmix.Get(), MusicSubmix.Get(), AmbienceSubmix.Get(),
         VoiceSubmix.Get()})
     {
-        if (!Submix)
+        if (Submix)
         {
-            continue;
-        }
-        if (World)
-        {
-            Submix->DynamicConnect(World, MasterSubmix);
-        }
-        else
-        {
+            // Set the parent directly. DynamicConnect requires a live audio device, which is not
+            // guaranteed during subsystem initialization (it is created later in engine startup).
             Submix->SetParentSubmix(MasterSubmix, false);
         }
     }

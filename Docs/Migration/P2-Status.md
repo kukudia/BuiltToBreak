@@ -65,7 +65,7 @@
 ./Tools/Migration/run-p2-demo.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
 ```
 
-额外运行观察（非 P2 门禁）：`-BTBCollisionSmoke`、`-BTBFractureSmoke`、`-BTBNavigationSmoke`、`-BTBMenuSmoke` 均返回 0，日志摘录见 [evidence.txt](Results/2026-12-03-p2/evidence.txt)。
+额外运行观察（非 P2 门禁）：`-BTBCollisionSmoke`、`-BTBFractureSmoke`、`-BTBNavigationSmoke`、`-BTBMenuSmoke` 均返回 0，日志摘录见 [evidence.txt](Results/2026-12-03-p2/evidence.txt)。编辑器 PIE 退出回归 `MigrationEditor.PIEExit` 通过（rooted GameInstance 对象 0，无 `!IsRooted()` 断言）；运行时 Submix 的 Outer/Root 修复见 D-25。
 
 ## 明确剩余
 

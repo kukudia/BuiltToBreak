@@ -288,3 +288,5 @@ Source/
 ```
 
 本阶段尚未闭环：Unity 运行时逐项对照、正式资产流式/cook 包加载、P3 的 40 舰 L1 与音频预算、完整输入回放。状态和剩余项见 [P2 状态](Docs/Migration/P2-Status.md)。
+
+编辑器 PIE 退出崩溃已修复：运行时 `USoundSubmix` 曾被音频设备加入 Root Set 且 Outer 是 PIE GameInstance，PIE 清理对 GameInstance 子对象调用 `MarkAsGarbage()` 时触发 `!IsRooted()`。Submix 现挂 transient package、用 `SetParentSubmix` 连接、在 `Deinitialize` 解除 Root；回归测试 `MigrationEditor.PIEExit` 验证 rooted 对象为 0 且 PIE 正常结束。见 [D-25](Docs/Migration/DecisionLog.md)。

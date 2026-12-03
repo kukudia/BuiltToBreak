@@ -12,10 +12,16 @@ See Saved/Logs/CI-*.log (newest run).
 ## Gameplay smokes
 
 ### Trial (rendered, DX12, audio enabled)
-[2026.12.03-10.37.42:925][299]LogTemp: Display: BTBTrialSmoke: PASS pause between waves, win, restart, loss, restart
-[2026.12.03-10.37.19:155][  1]LogBTBAudio: Display: Played Fire voice=1 active=1 virtual=0 dropped=0
-[2026.12.03-10.37.19:875][ 10]LogBTBAudio: Display: Played Explosion voice=7 active=7 virtual=0 dropped=0
+[2026.12.03-11.40.20:206][346]LogTemp: Display: BTBTrialSmoke: PASS pause between waves, win, restart, loss, restart
+Audio after the PIE teardown fix: 24 Played events, 0 LogAudio/LogBTBAudio warnings.
 Checkpoints: LocalArtifacts/P2/Trial/Gameplay.png, Victory.png, Defeat.png
+
+### PIE exit regression
+Command: UnrealEditor-Cmd <project> -dx12 -ExecCmds="Automation RunTests MigrationEditor.PIEExit"
+Result: Test Completed {Success}; Rooted PIE GameInstance objects: 0; no !IsRooted assertion.
+Cause/fix: runtime USoundSubmix was rooted by the audio device and outered to the PIE GameInstance;
+PIE cleanup marks GameInstance children as garbage. Submixes now live in the transient package,
+use SetParentSubmix, and are unrooted on Deinitialize (DecisionLog D-25).
 
 ### Collision
 [2026.12.03-10.55.54:405][ 80]LogTemp: Display: BTBCollisionSmoke: hits=290 impactJ=2859.16 hitsOk=1

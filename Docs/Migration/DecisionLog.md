@@ -264,3 +264,17 @@ HUD 的 Canvas 版本保留为历史代码但不再挂载（`HUDClass=AHUD`）�
 | 断裂 | `FFracturePlan` 保留驾驶舱组；碎片用 `FShipBody::Subset` 重编号，`ABTBFragment` 继承源位姿、质心线速度 `v + ω×r` 与角速度；保留体用 `InitializeSubset` 缩体重建，并重新注册供电/悬浮绑定 |
 | 碰撞 | Chaos `OnComponentHit` → 最近存活部件 → `FContactPoint` → `FContactDamageResolver` 分摊 → 耐久；保留 `-BTBCollisionSmoke` 作为真实事件证据 |
 | 边界 | 碎片生命周期有限；未实现供电跨碎片继承、碎片间损伤、网络同步（P3+） |
+
+## D-25 编辑器 PIE 退出断言：运行时 Submix 的 Outer 与 Root（2026-12-03）
+
+现象：在 UE 编辑器中结束 PIE 时稳定触发 `Assertion failed: !IsRooted()`（`UObjectBaseUtility.h:209`，`MarkAsGarbage`）。
+
+根因：`BTBAudio` 在 GameInstance 子系统内创建运行时 `USoundSubmix`。音频设备注册 Submix 时会 `IncrementLoadRefCount()` 并 `AddToRoot()`；PIE 清理在 `PlayLevel.cpp` 中遍历 GameInstance 的所有子对象并调用 `MarkAsGarbage()`，对仍处于 Root Set 的 Submix 触发断言。
+
+| 项 | 决策 |
+|---|---|
+| Outer | 运行时 Submix 改挂 `GetTransientPackage()`，不再位于 PIE GameInstance 的对象树中 |
+| 总线连接 | 使用 `SetParentSubmix(Master, false)` 直接建立父子关系；不在子系统初始化阶段依赖尚未创建的 AudioDevice 做 `DynamicConnect` |
+| 生命周期 | `Deinitialize` 中若 Submix 仍处于 Root Set 则 `RemoveFromRoot()`，让下一次 PIE/GC 回收 |
+| 回归 | 新增 `MigrationEditor.PIEExit`：真实 PIE 启动 → 2 s → 扫描 GameInstance 下 rooted 对象 → 请求结束 PIE；要求 rooted 数 = 0、PIE 正常结束、无崩溃 |
+| 边界 | 不改变 P3 的音频预算/池化；每次 SFX 仍创建一个 procedural wave，P3 再池化 |

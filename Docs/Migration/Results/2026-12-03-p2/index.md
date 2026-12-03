@@ -88,6 +88,7 @@ $py = '<python with Pillow>'
 | 项 | 结果 | 证据 |
 |---|---|---|
 | 单舰胜利/重开/失败/重开 | PASS | `BTBTrialSmoke: PASS pause between waves, win, restart, loss, restart` |
+| PIE 退出（Esc/EndPlay 路径） | PASS | `MigrationEditor.PIEExit`：GameInstance 下 rooted 对象 0，PIE 正常结束，无 `!IsRooted()` 断言（见 D-25） |
 | 真实 Chaos 碰撞到耐久 | 290 次命中，2,859.16 J，耐久下降 | `BTBCollisionSmoke: hits=290 impactJ=2859.16 hitsOk=1` |
 | 运行时断裂 | 断开 1 处，1 个碎片，保留 93 部件 | `BTBFractureSmoke: part=0 fractured=1 fragments=1 retained=93` |
 | 避障命中/脱困/清障 | 命中 1、逃逸方向 (-1,0)、清障后命中 0、逃逸 0 | `BTBNavigationSmoke: ... pass=1` |

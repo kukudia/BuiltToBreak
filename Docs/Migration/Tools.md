@@ -109,6 +109,16 @@ python Tools/Migration/btb-screenshot-diff.py `
 
 自动演出 30 秒，按 6 Hz 请求截图，随后用 ffmpeg 编码为 1280×720 H.264。帧目录与成片写入 `LocalArtifacts/P2/Demo/`（gitignored），帧目录含 `demo.json`（schemaVersion/frames/fps/seconds）。验收归档只保留 JSON/CSV 与小体积证据。
 
+## 编辑器 PIE 退出回归
+
+```powershell
+UnrealEditor-Cmd.exe <project> -dx12 -windowed -unattended -nosplash `
+  -ExecCmds="Automation RunTests MigrationEditor.PIEExit" `
+  -TestExit="Automation Test Queue Empty"
+```
+
+测试在真实 PIE 中运行 2 秒，扫描 GameInstance 下的 rooted 对象，再请求结束 PIE。验收要求 `Rooted PIE GameInstance objects: 0`、测试 Success 且进程不崩溃。该测试不在 `BTB` 常规套件内（名称前缀 `MigrationEditor.`），避免每次 CI 都启动 PIE。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。
