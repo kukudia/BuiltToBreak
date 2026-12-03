@@ -4,7 +4,7 @@
 "B03","Building","建筑与地基","P2","Assets/Scripts/Features/Building/Structures/Placement/BlueprintStructureValidation.cs","移除单一支撑的建筑样本","失撑分支和可拆除边界与 Unity 一致","待实现",""
 "B04","Building","机库部署","P3","Assets/Scripts/Features/Siege/Hangars/HangarShellBlueprint.cs","Unity MeridianSiegeTest","适配机库才部署，净空不符时扣费与编成不变","待实现",""
 "B05","Building","部件连接拓扑","P1","Assets/Scripts/Features/Simulation/Connections/BlockConnectionGraph.cs","Finch.design.json，旋转桥接部件后移除","Finch 静态图覆盖 95 部件，移除桥接后分成两组，最终与 Unity 稳定 ID 边集逐边比对","UE 静态图已实现，待 Unity 运行时边集对照",""
-"P01","Power","供电与失电","P1","Assets/Scripts/Features/Power/PowerNetwork.cs","发电机→中继→负载，移开中继","失电后清除旧分配并停用负载，重连恢复","待实现",""
+"P01","Power","供电与失电","P1","Assets/Scripts/Features/Power/PowerNetwork.cs","发电机→中继→负载，移开中继","失电后清除旧分配并停用负载，重连恢复","UE 单单位电网已实现，Finch 自动化覆盖失电与重连；待 Unity 运行时分配值对照",""
 "C01","Combat","断连与刚体状态","P2","Assets/Scripts/Features/Simulation/Groups/RuntimeGroupBuilder.cs","带线速度和角速度的组断开一处连接","保留根和世界位姿，碎片继承各自质心处速度及角速度","待实现",""
 "C02","Combat","舰体避障与脱困","P2","Assets/Scripts/Features/Navigation/Local/NavigationObstacleQuery.cs","跨区域障碍、清障、退化缓冲，见 P0-Runbook.md","比较命中、最深接触、清障恢复与饱和行为","待实现",""
 "S01","Siege","守波、部署、返航","P3","Assets/Scripts/Features/Siege/Validation/MeridianSiegeScenario.cs","Unity MeridianSiegeTest 首波","两艘 Finch 部署，正式波次进行并返回","待实现",""

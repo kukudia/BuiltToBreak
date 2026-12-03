@@ -94,7 +94,8 @@
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 100, "standardWorkingPower": 100}
     },
     {
       "partId": "b9d48fbc79f4ade4cb5ee1a627afa779",
@@ -108,7 +109,8 @@
           {"positionCm": [-50, 50, 100], "normal": [0, 0, 1]},
           {"positionCm": [50, 50, 100], "normal": [0, 0, 1]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     },
     {
       "partId": "45c0a8b70539ec64585401dfecbe1a37",
@@ -122,7 +124,8 @@
           {"positionCm": [-50, 50, -100], "normal": [0, 0, -1]},
           {"positionCm": [50, 50, -100], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "generator", "offsetCm": [0, 0, 0], "outputPower": 4000}
     },
     {
       "partId": "3080f7665f22eb74684e4f669efea82b",
@@ -133,7 +136,8 @@
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "relay", "offsetCm": [0, 0, 0], "powerRangeCm": 500, "connectionRangeCm": 1000}
     },
     {
       "partId": "ec24d4ecb7632b74a98d19e187650b5b",
@@ -144,7 +148,8 @@
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 75, "standardWorkingPower": 150}
     },
     {
       "partId": "9277fb1063c97aa49963a7762c65b422",
@@ -155,7 +160,8 @@
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     },
     {
       "partId": "9772707fb16cc5645b5400e91bb6e138",
@@ -201,7 +207,8 @@
           {"positionCm": [0, -50, 0], "normal": [0, -1, 0]},
           {"positionCm": [0, 50, 0], "normal": [0, 1, 0]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 10, "standardWorkingPower": 20}
     },
     {
       "partId": "a761d4bb42374e79aaf1df0d66f19e42",
@@ -212,7 +219,8 @@
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 150, "standardWorkingPower": 300}
     },
     {
       "partId": "c31272dc7c2d6144dbe0a77eba36772c",
@@ -223,7 +231,8 @@
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     },
     {
       "partId": "a35e7daf17c02f749b9c0db621edda95",
@@ -237,7 +246,8 @@
           {"positionCm": [-50, 50, -100], "normal": [0, 0, -1]},
           {"positionCm": [50, 50, -100], "normal": [0, 0, -1]}
         ]
-      }
+      },
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     }
   ]
 }

@@ -1,10 +1,11 @@
-// Refreshes Finch connection geometry from the pinned Unity prefabs, without opening Unity.
+// Refreshes Finch part definitions (connection geometry and power components) from the pinned Unity prefabs,
+// without opening Unity.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const [unity, mode] = process.argv.slice(2);
 if (!unity || (mode && mode !== '--check')) {
-  throw new Error('Usage: node Tools/Migration/export-design-connectors.mjs <Unity repository> [--check]');
+  throw new Error('Usage: node Tools/Migration/export-design-parts.mjs <Unity repository> [--check]');
 }
 
 const revision = 'a07efb538dd96963cad2bf084ca840326cdeeade';
@@ -24,6 +25,25 @@ const vector = (body, name, indent) => {
   return values;
 };
 const equals = (values, expected) => values.length === expected.length && values.every((value, i) => value === expected[i]);
+// Unity serializes floats as plain numbers; legacy fields keep their old names.
+const number = (body, names) => {
+  for (const name of names) {
+    const match = body.match(new RegExp(`^  ${name}: (-?[\\d.eE+-]+)$`, 'm'));
+    if (match) {
+      const value = Number(match[1]);
+      if (!Number.isFinite(value)) throw new Error(`Invalid ${name}`);
+      return value;
+    }
+  }
+  throw new Error(`Missing ${names[0]}`);
+};
+const powerScripts = new Map([
+  ['40f363da8d12ff64fbb824114be4d4ac', 'generator'],
+  ['9fe4526fdc8afc7479306c79f430fbcb', 'relay'],
+  ['13e8de7fb0f2f044b81805122c216c9d', 'load'],
+]);
+const scriptGuid = body => field(body, 'm_Script').match(/guid: ([a-f0-9]+)/)[1];
+const metersToCm = value => Math.round(value * 100);
 
 for (const part of catalog.parts) {
   const read = path => execFileSync('git', ['-C', unity, 'show', `${revision}:${path}`], { encoding: 'utf8' });
@@ -67,13 +87,42 @@ for (const part of catalog.parts) {
     probeCenterCm: axes(add(vector(collider.body, 'm_Center'), colliderOffset), 100),
     connectors,
   };
+
+  // Wireless power participants: at most one component per part, positioned by its prefab transform.
+  const power = [...records.values()].filter(record => record.kind === '114' && powerScripts.has(scriptGuid(record.body)));
+  if (power.length > 1) throw new Error(`Unsupported multiple power components in ${part.resourcePath}`);
+  if (power.length === 0) {
+    delete part.power;
+    continue;
+  }
+  const role = powerScripts.get(scriptGuid(power[0].body));
+  const offsetCm = axes(offsetFromRoot(transformFor(fileId(power[0].body, 'm_GameObject'))), 100);
+  if (role === 'generator') {
+    part.power = { role, offsetCm, outputPower: number(power[0].body, ['_outputPower', 'outputPower']) };
+  } else if (role === 'relay') {
+    part.power = {
+      role,
+      offsetCm,
+      powerRangeCm: metersToCm(number(power[0].body, ['powerRange'])),
+      connectionRangeCm: metersToCm(number(power[0].body, ['maxConnectionDistance'])),
+    };
+  } else {
+    part.power = {
+      role,
+      offsetCm,
+      minWorkingPower: number(power[0].body, ['_minWorkingPower', 'minWorkingPower']),
+      standardWorkingPower: number(power[0].body, ['_standardWorkingPower', 'standardWorkingPower']),
+    };
+  }
 }
 
-// Keep one connector per line so changes can be reviewed in Git.
+// Keep connector points on one line and each power block on one line so changes can be reviewed in Git.
 const result = JSON.stringify(catalog, null, 2).replace(/\[\n\s+(-?[\d.]+),\n\s+(-?[\d.]+),\n\s+(-?[\d.]+)\n\s+\]/g, '[$1, $2, $3]')
-  .replace(/\{\n\s+"positionCm": (\[[^\]]+\]),\n\s+"normal": (\[[^\]]+\])\n\s+\}/g, '{"positionCm": $1, "normal": $2}') + '\n';
+  .replace(/\{\n\s+"positionCm": (\[[^\]]+\]),\n\s+"normal": (\[[^\]]+\])\n\s+\}/g, '{"positionCm": $1, "normal": $2}')
+  .replace(/"power": \{\r?\n([\s\S]*?)\n {6}\}/g, (match, body) =>
+    '"power": {' + body.split('\n').map(line => line.trim()).filter(Boolean).join(' ') + '}') + '\n';
 if (mode === '--check') {
-  if (result !== original.replaceAll('\r\n', '\n')) throw new Error('Connection catalog differs from pinned Unity prefabs');
+  if (result !== original.replaceAll('\r\n', '\n')) throw new Error('Part catalog differs from pinned Unity prefabs');
 } else {
   writeFileSync(catalogPath, result);
 }

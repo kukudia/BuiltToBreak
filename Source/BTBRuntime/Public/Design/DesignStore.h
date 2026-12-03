@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Power/PowerTypes.h"
 
 class FJsonObject;
 
@@ -43,6 +44,7 @@ struct FDesignPartDefinition
     FString UnityPath;
     bool bTurret = false;
     TOptional<FDesignConnectionDefinition> Connection;
+    TOptional<Power::FPowerPartDefinition> Power;
 };
 
 using FDesignCatalog = TArray<FDesignPartDefinition>;

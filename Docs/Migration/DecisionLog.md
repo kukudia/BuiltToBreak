@@ -41,3 +41,17 @@ JSON 增补 `strict`、`budgetCsv`、`budgetViolations`、`worstFrameMs`、`wors
 
 - 40 舰 `batch-ism` 在 Editor `-game` 下最慢帧 **32.87ms**（t=0.93s，第 88 帧），该帧 `instanceUpdate` 仅 **0.152ms**；而上传最慢的帧（0.298ms）帧时间正常。结论：**尖峰不来自实例上传**，来自本探针未覆盖的渲染/RHI/系统调度；打包版 39.46ms 尖峰同属此类，需用 Insights 抓该帧才能进一步归因。
 - Editor `-game` 模式下 `RequestExitWithStatus` 的进程退出码不总被传出（实测 JSON 记 `exitCode=2` 而进程返回 0）。因此 `run-p0.ps1` 以**报告中的 `exitCode` 为准**，进程码仅在非零时优先。打包版仍以进程码为准。
+
+## D-08 无线供电移植（2026-12-03）
+
+Unity 的供电以 `ControlUnit` 为单位：`PowerGeneratingUnit`、`PowerTransmissionDevice` 和 `Power` 组件按世界坐标盒范围连成电网，再按已启动负载的剩余需求比例分配。UE 以单单位电网为边界移植，不跨舰连接；代码在 `BTBRuntime/Power`。
+
+| 决策 | 内容 |
+|---|---|
+| 数据来源 | 功率参数由固定 Unity 提交 `a07efb53` 的 Prefab 导出到 [部件目录](../../Config/DesignParts.json) 的 `power` 字段，`export-design-parts.mjs --check` 校验。 |
+| 范围语义 | 中继覆盖与互连都按世界坐标轴对齐盒判断，含边界；中继互连取两端 `connectionRangeCm` 的较小值，发电机只受中继连接范围约束。 |
+| 分配 | 同一电网输出累加；覆盖负载按 `max(minWorkingPower, standardWorkingPower)` 的剩余需求比例分配；空闲负载不占功率，只有登记可用性时才累计 `PotentialPower`。 |
+| 确定性 | 负载按节点顺序收集并升序处理。Unity 用 `HashSet` 顺序，差异只影响浮点舍入；UE 不复制不确定顺序。 |
+| 重建时机 | 按脏标记重建，不逐帧。当前复杂度 `O(R² + R(G+L))`；暂不移植 Unity 的 `PowerPositionIndex`，大舰实测越线后再做空间索引 A/B。 |
+| 交接 | 负载的 `bWorkRequested` 由后续飞行/武器控制设置。F01/F02 接入时只改请求标志，不直连电网。 |
+| 未覆盖 | Unity 运行时同一场景的分配数值、真实控制驱动、40 舰重建耗时。 |

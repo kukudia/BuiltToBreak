@@ -93,6 +93,65 @@ bool ReadConnection(const FJsonObject& Row, TOptional<FDesignConnectionDefinitio
     return true;
 }
 
+bool ReadPowerValue(const FJsonObject& Object, const TCHAR* Key, float& Result)
+{
+    double Value = 0;
+    if (!ReadNumber(Object, Key, Value) || Value < 0)
+    {
+        return false;
+    }
+    Result = static_cast<float>(Value);
+    return FMath::IsFinite(Result);
+}
+
+bool ReadPower(const FJsonObject& Row, TOptional<Power::FPowerPartDefinition>& Out)
+{
+    if (!Row.HasField(TEXT("power")))
+    {
+        return true;
+    }
+    const TSharedPtr<FJsonObject>* Object = nullptr;
+    FString Role;
+    Power::FPowerPartDefinition Definition;
+    if (!Row.TryGetObjectField(TEXT("power"), Object) || !*Object || !ReadString(**Object, TEXT("role"), Role) ||
+        !ReadVector(**Object, TEXT("offsetCm"), Definition.OffsetCm))
+    {
+        return false;
+    }
+    if (Role == TEXT("generator"))
+    {
+        Definition.Role = Power::EPowerRole::Generator;
+        if (!ReadPowerValue(**Object, TEXT("outputPower"), Definition.OutputPower))
+        {
+            return false;
+        }
+    }
+    else if (Role == TEXT("relay"))
+    {
+        Definition.Role = Power::EPowerRole::Relay;
+        if (!ReadPowerValue(**Object, TEXT("powerRangeCm"), Definition.PowerRangeCm) ||
+            !ReadPowerValue(**Object, TEXT("connectionRangeCm"), Definition.ConnectionRangeCm))
+        {
+            return false;
+        }
+    }
+    else if (Role == TEXT("load"))
+    {
+        Definition.Role = Power::EPowerRole::Load;
+        if (!ReadPowerValue(**Object, TEXT("minWorkingPower"), Definition.MinWorkingPower) ||
+            !ReadPowerValue(**Object, TEXT("standardWorkingPower"), Definition.StandardWorkingPower))
+        {
+            return false;
+        }
+    }
+    else
+    {
+        return false;
+    }
+    Out.Emplace(Definition);
+    return true;
+}
+
 bool IsGridDimension(double Value)
 {
     return Value > 0 && Value <= MAX_int32 && FMath::FloorToDouble(Value) == Value;
@@ -322,6 +381,11 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
         if (!ReadConnection(**Row, Part.Connection))
         {
             OutError = FString::Printf(TEXT("Invalid connection geometry for catalog part %s"), *Part.Id);
+            return false;
+        }
+        if (!ReadPower(**Row, Part.Power))
+        {
+            OutError = FString::Printf(TEXT("Invalid power definition for catalog part %s"), *Part.Id);
             return false;
         }
         Part.bTurret = Role == TEXT("turret");
