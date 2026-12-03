@@ -76,6 +76,16 @@ void ABTBWorldStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
         }
     }
     ColumnActors.Reset();
+    for (ABTBVehicle* Ship : FarPatrol)
+    {
+        if (IsValid(Ship))
+        {
+            Ship->Destroy();
+        }
+    }
+    FarPatrol.Reset();
+    FarFleet.Reset();
+    bFarPatrolAbstracted = false;
     Streaming.Reset();
     Session.Reset();
     Super::EndPlay(EndPlayReason);
