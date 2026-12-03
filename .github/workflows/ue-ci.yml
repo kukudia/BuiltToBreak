@@ -35,3 +35,6 @@ jobs:
           $range = if ($env:EVENT_NAME -eq 'pull_request') { "$env:PR_BASE..$env:PR_HEAD" }
                    elseif ($env:EVENT_NAME -eq 'push' -and $env:PUSH_BEFORE -notmatch '^0+$') { "$env:PUSH_BEFORE..$env:PUSH_HEAD" }
           ./Tools/CI/verify.ps1 -Engine $env:UE_ENGINE -CommitRange $range
+      - name: Validate ParityMatrix coverage
+        shell: pwsh
+        run: node Tools/Migration/parity-check.mjs

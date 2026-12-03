@@ -229,6 +229,14 @@ node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-
 
 `BTBAudioAudit` 以炮塔 160/s、命中 160/s、爆炸 4/s 驱动 60 s，报告 voice 峰值、虚拟峰值、硬丢弃率与 `PlaySfx` game-thread 提交耗时。实测 19,437 请求、voice 峰值 24、硬丢弃 0%、提交 max 0.927 ms；选中真实 `AudioMixerRenderThread(1)`，60 s CPU 1.078 s / 2,813 回调 = **0.383 ms/回调**（≤1.5 ms）。脚本要求 `audioThreadMeasured=true` 且线程名含 `Render`/`Device`，Null 设备会被拒绝。
 
+## ParityMatrix 覆盖检查
+
+```powershell
+node Tools/Migration/parity-check.mjs
+```
+
+校验 22 个数据行字段完整、`UEStatus` 非空，且 9 个 P3 行含 UE 验收证据；输出 `Saved/BTBMigration/parity.json`，缺失/空状态退出码 2。`ue-ci.yml` 已接入。限制：证明覆盖，不替代每行 Unity 运行时数值对照。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。

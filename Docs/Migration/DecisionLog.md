@@ -451,3 +451,17 @@ D-32 的音频审计只测了 game-thread 提交与 voice/丢弃，未覆盖音�
 | 边界 | 是每回调平均 CPU，不是 P99；未覆盖单个回调尖峰、遮挡/混响变化；合成 SFX 无外部资产差异 |
 
 验证：`BTB.*` 53/53；AudioAudit `passed=true`。证据见 [P3 音频归档](Results/2026-12-03-p3-audio/index.md)。
+
+## D-36 ParityMatrix 覆盖率门禁（2026-12-04）
+
+P3 要求 ParityMatrix 100%。本轮把它定义成可自动校验的“每行 UEStatus 已填写”，避免口头声明。
+
+| 项 | 决策 |
+|---|---|
+| 口径 | 22 个数据行、每行 9 字段、`UEStatus` 非空；P3 行（B04/S01/R01/R02/W01/W02/X01/T01/A01）还必须含“已实现/通过/已接/覆盖/已测”之一 |
+| 工具 | `parity-check.mjs` 用引号感知的 CSV 解析，输出 `Saved/BTBMigration/parity.json`；缺失/空状态/字段数错误退出码 2 |
+| 结果 | 22/22 填写（100%）、9/9 P3 行含 UE 证据、0 空状态、0 字段错误，`passed=true` |
+| CI | `ue-ci.yml` 在 build/test 后执行；PR 缺状态即失败 |
+| 边界 | 覆盖门禁不等于每行都做过 Unity 运行时数值对照；B04/S01/U01/U02 等仍标注 Unity 对照待采样，作为证据强度限制保留 |
+
+验证：`node Tools/Migration/parity-check.mjs` PASS。证据见 [P3 Parity 归档](Results/2026-12-03-p3-parity/index.md)。
