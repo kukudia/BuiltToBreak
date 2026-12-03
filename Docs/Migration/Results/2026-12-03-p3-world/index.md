@@ -14,7 +14,7 @@
 
 | 项 | 值 |
 |---|---|
-| `BTB.*` 测试 | **52/52 Success**，0 Fail，0 Error |
+| `BTB.*` 测试 | **53/53 Success**，0 Fail，0 Error |
 | 世界核心测试 | `BTB.World.VoxelData`、`BTB.World.VoxelEdits`、`BTB.World.Streaming`、`BTB.World.StreamingGuard` |
 | 测试清单 | [tests.csv](tests.csv) |
 | 既有回归 | 攻城、回收、20 舰等既有测试保持通过 |

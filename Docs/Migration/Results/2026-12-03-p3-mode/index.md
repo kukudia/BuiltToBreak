@@ -14,7 +14,7 @@
 
 | 项 | 值 |
 |---|---|
-| `BTB.*` 测试 | **52/52 Success**，0 Fail，0 Error |
+| `BTB.*` 测试 | **53/53 Success**，0 Fail，0 Error |
 | 模式核心测试 | `BTB.Sim.GameModeFlow` 继续覆盖七态守卫、探索可玩性检查、失败与迟到通知 |
 | 测试清单 | [tests.csv](tests.csv) |
 | 回归 | 世界、天气、攻城、回收冒烟保持通过 |

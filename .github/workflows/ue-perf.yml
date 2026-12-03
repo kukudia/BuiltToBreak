@@ -29,6 +29,11 @@ jobs:
       - name: Compare L1 against the committed baseline
         shell: pwsh
         run: node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-summary.json Saved/BTBBench/L1-40-summary.json 10
+      - name: Run fracture burst
+        shell: powershell
+        env:
+          UE_ENGINE: ${{ vars.UE_ENGINE }}
+        run: ./Tools/Migration/run-p3-fracture.ps1 -Engine $env:UE_ENGINE
       - name: Run 15 minute soak
         shell: powershell
         env:
@@ -42,8 +47,10 @@ jobs:
           path: |
             Saved/BTBBench/L1-40-summary.json
             Saved/BTBBench/L1-40-r*.json
+            Saved/BTBFracture/fracture-burst-*.json
             Saved/BTBBench/soak.json
             Saved/BTBBench/soak-mem.csv
             Saved/Logs/P3L1-*.log
+            Saved/Logs/P3Fracture-*.log
             Saved/Logs/P3Soak-*.log
           if-no-files-found: warn

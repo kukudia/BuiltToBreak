@@ -182,6 +182,14 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 
 实测：8 颗流星、峰值 4、龙卷生成、1 s 预警被观察、结束时 `weatherActive=false`，耗时 6.30 s。限制：陨石无伤害，龙卷只有简化风力与灰盒外观，未做 Unity 运行时对照。
 
+## P3 断裂突发
+
+```powershell
+./Tools/Migration/run-p3-fracture.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+`-BTBFractureBurst` 生成 16 艘 Finch，逐舰找到会分裂连接图的关节部件，施加致命伤害后同帧调用生产断裂路径；报告当帧重建耗时、碎片/保留部件与 2 s 后 UObject 增量。实测 299 碎片、1,316 保留部件、5.695 ms、对象增量 300，`passed=true`。限制：固定 16 舰、碎片未全部到期、无 Unity 对照。
+
 ## P3 模式切换冒烟
 
 ```powershell

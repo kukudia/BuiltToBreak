@@ -16,13 +16,15 @@
 | [Tools.md](Tools.md) | P2 工具、P3 攻城/回收/世界/天气/模式/L1/长稳/音频入口与限制 |
 | [P2 验收归档](Results/2026-12-03-p2/index.md) | 20 舰、大舰加载、M10/M11、四项工具、demo 的原始数据 |
 | [P3 规则核心归档](Results/2026-12-03-p3-rules/index.md) | 42 项自动化、Finch 净空、机库与波次实测 |
-| [P3 回收归档](Results/2026-12-03-p3-salvage/index.md) | 52 项自动化、货舱/残骸/采集机/返航写盘的原始数据 |
-| [P3 世界归档](Results/2026-12-03-p3-world/index.md) | 52 项自动化、49 列流送、边防护卫与地形编辑的原始数据 |
-| [P3 天气归档](Results/2026-12-03-p3-weather/index.md) | 52 项自动化、强制流星/龙卷、预警与清理的原始数据 |
-| [P3 模式归档](Results/2026-12-03-p3-mode/index.md) | 52 项自动化、探索↔攻城切换、旧场景释放与返回的原始数据 |
+| [P3 回收归档](Results/2026-12-03-p3-salvage/index.md) | 53 项自动化、货舱/残骸/采集机/返航写盘的原始数据 |
+| [P3 世界归档](Results/2026-12-03-p3-world/index.md) | 53 项自动化、49 列流送、边防护卫与地形编辑的原始数据 |
+| [P3 天气归档](Results/2026-12-03-p3-weather/index.md) | 53 项自动化、强制流星/龙卷、预警与清理的原始数据 |
+| [P3 模式归档](Results/2026-12-03-p3-mode/index.md) | 53 项自动化、探索↔攻城切换、旧场景释放与返回的原始数据 |
 | [P3 L1 归档](Results/2026-12-03-p3-l1/index.md) | 40 舰 3×60 s、边际成本、L1 判定与趋势工具 |
+| [P3 断裂归档](Results/2026-12-03-p3-fracture/index.md) | 16 舰同帧断裂的耗时、碎片与对象增量 |
 | [P3 长稳归档](Results/2026-12-03-p3-soak/index.md) | 15 分钟 soak 的内存/显存/对象趋势 |
 | [P3 音频归档](Results/2026-12-03-p3-audio/index.md) | 60 s 持续事件的 voice/丢弃/提交耗时 |
+| [P3 M9 归档](Results/2026-12-03-p3-m9/index.md) | 统计模式滞回、时间跳跃与全步进一致性 |
 | [SalvageFinch.design.json](Fixtures/SalvageFinch.design.json) | 回收冒烟用 95 部件构型（2 特殊仓、1 金币仓、1 采集机容器） |
 | [HeavyFinch.design.json](Fixtures/HeavyFinch.design.json) | 1,129 部件大舰加载夹具 |
 | [MeridianHangars.json](Fixtures/MeridianHangars.json) | Meridian 基地 4 个机库的尺寸/入口样板 |

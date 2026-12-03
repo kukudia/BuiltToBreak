@@ -39,6 +39,7 @@ Match,BTB.Siege.Match,Success
 PhaseClock,BTB.Siege.PhaseClock,Success
 WaveDirector,BTB.Siege.WaveDirector,Success
 Activation,BTB.Sim.Activation,Success
+FleetAbstraction,BTB.Sim.FleetAbstraction,Success
 Fracture,BTB.Sim.Fracture,Success
 GameModeFlow,BTB.Sim.GameModeFlow,Success
 Vehicle,BTB.Sim.Vehicle,Success

@@ -14,7 +14,7 @@
 
 | 项 | 值 |
 |---|---|
-| `BTB.*` 测试 | **52/52 Success**，0 Fail，0 Error |
+| `BTB.*` 测试 | **53/53 Success**，0 Fail，0 Error |
 | 天气测试 | `BTB.Weather.Director` 新增强制事件分支：None 拒绝、预警/时长保留、重叠拒绝、龙卷生成、按时结束 |
 | 测试清单 | [tests.csv](tests.csv) |
 

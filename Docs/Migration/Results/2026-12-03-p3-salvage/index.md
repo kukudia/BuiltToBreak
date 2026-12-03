@@ -14,7 +14,7 @@
 
 | 项 | 值 |
 |---|---|
-| `BTB.*` 测试 | **52/52 Success**，0 Fail，0 Error |
+| `BTB.*` 测试 | **53/53 Success**，0 Fail，0 Error |
 | 新增测试 | 10：`BTB.Salvage.Cargo`、`BTB.Salvage.Wreck`、`BTB.Salvage.Persistence`、`BTB.Salvage.Design`、`BTB.Bots.Navigation`、`BTB.Bots.CollectionMission`、`BTB.World.VoxelData`、`BTB.World.VoxelEdits`、`BTB.World.Streaming`、`BTB.World.StreamingGuard` |
 | 测试清单 | [tests.csv](tests.csv) |
 | 既有回归 | 攻城冒烟保持 `passed=true`、2 舰部署、2 敌击毁、一次结算至 2,640 |
