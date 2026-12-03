@@ -3,10 +3,14 @@
 
 #include "Components/SceneComponent.h"
 #include "EngineUtils.h"
+#include "Bots/BTBCollectionBot.h"
 #include "Design/DesignStore.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
+#include "Salvage/BTBLootDrop.h"
+#include "Salvage/CargoPersistence.h"
 #include "Sim/BTBVehicle.h"
+#include "Sim/BTBSimulationSubsystem.h"
 #include "Sim/FleetPilot.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Sim/BTBHullBody.h"
@@ -250,6 +254,10 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
     Bay.Dock = Dock;
     Bay.Approach = Bay.Hangar->GetApproachLocation(Dock.GetLocation());
     Vehicle->GetHull()->SetSimulatePhysics(false);
+    if (bEnableSalvage && !bSalvageInitialized)
+    {
+        InitializeSalvage(Vehicle);
+    }
     MarkMilestone(FString::Printf(TEXT("Deployed defender in %s for %lld coins"), *Bays[Slot].Placement.Id, Price));
     OutError.Reset();
     return true;
@@ -362,9 +370,658 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
 
     if (IsValid(Attackers[Index].Vehicle))
     {
+        // Only a real defeat converts a wreck; a stalemate release must not spray salvage.
+        if (bEnableSalvage && Attackers[Index].Vehicle->IsCockpitDestroyed())
+        {
+            SpawnWreckLoot(Attackers[Index].Vehicle);
+        }
         Attackers[Index].Vehicle->Destroy();
     }
     Attackers.RemoveAt(Index);
+}
+
+void ABTBSiegeStage::InitializeSalvage(ABTBVehicle* Defender)
+{
+    bSalvageInitialized = true;
+    for (ABTBCollectionBot* Bot : CollectionBots)
+    {
+        if (IsValid(Bot))
+        {
+            Bot->Destroy();
+        }
+    }
+    for (ABTBLootDrop* Drop : LootDrops)
+    {
+        if (IsValid(Drop))
+        {
+            Drop->Destroy();
+        }
+    }
+    SalvageHolds.Reset();
+    CollectionBots.Reset();
+    LootDrops.Reset();
+    SalvageDropSerial = 0;
+    SalvageSettings = BTB::Salvage::FSalvageSettings::FromUnityDefaults();
+    if (SalvageSpecialPartChanceOverride >= 0.0f)
+    {
+        SalvageSettings.SpecialPartChance = FMath::Clamp(SalvageSpecialPartChanceOverride, 0.0f, 1.0f);
+    }
+    FString Error;
+    BTB::Design::FDesignDocument Design;
+    if (!BTB::Design::FDesignStore::LoadCatalog(ResolveSiegeProjectPath(CatalogFile.FilePath), SalvageCatalog, Error) ||
+        !BTB::Design::FDesignStore::Load(ResolveSiegeProjectPath(DefenderDesignFile.FilePath), SalvageCatalog,
+            Design, Error))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("BTBSiegeStage: salvage disabled: %s"), *Error);
+        return;
+    }
+
+    // Power nodes are registered in design order, so a part's node index is the count of earlier power parts.
+    TMap<int32, int32> PartToNode;
+    int32 NodeIndex = 0;
+    for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
+    {
+        const BTB::Design::FDesignPart& Part = Design.Parts[PartIndex];
+        const BTB::Design::FDesignPartDefinition* Definition = SalvageCatalog.FindByPredicate(
+            [&Part](const BTB::Design::FDesignPartDefinition& Entry)
+            {
+                return Entry.Id.Equals(Part.TypeId, ESearchCase::CaseSensitive);
+            });
+        if (Definition && Definition->Power.IsSet())
+        {
+            PartToNode.Add(PartIndex, NodeIndex++);
+        }
+    }
+
+    BTB::Bots::FCollectionBotConfig BotConfig;
+    BotConfig.TargetRangeCm = 6000.0f;
+    BotConfig.FindTargetIntervalSeconds = 0.5f;
+    BotConfig.PickupDistanceCm = 120.0f;
+    BotConfig.MissionTimeoutSeconds = 45.0f;
+    BotConfig.bRequiresPower = true;
+
+    for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
+    {
+        const BTB::Design::FDesignPart& Part = Design.Parts[PartIndex];
+        const FString Path = Part.ResourcePath;
+        BTB::Salvage::ECargoKind Kind = BTB::Salvage::ECargoKind::Coins;
+        int32 Capacity = 0;
+        bool bIsHold = true;
+        if (Path.EndsWith(TEXT("CargoHold.prefab"), ESearchCase::IgnoreCase))
+        {
+            Kind = BTB::Salvage::ECargoKind::SpecialPart;
+            Capacity = 8;
+        }
+        else if (Path.EndsWith(TEXT("CoinHold.prefab"), ESearchCase::IgnoreCase))
+        {
+            Kind = BTB::Salvage::ECargoKind::Coins;
+            Capacity = 100;
+        }
+        else if (Path.EndsWith(TEXT("TechnologyHold.prefab"), ESearchCase::IgnoreCase))
+        {
+            Kind = BTB::Salvage::ECargoKind::Technology;
+            Capacity = 100;
+        }
+        else
+        {
+            bIsHold = false;
+        }
+
+        if (bIsHold)
+        {
+            FSalvageHoldBinding& Binding = SalvageHolds.AddDefaulted_GetRef();
+            Binding.PartId = Part.Id;
+            Binding.LocalOffset = Part.LocalTransform.GetLocation();
+            Binding.PowerNodeIndex = PartToNode.FindRef(PartIndex);
+            Binding.Hold = MakeUnique<BTB::Salvage::FCargoHold>(Kind, Capacity, true);
+            continue;
+        }
+
+        if (!Path.EndsWith(TEXT("CollectionBotContainer.prefab"), ESearchCase::IgnoreCase))
+        {
+            continue;
+        }
+
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        const FVector HomeOffset = Part.LocalTransform.GetLocation() + FVector(0.0f, 0.0f, 200.0f);
+        const FVector Home = Defender->GetActorTransform().TransformPosition(HomeOffset);
+        ABTBCollectionBot* Bot = GetWorld()->SpawnActor<ABTBCollectionBot>(ABTBCollectionBot::StaticClass(), Home,
+            Defender->GetActorRotation(), Params);
+        if (!Bot)
+        {
+            continue;
+        }
+        if (BotPowerNodeIndex == INDEX_NONE)
+        {
+            BotPowerNodeIndex = PartToNode.FindRef(PartIndex);
+        }
+        Bot->Initialize(this, Defender, HomeOffset, BotConfig,
+            FString::Printf(TEXT("bot-%d"), CollectionBots.Num()));
+        CollectionBots.Add(Bot);
+    }
+
+    MarkMilestone(FString::Printf(TEXT("Salvage initialized: %d holds, %d bots"), SalvageHolds.Num(),
+        CollectionBots.Num()));
+}
+
+ABTBVehicle* ABTBSiegeStage::FindSalvageDefender() const
+{
+    for (const FHangarBay& Bay : Bays)
+    {
+        if (Bay.Defender.IsValid())
+        {
+            return Bay.Defender.Get();
+        }
+    }
+    return nullptr;
+}
+
+ABTBLootDrop* ABTBSiegeStage::FindLootDrop(const FString& DropId) const
+{
+    for (ABTBLootDrop* Drop : LootDrops)
+    {
+        if (IsValid(Drop) && Drop->GetDropId() == DropId)
+        {
+            return Drop;
+        }
+    }
+    return nullptr;
+}
+
+void ABTBSiegeStage::ApplySalvagePower()
+{
+    ABTBVehicle* Defender = FindSalvageDefender();
+    UBTBSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
+    const bool bAlive = Defender && !Defender->IsCockpitDestroyed();
+    TConstArrayView<BTB::Power::FPowerNodeState> States;
+    if (Simulation && Defender)
+    {
+        States = Simulation->GetPowerStates(Defender->GetUnit());
+    }
+
+    for (FSalvageHoldBinding& Binding : SalvageHolds)
+    {
+        bool bPowered = true;
+        if (States.IsValidIndex(Binding.PowerNodeIndex))
+        {
+            bPowered = States[Binding.PowerNodeIndex].bWorking;
+        }
+        Binding.Hold->SetOperational(bAlive && bPowered);
+        const bool bRequested = bAlive && Binding.Hold->GetReservedCount() > 0;
+        if (Simulation && Defender && States.IsValidIndex(Binding.PowerNodeIndex) &&
+            Binding.bLastPowerRequest != bRequested)
+        {
+            Simulation->SetLoadRequested(Defender->GetUnit(), Binding.PowerNodeIndex, bRequested);
+            Binding.bLastPowerRequest = bRequested;
+        }
+    }
+
+    if (Simulation && Defender && States.IsValidIndex(BotPowerNodeIndex))
+    {
+        bool bAnyBotWorking = false;
+        for (const ABTBCollectionBot* Bot : CollectionBots)
+        {
+            if (IsValid(Bot) && (!Bot->IsDocked() || Bot->GetMission().HasTarget()))
+            {
+                bAnyBotWorking = true;
+                break;
+            }
+        }
+        Simulation->SetLoadRequested(Defender->GetUnit(), BotPowerNodeIndex, bAlive && bAnyBotWorking);
+    }
+}
+
+void ABTBSiegeStage::TickSalvage(float DeltaSeconds)
+{
+    if (!bSalvageInitialized)
+    {
+        return;
+    }
+
+    ApplySalvagePower();
+    ABTBVehicle* Defender = FindSalvageDefender();
+    if (!Defender)
+    {
+        return;
+    }
+
+    const FTransform DefenderTransform = Defender->GetActorTransform();
+    for (int32 Index = LootDrops.Num() - 1; Index >= 0; --Index)
+    {
+        ABTBLootDrop* Drop = LootDrops[Index];
+        if (!IsValid(Drop) || Drop->IsConsumed())
+        {
+            LootDrops.RemoveAt(Index);
+            continue;
+        }
+        if (Drop->IsCarried() || !Drop->IsAvailable() ||
+            Drop->GetItem().Kind == BTB::Salvage::ECargoKind::SpecialPart)
+        {
+            continue;
+        }
+
+        FSalvageHoldBinding* Best = nullptr;
+        FVector BestPosition = FVector::ZeroVector;
+        float BestDistanceSquared = SalvageAttractRangeCm * SalvageAttractRangeCm;
+        for (FSalvageHoldBinding& Binding : SalvageHolds)
+        {
+            if (Binding.Hold->GetKind() != Drop->GetItem().Kind ||
+                !Binding.Hold->CanReceive(Drop->GetItem(), Drop->GetDropId()))
+            {
+                continue;
+            }
+            const FVector HoldPosition = DefenderTransform.TransformPosition(Binding.LocalOffset);
+            const float DistanceSquared = static_cast<float>(FVector::DistSquared(HoldPosition, Drop->GetActorLocation()));
+            if (DistanceSquared < BestDistanceSquared)
+            {
+                BestDistanceSquared = DistanceSquared;
+                Best = &Binding;
+                BestPosition = HoldPosition;
+            }
+        }
+
+        if (!Best)
+        {
+            continue;
+        }
+
+        // A packet reserves before power, exactly like the source attraction path; the hold powers up on the
+        // next rebuild and only then accepts the store.
+        if (!Best->Hold->IsReservedBy(Drop->GetDropId()))
+        {
+            Best->Hold->Reserve(Drop->GetItem(), Drop->GetDropId());
+        }
+        if (!Best->Hold->IsOperational())
+        {
+            continue;
+        }
+
+        const FVector Moved = FMath::VInterpConstantTo(Drop->GetActorLocation(), BestPosition, DeltaSeconds, 1200.0f);
+        Drop->SetActorLocation(Moved);
+        if (FVector::DistSquared(Moved, BestPosition) <= 900.0f)
+        {
+            if (Best->Hold->Store(Drop->GetItem(), Drop->GetDropId()) > 0)
+            {
+                Best->Hold->ReleaseReservation(Drop->GetDropId());
+                Drop->Consume();
+                LootDrops.RemoveAt(Index);
+            }
+        }
+    }
+}
+
+void ABTBSiegeStage::SpawnWreckLoot(ABTBVehicle* Attacker)
+{
+    if (!Attacker || SalvageMaximumDrops <= 0)
+    {
+        return;
+    }
+
+    const BTB::Design::FDesignDocument& Design = Attacker->GetDesign();
+    for (int32 PartIndex = 0; PartIndex < Design.Parts.Num() && LootDrops.Num() < SalvageMaximumDrops; ++PartIndex)
+    {
+        if (!Attacker->IsPartAlive(PartIndex))
+        {
+            continue;
+        }
+        const BTB::Salvage::FWreckConversion Conversion = BTB::Salvage::ConvertWreckBlock(SalvageSettings,
+            Design.Parts[PartIndex].ResourcePath, true, false, SalvageRandom);
+        if (!Conversion.bHasDrop)
+        {
+            continue;
+        }
+
+        FVector Position = Attacker->GetPartWorldTransform(PartIndex).GetLocation();
+        Position += FVector(SalvageRandom.FRandRange(-65.0f, 65.0f), SalvageRandom.FRandRange(-65.0f, 65.0f),
+            SalvageRandom.FRandRange(-20.0f, 60.0f));
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        ABTBLootDrop* Drop = GetWorld()->SpawnActor<ABTBLootDrop>(ABTBLootDrop::StaticClass(), Position,
+            FRotator::ZeroRotator, Params);
+        if (Drop)
+        {
+            Drop->Initialize(Conversion.Drop, this, Position, ++SalvageDropSerial);
+            LootDrops.Add(Drop);
+        }
+    }
+    MarkMilestone(FString::Printf(TEXT("Wreck salvaged: %d packets"), LootDrops.Num()));
+}
+
+int32 ABTBSiegeStage::GetSalvageDropCount() const
+{
+    int32 Count = 0;
+    for (const ABTBLootDrop* Drop : LootDrops)
+    {
+        Count += IsValid(Drop) && !Drop->IsConsumed() ? 1 : 0;
+    }
+    return Count;
+}
+
+int32 ABTBSiegeStage::GetSalvageStoredSpecialCount() const
+{
+    int32 Count = 0;
+    for (const FSalvageHoldBinding& Binding : SalvageHolds)
+    {
+        if (Binding.Hold->GetKind() != BTB::Salvage::ECargoKind::SpecialPart)
+        {
+            continue;
+        }
+        for (const BTB::Salvage::FCargoItem& Item : Binding.Hold->GetContents())
+        {
+            Count += Item.Amount;
+        }
+    }
+    return Count;
+}
+
+int32 ABTBSiegeStage::GetSalvageStoredCoinCount() const
+{
+    int32 Count = 0;
+    for (const FSalvageHoldBinding& Binding : SalvageHolds)
+    {
+        if (Binding.Hold->GetKind() != BTB::Salvage::ECargoKind::Coins)
+        {
+            continue;
+        }
+        for (const BTB::Salvage::FCargoItem& Item : Binding.Hold->GetContents())
+        {
+            Count += Item.Amount;
+        }
+    }
+    return Count;
+}
+
+int32 ABTBSiegeStage::GetSalvageDeliveries() const
+{
+    int32 Count = 0;
+    for (const ABTBCollectionBot* Bot : CollectionBots)
+    {
+        Count += IsValid(Bot) ? Bot->GetDeliveries() : 0;
+    }
+    return Count;
+}
+
+const FString& ABTBSiegeStage::GetSalvageOwnerId() const
+{
+    static const FString OwnerId = TEXT("defender");
+    return OwnerId;
+}
+
+bool ABTBSiegeStage::IsSalvageOwnerOperational() const
+{
+    const ABTBVehicle* Defender = FindSalvageDefender();
+    return Defender && !Defender->IsCockpitDestroyed();
+}
+
+FVector ABTBSiegeStage::GetSalvageDefenderLocation() const
+{
+    const ABTBVehicle* Defender = FindSalvageDefender();
+    return Defender ? Defender->GetActorLocation() : GetActorLocation();
+}
+
+bool ABTBSiegeStage::IsBotPowered() const
+{
+    const ABTBVehicle* Defender = FindSalvageDefender();
+    if (!Defender || Defender->IsCockpitDestroyed())
+    {
+        return false;
+    }
+    UBTBSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
+    if (Simulation && BotPowerNodeIndex != INDEX_NONE)
+    {
+        const TConstArrayView<BTB::Power::FPowerNodeState> States = Simulation->GetPowerStates(Defender->GetUnit());
+        if (States.IsValidIndex(BotPowerNodeIndex))
+        {
+            return States[BotPowerNodeIndex].bWorking;
+        }
+    }
+    return true;
+}
+
+bool ABTBSiegeStage::AreSalvageBotsIdle() const
+{
+    for (const ABTBCollectionBot* Bot : CollectionBots)
+    {
+        if (!IsValid(Bot))
+        {
+            continue;
+        }
+        if (!Bot->IsDocked() || Bot->GetMission().HasTarget())
+        {
+            return false;
+        }
+    }
+
+    // Do not settle the return while a reachable special part still waits for a collector; otherwise the
+    // settlement can beat the next scan interval and silently lose loot.
+    const ABTBVehicle* Defender = FindSalvageDefender();
+    if (!Defender)
+    {
+        return true;
+    }
+    bool bHasCapacity = false;
+    for (const FSalvageHoldBinding& Binding : SalvageHolds)
+    {
+        if (Binding.Hold->GetKind() == BTB::Salvage::ECargoKind::SpecialPart && Binding.Hold->GetFree() > 0)
+        {
+            bHasCapacity = true;
+            break;
+        }
+    }
+    if (!bHasCapacity)
+    {
+        return true;
+    }
+
+    const FVector Home = Defender->GetActorLocation();
+    for (const ABTBLootDrop* Drop : LootDrops)
+    {
+        if (!IsValid(Drop) || Drop->IsConsumed() || !Drop->IsAvailable() ||
+            Drop->GetItem().Kind != BTB::Salvage::ECargoKind::SpecialPart)
+        {
+            continue;
+        }
+        if (FVector::DistSquared(Drop->GetActorLocation(), Home) <= 6000.0f * 6000.0f)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void ABTBSiegeStage::BuildBotMissionViews(const FString& BotId, TArray<BTB::Bots::FBotLootView>& OutLoot,
+    TArray<BTB::Bots::FBotHoldView>& OutHolds) const
+{
+    OutLoot.Reset();
+    OutHolds.Reset();
+    for (const ABTBLootDrop* Drop : LootDrops)
+    {
+        if (!IsValid(Drop) || Drop->IsConsumed())
+        {
+            continue;
+        }
+        BTB::Bots::FBotLootView& View = OutLoot.AddDefaulted_GetRef();
+        View.Id = Drop->GetDropId();
+        View.Position = Drop->GetActorLocation();
+        View.Kind = Drop->GetItem().Kind;
+        View.bAvailable = Drop->IsAvailable();
+        View.bCarried = Drop->IsCarried();
+        View.bClaimedByMe = Drop->IsClaimedBy(BotId);
+        View.Amount = Drop->GetItem().Amount;
+    }
+
+    const ABTBVehicle* Defender = FindSalvageDefender();
+    const FTransform DefenderTransform = Defender ? Defender->GetActorTransform() : FTransform::Identity;
+    for (const FSalvageHoldBinding& Binding : SalvageHolds)
+    {
+        BTB::Bots::FBotHoldView& View = OutHolds.AddDefaulted_GetRef();
+        View.Id = Binding.PartId;
+        View.OwnerId = GetSalvageOwnerId();
+        View.Position = DefenderTransform.TransformPosition(Binding.LocalOffset);
+        View.bOperational = Binding.Hold->IsOperational();
+        View.Kind = Binding.Hold->GetKind();
+        View.Free = Binding.Hold->GetFree();
+    }
+}
+
+bool ABTBSiegeStage::TryClaimLoot(const FString& DropId, const FString& HoldId, const FString& BotId)
+{
+    ABTBLootDrop* Drop = FindLootDrop(DropId);
+    if (!Drop || !Drop->IsAvailable())
+    {
+        return false;
+    }
+
+    FSalvageHoldBinding* Binding = SalvageHolds.FindByPredicate(
+        [&HoldId](const FSalvageHoldBinding& Candidate) { return Candidate.PartId == HoldId; });
+    if (!Binding || !Binding->Hold->Reserve(Drop->GetItem(), DropId))
+    {
+        return false;
+    }
+    if (!Drop->Claim(BotId, HoldId))
+    {
+        Binding->Hold->ReleaseReservation(DropId);
+        return false;
+    }
+    return true;
+}
+
+void ABTBSiegeStage::ReleaseBotClaims(const FString& BotId)
+{
+    for (ABTBLootDrop* Drop : LootDrops)
+    {
+        if (!IsValid(Drop) || Drop->IsConsumed() || !Drop->IsClaimedBy(BotId))
+        {
+            continue;
+        }
+        for (FSalvageHoldBinding& Binding : SalvageHolds)
+        {
+            Binding.Hold->ReleaseReservation(Drop->GetDropId());
+        }
+        Drop->ReleaseClaim();
+    }
+}
+
+void ABTBSiegeStage::CarryLoot(const FString& DropId, AActor* Carrier)
+{
+    if (ABTBLootDrop* Drop = FindLootDrop(DropId))
+    {
+        Drop->Carry(Carrier);
+    }
+}
+
+int32 ABTBSiegeStage::DeliverBotCargo(const FString& DropId, const FString& HoldId)
+{
+    ABTBLootDrop* Drop = FindLootDrop(DropId);
+    FSalvageHoldBinding* Binding = SalvageHolds.FindByPredicate(
+        [&HoldId](const FSalvageHoldBinding& Candidate) { return Candidate.PartId == HoldId; });
+    if (!Drop || Drop->IsConsumed() || !Binding)
+    {
+        return 0;
+    }
+
+    // An unpowered hold keeps the claim and reservation so the bot retries after the next power rebuild.
+    if (!Binding->Hold->IsOperational())
+    {
+        return 0;
+    }
+
+    const int32 Stored = Binding->Hold->Store(Drop->GetItem(), DropId);
+    Binding->Hold->ReleaseReservation(DropId);
+    if (Stored <= 0)
+    {
+        Drop->ReleaseClaim();
+        return 0;
+    }
+
+    const int32 Remaining = Drop->GetItem().Amount - Stored;
+    if (Remaining > 0)
+    {
+        Drop->DeliverPartial(Remaining);
+    }
+    else
+    {
+        Drop->Consume();
+    }
+    return Stored;
+}
+
+void ABTBSiegeStage::TeleportAttackersForSalvageTest(const FVector& Center, float RadiusCm, float HeightCm)
+{
+    const int32 Count = Attackers.Num();
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        if (!IsValid(Attackers[Index].Vehicle))
+        {
+            continue;
+        }
+        const float Angle = Count > 0 ? (2.0f * UE_PI * Index) / Count : 0.0f;
+        const FVector Location = Center + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0f) * RadiusCm +
+            FVector(0.0f, 0.0f, HeightCm);
+        Attackers[Index].Vehicle->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+    }
+}
+
+void ABTBSiegeStage::SpawnSalvageDropForTest(const FVector& Position, bool bSpecialPart)
+{
+    BTB::Salvage::FCargoItem Item;
+    Item.Kind = bSpecialPart ? BTB::Salvage::ECargoKind::SpecialPart : BTB::Salvage::ECargoKind::Coins;
+    Item.ResourcePath = bSpecialPart ? TEXT("Blocks/Turret") : FString();
+    Item.Amount = bSpecialPart ? 1 : 2;
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    ABTBLootDrop* Drop = GetWorld()->SpawnActor<ABTBLootDrop>(ABTBLootDrop::StaticClass(), Position,
+        FRotator::ZeroRotator, Params);
+    if (Drop)
+    {
+        Drop->Initialize(Item, this, Position, ++SalvageDropSerial);
+        LootDrops.Add(Drop);
+    }
+}
+
+bool ABTBSiegeStage::SaveReturnCargoNow(bool bSurvived)
+{
+    ReturnCargoFailure.Reset();
+    ReturnCargoDetail.Reset();
+    if (ReturnDesignPath.FilePath.IsEmpty())
+    {
+        // No named save: contents stay in memory, matching the source's empty-save-name path.
+        bReturnCargoSaved = true;
+        return true;
+    }
+    if (!bSalvageInitialized)
+    {
+        ReturnCargoFailure = TEXT("Salvage was not initialized.");
+        return false;
+    }
+
+    ABTBVehicle* Defender = FindSalvageDefender();
+    const bool bAlive = Defender && !Defender->IsCockpitDestroyed();
+    TArray<BTB::Salvage::FCargoOwnerRecord> Records;
+    Records.Reserve(SalvageHolds.Num());
+    for (const FSalvageHoldBinding& Binding : SalvageHolds)
+    {
+        BTB::Salvage::FCargoOwnerRecord& Record = Records.AddDefaulted_GetRef();
+        Record.PartId = Binding.PartId;
+        Record.OwnerId = GetSalvageOwnerId();
+        Record.bPlayerOwned = true;
+        Record.bHasCockpit = bAlive;
+        Record.Hold = Binding.Hold.Get();
+    }
+
+    const bool bSaved = BTB::Salvage::SaveReturnCargo(ResolveSiegeProjectPath(ReturnDesignPath.FilePath),
+        SalvageCatalog, bSurvived && bAlive, Records, ReturnCargoFailure, ReturnCargoDetail);
+    bReturnCargoSaved = bSaved;
+    if (bSaved)
+    {
+        MarkMilestone(TEXT("Cargo return saved"));
+    }
+    else
+    {
+        MarkMilestone(FString::Printf(TEXT("Cargo return failed: %s"), *ReturnCargoFailure));
+    }
+    return bSaved;
 }
 
 int32 ABTBSiegeStage::GetDeployedCount() const
@@ -608,6 +1265,10 @@ void ABTBSiegeStage::ResolveDefeat()
     {
         DestroyAttackerAt(Index);
     }
+    if (bEnableSalvage && !bReturnCargoSaved)
+    {
+        SaveReturnCargoNow(false);
+    }
     bReturning = false;
     Status = TEXT("Base core destroyed.");
     MarkMilestone(TEXT("Defeat: base core destroyed"));
@@ -638,6 +1299,10 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     }
 
     const double Now = NowSeconds();
+    if (bEnableSalvage)
+    {
+        TickSalvage(DeltaSeconds);
+    }
     switch (Match.GetPhase())
     {
     case BTB::Siege::EPhase::Battle:
@@ -713,13 +1378,20 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         if (!bReturning)
         {
             bReturning = true;
+            ReturningStartedAt = Now;
             Status = TEXT("Wave cleared; ships returning to their bays.");
             MarkMilestone(TEXT("Wave cleared: returning"));
         }
-        if (UpdateHangarRoutes(DeltaSeconds, true) && Match.CompleteReturn())
+        const bool bSalvageGrace = !bEnableSalvage || Now - ReturningStartedAt >= SalvageReturnGraceSeconds;
+        if (bSalvageGrace && UpdateHangarRoutes(DeltaSeconds, true) && AreSalvageBotsIdle() &&
+            Match.CompleteReturn())
         {
             ++ReturnSettlements;
             bReturning = false;
+            if (bEnableSalvage && !bReturnCargoSaved)
+            {
+                SaveReturnCargoNow(true);
+            }
             AutoWaveAt = bAutoAdvanceWaves ? Now + AutoAdvanceSeconds : -1.0;
             Status = TEXT("Return settled; refit is available.");
             MarkMilestone(FString::Printf(TEXT("Return settled: %lld coins"), Match.GetCoins()));

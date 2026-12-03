@@ -14,11 +14,11 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 | S01 攻城 | 部署、战斗、返航、结算、失败已通过 UE 冒烟 | 真实基地模块、敌舰编成、自主导航和 Unity 对照 |
 | X01 模式 | 规则核心已测，攻城可独立开图 | 进入探索、切换和世界卸载 |
 | T01 天气 | 已有排程规则 | 场景接线、表现和物理 |
-| R01/R02 回收及 Bot | 尚未移植 | 货舱、回收结算和移动母舰停靠 |
-| W01/W02 世界 | 尚未移植 | 区域流送、会话内地形改动 |
+| R01/R02 回收及 Bot | 货舱、残骸掉落、采集机与返航写盘已在 UE 跑通；2 特殊部件 + 84 金币入库，二次写盘不翻倍 | Unity 运行时对照、据点残骸、维修 Bot、自由飞行母舰 |
+| W01/W02 世界 | 体素生成/编辑指纹、列流送与玩家边防护卫核心已测；列卸载后保留会话内编辑 | 可玩探索场景、区域 Actor、地形网格与建筑装载 |
 | A01 与阶段门禁 | 已有音频骨架 | 40 舰满编、断裂、音频预算、M9 和长稳工具 |
 
-验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
+验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。回收/Bot 的自动化与运行时冒烟见 [P3 回收归档](Results/2026-12-03-p3-salvage/index.md)；本轮 `BTB.*` 为 52/52 Success。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
 
 ## 已有规则核心
 
@@ -55,3 +55,25 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 - 探索进入前检查可玩性（无驾驶舱则停留在 Choosing 并显示原因）；攻城跳过该检查。
 - 加载失败 → Returning → Failed，失败原因保留；探索返回走世界的 play-end 路径（状态保持 Exploring），`NotifyExplorationEnded` 后才返航。
 - `BlocksBuildInput`：除 Building 与 Exploring 外全部封锁放置与建造输入。
+
+### 回收与货舱（`BTB::Salvage`）
+
+- 货舱：类型（特殊部件/金币/科技）、容量、预订占位、供电后入库；预订先于供电，和源一致；特殊部件逐件保存，金币/科技合并。
+- 残骸：仅敌方、未转换模块参与；先判定特殊部件（8%），未命中再判金币（30%），金币数量 `max(1, coinsPerBlock)`；路径归一化兼容 `Assets/Resources/...prefab` 与 `Blocks/...`。
+- 返航：按部件 id 覆盖写回 `cargo`，缺失/损坏/锁定/备份失败四类故障保留原文件并返回可操作原因；原子替换并保留 `.cargo.bak`。
+- 世界层：`ABTBSalvageStage` 逻辑并入 `ABTBSiegeStage`；`ABTBLootDrop` 负责散落/吸附/认领，`ABTBCollectionBot` 执行采集任务。返航在机器人全部停靠且附近无可回收特殊部件后才结算，避免结算抢在下一轮扫描前丢货。
+
+### Bot 导航与采集（`BTB::Bots`）
+
+- 速度无固定上限，只用 `sqrt(2·a·d)·0.8` 制动曲线与 48 m/s² 加速度预算；急转时优先保留纵向制动能力。
+- 移动母舰：每次以 home 最新位姿计算接近点，捕获距离随相对速度扩大到 `max(20 cm, |v|·dt·1.5)`；停靠用 300 cm/s、540°/s 收敛到 8 cm / 8°，取消时保留暂存速度供调用方恢复。
+- 采集任务：0.5 s 扫描、60 m 范围、1.2 m 拾取、45 s 超时；只在停靠后交付；供电只限制停靠起飞，空中任务继续完成。
+- 世界层：`CollectionBotContainer` 部件驱动的灰盒采集机已完成起飞/拾取/返航/停靠/入库；`TechnologyHold`、`CoinHold`、`CargoHold` 分别映射到对应货舱类型。
+
+### 世界流送与体素编辑（`BTB::World`）
+
+- 体素：16..128 × 16..64 × 16..128 的确定性高度场 + 6 处金属遗迹；`Get`/`Set` 维护实体计数，FNV-1a 指纹作为编辑基线。
+- 编辑：捕获与种子的差量；恢复前校验版本、种子、尺寸、基线指纹、重复单元、越界与材质范围，失败不改目标世界。
+- 流送：按 Chebyshev 环序选择下一列，先卸载超出 `unloadRadius` 的列再加载，焦点与列版本不变时限流；卸载只清加载位，保留本次会话的列数据，因此同轮重载保留编辑、重复生成计数不增加。
+- 边防护卫：水平边界钳制、单步速度限制、预测包围盒就绪检查；地形未就绪时冻结并记住目标位姿/速度，就绪后传送并恢复，取消时保留暂存数据。
+

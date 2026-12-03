@@ -81,6 +81,10 @@ public:
 
     const BTB::Assembly::FShipBody& GetAssembly() const { return Body; }
     const BTB::Design::FBlockGraph& GetGraph() const { return Graph; }
+    const BTB::Design::FDesignDocument& GetDesign() const { return Design; }
+    const BTB::Design::FDesignCatalog& GetCatalog() const { return Catalog; }
+    // World pose of one design part, using the authored local transform. INDEX_NONE returns the actor transform.
+    FTransform GetPartWorldTransform(int32 PartIndex) const;
     UBTBHullBody* GetHull() const { return Hull; }
     BTB::Sim::FUnitHandle GetUnit() const { return Unit; }
     const TArray<BTB::Power::FPowerNode>& GetPowerNodes() const { return PowerNodes; }

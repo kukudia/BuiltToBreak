@@ -1,0 +1,154 @@
+// Ports Unity's streaming world session: deterministic terrain columns around a focus, ring loading,
+// distance retirement and in-session retention of edits across unload/reload.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "World/VoxelWorldData.h"
+
+namespace BTB::World
+{
+// Mirrors Assets/World/WorldGeneration.asset with meters converted to UE centimeters.
+struct BTBRUNTIME_API FWorldGenerationSettings
+{
+    int32 Seed = 14721;
+    bool bRandomizeSeed = true;
+    float CellSizeCm = 200.0f;
+    int32 ChunkSize = 16;
+    int32 WorldHeight = 32;
+    int32 WorldRadiusInChunks = 64;
+    int32 LoadRadius = 6;
+    int32 UnloadRadius = 8;
+    float BuildingChance = 0.2f;
+    int32 SpawnClearRadius = 1;
+    float SpawnClearanceCm = 600.0f;
+    float ViewDistanceCm = 60000.0f;
+    float LoadingFrameBudgetMilliseconds = 2.0f;
+
+    bool Validate(FString& OutError) const;
+    float GetColumnSpanCm() const { return ChunkSize * CellSizeCm; }
+};
+
+struct BTBRUNTIME_API FWorldColumn
+{
+    FIntVector Coordinate = FIntVector::ZeroValue;
+    FVoxelWorldData Data;
+    bool bLoaded = false;
+    int32 LoadSerial = 0;
+
+    bool IsGenerated() const { return Data.IsValid(); }
+};
+
+// Owns every generated column for the session, including unloaded ones. That retention is what makes an edit
+// survive an unload/reload inside the same run; leaving the session drops the map.
+class BTBRUNTIME_API FWorldSession
+{
+public:
+    FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed);
+
+    const FWorldGenerationSettings& GetSettings() const { return Settings; }
+    int32 GetSeed() const { return Seed; }
+
+    FIntVector WorldToColumn(const FVector& WorldLocationCm) const;
+    FVector ColumnToWorldOriginCm(FIntVector Column) const;
+    FIntVector ColumnToWorldCell(FIntVector Column, FIntVector LocalCell) const;
+    bool IsColumnInBounds(FIntVector Column) const;
+
+    // Generates on first use. Loaded state is independent of generation.
+    FWorldColumn* FindColumn(FIntVector Column);
+    const FWorldColumn* FindColumn(FIntVector Column) const;
+    FWorldColumn& EnsureColumn(FIntVector Column);
+
+    bool LoadColumn(FIntVector Column);
+    bool UnloadColumn(FIntVector Column);
+    bool HasColumn(FIntVector Column) const;
+
+    bool SetCell(FIntVector WorldCell, uint8 Material);
+    uint8 GetCell(FIntVector WorldCell) const;
+
+    TArray<FIntVector> GetLoadedColumns() const;
+    int32 GetLoadedColumnCount() const { return LoadedCount; }
+    int32 GetGeneratedColumnCount() const { return Columns.Num(); }
+    int32 GetColumnVersion() const { return ColumnVersion; }
+    int32 GetLoadSerial() const { return LoadSerial; }
+
+    FVector GetSpawnPositionCm() const;
+    FBox GetWorldBoundsCm() const;
+
+private:
+    TMap<FIntVector, FWorldColumn> Columns;
+    FWorldGenerationSettings Settings;
+    int32 Seed = 0;
+    FTerrainNoise Noise;
+    int32 LoadedCount = 0;
+    int32 ColumnVersion = 0;
+    int32 LoadSerial = 0;
+};
+
+// The per-frame streaming step. It retires distant columns first, then loads the next ring column nearest the
+// focus, matching the source order (terrain before structures).
+struct BTBRUNTIME_API FStreamingStep
+{
+    bool bSkipped = false;
+    bool bRetiredWork = false;
+    bool bLoadedWork = false;
+    TArray<FIntVector> RetiredColumns;
+    FIntVector LoadedColumn = FIntVector::ZeroValue;
+};
+
+class BTBRUNTIME_API FRegionStreaming
+{
+public:
+    FRegionStreaming(FWorldSession& InSession, const FWorldGenerationSettings& InSettings);
+
+    FStreamingStep LoadNext(FIntVector FocusColumn, double NowSeconds);
+    bool GetLoadedWork() const { return bLoadedWork; }
+    void Reset();
+
+private:
+    bool FindNextColumn(FIntVector FocusColumn, FIntVector& OutColumn) const;
+
+    FWorldSession& Session;
+    FWorldGenerationSettings Settings;
+    FIntVector LastFocus = FIntVector(MAX_int32, MAX_int32, MAX_int32);
+    double NextMaintenanceAt = 0.0;
+    int32 ObservedVersion = -1;
+    bool bLoadedWork = false;
+};
+
+// Ports WorldPlayerStreamingGuard: clamps the player footprint into the world and holds the body at the last
+// safe pose until every column under its predicted bounds is loaded. Release restores the captured velocity.
+struct BTBRUNTIME_API FStreamingGuardOutput
+{
+    FVector Position = FVector::ZeroVector;
+    FVector Velocity = FVector::ZeroVector;
+    bool bHold = false;
+    bool bTeleport = false;
+    FVector Focus = FVector::ZeroVector;
+    float Progress = 1.0f;
+};
+
+class BTBRUNTIME_API FPlayerStreamingGuard
+{
+public:
+    explicit FPlayerStreamingGuard(const FWorldGenerationSettings& InSettings);
+
+    // AreaReadiness returns 0..1 for the fraction of columns loaded under the predicted bounds.
+    FStreamingGuardOutput Tick(const FVector& Position, const FVector& Velocity, const FVector& LocalExtentsCm,
+        float DeltaSeconds, TFunctionRef<float(const FBox&)> AreaReadiness);
+
+    // Cancels a hold without teleporting; the held velocity is available for the caller to restore.
+    void Release();
+    bool IsWaiting() const { return bWaiting; }
+    const FVector& GetHeldTarget() const { return HeldTarget; }
+    const FVector& GetHeldVelocity() const { return HeldVelocity; }
+    const FVector& GetLastSafePosition() const { return LastSafePosition; }
+
+private:
+    FWorldGenerationSettings Settings;
+    bool bWaiting = false;
+    FVector HeldTarget = FVector::ZeroVector;
+    FVector HeldVelocity = FVector::ZeroVector;
+    FVector LastSafePosition = FVector::ZeroVector;
+    FVector Focus = FVector::ZeroVector;
+};
+}

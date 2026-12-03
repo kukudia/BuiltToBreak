@@ -22,6 +22,7 @@ public:
 private:
     void ReadPlayerCommands();
     void RunSmoke();
+    void RunSalvageSmoke();
     void FinishSmoke(bool bPassed, const FString& Error);
 
     UPROPERTY()
@@ -29,6 +30,7 @@ private:
 
     bool bSmoke = false;
     bool bLiveCombatSmoke = false;
+    bool bSalvageSmoke = false;
     bool bFinished = false;
     int32 Step = 0;
     double StepStartedAt = 0.0;
@@ -37,7 +39,10 @@ private:
     int32 DestroyedAttackers = 0;
     int32 SpawnedBeforeKill = 0;
     int32 UsableHangarsBeforeDeploy = 0;
+    int32 StoredSpecialAtReturn = 0;
+    FVector SalvageDropOrigin = FVector::ZeroVector;
     FString OutputPath;
     FString ScreenshotPath;
+    FString ReturnDesignPath;
     FString CommandStatus;
 };

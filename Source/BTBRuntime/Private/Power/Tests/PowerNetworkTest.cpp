@@ -226,7 +226,7 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Only power parts carry a definition"), Catalog.FilterByPredicate([](const FDesignPartDefinition& Entry)
     {
         return Entry.Power.IsSet();
-    }).Num(), 10);
+    }).Num(), 13);
 
     const FDesignPartDefinition* Generator = FindPart(Catalog, TEXT("PowerGeneratingUnit.prefab"));
     const FDesignPartDefinition* Relay = FindPart(Catalog, TEXT("PowerTransmissionDevice.prefab"));
@@ -241,6 +241,17 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
         DoubleTurret->Power->StandardWorkingPower == 150.0f);
     TestTrue(TEXT("Parts without power components stay unset"),
         FindPart(Catalog, TEXT("1x1x1.prefab")) && !FindPart(Catalog, TEXT("1x1x1.prefab"))->Power.IsSet());
+
+    // Salvage modules are ordinary power loads exported from the same pinned prefabs.
+    const FDesignPartDefinition* CargoHold = FindPart(Catalog, TEXT("CargoHold.prefab"));
+    const FDesignPartDefinition* CoinHold = FindPart(Catalog, TEXT("CoinHold.prefab"));
+    const FDesignPartDefinition* BotContainer = FindPart(Catalog, TEXT("CollectionBotContainer.prefab"));
+    TestTrue(TEXT("CargoHold is a 2x2x2 power load"), CargoHold && CargoHold->Power.IsSet() &&
+        CargoHold->Power->Role == EPowerRole::Load && CargoHold->GridSizeCells == FIntVector(2, 2, 2));
+    TestTrue(TEXT("CoinHold is a 1x1x1 power load"), CoinHold && CoinHold->Power.IsSet() &&
+        CoinHold->Power->Role == EPowerRole::Load && CoinHold->GridSizeCells == FIntVector(1, 1, 1));
+    TestTrue(TEXT("CollectionBotContainer is a 1x1x1 power load"), BotContainer && BotContainer->Power.IsSet() &&
+        BotContainer->Power->Role == EPowerRole::Load && BotContainer->GridSizeCells == FIntVector(1, 1, 1));
 
     // Malformed power data rejects the whole catalog and keeps the previous one.
     auto& Files = IFileManager::Get();

@@ -143,6 +143,19 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 & $editor "$PWD/BuiltToBreak.uproject" -run=BTBBakeMeridian -Map=/Game/BTB/Maps/L_MeridianSiege -UpdateEnvironment -nullrhi -unattended
 ```
 
+## P3 回收冒烟
+
+```powershell
+./Tools/Migration/run-p3-salvage.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p3-salvage.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
+```
+
+脚本把 `L_MeridianSiege` 的防守设计换成 [SalvageFinch](Fixtures/SalvageFinch.design.json) 并以 `-BTBSalvageSmoke` 启动。第一波击毁后，敌舰被传送到基地附近，残骸按正式转换规则生成金币包；脚本另放两个 authored 特殊部件，由 `CollectionBotContainer` 生成的采集机实际起飞、拾取、返航、停靠并入库。返航等待采集机空闲后写盘，随后再写一次并重读，验证不重复计数。
+
+报告默认写入 `Saved/BTBSiege/salvage-smoke-*.json`，可用 `-SalvageReport=` 覆盖；日志在 `Saved/Logs/P3Salvage-*.log`。关键字段：`salvageHolds`、`salvageBots`、`salvageDrops`、`salvageSpecialStored`、`salvageCoinsStored`、`salvageDeliveries`、`returnCargoSaved`。判定依据为退出码 0、`passed=true` 和日志 `BTBSiegeSmoke: PASS`。
+
+实测：5 个货仓、1 台采集机、2 个特殊部件交付、84 金币吸附、返航写盘成功、二次写盘仍为 2 个特殊部件。限制：采集机是无避障灰盒，没有货舱 UI、据点残骸和维修 Bot；Unity 运行时对照待做。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。
@@ -150,3 +163,4 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 3. 截图差异没有基线库与自动机位；demo 是自动演出，不是人工操作录像。
 4. 所有性能数字是灰盒资产；正式资产、PSO、流式和打包会改变帧时与加载时间。
 5. 音频验收只到“总线 + SFX + 限流”，P3 的 ≤1.5 ms / ≤64 voice / 丢弃率与清权审计未做；当前每次 SFX 播放创建一个 procedural wave，P3 满编前需要池化以消除稳态 UObject 分配。
+6. 回收冒烟用固定 `SalvageFinch` 与两个 authored 特殊部件控制随机性；正式运行时仍按 8%/30% 掷骰，建筑/据点残骸与死亡清仓尚未接世界层。

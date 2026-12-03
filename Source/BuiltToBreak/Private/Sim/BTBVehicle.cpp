@@ -438,6 +438,15 @@ bool ABTBVehicle::ConsumeFirePressed()
     return bPressed;
 }
 
+FTransform ABTBVehicle::GetPartWorldTransform(int32 PartIndex) const
+{
+    if (!Design.Parts.IsValidIndex(PartIndex))
+    {
+        return GetActorTransform();
+    }
+    return Design.Parts[PartIndex].LocalTransform * GetActorTransform();
+}
+
 bool ABTBVehicle::IsPartAlive(int32 PartIndex) const
 {
     return bPartAlive.IsValidIndex(PartIndex) && bPartAlive[PartIndex];

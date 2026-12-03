@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Flight/ThrustModel.h"
 #include "Power/PowerTypes.h"
+#include "Salvage/Cargo.h"
 
 class FJsonObject;
 
@@ -17,6 +18,9 @@ struct FDesignPart
     // UE centimeters and forward/right/up axes. Scale stores the integer grid dimensions.
     FTransform LocalTransform = FTransform::Identity;
     bool bTurret = false;
+    // Unity stores cargo per block id. Unset preserves the raw cargo field of a legacy or opaque save; set means
+    // this document owns typed contents and the encoder rewrites the array.
+    TOptional<TArray<Salvage::FCargoItem>> Cargo;
     TSharedPtr<const FJsonObject> SourceFields;
 };
 

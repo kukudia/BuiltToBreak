@@ -3,8 +3,9 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
-
+#include "Design/DesignStore.h"
 #include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
 
 
 #include "EngineUtils.h"
@@ -55,8 +56,10 @@ ABTBSiegeGameMode::ABTBSiegeGameMode()
 void ABTBSiegeGameMode::StartPlay()
 {
     Super::StartPlay();
-    bSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeSmoke"));
-    bLiveCombatSmoke = bSmoke && FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeLiveCombat"));
+    const bool bSiegeSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeSmoke"));
+    bSalvageSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSalvageSmoke"));
+    bSmoke = bSiegeSmoke || bSalvageSmoke;
+    bLiveCombatSmoke = bSiegeSmoke && FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeLiveCombat"));
     for (TActorIterator<ABTBSiegeStage> It(GetWorld()); It; ++It)
     {
         if (Stage)
@@ -82,9 +85,11 @@ void ABTBSiegeGameMode::StartPlay()
     if (bSmoke)
     {
         // The smoke drives waves explicitly so each phase is observable before the next transition.
-        OutputPath = FPaths::ProjectSavedDir() / TEXT("BTBSiege/siege-smoke.json");
+        OutputPath = FPaths::ProjectSavedDir() /
+            (bSalvageSmoke ? TEXT("BTBSiege/salvage-smoke.json") : TEXT("BTBSiege/siege-smoke.json"));
         FString Override;
-        if (FParse::Value(FCommandLine::Get(), TEXT("SiegeReport="), Override) && !Override.IsEmpty())
+        const TCHAR* ReportParam = bSalvageSmoke ? TEXT("SalvageReport=") : TEXT("SiegeReport=");
+        if (FParse::Value(FCommandLine::Get(), ReportParam, Override) && !Override.IsEmpty())
         {
             OutputPath = FPaths::ConvertRelativePathToFull(Override);
         }
@@ -105,6 +110,25 @@ void ABTBSiegeGameMode::StartPlay()
         Stage->bAutoAdvanceWaves = false;
         Stage->WaveSpawnDelaySeconds = 1.0f;
         Stage->SpawnIntervalSeconds = 1.0f;
+        if (bSalvageSmoke)
+        {
+            Stage->DefenderDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json");
+            Stage->SetSalvageEnabled(true);
+            Stage->SalvageSpecialPartChanceOverride = 0.0f;
+            Stage->SalvageReturnGraceSeconds = 3.0f;
+            const FString Source = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json");
+            ReturnDesignPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() /
+                TEXT("BTBSiege/salvage-return.design.json"));
+            FString DesignText;
+            if (!FFileHelper::LoadFileToString(DesignText, *Source) ||
+                !FFileHelper::SaveStringToFile(DesignText, *ReturnDesignPath,
+                    FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+            {
+                FinishSmoke(false, TEXT("Could not stage the salvage return design."));
+                return;
+            }
+            Stage->SetReturnDesignPath(ReturnDesignPath);
+        }
     }
     if (!Stage->InitializeStage(CommandStatus))
     {
@@ -132,7 +156,14 @@ void ABTBSiegeGameMode::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     if (bSmoke && !bFinished)
     {
-        RunSmoke();
+        if (bSalvageSmoke)
+        {
+            RunSalvageSmoke();
+        }
+        else
+        {
+            RunSmoke();
+        }
     }
     else if (!bSmoke)
     {
@@ -352,6 +383,214 @@ void ABTBSiegeGameMode::RunSmoke()
     }
 }
 
+void ABTBSiegeGameMode::RunSalvageSmoke()
+{
+    if (!IsValid(Stage))
+    {
+        FinishSmoke(false, TEXT("The siege stage disappeared."));
+        return;
+    }
+
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now - SmokeStartedAt > 180.0)
+    {
+        FinishSmoke(false, FString::Printf(TEXT("Salvage smoke timed out in step %d."), Step));
+        return;
+    }
+
+    const BTB::Siege::FSiegeMatch& Match = Stage->GetMatch();
+    FString Error;
+    switch (Step)
+    {
+    case 0:
+    {
+        if (!Stage->DeployDefender(INDEX_NONE, Error) || !Stage->DeployDefender(INDEX_NONE, Error))
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Defender deployment failed: %s"), *Error));
+            return;
+        }
+        if (Stage->GetSalvageHoldCount() < 3 || Stage->GetSalvageBotCount() < 1)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Salvage modules were not initialized (holds %d, bots %d)."),
+                Stage->GetSalvageHoldCount(), Stage->GetSalvageBotCount()));
+            return;
+        }
+        CoinsAfterDeploy = Match.GetCoins();
+        SalvageDropOrigin = Stage->GetSalvageDefenderLocation();
+        if (CoinsAfterDeploy != 2050)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Unexpected coins after deployment: %lld."), CoinsAfterDeploy));
+            return;
+        }
+        if (!Stage->BeginWave(Error) || Match.GetPhase() != BTB::Siege::EPhase::Battle)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Wave one failed to start: %s"), *Error));
+            return;
+        }
+        Step = 1;
+        StepStartedAt = Now;
+        break;
+    }
+    case 1:
+    {
+        if (Stage->GetSpawnedAttackerTotal() >= 2 && Stage->GetLaunchedCount() == 2)
+        {
+            SpawnedBeforeKill = Stage->GetSpawnedAttackerTotal();
+            if (Stage->GetAliveAttackerCount() > 0)
+            {
+                Stage->TeleportAttackersForSalvageTest(Stage->GetActorLocation(), 3500.0f, 700.0f);
+                DestroyedAttackers = Stage->DestroyAttackers();
+            }
+            else
+            {
+                DestroyedAttackers = SpawnedBeforeKill;
+            }
+            if (DestroyedAttackers < 1)
+            {
+                FinishSmoke(false, TEXT("No attacker could be destroyed for salvage."));
+                return;
+            }
+
+            // The authored packets sit within the collector's 60 m range of the docked defender.
+            Stage->SpawnSalvageDropForTest(SalvageDropOrigin + FVector(2500.0f, 0.0f, 700.0f), true);
+            Stage->SpawnSalvageDropForTest(SalvageDropOrigin + FVector(2500.0f, 1500.0f, 700.0f), true);
+            Step = 2;
+            StepStartedAt = Now;
+        }
+        else if (Now - StepStartedAt > 30.0)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Wave one spawned %d attackers and launched %d defenders."),
+                Stage->GetSpawnedAttackerTotal(), Stage->GetLaunchedCount()));
+        }
+        break;
+    }
+    case 2:
+    {
+        if (Match.GetPhase() == BTB::Siege::EPhase::Returning || Match.GetPhase() == BTB::Siege::EPhase::Intermission)
+        {
+            Step = 3;
+            StepStartedAt = Now;
+        }
+        else if (Now - StepStartedAt > 20.0)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("The wave did not clear; phase %s."), *PhaseName(Match.GetPhase())));
+        }
+        break;
+    }
+    case 3:
+    {
+        if (Match.GetPhase() == BTB::Siege::EPhase::Intermission)
+        {
+            if (!Stage->WasReturnCargoSaved())
+            {
+                FinishSmoke(false, FString::Printf(TEXT("The return did not save cargo: %s"),
+                    *Stage->GetReturnCargoFailure()));
+                return;
+            }
+            if (Stage->GetReturnSettlements() != 1)
+            {
+                FinishSmoke(false, TEXT("The salvage return did not settle exactly once."));
+                return;
+            }
+            if (Stage->GetSalvageStoredSpecialCount() < 2)
+            {
+                FinishSmoke(false, FString::Printf(TEXT("Collectors stored %d of 2 special parts."),
+                    Stage->GetSalvageStoredSpecialCount()));
+                return;
+            }
+            if (Stage->GetSalvageDeliveries() < 1)
+            {
+                FinishSmoke(false, TEXT("No collection bot delivered a packet."));
+                return;
+            }
+
+            BTB::Design::FDesignCatalog Catalog;
+            BTB::Design::FDesignDocument Saved;
+            const FString CatalogPath = FPaths::ProjectDir() / Stage->CatalogFile.FilePath;
+            if (!BTB::Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) ||
+                !BTB::Design::FDesignStore::Load(ReturnDesignPath, Catalog, Saved, Error))
+            {
+                FinishSmoke(false, FString::Printf(TEXT("Could not read the returned design: %s"), *Error));
+                return;
+            }
+            int32 SavedSpecial = 0;
+            for (const BTB::Design::FDesignPart& Part : Saved.Parts)
+            {
+                if (!Part.Cargo.IsSet())
+                {
+                    continue;
+                }
+                for (const BTB::Salvage::FCargoItem& Item : Part.Cargo.GetValue())
+                {
+                    if (Item.Kind == BTB::Salvage::ECargoKind::SpecialPart)
+                    {
+                        SavedSpecial += Item.Amount;
+                    }
+                }
+            }
+            if (SavedSpecial != Stage->GetSalvageStoredSpecialCount())
+            {
+                FinishSmoke(false, FString::Printf(TEXT("Saved %d special parts, live holds have %d."),
+                    SavedSpecial, Stage->GetSalvageStoredSpecialCount()));
+                return;
+            }
+            StoredSpecialAtReturn = SavedSpecial;
+            Step = 4;
+            StepStartedAt = Now;
+        }
+        else if (Now - StepStartedAt > 90.0)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("The salvage return did not settle; stored %d special parts."),
+                Stage->GetSalvageStoredSpecialCount()));
+        }
+        break;
+    }
+    case 4:
+    {
+        if (!Stage->SaveReturnCargoNow(true))
+        {
+            FinishSmoke(false, FString::Printf(TEXT("The second cargo write failed: %s"),
+                *Stage->GetReturnCargoFailure()));
+            return;
+        }
+        BTB::Design::FDesignCatalog Catalog;
+        BTB::Design::FDesignDocument Saved;
+        const FString CatalogPath = FPaths::ProjectDir() / Stage->CatalogFile.FilePath;
+        if (!BTB::Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) ||
+            !BTB::Design::FDesignStore::Load(ReturnDesignPath, Catalog, Saved, Error))
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Could not reread the returned design: %s"), *Error));
+            return;
+        }
+        int32 SavedSpecial = 0;
+        for (const BTB::Design::FDesignPart& Part : Saved.Parts)
+        {
+            if (!Part.Cargo.IsSet())
+            {
+                continue;
+            }
+            for (const BTB::Salvage::FCargoItem& Item : Part.Cargo.GetValue())
+            {
+                if (Item.Kind == BTB::Salvage::ECargoKind::SpecialPart)
+                {
+                    SavedSpecial += Item.Amount;
+                }
+            }
+        }
+        if (SavedSpecial != StoredSpecialAtReturn)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("A second return doubled cargo: %d then %d."),
+                StoredSpecialAtReturn, SavedSpecial));
+            return;
+        }
+        FinishSmoke(true, FString());
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 void ABTBSiegeGameMode::FinishSmoke(bool bPassed, const FString& Error)
 {
     if (bFinished)
@@ -384,6 +623,19 @@ void ABTBSiegeGameMode::FinishSmoke(bool bPassed, const FString& Error)
         Report->SetNumberField(TEXT("elapsedSeconds"), Stage->GetElapsedSeconds());
         Report->SetStringField(TEXT("phase"), PhaseName(Match.GetPhase()));
         Report->SetStringField(TEXT("status"), Stage->GetStatus());
+        if (bSalvageSmoke)
+        {
+            Report->SetBoolField(TEXT("salvage"), true);
+            Report->SetNumberField(TEXT("salvageHolds"), Stage->GetSalvageHoldCount());
+            Report->SetNumberField(TEXT("salvageBots"), Stage->GetSalvageBotCount());
+            Report->SetNumberField(TEXT("salvageDrops"), Stage->GetSalvageDropCount());
+            Report->SetNumberField(TEXT("salvageSpecialStored"), Stage->GetSalvageStoredSpecialCount());
+            Report->SetNumberField(TEXT("salvageCoinsStored"), Stage->GetSalvageStoredCoinCount());
+            Report->SetNumberField(TEXT("salvageDeliveries"), Stage->GetSalvageDeliveries());
+            Report->SetBoolField(TEXT("returnCargoSaved"), Stage->WasReturnCargoSaved());
+            Report->SetStringField(TEXT("returnDesign"), ReturnDesignPath);
+            Report->SetStringField(TEXT("returnCargoFailure"), Stage->GetReturnCargoFailure());
+        }
 
         TArray<TSharedPtr<FJsonValue>> Milestones;
         for (const FString& Milestone : Stage->GetMilestones())

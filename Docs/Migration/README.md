@@ -13,9 +13,11 @@
 | [P1-Status.md](P1-Status.md) | P1 出口逐项证据、ParityMatrix 剩余项与阶段边界 |
 | [P2-Status.md](P2-Status.md) | P2 出口逐项证据、完成度与剩余项 |
 | [P3-Status.md](P3-Status.md) | P3 规则核心进度、P3 ParityMatrix 行状态与剩余 |
-| [Tools.md](Tools.md) | P2 工具、基准、demo 的用法与限制 |
+| [Tools.md](Tools.md) | P2 工具、P3 攻城/回收冒烟与基准的用法与限制 |
 | [P2 验收归档](Results/2026-12-03-p2/index.md) | 20 舰、大舰加载、M10/M11、四项工具、demo 的原始数据 |
 | [P3 规则核心归档](Results/2026-12-03-p3-rules/index.md) | 42 项自动化、Finch 净空、机库与波次实测 |
+| [P3 回收归档](Results/2026-12-03-p3-salvage/index.md) | 52 项自动化、货舱/残骸/采集机/返航写盘的原始数据 |
+| [SalvageFinch.design.json](Fixtures/SalvageFinch.design.json) | 回收冒烟用 95 部件构型（2 特殊仓、1 金币仓、1 采集机容器） |
 | [HeavyFinch.design.json](Fixtures/HeavyFinch.design.json) | 1,129 部件大舰加载夹具 |
 | [MeridianHangars.json](Fixtures/MeridianHangars.json) | Meridian 基地 4 个机库的尺寸/入口样板 |
 

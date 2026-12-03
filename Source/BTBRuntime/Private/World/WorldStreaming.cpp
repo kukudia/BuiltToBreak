@@ -1,0 +1,379 @@
+// Streaming session, ring loader and player guard.
+#include "World/WorldStreaming.h"
+
+namespace BTB::World
+{
+namespace
+{
+int32 FloorDiv(int32 Value, int32 Divisor)
+{
+    return Value >= 0 ? Value / Divisor : -(((-Value) + Divisor - 1) / Divisor);
+}
+
+int32 PositiveModulo(int32 Value, int32 Divisor)
+{
+    const int32 Remainder = Value % Divisor;
+    return Remainder < 0 ? Remainder + Divisor : Remainder;
+}
+
+int32 Chebyshev(FIntVector A, FIntVector B)
+{
+    return FMath::Max(FMath::Abs(A.X - B.X), FMath::Abs(A.Z - B.Z));
+}
+}
+
+bool FWorldGenerationSettings::Validate(FString& OutError) const
+{
+    if (CellSizeCm <= 0.0f || !FMath::IsFinite(CellSizeCm))
+    {
+        OutError = TEXT("World cell size must be positive");
+        return false;
+    }
+    if (ChunkSize < 4 || ChunkSize > 64 || WorldHeight < 16 || WorldHeight > 64)
+    {
+        OutError = TEXT("World chunk size must be 4..64 and height 16..64");
+        return false;
+    }
+    if (WorldRadiusInChunks < 1 || LoadRadius < 0 || UnloadRadius < LoadRadius)
+    {
+        OutError = TEXT("World radius must be positive and the unload radius cannot be below the load radius");
+        return false;
+    }
+    if (LoadRadius > WorldRadiusInChunks || UnloadRadius > WorldRadiusInChunks)
+    {
+        OutError = TEXT("Load/unload radii cannot exceed the world radius");
+        return false;
+    }
+    if (SpawnClearRadius < 0 || SpawnClearanceCm < 0.0f)
+    {
+        OutError = TEXT("Spawn clearing values cannot be negative");
+        return false;
+    }
+    OutError.Reset();
+    return true;
+}
+
+FWorldSession::FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed)
+    : Settings(InSettings)
+    , Seed(InSeed)
+    , Noise(FTerrainNoise::FromSeed(InSeed))
+{
+}
+
+FIntVector FWorldSession::WorldToColumn(const FVector& WorldLocationCm) const
+{
+    const float Span = Settings.GetColumnSpanCm();
+    return FIntVector(FloorDiv(FMath::FloorToInt(WorldLocationCm.X), FMath::RoundToInt(Span)),
+        FloorDiv(FMath::FloorToInt(WorldLocationCm.Z), FMath::RoundToInt(Span)), 0);
+}
+
+FVector FWorldSession::ColumnToWorldOriginCm(FIntVector Column) const
+{
+    const float Span = Settings.GetColumnSpanCm();
+    return FVector(Column.X * Span, 0.0f, Column.Z * Span);
+}
+
+FIntVector FWorldSession::ColumnToWorldCell(FIntVector Column, FIntVector LocalCell) const
+{
+    return FIntVector(Column.X * Settings.ChunkSize + LocalCell.X, LocalCell.Y,
+        Column.Z * Settings.ChunkSize + LocalCell.Z);
+}
+
+bool FWorldSession::IsColumnInBounds(FIntVector Column) const
+{
+    return FMath::Abs(Column.X) <= Settings.WorldRadiusInChunks && FMath::Abs(Column.Z) <= Settings.WorldRadiusInChunks;
+}
+
+FWorldColumn* FWorldSession::FindColumn(FIntVector Column)
+{
+    return Columns.Find(Column);
+}
+
+const FWorldColumn* FWorldSession::FindColumn(FIntVector Column) const
+{
+    return Columns.Find(Column);
+}
+
+FWorldColumn& FWorldSession::EnsureColumn(FIntVector Column)
+{
+    if (FWorldColumn* Existing = Columns.Find(Column))
+    {
+        if (Existing->IsGenerated())
+        {
+            return *Existing;
+        }
+    }
+
+    FWorldColumn Generated;
+    Generated.Coordinate = Column;
+    FString Error;
+    Generated.Data.InitializeEmpty(FIntVector(Settings.ChunkSize, Settings.WorldHeight, Settings.ChunkSize), Error);
+    for (int32 LocalZ = 0; LocalZ < Settings.ChunkSize; ++LocalZ)
+    {
+        for (int32 LocalX = 0; LocalX < Settings.ChunkSize; ++LocalX)
+        {
+            const int32 WorldX = Column.X * Settings.ChunkSize + LocalX;
+            const int32 WorldZ = Column.Z * Settings.ChunkSize + LocalZ;
+            const int32 Height = Noise.SurfaceHeight(WorldX, WorldZ, Settings.WorldHeight);
+            for (int32 Y = 0; Y <= Height; ++Y)
+            {
+                Generated.Data.Set(FIntVector(LocalX, Y, LocalZ),
+                    static_cast<uint8>(Y >= Height - 1 ? EVoxelMaterial::Soil : EVoxelMaterial::Rock));
+            }
+        }
+    }
+
+    FWorldColumn& Result = Columns.Add(Column, MoveTemp(Generated));
+    return Result;
+}
+
+bool FWorldSession::LoadColumn(FIntVector Column)
+{
+    if (!IsColumnInBounds(Column))
+    {
+        return false;
+    }
+
+    FWorldColumn& Stored = EnsureColumn(Column);
+    if (Stored.bLoaded)
+    {
+        return false;
+    }
+    Stored.bLoaded = true;
+    Stored.LoadSerial = ++LoadSerial;
+    ++LoadedCount;
+    ++ColumnVersion;
+    return true;
+}
+
+bool FWorldSession::UnloadColumn(FIntVector Column)
+{
+    FWorldColumn* Stored = Columns.Find(Column);
+    if (!Stored || !Stored->bLoaded)
+    {
+        return false;
+    }
+    Stored->bLoaded = false;
+    --LoadedCount;
+    ++ColumnVersion;
+    return true;
+}
+
+bool FWorldSession::HasColumn(FIntVector Column) const
+{
+    const FWorldColumn* Stored = Columns.Find(Column);
+    return Stored && Stored->bLoaded;
+}
+
+bool FWorldSession::SetCell(FIntVector WorldCell, uint8 Material)
+{
+    const FIntVector Column(FloorDiv(WorldCell.X, Settings.ChunkSize), 0, FloorDiv(WorldCell.Z, Settings.ChunkSize));
+    if (!IsColumnInBounds(Column))
+    {
+        return false;
+    }
+
+    FWorldColumn& Stored = EnsureColumn(Column);
+    const FIntVector Local(PositiveModulo(WorldCell.X, Settings.ChunkSize), WorldCell.Y,
+        PositiveModulo(WorldCell.Z, Settings.ChunkSize));
+    if (!Stored.Data.Set(Local, Material))
+    {
+        return false;
+    }
+    ++ColumnVersion;
+    return true;
+}
+
+uint8 FWorldSession::GetCell(FIntVector WorldCell) const
+{
+    const FIntVector Column(FloorDiv(WorldCell.X, Settings.ChunkSize), 0, FloorDiv(WorldCell.Z, Settings.ChunkSize));
+    const FWorldColumn* Stored = Columns.Find(Column);
+    if (!Stored || !Stored->IsGenerated())
+    {
+        return 0;
+    }
+    const FIntVector Local(PositiveModulo(WorldCell.X, Settings.ChunkSize), WorldCell.Y,
+        PositiveModulo(WorldCell.Z, Settings.ChunkSize));
+    return Stored->Data.Get(Local);
+}
+
+TArray<FIntVector> FWorldSession::GetLoadedColumns() const
+{
+    TArray<FIntVector> Result;
+    Result.Reserve(LoadedCount);
+    for (const TPair<FIntVector, FWorldColumn>& Pair : Columns)
+    {
+        if (Pair.Value.bLoaded)
+        {
+            Result.Add(Pair.Key);
+        }
+    }
+    return Result;
+}
+
+FVector FWorldSession::GetSpawnPositionCm() const
+{
+    const int32 Height = Noise.SurfaceHeight(0, 0, Settings.WorldHeight);
+    return FVector(0.0f, 0.0f, (Height + 1) * Settings.CellSizeCm + Settings.SpawnClearanceCm);
+}
+
+FBox FWorldSession::GetWorldBoundsCm() const
+{
+    const float Extent = Settings.WorldRadiusInChunks * Settings.GetColumnSpanCm();
+    return FBox(FVector(-Extent, -1000000.0f, -Extent), FVector(Extent, 1000000.0f, Extent));
+}
+
+FRegionStreaming::FRegionStreaming(FWorldSession& InSession, const FWorldGenerationSettings& InSettings)
+    : Session(InSession)
+    , Settings(InSettings)
+{
+}
+
+bool FRegionStreaming::FindNextColumn(FIntVector FocusColumn, FIntVector& OutColumn) const
+{
+    for (int32 Ring = 0; Ring <= Settings.LoadRadius; ++Ring)
+    {
+        for (int32 Z = -Ring; Z <= Ring; ++Z)
+        {
+            for (int32 X = -Ring; X <= Ring; ++X)
+            {
+                if (FMath::Max(FMath::Abs(X), FMath::Abs(Z)) != Ring)
+                {
+                    continue;
+                }
+
+                const FIntVector Candidate = FocusColumn + FIntVector(X, 0, Z);
+                if (Session.IsColumnInBounds(Candidate) && !Session.HasColumn(Candidate))
+                {
+                    OutColumn = Candidate;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+FStreamingStep FRegionStreaming::LoadNext(FIntVector FocusColumn, double NowSeconds)
+{
+    FStreamingStep Step;
+    const int32 Version = Session.GetColumnVersion();
+    // A stationary, fully loaded session does not rescan every column every frame.
+    if (FocusColumn == LastFocus && ObservedVersion == Version && NowSeconds < NextMaintenanceAt)
+    {
+        Step.bSkipped = true;
+        return Step;
+    }
+    LastFocus = FocusColumn;
+
+    // Retire distant columns first so a large session never streams in before streaming out.
+    for (const FIntVector& Column : Session.GetLoadedColumns())
+    {
+        if (Chebyshev(Column, FocusColumn) > Settings.UnloadRadius)
+        {
+            if (Session.UnloadColumn(Column))
+            {
+                Step.RetiredColumns.Add(Column);
+                Step.bRetiredWork = true;
+            }
+        }
+    }
+
+    FIntVector Next;
+    if (FindNextColumn(FocusColumn, Next) && Session.LoadColumn(Next))
+    {
+        Step.LoadedColumn = Next;
+        Step.bLoadedWork = true;
+    }
+
+    bLoadedWork = Step.bLoadedWork;
+    ObservedVersion = Session.GetColumnVersion();
+    // Terrain nearest the player wins over restoring far structures in the same ring.
+    if (Step.bLoadedWork && Chebyshev(Next, FocusColumn) <= 2)
+    {
+        NextMaintenanceAt = 0.0;
+        return Step;
+    }
+
+    NextMaintenanceAt = Step.bLoadedWork ? 0.0 : NowSeconds + 0.2;
+    return Step;
+}
+
+void FRegionStreaming::Reset()
+{
+    LastFocus = FIntVector(MAX_int32, MAX_int32, MAX_int32);
+    NextMaintenanceAt = 0.0;
+    ObservedVersion = -1;
+    bLoadedWork = false;
+}
+
+FPlayerStreamingGuard::FPlayerStreamingGuard(const FWorldGenerationSettings& InSettings)
+    : Settings(InSettings)
+{
+}
+
+FStreamingGuardOutput FPlayerStreamingGuard::Tick(const FVector& Position, const FVector& Velocity,
+    const FVector& LocalExtentsCm, float DeltaSeconds, TFunctionRef<float(const FBox&)> AreaReadiness)
+{
+    FStreamingGuardOutput Output;
+    const FVector Target = bWaiting ? HeldTarget : Position;
+    const FVector CurrentVelocity = bWaiting ? HeldVelocity : Velocity;
+
+    const FVector Bounds = FVector(Settings.WorldRadiusInChunks * Settings.GetColumnSpanCm());
+    FVector Clamped = Target;
+    const float Radius = LocalExtentsCm.Size();
+    Clamped.X = FMath::Clamp(Clamped.X, -Bounds.X + Radius, Bounds.X - Radius);
+    Clamped.Z = FMath::Clamp(Clamped.Z, -Bounds.Z + Radius, Bounds.Z - Radius);
+
+    // A single physics step must fit inside the bounded load window; only extreme speeds are clipped.
+    const float Span = Settings.GetColumnSpanCm();
+    const float MaximumStep = FMath::Max(100.0f, Span * (Settings.LoadRadius * 2 - 1) - Radius * 2.0f -
+        Settings.CellSizeCm * 4.0f);
+    FVector Horizontal(CurrentVelocity.X, 0.0f, CurrentVelocity.Z);
+    Horizontal = Horizontal.GetClampedToMaxSize(MaximumStep / FMath::Max(DeltaSeconds, 0.001f));
+    const FVector BoundedVelocity(Horizontal.X, CurrentVelocity.Y, Horizontal.Z);
+
+    const FVector Prediction = BoundedVelocity * DeltaSeconds;
+    Focus = Clamped + Prediction * 0.5f;
+
+    FBox Predicted = FBox::BuildAABB(Clamped, LocalExtentsCm);
+    Predicted += Clamped + Prediction;
+    Predicted = Predicted.ExpandBy(Settings.CellSizeCm * 2.0f);
+    const float Readiness = FMath::Clamp(AreaReadiness(Predicted), 0.0f, 1.0f);
+    Output.Progress = Readiness;
+    Output.Focus = Focus;
+
+    if (Readiness < 1.0f)
+    {
+        if (!bWaiting)
+        {
+            bWaiting = true;
+            HeldTarget = Clamped;
+            HeldVelocity = BoundedVelocity;
+        }
+        Output.Position = LastSafePosition;
+        Output.bHold = true;
+        return Output;
+    }
+
+    if (bWaiting)
+    {
+        bWaiting = false;
+        Output.Position = HeldTarget;
+        Output.Velocity = HeldVelocity;
+        Output.bTeleport = true;
+        LastSafePosition = HeldTarget;
+        return Output;
+    }
+
+    Output.Position = Clamped;
+    Output.Velocity = BoundedVelocity;
+    LastSafePosition = Clamped;
+    return Output;
+}
+
+void FPlayerStreamingGuard::Release()
+{
+    bWaiting = false;
+}
+}

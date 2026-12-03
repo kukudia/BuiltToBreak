@@ -385,6 +385,42 @@ bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
             Error = FString::Printf(TEXT("Invalid part data on instance %s"), *Part.Id);
             return false;
         }
+        // Cargo is optional and Unity-authored. Opaque arrays (entries without a kind) are preserved verbatim
+        // so legacy saves survive the v1 upgrade; a cargo-like array must be fully valid or the design is refused.
+        if ((*Block)->HasField(TEXT("cargo")))
+        {
+            const TArray<TSharedPtr<FJsonValue>>* CargoValues = nullptr;
+            bool bTypedCargo = false;
+            if ((*Block)->TryGetArrayField(TEXT("cargo"), CargoValues) && CargoValues)
+            {
+                if (CargoValues->IsEmpty())
+                {
+                    // An explicitly empty array stays typed so a return that clears cargo writes [] instead of
+                    // dropping the field (which would make a lost-run reset indistinguishable from legacy data).
+                    Part.Cargo = TArray<Salvage::FCargoItem>();
+                }
+                for (const auto& Row : *CargoValues)
+                {
+                    const TSharedPtr<FJsonObject>* RowObject = nullptr;
+                    if (Row->TryGetObject(RowObject) && *RowObject && (*RowObject)->HasField(TEXT("kind")))
+                    {
+                        bTypedCargo = true;
+                        break;
+                    }
+                }
+                TArray<Salvage::FCargoItem> CargoItems;
+                FString CargoError;
+                if (bTypedCargo)
+                {
+                    if (!Salvage::CargoArrayFromJson(*CargoValues, CargoItems, CargoError))
+                    {
+                        Error = FString::Printf(TEXT("Invalid cargo on instance %s: %s"), *Part.Id, *CargoError);
+                        return false;
+                    }
+                    Part.Cargo = MoveTemp(CargoItems);
+                }
+            }
+        }
         if (!ResolvePart(Part, Catalog, bLegacy, Error))
         {
             return false;
@@ -446,6 +482,10 @@ TSharedRef<FJsonObject> Encode(const FDesignDocument& Design)
         Block->SetNumberField(TEXT("rotY"), Rotation.Z);
         Block->SetNumberField(TEXT("rotZ"), Rotation.X);
         Block->SetNumberField(TEXT("rotW"), Rotation.W);
+        if (Part.Cargo.IsSet())
+        {
+            Block->SetArrayField(TEXT("cargo"), Salvage::CargoArrayToJson(Part.Cargo.GetValue()));
+        }
         Blocks.Add(MakeShared<FJsonValueObject>(Block));
     }
     Root->SetArrayField(TEXT("blocks"), MoveTemp(Blocks));

@@ -3,13 +3,18 @@
 
 #include "CoreMinimal.h"
 #include "Assembly/ShipAssembly.h"
+#include "Bots/CollectionMission.h"
 #include "GameFramework/Actor.h"
+#include "Salvage/Cargo.h"
+#include "Salvage/WreckSalvage.h"
 #include "Siege/HangarRules.h"
 #include "Siege/PhaseClock.h"
 #include "Siege/SiegeMatch.h"
 #include "Siege/WaveDirector.h"
 #include "BTBSiegeStage.generated.h"
 
+class ABTBCollectionBot;
+class ABTBLootDrop;
 class ABTBVehicle;
 class ABTBSiegeHangar;
 
@@ -53,6 +58,41 @@ public:
     const TArray<FString>& GetMilestones() const { return Milestones; }
     double GetElapsedSeconds() const;
 
+    // Salvage is opt-in so the existing siege smoke keeps its exact economy and timing.
+    void SetSalvageEnabled(bool bEnabled) { bEnableSalvage = bEnabled; }
+    bool IsSalvageEnabled() const { return bEnableSalvage; }
+    void SetReturnDesignPath(const FString& Path) { ReturnDesignPath.FilePath = Path; }
+    const FString& GetReturnCargoFailure() const { return ReturnCargoFailure; }
+    const FString& GetReturnCargoDetail() const { return ReturnCargoDetail; }
+    bool WasReturnCargoSaved() const { return bReturnCargoSaved; }
+    // Writes the live player holds into ReturnDesignPath. A missing/damaged/locked file fails without
+    // destroying the session. Returns false when no path is configured or the write failed.
+    bool SaveReturnCargoNow(bool bSurvived);
+
+    int32 GetSalvageHoldCount() const { return SalvageHolds.Num(); }
+    int32 GetSalvageBotCount() const { return CollectionBots.Num(); }
+    int32 GetSalvageDropCount() const;
+    int32 GetSalvageStoredSpecialCount() const;
+    int32 GetSalvageStoredCoinCount() const;
+    int32 GetSalvageDeliveries() const;
+    const FString& GetSalvageOwnerId() const;
+    bool IsSalvageOwnerOperational() const;
+    bool IsBotPowered() const;
+    FVector GetSalvageDefenderLocation() const;
+    // True when every drone has no mission and is docked. The return waits for salvage so a wave cannot settle
+    // before collected cargo is written back.
+    bool AreSalvageBotsIdle() const;
+    void BuildBotMissionViews(const FString& BotId, TArray<BTB::Bots::FBotLootView>& OutLoot,
+        TArray<BTB::Bots::FBotHoldView>& OutHolds) const;
+    bool TryClaimLoot(const FString& DropId, const FString& HoldId, const FString& BotId);
+    void ReleaseBotClaims(const FString& BotId);
+    void CarryLoot(const FString& DropId, AActor* Carrier);
+    int32 DeliverBotCargo(const FString& DropId, const FString& HoldId);
+    // Test/smoke helper: moves the current attackers into salvage range without changing their damage path.
+    void TeleportAttackersForSalvageTest(const FVector& Center, float RadiusCm, float HeightCm);
+    // Test/smoke helper: places one authored packet through the normal drop/claim/deliver path.
+    void SpawnSalvageDropForTest(const FVector& Position, bool bSpecialPart);
+
     // Authored tuning; the smoke shortens the delays before InitializeStage.
     UPROPERTY(EditAnywhere, Category = "Siege")
     FFilePath DefenderDesignFile;
@@ -93,6 +133,26 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     float AttackerFireRangeCm = 9000.0f;
 
+    UPROPERTY(EditAnywhere, Category = "Salvage")
+    bool bEnableSalvage = false;
+
+    // Optional named design that receives surviving cargo. Empty keeps cargo in memory only.
+    UPROPERTY(EditAnywhere, Category = "Salvage")
+    FFilePath ReturnDesignPath;
+
+    UPROPERTY(EditAnywhere, Category = "Salvage")
+    float SalvageAttractRangeCm = 10000.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Salvage")
+    int32 SalvageMaximumDrops = 256;
+
+    UPROPERTY(EditAnywhere, Category = "Salvage")
+    float SalvageReturnGraceSeconds = 3.0f;
+
+    // Negative keeps the source 8% chance. The smoke sets zero so only its authored packets are in play.
+    UPROPERTY(EditAnywhere, Category = "Salvage")
+    float SalvageSpecialPartChanceOverride = -1.0f;
+
 private:
     struct FHangarBay
     {
@@ -114,6 +174,12 @@ private:
     };
 
     bool ReadBaseLayout(FString& OutError);
+    void InitializeSalvage(ABTBVehicle* Defender);
+    void TickSalvage(float DeltaSeconds);
+    void SpawnWreckLoot(ABTBVehicle* Attacker);
+    void ApplySalvagePower();
+    ABTBVehicle* FindSalvageDefender() const;
+    ABTBLootDrop* FindLootDrop(const FString& DropId) const;
     void UpdateDefenderAI(float DeltaSeconds);
     bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
     void UpdateAttackerAI(float DeltaSeconds);
@@ -128,6 +194,29 @@ private:
     int32 GetDefenderPrice() const;
 
     TWeakObjectPtr<AActor> CoreActor;
+
+    struct FSalvageHoldBinding
+    {
+        FString PartId;
+        TUniquePtr<BTB::Salvage::FCargoHold> Hold;
+        FVector LocalOffset = FVector::ZeroVector;
+        int32 PowerNodeIndex = INDEX_NONE;
+        bool bLastPowerRequest = false;
+    };
+
+    TArray<FSalvageHoldBinding> SalvageHolds;
+    TArray<TObjectPtr<ABTBLootDrop>> LootDrops;
+    TArray<TObjectPtr<ABTBCollectionBot>> CollectionBots;
+    BTB::Salvage::FSalvageSettings SalvageSettings;
+    BTB::Design::FDesignCatalog SalvageCatalog;
+    FRandomStream SalvageRandom{14741};
+    int32 SalvageDropSerial = 0;
+    int32 SalvageDeliveries = 0;
+    int32 BotPowerNodeIndex = INDEX_NONE;
+    bool bSalvageInitialized = false;
+    bool bReturnCargoSaved = false;
+    FString ReturnCargoFailure;
+    FString ReturnCargoDetail;
 
     BTB::Siege::FSiegeMatch Match;
     BTB::Siege::FWaveDirector Waves;
@@ -145,6 +234,7 @@ private:
     double StartedAt = 0.0;
     double AutoWaveAt = -1.0;
     bool bReturning = false;
+    double ReturningStartedAt = 0.0;
     bool bInitialized = false;
     bool bInitializedOk = false;
 };
