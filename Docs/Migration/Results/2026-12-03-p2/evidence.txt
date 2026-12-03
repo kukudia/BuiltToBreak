@@ -1,0 +1,68 @@
+# P2 acceptance evidence (2026-12-03)
+
+Engine: UE 5.9.0 / CL 60738873 / ++UE5+Release-5.9
+Host: RTX 3070 Laptop GPU driver 621.01, 32 GB RAM, 1280x720 DX12 window (SM6).
+Media: PNG/MP4 evidence is kept in the gitignored `LocalArtifacts/P2/` tree; this directory keeps text/JSON evidence.
+
+## Automation
+./Tools/CI/verify.ps1 -Engine "D:/Epic Installs/UE_5.9/Engine"
+Result: BuiltToBreakEditor Win64 Development compiled; 38 BTB automation tests Success, 0 Fail (BTB.AI.FleetPilot ... BTB.Weather.Director).
+See Saved/Logs/CI-*.log (newest run).
+
+## Gameplay smokes
+
+### Trial (rendered, DX12, audio enabled)
+[2026.12.03-10.37.42:925][299]LogTemp: Display: BTBTrialSmoke: PASS pause between waves, win, restart, loss, restart
+[2026.12.03-10.37.19:155][  1]LogBTBAudio: Display: Played Fire voice=1 active=1 virtual=0 dropped=0
+[2026.12.03-10.37.19:875][ 10]LogBTBAudio: Display: Played Explosion voice=7 active=7 virtual=0 dropped=0
+Checkpoints: LocalArtifacts/P2/Trial/Gameplay.png, Victory.png, Defeat.png
+
+### Collision
+[2026.12.03-10.55.54:405][ 80]LogTemp: Display: BTBCollisionSmoke: hits=290 impactJ=2859.16 hitsOk=1
+
+### Fracture
+[2026.12.03-07.15.30:635][  0]LogTemp: Display: BTBFractureSmoke: part=0 fractured=1 fragments=1 retained=93
+
+### Navigation
+[2026.12.03-07.18.20:094][  0]LogTemp: Display: BTBNavigationSmoke: hitBefore=1 distance=1410 escapeBefore=1 dir=(-1,0) pen=1690 hitAfter=0 escapeAfter=0 pass=1
+
+### Menu
+[2026.12.03-07.20.18:043][147]LogTemp: Display: BTBMenuSmoke: launched flow=1 player=yes
+[2026.12.03-07.20.19:532][296]LogTemp: Display: BTBMenuSmoke: paused flow=0 playerKept=1
+[2026.12.03-07.20.20:532][396]LogTemp: Display: BTBMenuSmoke: resumed flow=1 samePlayer=1 pass=1
+
+## Benchmarks
+
+### 20-ship engagement (10v10, 80 turrets, 60 s after 6 s warmup, 3 runs)
+
+Command: ./Tools/Migration/run-p2-engagement.ps1 -Engine "D:/Epic Installs/UE_5.9/Engine"
+
+run 1: ships=20 turrets=80 shots=9780 p95=10.682 ms p99=10.939 ms max=28.861 ms gpu=4.753 ms vram=584.7 MB overBudget=0.02% passed=True
+run 2: ships=20 turrets=80 shots=9184 p95=10.724 ms p99=10.962 ms max=27.249 ms gpu=4.776 ms vram=588.6 MB overBudget=0.02% passed=True
+run 3: ships=20 turrets=80 shots=9304 p95=10.666 ms p99=10.894 ms max=26.704 ms gpu=4.765 ms vram=584.7 MB overBudget=0.02% passed=True
+
+Gate: 20 ships at >=60 FPS means P95 <= 12.00 ms; all three runs pass. Max frame 26.7-28.9 ms is below the 33 ms P3 L1 tail reference and is reported as diagnostic.
+
+### Large-ship load
+
+Fixture: Docs/Migration/Fixtures/HeavyFinch.design.json (1,129 parts, one cockpit, graybox assets).
+Command: ./Tools/Migration/run-p2-load-test.ps1 -Engine "D:/Epic Installs/UE_5.9/Engine"
+
+parse=12.98 ms initialize=21.54 ms total=34.52 ms budget=10,000 ms registeredParts=1129 passed=True
+
+### M10/M11 cluster probe and native-path decision
+
+clusters/ship=16 triangles/ship=856 naiveTriangles/ship=7104 reduction=88.0% build=0.797 ms at20Ships clusters=320 triangles=17120 nativeInstances=1900 m10TargetMet=True decision=native-ism-retained
+
+## P2 tools
+
+BTBMemProbe: Saved/BTBTools/mem.csv (first row is the header; 1 s interval).
+BTBPerfCapture: Saved/BTBTools/PerfCapture/perf.csv and capture-*.utrace (cpu,gpu,counters,frame).
+BTBScreenshotDiff: Tools/Migration/btb-screenshot-diff.py --self-test and --expected/--actual; score.json + diff.png.
+BTBDeterminism: ./Tools/Migration/run-determinism.ps1; two identical Finch simulations, 60 samples, max deviation 0.0000 cm, 0% mismatch.
+
+## Demo
+
+Command: ./Tools/Migration/run-p2-demo.ps1 -Engine "D:/Epic Installs/UE_5.9/Engine"
+Output: LocalArtifacts/P2/Acceptance/P2-Demo.mp4 (30 s, 1280x720, H.264; regenerated after the final fixes).
+Key screenshots: LocalArtifacts/P2/Acceptance/P2-Menu.png, P2-Gameplay.png, P2-Demo-Frame.png.

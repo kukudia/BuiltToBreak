@@ -78,6 +78,9 @@ public:
     float GetCollisionScale() const { return CollisionScale; }
     void SetMaximumHealthFraction(float Fraction);
     void SetCollisionCooldownSeconds(float Seconds);
+    // Multiplies every part's maximum durability and restores current health to the new maximum.
+    // Used by endurance fixtures that must keep the combat load alive for the whole sample window.
+    void ScaleDurability(float Factor);
     void SetEnabled(int32 PartIndex, bool bEnabled);
     void ProtectFromExplosion(double UntilSeconds);
 

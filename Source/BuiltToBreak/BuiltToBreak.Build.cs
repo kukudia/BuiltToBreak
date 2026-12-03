@@ -9,10 +9,11 @@ public class BuiltToBreak : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "DeveloperSettings" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "Json", "PhysicsCore", "RHI" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "BTBAudio", "Json", "PhysicsCore", "RHI" });
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/Finch.design.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/HeavyFinch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Config/DesignParts.json", StagedFileType.NonUFS);
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{

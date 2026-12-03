@@ -5,9 +5,11 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "Flight/ThrustModel.h"
 #include "Misc/Paths.h"
 #include "Power/PowerNetwork.h"
+#include "Sim/BTBFragment.h"
 #include "Sim/BTBHullBody.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
@@ -81,6 +83,22 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
     {
         return false;
     }
+    if (!BTB::Design::FBlockGraph::Build(Design, Catalog, Graph, OutError))
+    {
+        return false;
+    }
+    bPartAlive.Init(true, Body.Parts.Num());
+    LastDestroyedPartCount = 0;
+    TurretMountsLocal.Reset();
+    TurretPartIndices.Reset();
+    for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
+    {
+        if (Design.Parts[PartIndex].bTurret)
+        {
+            TurretMountsLocal.Add(Design.Parts[PartIndex].LocalTransform.GetLocation());
+            TurretPartIndices.Add(PartIndex);
+        }
+    }
 
     if (!Hull)
     {
@@ -112,8 +130,12 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
         return false;
     }
     Hull->SetMassOverrideInKg(NAME_None, Body.MassKg, true);
+    Hull->OnComponentHit.AddDynamic(this, &ABTBVehicle::HandleHullHit);
     TargetHeightCm = Hull->GetComponentLocation().Z;
     Damage.Initialize(Body);
+    ContactResolver.Reset();
+    bPreviousHoverButton = bHoverRequested;
+    bPreviousFireButton = false;
     if (!RegisterSimulationUnit(OutError))
     {
         Hull->DestroyComponent();
@@ -125,7 +147,7 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
     return true;
 }
 
-bool ABTBVehicle::RegisterSimulationUnit(FString& OutError)
+bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
 {
     UBTBSimulationSubsystem* Sim = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
     if (!Sim)
@@ -133,60 +155,91 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError)
         OutError = TEXT("The world has no simulation subsystem");
         return false;
     }
-    if (Body.HoverControllerPartIndex == INDEX_NONE)
-    {
-        OutError = TEXT("The design has no hover controller");
-        return false;
-    }
     if (!BTB::Power::FPowerNetwork::BuildNodes(Design, Catalog, PowerNodes, OutError))
     {
         return false;
     }
 
-    int32 ControllerNode = INDEX_NONE;
-    for (int32 Index = 0; Index < PowerNodes.Num(); ++Index)
+    // Fracture rebuilds the binding arrays from the still-alive parts. Old node indices are stable
+    // source indices; the new unit uses compact indices in the filtered array.
+    TArray<BTB::Power::FPowerNode> AllNodes;
+    AllNodes = PowerNodes;
+    PowerNodes.Reset();
+    TMap<int32, int32> NodeRemap;
+    NodeRemap.Reserve(AllNodes.Num());
+    for (int32 OldIndex = 0; OldIndex < AllNodes.Num(); ++OldIndex)
     {
-        if (PowerNodes[Index].PartIndex == Body.HoverControllerPartIndex)
+        const int32 PartIndex = AllNodes[OldIndex].PartIndex;
+        if (!bPartAlive.IsValidIndex(PartIndex) || !bPartAlive[PartIndex])
         {
-            ControllerNode = Index;
-            break;
+            continue;
         }
+        NodeRemap.Add(OldIndex, PowerNodes.Num());
+        PowerNodes.Add(AllNodes[OldIndex]);
     }
-    if (ControllerNode == INDEX_NONE)
+
+    const bool bHasHoverController = Body.HoverControllerPartIndex != INDEX_NONE &&
+        bPartAlive.IsValidIndex(Body.HoverControllerPartIndex) && bPartAlive[Body.HoverControllerPartIndex];
+    if (!bHasHoverController && !bAllowNoHover)
     {
-        OutError = TEXT("The hover controller part has no power node");
+        OutError = TEXT("The design has no live hover controller");
         return false;
     }
 
-    const BTB::Design::FDesignPartDefinition* Controller = Catalog.FindByPredicate(
-        [this](const BTB::Design::FDesignPartDefinition& Entry)
-        {
-            return Entry.Id.Equals(Design.Parts[Body.HoverControllerPartIndex].TypeId, ESearchCase::CaseSensitive);
-        });
-    if (!Controller || !Controller->Hover.IsSet())
+    int32 ControllerNode = INDEX_NONE;
+    if (bHasHoverController)
     {
-        OutError = TEXT("The hover controller part has no hover settings");
-        return false;
+        for (int32 Index = 0; Index < PowerNodes.Num(); ++Index)
+        {
+            if (PowerNodes[Index].PartIndex == Body.HoverControllerPartIndex)
+            {
+                ControllerNode = Index;
+                break;
+            }
+        }
+        if (ControllerNode == INDEX_NONE)
+        {
+            OutError = TEXT("The hover controller part has no power node");
+            return false;
+        }
     }
-    const BTB::Design::FDesignHoverDefinition& Hover = Controller->Hover.GetValue();
+
     BTB::Sim::FHoverSettings Settings;
-    // The source scales the height gain by the current mass, so the fixed body mass is used here.
-    Settings.HeightP = SourceHeightPPerKilogram * Body.MassKg;
-    Settings.HeightI = Hover.HeightI;
-    Settings.HeightD = Hover.HeightD;
-    Settings.HeightToleranceCm = Hover.ToleranceCm;
-    Settings.GravityCompensation = Hover.GravityCompensation;
-    Settings.MaximumTiltCos = FMath::Cos(FMath::DegreesToRadians(Hover.MaxTiltDeg));
-    Settings.TiltP = Hover.TiltP * ForceUnitsPerNewton;
-    Settings.TiltD = Hover.TiltD * ForceUnitsPerNewton;
-    Settings.RotationSmoothing = Hover.RotationSmoothing;
-    Settings.HeadingResponse = Hover.HeadingResponse;
+    if (bHasHoverController)
+    {
+        const BTB::Design::FDesignPartDefinition* Controller = Catalog.FindByPredicate(
+            [this](const BTB::Design::FDesignPartDefinition& Entry)
+            {
+                return Entry.Id.Equals(Design.Parts[Body.HoverControllerPartIndex].TypeId, ESearchCase::CaseSensitive);
+            });
+        if (!Controller || !Controller->Hover.IsSet())
+        {
+            OutError = TEXT("The hover controller part has no hover settings");
+            return false;
+        }
+        const BTB::Design::FDesignHoverDefinition& Hover = Controller->Hover.GetValue();
+        // The source scales the height gain by the current mass, so the fixed body mass is used here.
+        Settings.HeightP = SourceHeightPPerKilogram * Body.MassKg;
+        Settings.HeightI = Hover.HeightI;
+        Settings.HeightD = Hover.HeightD;
+        Settings.HeightToleranceCm = Hover.ToleranceCm;
+        Settings.GravityCompensation = Hover.GravityCompensation;
+        Settings.MaximumTiltCos = FMath::Cos(FMath::DegreesToRadians(Hover.MaxTiltDeg));
+        Settings.TiltP = Hover.TiltP * ForceUnitsPerNewton;
+        Settings.TiltD = Hover.TiltD * ForceUnitsPerNewton;
+        Settings.RotationSmoothing = Hover.RotationSmoothing;
+        Settings.HeadingResponse = Hover.HeadingResponse;
+    }
 
     HoverThrusters.Reset();
     HoverThrusterPartIndices.Reset();
     PropulsionMounts.Reset();
     for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
     {
+        if (!bPartAlive.IsValidIndex(PartIndex) || !bPartAlive[PartIndex])
+        {
+            continue;
+        }
         const BTB::Design::FDesignPartDefinition* Definition = Catalog.FindByPredicate(
             [this, PartIndex](const BTB::Design::FDesignPartDefinition& Entry)
             {
@@ -197,39 +250,43 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError)
             continue;
         }
         const BTB::Design::FDesignThrustDefinition& Thrust = Definition->Thrust.GetValue();
-        int32 NodeIndex = INDEX_NONE;
-        for (int32 Index = 0; Index < PowerNodes.Num(); ++Index)
+        int32 OldNodeIndex = INDEX_NONE;
+        for (int32 Index = 0; Index < AllNodes.Num(); ++Index)
         {
-            if (PowerNodes[Index].PartIndex == PartIndex)
+            if (AllNodes[Index].PartIndex == PartIndex)
             {
-                NodeIndex = Index;
+                OldNodeIndex = Index;
                 break;
             }
         }
-        if (NodeIndex == INDEX_NONE)
+        const int32* Remapped = NodeRemap.Find(OldNodeIndex);
+        if (OldNodeIndex == INDEX_NONE || !Remapped)
         {
-            OutError = FString::Printf(TEXT("Thruster %s has no power node"), *Design.Parts[PartIndex].Id);
-            return false;
+            // A destroyed thruster also loses its power node; nothing remains to bind.
+            continue;
         }
         const FVector MountCm = Design.Parts[PartIndex].LocalTransform.GetLocation();
-        if (Thrust.Kind == BTB::Flight::EThrusterKind::Hover)
+        if (Thrust.Kind == BTB::Flight::EThrusterKind::Hover && bHasHoverController)
         {
-            HoverThrusters.Add({NodeIndex, MountCm, Thrust.MaxThrustN * ForceUnitsPerNewton,
+            HoverThrusters.Add({*Remapped, MountCm, Thrust.MaxThrustN * ForceUnitsPerNewton,
                 Thrust.MaxThrustChangeRateNPerSec * ForceUnitsPerNewton});
             HoverThrusterPartIndices.Add(PartIndex);
         }
         else if (Thrust.Kind == BTB::Flight::EThrusterKind::Universal)
         {
             FPropulsionMount& Mount = PropulsionMounts.AddDefaulted_GetRef();
-            Mount.PowerNodeIndex = NodeIndex;
+            Mount.PowerNodeIndex = *Remapped;
             Mount.LocalPositionCm = MountCm;
             Mount.MaxForceKgCmPerSec2 = Thrust.MaxThrustN * ForceUnitsPerNewton;
         }
     }
-    if (HoverThrusters.IsEmpty())
+
+    if (PowerNodes.IsEmpty())
     {
-        OutError = TEXT("The design has no hover thrusters");
-        return false;
+        // Nothing remains that the simulation can drive. The caller keeps the actor for visuals.
+        Unit = {};
+        bInitialized = true;
+        return true;
     }
 
     Unit = Sim->RegisterUnit(PowerNodes, ControllerNode, HoverThrusters, Settings, Hull);
@@ -339,6 +396,380 @@ FVector ABTBVehicle::GetCockpitLocation() const
         : GetActorLocation();
 }
 
+void ABTBVehicle::ApplyInputFrame(const BTB::Input::FInputFrame& Frame, float InViewYawDegrees)
+{
+    InputFrame = Frame;
+    ViewYawDegrees = InViewYawDegrees;
+    bHasInputFrame = true;
+
+    // Hover is an edge-triggered toggle carried inside the same frame as movement.
+    const bool bHoverButton = Frame.HasButton(BTB::Input::EInputButton::Hover);
+    if (bHoverButton && !bPreviousHoverButton)
+    {
+        bHoverRequested = !bHoverRequested;
+    }
+    bPreviousHoverButton = bHoverButton;
+
+    const bool bFireButton = Frame.HasButton(BTB::Input::EInputButton::Fire);
+    if (bFireButton && !bPreviousFireButton)
+    {
+        bFirePressed = true;
+    }
+    bPreviousFireButton = bFireButton;
+
+    FVector Move(Frame.GetMoveAxis().X, Frame.GetMoveAxis().Y, 0.0);
+    if (Move.SizeSquared() > 1.0)
+    {
+        Move.Normalize();
+    }
+    const float ThrottleScale = Frame.Throttle > 0 ? 0.25f + 0.75f * Frame.GetThrottle01() : 1.0f;
+    const float Speed = MaxMoveSpeedCmPerSec * ThrottleScale *
+        (Frame.HasButton(BTB::Input::EInputButton::Boost) ? BoostMultiplier : 1.0f);
+    SetReferenceVelocityCmPerSec(FRotator(0.0f, ViewYawDegrees, 0.0f).RotateVector(Move * Speed));
+    SetLiftHeld(Frame.HasButton(BTB::Input::EInputButton::LiftUp),
+        Frame.HasButton(BTB::Input::EInputButton::LiftDown));
+    bBrakeRequested = Frame.HasButton(BTB::Input::EInputButton::Brake);
+}
+
+bool ABTBVehicle::ConsumeFirePressed()
+{
+    const bool bPressed = bFirePressed;
+    bFirePressed = false;
+    return bPressed;
+}
+
+bool ABTBVehicle::IsPartAlive(int32 PartIndex) const
+{
+    return bPartAlive.IsValidIndex(PartIndex) && bPartAlive[PartIndex];
+}
+
+int32 ABTBVehicle::GetRetainedPartCount() const
+{
+    int32 Count = 0;
+    for (const bool bAlive : bPartAlive)
+    {
+        Count += bAlive ? 1 : 0;
+    }
+    return Count;
+}
+
+TArray<FVector> ABTBVehicle::GetAliveTurretWorldLocations() const
+{
+    TArray<FVector> Locations;
+    const FTransform Pose = GetActorTransform();
+    for (int32 Index = 0; Index < TurretMountsLocal.Num(); ++Index)
+    {
+        if (!IsPartAlive(TurretPartIndices[Index]))
+        {
+            continue;
+        }
+        Locations.Add(Pose.TransformPosition(TurretMountsLocal[Index]));
+    }
+    return Locations;
+}
+
+int32 ABTBVehicle::ResolvePartAtWorldLocation(const FVector& WorldLocation) const
+{
+    int32 ClosestPart = INDEX_NONE;
+    double ClosestDistanceSquared = TNumericLimits<double>::Max();
+    const FTransform HullTransform = Hull->GetComponentTransform();
+    for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
+    {
+        if (!IsPartAlive(Part.PartIndex))
+        {
+            continue;
+        }
+        const FVector PartCenter = HullTransform.TransformPosition(Part.Box.CenterCm);
+        const double DistanceSquared = FVector::DistSquared(WorldLocation, PartCenter);
+        if (DistanceSquared < ClosestDistanceSquared)
+        {
+            ClosestDistanceSquared = DistanceSquared;
+            ClosestPart = Part.PartIndex;
+        }
+    }
+    return ClosestPart;
+}
+
+void ABTBVehicle::HandleHullHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+    UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
+{
+    ++HitEventCount;
+    if (!bInitialized || !Hull || !OtherComponent)
+    {
+        return;
+    }
+    FVector OtherVelocity = FVector::ZeroVector;
+    float OtherMassKg = 0.0f;
+    const bool bOtherStatic = !OtherComponent->IsSimulatingPhysics();
+    if (!bOtherStatic)
+    {
+        OtherVelocity = OtherComponent->GetPhysicsLinearVelocity();
+        OtherMassKg = OtherComponent->GetMass();
+    }
+    RecordContact(Hit.ImpactPoint, OtherVelocity, OtherMassKg, bOtherStatic, NormalImpulse);
+}
+
+bool ABTBVehicle::RecordContact(const FVector& WorldPoint, const FVector& OtherVelocityCmPerSec, float OtherMassKg,
+    bool bOtherStatic, const FVector& NormalImpulseKgCmPerSec)
+{
+    if (!bInitialized || !Hull)
+    {
+        return false;
+    }
+    const int32 PartIndex = ResolvePartAtWorldLocation(WorldPoint);
+    if (PartIndex == INDEX_NONE)
+    {
+        return false;
+    }
+
+    BTB::Combat::FContactPoint Contact;
+    Contact.Normal = FVector::UpVector;
+    Contact.ImpulseKgCmPerSec = NormalImpulseKgCmPerSec;
+    Contact.PartIndex = PartIndex;
+    const TArray<BTB::Combat::FContactPoint> Contacts = {Contact};
+
+    BTB::Combat::FContactEvent Event;
+    Event.bBodySimulating = Hull->IsSimulatingPhysics();
+    Event.bOtherStatic = bOtherStatic;
+    Event.TimeSeconds = GetWorld()->GetTimeSeconds();
+    Event.BodyMassKg = Hull->GetMass();
+    Event.OtherMassKg = OtherMassKg;
+    Event.RelativeVelocityCmPerSec = Hull->GetPhysicsLinearVelocity() - OtherVelocityCmPerSec;
+    Event.bIsPlayerUnit = bIsPlayerVehicle;
+    Event.Contacts = Contacts;
+
+    TOptional<BTB::Combat::FPlayerImpact> PlayerImpact;
+    ContactResolver.Record(Event, PlayerImpact);
+    if (PlayerImpact.IsSet())
+    {
+        LastImpactEnergyJ = PlayerImpact->EnergyJ;
+    }
+    return true;
+}
+
+bool ABTBVehicle::ApplyContactForTest(const FVector& WorldPoint, const FVector& OtherVelocityCmPerSec,
+    float OtherMassKg, bool bOtherStatic, const FVector& NormalImpulseKgCmPerSec)
+{
+    return RecordContact(WorldPoint, OtherVelocityCmPerSec, OtherMassKg, bOtherStatic, NormalImpulseKgCmPerSec);
+}
+
+BTB::Nav::FNavigationHit ABTBVehicle::QueryNavigationHit(const FVector& WorldDirection, float RangeCm) const
+{
+    BTB::Nav::FNavigationHit Result;
+    if (!bInitialized || !Hull || RangeCm <= 0.0f || WorldDirection.IsNearlyZero())
+    {
+        return Result;
+    }
+    const FVector Origin = Hull->GetComponentLocation();
+    const FBox HullBounds = Body.BoundsCm.TransformBy(Hull->GetComponentTransform());
+    const FVector Extent = HullBounds.GetExtent();
+    const FVector Midpoint = Origin + WorldDirection.GetSafeNormal() * RangeCm * 0.5f;
+
+    TArray<FOverlapResult> Overlaps;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(BTBNavHit), false, this);
+    GetWorld()->OverlapMultiByChannel(Overlaps, Midpoint, FQuat::Identity, ECC_WorldStatic,
+        FCollisionShape::MakeBox(Extent + FVector(RangeCm * 0.5f)), Params);
+
+    TArray<BTB::Nav::FNavigationObstacle> Obstacles;
+    TSet<const UPrimitiveComponent*> Seen;
+    for (const FOverlapResult& Overlap : Overlaps)
+    {
+        const UPrimitiveComponent* Component = Overlap.GetComponent();
+        if (!Component || Component == Hull || Seen.Contains(Component))
+        {
+            continue;
+        }
+        Seen.Add(Component);
+        BTB::Nav::FNavigationObstacle& Obstacle = Obstacles.AddDefaulted_GetRef();
+        Obstacle.Id = static_cast<int32>(Component->GetUniqueID());
+        Obstacle.BoundsCm = Component->Bounds.GetBox();
+    }
+    return BTB::Nav::FNavigationQuery::SweepHull(HullBounds, WorldDirection, RangeCm, Obstacles, 64);
+}
+
+BTB::Nav::FNavigationEscape ABTBVehicle::QueryNavigationEscape(float ClearanceCm) const
+{
+    BTB::Nav::FNavigationEscape Result;
+    if (!bInitialized || !Hull)
+    {
+        return Result;
+    }
+    const FBox HullBounds = Body.BoundsCm.TransformBy(Hull->GetComponentTransform());
+    TArray<FOverlapResult> Overlaps;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(BTBNavEscape), false, this);
+    GetWorld()->OverlapMultiByChannel(Overlaps, HullBounds.GetCenter(), FQuat::Identity, ECC_WorldStatic,
+        FCollisionShape::MakeBox(HullBounds.GetExtent() + FVector(ClearanceCm)), Params);
+
+    TArray<BTB::Nav::FNavigationObstacle> Obstacles;
+    TSet<const UPrimitiveComponent*> Seen;
+    for (const FOverlapResult& Overlap : Overlaps)
+    {
+        const UPrimitiveComponent* Component = Overlap.GetComponent();
+        if (!Component || Component == Hull || Seen.Contains(Component))
+        {
+            continue;
+        }
+        Seen.Add(Component);
+        BTB::Nav::FNavigationObstacle& Obstacle = Obstacles.AddDefaulted_GetRef();
+        Obstacle.Id = static_cast<int32>(Component->GetUniqueID());
+        Obstacle.BoundsCm = Component->Bounds.GetBox();
+    }
+    return BTB::Nav::FNavigationQuery::ComputeEscape(HullBounds, Obstacles, ClearanceCm, 64);
+}
+
+void ABTBVehicle::FlushPendingContactDamage()
+{
+    if (!ContactResolver.HasPendingDamage())
+    {
+        return;
+    }
+    ContactResolver.Flush(Damage, GetWorld()->GetTimeSeconds());
+    if (bEnableFracture)
+    {
+        FractureDestroyedParts();
+    }
+}
+
+void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
+{
+    VisualParts->ClearInstances();
+    for (const int32 PartIndex : PartIndices)
+    {
+        if (!Body.Parts.IsValidIndex(PartIndex))
+        {
+            continue;
+        }
+        const BTB::Assembly::FPartPhysics& Part = Body.Parts[PartIndex];
+        const FTransform PartTransform(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
+        VisualParts->AddInstance(PartTransform, false);
+    }
+}
+
+void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
+{
+    bPartAlive.Init(false, Body.Parts.Num());
+    for (const int32 PartIndex : PartIndices)
+    {
+        if (bPartAlive.IsValidIndex(PartIndex))
+        {
+            bPartAlive[PartIndex] = true;
+        }
+    }
+}
+
+bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
+{
+    if (!Hull)
+    {
+        return false;
+    }
+    if (PartIndices.IsEmpty())
+    {
+        RebuildAliveMask({});
+        VisualParts->ClearInstances();
+        Hull->SetSimulatePhysics(false);
+        if (Unit.Slot != INDEX_NONE)
+        {
+            if (UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>())
+            {
+                Sim->ReleaseUnit(Unit);
+            }
+            Unit = {};
+        }
+        bInitialized = true;
+        return true;
+    }
+
+    const FVector LinearVelocity = Hull->GetPhysicsLinearVelocity();
+    const FVector AngularVelocity = Hull->GetPhysicsAngularVelocityInRadians();
+    FString Error;
+    if (!Hull->InitializeSubset(Body, PartIndices, Error))
+    {
+        UE_LOG(LogTemp, Error, TEXT("BTBVehicle could not rebuild the retained hull: %s"), *Error);
+        return false;
+    }
+    Hull->SetSimulatePhysics(true);
+    Hull->SetPhysicsLinearVelocity(LinearVelocity);
+    Hull->SetPhysicsAngularVelocityInRadians(AngularVelocity, false);
+    RebuildVisuals(PartIndices);
+    RebuildAliveMask(PartIndices);
+
+    if (UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>())
+    {
+        if (Unit.Slot != INDEX_NONE)
+        {
+            Sim->ReleaseUnit(Unit);
+            Unit = {};
+        }
+    }
+    if (!RegisterSimulationUnit(Error, true))
+    {
+        UE_LOG(LogTemp, Error, TEXT("BTBVehicle could not re-register the retained unit: %s"), *Error);
+        return false;
+    }
+    bInitialized = true;
+    return true;
+}
+
+bool ABTBVehicle::FractureDestroyedParts()
+{
+    if (!bEnableFracture || !bInitialized || !Hull)
+    {
+        return false;
+    }
+    TArray<int32> Destroyed;
+    Damage.CollectDestroyed(Destroyed);
+    if (Destroyed.Num() <= LastDestroyedPartCount)
+    {
+        return false;
+    }
+    LastDestroyedPartCount = Destroyed.Num();
+
+    BTB::Assembly::FFracturePlan Plan;
+    FString Error;
+    if (!BTB::Assembly::FFracturePlan::Plan(Body, Graph, Destroyed, Plan, Error))
+    {
+        UE_LOG(LogTemp, Error, TEXT("BTBVehicle fracture plan failed: %s"), *Error);
+        return false;
+    }
+
+    const FTransform SourcePose = GetActorTransform();
+    const FVector LinearVelocity = Hull->GetPhysicsLinearVelocity();
+    const FVector AngularVelocity = Hull->GetPhysicsAngularVelocityInRadians();
+    const FVector WorldCenterOfMass = SourcePose.TransformPosition(Body.CenterOfMassCm);
+
+    for (const BTB::Assembly::FFragmentPlan& Fragment : Plan.Fragments)
+    {
+        BTB::Assembly::FShipBody FragmentBody;
+        if (!BTB::Assembly::FShipBody::Subset(Body, Fragment.PartIndices, FragmentBody, Error))
+        {
+            UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment body failed: %s"), *Error);
+            continue;
+        }
+        const FVector FragmentCenter = SourcePose.TransformPosition(Fragment.CenterOfMassCm);
+        const FVector FragmentVelocity = LinearVelocity +
+            FVector::CrossProduct(AngularVelocity, FragmentCenter - WorldCenterOfMass);
+
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        ABTBFragment* Spawned = GetWorld()->SpawnActor<ABTBFragment>(ABTBFragment::StaticClass(), SourcePose, Params);
+        if (!Spawned)
+        {
+            continue;
+        }
+        if (!Spawned->InitializeFragment(FragmentBody, SourcePose, FragmentVelocity, AngularVelocity, Error))
+        {
+            UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment initialization failed: %s"), *Error);
+            Spawned->Destroy();
+            continue;
+        }
+        Spawned->SetLifeSpan(FragmentLifeSeconds);
+        SpawnedFragments.Add(Spawned);
+    }
+
+    return ApplyRetainedParts(Plan.RetainedPartIndices);
+}
+
 void ABTBVehicle::SetCameraYaw(float Degrees)
 {
     CameraBoom->SetWorldRotation(FRotator(-8.0f, Degrees, 0.0f));
@@ -422,6 +853,7 @@ void ABTBVehicle::Tick(float DeltaSeconds)
     {
         return;
     }
+    FlushPendingContactDamage();
     SubmitSimulationInput();
     UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
     if (!Sim)

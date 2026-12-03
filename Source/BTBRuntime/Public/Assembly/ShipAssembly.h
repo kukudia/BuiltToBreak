@@ -54,6 +54,11 @@ struct BTBRUNTIME_API FShipBody
     // Fails without publishing when a part, its box proxy, or the cockpit reference is invalid.
     static bool Build(const Design::FDesignDocument& Design, const Design::FDesignCatalog& Catalog, FShipBody& Out,
         FString& OutError);
+
+    // Copies the listed source parts into a standalone body with zero-based PartIndex values, recomputing
+    // mass, center of mass, inertia and bounds. Used for detached fragments.
+    static bool Subset(const FShipBody& Source, TConstArrayView<int32> PartIndices, FShipBody& Out,
+        FString& OutError);
 };
 
 // One connected group that leaves the retained body. CenterOfMass is local to the source unit.

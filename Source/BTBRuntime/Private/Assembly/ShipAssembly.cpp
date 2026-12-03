@@ -204,6 +204,59 @@ bool FShipBody::Build(const Design::FDesignDocument& Design, const Design::FDesi
     return true;
 }
 
+bool FShipBody::Subset(const FShipBody& Source, TConstArrayView<int32> PartIndices, FShipBody& Out,
+    FString& OutError)
+{
+    if (PartIndices.IsEmpty())
+    {
+        OutError = TEXT("Cannot build a fragment from zero parts");
+        return false;
+    }
+
+    FShipBody Candidate;
+    Candidate.Parts.Reserve(PartIndices.Num());
+    FVector WeightedCenter = FVector::ZeroVector;
+    double TotalMass = 0.0;
+    for (int32 NewIndex = 0; NewIndex < PartIndices.Num(); ++NewIndex)
+    {
+        const int32 SourceIndex = PartIndices[NewIndex];
+        if (!Source.Parts.IsValidIndex(SourceIndex))
+        {
+            OutError = FString::Printf(TEXT("Subset part index %d is outside the source body"), SourceIndex);
+            return false;
+        }
+        FPartPhysics Part = Source.Parts[SourceIndex];
+        Part.PartIndex = NewIndex;
+        if (Part.bCockpit)
+        {
+            Candidate.CockpitPartIndex = NewIndex;
+        }
+        if (Source.HoverControllerPartIndex == SourceIndex)
+        {
+            Candidate.HoverControllerPartIndex = NewIndex;
+        }
+        TotalMass += Part.MassKg;
+        WeightedCenter += Part.Box.CenterCm * Part.MassKg;
+        AddBoxBounds(Candidate.BoundsCm, Part.Box);
+        Candidate.Parts.Add(Part);
+    }
+
+    if (TotalMass <= MinimumMassKg)
+    {
+        OutError = TEXT("A fragment must have positive mass");
+        return false;
+    }
+    Candidate.MassKg = static_cast<float>(TotalMass);
+    Candidate.CenterOfMassCm = WeightedCenter / TotalMass;
+    for (const FPartPhysics& Part : Candidate.Parts)
+    {
+        AddBoxInertia(Candidate.InertiaKgCm2, Part, Candidate.CenterOfMassCm);
+    }
+    Out = MoveTemp(Candidate);
+    OutError.Reset();
+    return true;
+}
+
 bool FFracturePlan::Plan(const FShipBody& Body, const Design::FBlockGraph& Graph,
     TConstArrayView<int32> DestroyedPartIndices, FFracturePlan& Out, FString& OutError)
 {

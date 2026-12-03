@@ -11,8 +11,13 @@
 | [AssetManifest.csv](AssetManifest.csv) | Finch 的 15 个部件引用、尺寸、直接网格来源和导入状态 |
 | [DecisionLog.md](DecisionLog.md) | 本次落实的命名、基准与兼容决策 |
 | [P1-Status.md](P1-Status.md) | P1 出口逐项证据、ParityMatrix 剩余项与阶段边界 |
-| [P2-Status.md](P2-Status.md) | 当前可玩循环证据与 P2 出口差距 |
+| [P2-Status.md](P2-Status.md) | P2 出口逐项证据、完成度与剩余项 |
+| [Tools.md](Tools.md) | P2 工具、基准、demo 的用法与限制 |
+| [P2 验收归档](Results/2026-12-03-p2/index.md) | 20 舰、大舰加载、M10/M11、四项工具、demo 的原始数据 |
+| [HeavyFinch.design.json](Fixtures/HeavyFinch.design.json) | 1,129 部件大舰加载夹具 |
 
 在 UE 仓库根目录运行 `node Tools/Migration/verify-finch.mjs`。提供 Unity 仓库路径可额外执行源提交比对。
+
+验收截图、视频和原始抓帧写入 gitignored 的 `LocalArtifacts/P2/`，不进入仓库；仓库只保留 JSON/CSV 等文本证据与复现脚本。
 
 基准实施、实际数据、资产清权和引擎导入结果按文件内的验收条件登记。阶段状态以实测记录为准。

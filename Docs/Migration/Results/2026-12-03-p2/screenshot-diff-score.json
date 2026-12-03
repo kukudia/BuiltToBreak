@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "tool": "BTBScreenshotDiff",
+  "expected": "LocalArtifacts\\P2\\Acceptance\\P2-Menu.png",
+  "actual": "LocalArtifacts\\P2\\Acceptance\\P2-Menu-copy.png",
+  "width": 1280,
+  "height": 720,
+  "changedPixels": 0,
+  "totalPixels": 921600,
+  "changedFraction": 0.0,
+  "meanAbsError": 0.0,
+  "maxAbsError": 0,
+  "psnr": 99.0,
+  "thresholds": {
+    "pixelThreshold": 8,
+    "maxChangedFraction": 0.01,
+    "maxMeanAbsError": 2.0
+  },
+  "diffImage": "LocalArtifacts\\P2\\ScreenshotDiff\\diff.png",
+  "passed": true
+}

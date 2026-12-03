@@ -3,44 +3,122 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Gameplay/BTBPlayableGameMode.h"
+#include "Gameplay/BTBPlayablePlayerController.h"
+#include "Camera/CameraActor.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
 #include "Sim/BTBVehicle.h"
 #include "TimerManager.h"
+#include "UI/BTBHudViewModel.h"
+#include "UnrealClient.h"
+
+namespace
+{
+void CaptureCheckpoint(const TCHAR* Name)
+{
+    if (FParse::Param(FCommandLine::Get(), TEXT("BTBTrialCapture")))
+    {
+        const FString Directory = FPaths::ProjectDir() / TEXT("LocalArtifacts/P2/Trial");
+        IFileManager::Get().MakeDirectory(*Directory, true);
+        FScreenshotRequest::RequestScreenshot(Directory / (FString(Name) + TEXT(".png")), true, false);
+    }
+}
+}
 
 void RunTrialSmoke(ABTBPlayableGameMode& Mode)
 {
     FTimerHandle Timer;
     Mode.GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(&Mode,
-        [&Mode, Stage = 0, Ticks = 0]() mutable
+        [&Mode, Stage = 0, Ticks = 0, PauseTicks = 0, bPausedBetweenWaves = false]() mutable
         {
             ++Ticks;
             ABTBVehicle* Player = Mode.GetPlayerVehicle();
-            if (Stage == 0 && Player && Mode.IsMissionComplete())
+            const auto* Controller = Cast<ABTBPlayablePlayerController>(Mode.GetWorld()->GetFirstPlayerController());
+            const auto* Hud = Controller ? Controller->GetHudViewModel() : nullptr;
+            const auto Fail = [](const TCHAR* Reason)
             {
-                Mode.RestartMission();
-                Player = Mode.GetPlayerVehicle();
-                if (!Player || !Mode.GetTargetVehicle() || Mode.GetTargetsDestroyed() != 0)
+                UE_LOG(LogTemp, Error, TEXT("BTBTrialSmoke: %s"), Reason);
+                FPlatformMisc::RequestExitWithStatus(false, 1);
+            };
+            const auto Restarted = [&Mode, Controller]()
+            {
+                return IsValid(Mode.GetPlayerVehicle()) && IsValid(Mode.GetTargetVehicle()) && Controller &&
+                    Controller->GetViewTarget() == Mode.GetPlayerVehicle() &&
+                    Mode.GetTargetsDestroyed() == 0 && Mode.GetFlow() == EBTBGameFlow::Playing;
+            };
+            if (Stage == 0 && Ticks == 1)
+            {
+                CaptureCheckpoint(TEXT("Gameplay"));
+            }
+            if (Stage == 0 && Mode.IsMenuOpen())
+            {
+                if (IsValid(Mode.GetTargetVehicle()))
                 {
-                    UE_LOG(LogTemp, Error, TEXT("BTBTrialSmoke: win restart did not reset the mission"));
-                    FPlatformMisc::RequestExitWithStatus(false, 1);
+                    Fail(TEXT("a target spawned while its timer was paused"));
+                }
+                else if (++PauseTicks >= 5)
+                {
+                    Mode.ResumeMission();
+                }
+                return;
+            }
+            if (Stage == 0 && Mode.GetFlow() == EBTBGameFlow::Won)
+            {
+                if (!bPausedBetweenWaves || !Hud || !Hud->GetSnapshot().bMissionComplete)
+                {
+                    Fail(TEXT("missed the wave pause or victory HUD"));
+                    return;
+                }
+                CaptureCheckpoint(TEXT("Victory"));
+                Mode.OpenMenu();
+                Mode.ResumeMission();
+                if (Mode.GetFlow() != EBTBGameFlow::Won)
+                {
+                    Fail(TEXT("victory changed after opening the menu"));
+                    return;
                 }
                 Stage = 1;
-                Ticks = 0;
             }
-            else if (Stage == 1 && !Player)
+            else if (Stage == 1)
             {
                 Mode.RestartMission();
-                const bool bRestarted = Mode.GetPlayerVehicle() && Mode.GetTargetVehicle()
-                    && Mode.GetTargetsDestroyed() == 0;
-                if (bRestarted)
+                if (!Restarted())
                 {
-                    UE_LOG(LogTemp, Display, TEXT("BTBTrialSmoke: PASS win, restart, loss, restart"));
+                    Fail(TEXT("win restart did not reset the mission and camera"));
+                    return;
                 }
-                else
+                Stage = 2;
+                Ticks = 0;
+            }
+            else if (Stage == 2 && Mode.GetFlow() == EBTBGameFlow::Lost)
+            {
+                if (Player || !Hud || !Hud->GetSnapshot().bCockpitDestroyed || Hud->GetSnapshot().bHasTarget ||
+                    !Controller || !Cast<ACameraActor>(Controller->GetViewTarget()))
                 {
-                    UE_LOG(LogTemp, Error, TEXT("BTBTrialSmoke: loss restart did not reset the mission"));
+                    Fail(TEXT("defeat did not keep a result camera and clear the target HUD"));
+                    return;
                 }
-                FPlatformMisc::RequestExitWithStatus(false, bRestarted ? 0 : 1);
+                CaptureCheckpoint(TEXT("Defeat"));
+                Mode.OpenMenu();
+                Mode.ResumeMission();
+                if (Mode.GetFlow() != EBTBGameFlow::Lost)
+                {
+                    Fail(TEXT("defeat changed after opening the menu"));
+                    return;
+                }
+                Stage = 3;
+            }
+            else if (Stage == 3)
+            {
+                Mode.RestartMission();
+                if (!Restarted())
+                {
+                    Fail(TEXT("loss restart did not reset the mission and camera"));
+                    return;
+                }
+                UE_LOG(LogTemp, Display, TEXT("BTBTrialSmoke: PASS pause between waves, win, restart, loss, restart"));
+                FPlatformMisc::RequestExitWithStatus(false, 0);
             }
             else if ((Stage == 0 && (!Player || Ticks > 80)) || Ticks > 240)
             {
@@ -58,6 +136,11 @@ void RunTrialSmoke(ABTBPlayableGameMode& Mode)
             else if (Stage == 0)
             {
                 Mode.FirePlayerShot();
+                if (!bPausedBetweenWaves && Mode.GetTargetsDestroyed() == 1 && !Mode.GetTargetVehicle())
+                {
+                    Mode.OpenMenu();
+                    bPausedBetweenWaves = true;
+                }
             }
         }), 0.35f, true);
 }

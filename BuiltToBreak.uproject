@@ -10,6 +10,11 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "BTBAudio",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "BuiltToBreak",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"

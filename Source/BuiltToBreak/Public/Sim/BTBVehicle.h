@@ -8,11 +8,15 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Design/DesignStore.h"
+#include "Design/DesignTopology.h"
 #include "Flight/PropulsionControl.h"
 #include "GameFramework/Actor.h"
+#include "Input/InputFrame.h"
+#include "Navigation/NavigationQuery.h"
 #include "Sim/BTBSimulationSubsystem.h"
 #include "BTBVehicle.generated.h"
 
+class ABTBFragment;
 class UBTBHullBody;
 
 UCLASS()
@@ -48,13 +52,40 @@ public:
     }
     void SetBrakeRequested(bool bRequested) { bBrakeRequested = bRequested; }
 
+    // Unified input entry used by both the player controller and the fleet AI. The frame is the only
+    // command source for movement, lift, brake and the hover edge; ViewYaw orients forward/strafe.
+    void ApplyInputFrame(const BTB::Input::FInputFrame& Frame, float ViewYawDegrees);
+    bool HasInputFrame() const { return bHasInputFrame; }
+    bool ConsumeFirePressed();
+    float GetViewYawDegrees() const { return ViewYawDegrees; }
+
+    // Runtime fracture: removes destroyed parts, spawns detached fragments and re-registers the retained
+    // unit's power and hover bindings. Returns true when the hull topology changed.
+    bool FractureDestroyedParts();
+    bool IsPartAlive(int32 PartIndex) const;
+    int32 GetRetainedPartCount() const;
+    int32 GetFragmentCount() const { return SpawnedFragments.Num(); }
+    const TArray<TObjectPtr<ABTBFragment>>& GetSpawnedFragments() const { return SpawnedFragments; }
+    float GetLastImpactEnergyJ() const { return LastImpactEnergyJ; }
+    int32 GetHitEventCount() const { return HitEventCount; }
+    // Test/debug entry that runs the same part mapping and damage path as a Chaos hit event.
+    bool ApplyContactForTest(const FVector& WorldPoint, const FVector& OtherVelocityCmPerSec, float OtherMassKg,
+        bool bOtherStatic, const FVector& NormalImpulseKgCmPerSec);
+
+    // World adapter for the pure C02 query: gathers blocking component AABBs and asks the core kernel.
+    BTB::Nav::FNavigationHit QueryNavigationHit(const FVector& WorldDirection, float RangeCm) const;
+    BTB::Nav::FNavigationEscape QueryNavigationEscape(float ClearanceCm = 50.0f) const;
+
     // True while the hover controller load has power and the request is on.
     bool IsHoverPowered() const;
 
     const BTB::Assembly::FShipBody& GetAssembly() const { return Body; }
+    const BTB::Design::FBlockGraph& GetGraph() const { return Graph; }
     UBTBHullBody* GetHull() const { return Hull; }
     BTB::Sim::FUnitHandle GetUnit() const { return Unit; }
     const TArray<BTB::Power::FPowerNode>& GetPowerNodes() const { return PowerNodes; }
+    const TArray<FVector>& GetTurretMountsLocal() const { return TurretMountsLocal; }
+    TArray<FVector> GetAliveTurretWorldLocations() const;
     bool SetPowerNodeEnabled(int32 NodeIndex, bool bEnabled);
     bool ApplyWeaponHit(const FVector& WorldHit, float Damage, double TimeSeconds);
     bool IsCockpitDestroyed() const;
@@ -80,6 +111,22 @@ public:
     UPROPERTY(EditAnywhere, Category = "Flight")
     float ThrottleResponsePerSecond = 6.0f;
 
+    UPROPERTY(EditAnywhere, Category = "Flight")
+    float MaxMoveSpeedCmPerSec = 800.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Flight")
+    float BoostMultiplier = 1.5f;
+
+    // Damage-driven fracture can be disabled for benchmarks that must keep the hull intact.
+    UPROPERTY(EditAnywhere, Category = "Combat")
+    bool bEnableFracture = true;
+
+    UPROPERTY(EditAnywhere, Category = "Combat")
+    float FragmentLifeSeconds = 30.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Combat")
+    bool bIsPlayerVehicle = false;
+
     virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -88,10 +135,21 @@ protected:
 
 private:
     bool BuildAssemblies(const FString& DesignPath, const FString& CatalogPath, FString& OutError);
-    bool RegisterSimulationUnit(FString& OutError);
+    bool RegisterSimulationUnit(FString& OutError, bool bAllowNoHover = false);
     void SubmitSimulationInput();
     void StepPropulsion();
     void ApplyThrusterForce(const FVector& WorldForce, const FVector& LocalPositionCm);
+    void RebuildVisuals(TConstArrayView<int32> PartIndices);
+    bool ApplyRetainedParts(TConstArrayView<int32> PartIndices);
+    int32 ResolvePartAtWorldLocation(const FVector& WorldLocation) const;
+    void FlushPendingContactDamage();
+    void RebuildAliveMask(TConstArrayView<int32> PartIndices);
+
+    UFUNCTION()
+    void HandleHullHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent,
+        FVector NormalImpulse, const FHitResult& Hit);
+    bool RecordContact(const FVector& WorldPoint, const FVector& OtherVelocityCmPerSec, float OtherMassKg,
+        bool bOtherStatic, const FVector& NormalImpulseKgCmPerSec);
 
     UPROPERTY()
     TObjectPtr<UBTBHullBody> Hull;
@@ -107,14 +165,30 @@ private:
 
     BTB::Design::FDesignCatalog Catalog;
     BTB::Design::FDesignDocument Design;
+    BTB::Design::FBlockGraph Graph;
     BTB::Assembly::FShipBody Body;
     BTB::Combat::FDamageModel Damage;
+    BTB::Combat::FContactDamageResolver ContactResolver;
     BTB::Flight::FPropulsionControl Propulsion;
     BTB::Flight::FPropulsionCommand PropulsionCommand;
     BTB::Sim::FUnitHandle Unit;
+    TArray<bool> bPartAlive;
+    TArray<TObjectPtr<ABTBFragment>> SpawnedFragments;
+    int32 LastDestroyedPartCount = 0;
+    float LastImpactEnergyJ = 0.0f;
+    int32 HitEventCount = 0;
+
+    BTB::Input::FInputFrame InputFrame;
+    float ViewYawDegrees = 0.0f;
+    bool bHasInputFrame = false;
+    bool bFirePressed = false;
+    bool bPreviousFireButton = false;
+    bool bPreviousHoverButton = true;
 
     // Powers nodes and thruster mounts stay fixed for this registration, mirroring the subsystem contract.
     TArray<BTB::Power::FPowerNode> PowerNodes;
+    TArray<FVector> TurretMountsLocal;
+    TArray<int32> TurretPartIndices;
     TArray<BTB::Sim::FHoverThrusterBinding> HoverThrusters;
     TArray<int32> HoverThrusterPartIndices;
     // Every universal thruster's mount and maximum force in UE units.

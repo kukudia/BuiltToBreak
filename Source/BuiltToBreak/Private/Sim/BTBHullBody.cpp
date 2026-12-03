@@ -18,26 +18,68 @@ UBTBHullBody::UBTBHullBody()
 
 bool UBTBHullBody::Initialize(const BTB::Assembly::FShipBody& Body, FString& OutError)
 {
-    if (Body.Parts.IsEmpty() || Body.MassKg <= 0.0f)
-    {
-        OutError = TEXT("Cannot build a hull body from an empty or massless assembly");
-        return false;
-    }
     TArray<int32> AllParts;
     AllParts.Reserve(Body.Parts.Num());
     for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
     {
         AllParts.Add(Part.PartIndex);
     }
+    return InitializeSubset(Body, AllParts, OutError);
+}
+
+bool UBTBHullBody::InitializeSubset(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices,
+    FString& OutError)
+{
+    if (Body.Parts.IsEmpty() || PartIndices.IsEmpty())
+    {
+        OutError = TEXT("Cannot build a hull body from an empty part set");
+        return false;
+    }
+    float SubsetMass = 0.0f;
+    for (const int32 PartIndex : PartIndices)
+    {
+        if (!Body.Parts.IsValidIndex(PartIndex))
+        {
+            OutError = FString::Printf(TEXT("Hull part index %d is outside the assembly"), PartIndex);
+            return false;
+        }
+        if (Body.Parts[PartIndex].PartIndex != PartIndex)
+        {
+            OutError = FString::Printf(TEXT("Hull part %d carries a different stable index"), PartIndex);
+            return false;
+        }
+        SubsetMass += Body.Parts[PartIndex].MassKg;
+    }
+    if (SubsetMass <= 0.0f)
+    {
+        OutError = TEXT("A hull body needs positive mass");
+        return false;
+    }
+
+    const bool bWasSimulating = IsSimulatingPhysics();
+    const FVector PreviousLinearVelocity = bWasSimulating ? GetPhysicsLinearVelocity() : FVector::ZeroVector;
+    const FVector PreviousAngularVelocity = bWasSimulating ? GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector;
+    if (bWasSimulating)
+    {
+        SetSimulatePhysics(false);
+    }
+
     Assembly = Body;
-    BuildShapeSetup(Assembly, AllParts);
+    ActivePartIndices = TArray<int32>(PartIndices.GetData(), PartIndices.Num());
+    BuildShapeSetup(Assembly, ActivePartIndices);
     // A spawned component can register before its design is loaded, with no geometry yet.
     if (IsRegistered())
     {
         RecreatePhysicsState();
         UpdateBounds();
     }
-    SetMassOverrideInKg(NAME_None, Assembly.MassKg, true);
+    SetMassOverrideInKg(NAME_None, SubsetMass, true);
+    if (bWasSimulating)
+    {
+        SetSimulatePhysics(true);
+        SetPhysicsLinearVelocity(PreviousLinearVelocity);
+        SetPhysicsAngularVelocityInRadians(PreviousAngularVelocity);
+    }
     OutError.Reset();
     return true;
 }

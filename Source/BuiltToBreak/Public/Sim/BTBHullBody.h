@@ -18,7 +18,13 @@ public:
     // Creates the box shapes and the mass override. Call before RegisterComponent and SetSimulatePhysics.
     bool Initialize(const BTB::Assembly::FShipBody& Body, FString& OutError);
 
+    // Rebuilds the compound body from a subset of the assembly's parts without losing their indices.
+    // Reapplies the simulated body so fracture can shrink the retained hull in place.
+    bool InitializeSubset(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices,
+        FString& OutError);
+
     const BTB::Assembly::FShipBody& GetAssembly() const { return Assembly; }
+    TConstArrayView<int32> GetActivePartIndices() const { return ActivePartIndices; }
 
     // BTB::Sim::IUnitBody.
     virtual void ApplyHoverThrust(int32 ThrusterIndex, const FVector& LocalPositionCm, float ForceKgCmPerSec2) override;
@@ -34,6 +40,7 @@ private:
     void BuildShapeSetup(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices);
 
     BTB::Assembly::FShipBody Assembly;
+    TArray<int32> ActivePartIndices;
     UPROPERTY(Transient)
     TObjectPtr<UBodySetup> RuntimeBodySetup;
     int32 ThrustApplications = 0;

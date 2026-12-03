@@ -1,6 +1,6 @@
 # P1 出口状态（2026-12-03）
 
-本页把迁移纲领 §7 的 P1 出口逐项落到证据与剩余项。所有代码验证可通过 `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'` 复跑：编译通过，**21 项 `BTB.*` 自动化全部 Success**。
+本页把迁移纲领 §7 的 P1 出口逐项落到证据与剩余项。所有代码验证可通过 `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'` 复跑：编译通过，**38 项 `BTB.*` 自动化全部 Success**（P1 收口时为 21 项，P2 验收轮新增输入/AI/索敌/避障/断裂/碰撞/簇/音频/UI/工具测试）。
 
 ## 1. §2.5 前 6 步
 

@@ -1,0 +1,118 @@
+# P2 工具与基准
+
+本页记录 P2 门禁要求的四项工具，以及大舰加载、20 舰满编、M10/M11、demo 的可复现入口。所有工具输出带 `schemaVersion`，已知限制写在最后一节。原始证据见 [P2 验收归档](Results/2026-12-03-p2/index.md)。
+
+## 通用约定
+
+- 引擎固定 UE 5.9.0 / CL 60738873；构建入口 `Tools/CI/verify.ps1`。
+- 运行时输出默认在 `Saved/BTBTools/` 或 `Saved/BTBBench/`；日志在 `Saved/Logs/`。
+- Windows 路径含空格时用引号；benchmark 报告用绝对路径，避免相对路径落在引擎 `Binaries/Win64/Saved`。
+- 性能数字只在同一台机器、同一 RHI、同一分辨率下比较；本机为 RTX 3070 621.01、32 GB、1280×720 DX12。
+
+## BTBMemProbe
+
+进程物理/虚拟内存、D3D12 本地显存与 UObject 数量的定时采样。
+
+```powershell
+# 自动启动：采样到 Saved/BTBTools/mem.csv，1 秒间隔
+UnrealEditor-Cmd.exe <project> -game ... -BTBMemProbe -BTBMemProbePath="<abs path>.csv"
+
+# 运行时控制
+BTB.MemProbe.Start <path> [intervalSeconds]
+BTB.MemProbe.Stop
+```
+
+CSV 列：`timeSeconds,frame,physicalUsedMB,physicalPeakMB,virtualUsedMB,vramMB,objectCount`。停止时日志输出峰值。限制：`vramMB` 只在 D3D12 下有效；NullRHI 返回 0；采样间隔受游戏线程帧长限制。
+
+## BTBPerfCapture
+
+滚动帧时间窗口 + P95/单帧阈值触发 Insights trace，带 10 秒冷却去重。
+
+```powershell
+# P95 >5 ms 或单帧 >25 ms 触发，抓 2 秒 trace
+-game ... -BTBPerfCapture -BTBPerfCaptureThresholdMs=5
+
+# 运行时控制
+BTB.PerfCapture.Start <dir> [p95ThresholdMs]
+BTB.PerfCapture.Stop
+```
+
+输出：
+
+- `perf.csv`：`frame,frameMs,triggerFrame`；
+- `capture-<timestamp>.utrace`：通道 `cpu,gpu,counters,frame`。
+
+验收：`run-p2-tools.ps1` 在 2v2、8 秒场景触发 1 次，产出 828 帧 CSV 与 9.4 MB trace。限制：trace 只证明采集链路可用，热点归因仍需在 Unreal Insights 人工打开；阈值与冷却参数目前是命令行/CVar，未做 UI。
+
+## BTBScreenshotDiff
+
+离线固定机位截图回归；需要带 Pillow 的 Python。
+
+```powershell
+python Tools/Migration/btb-screenshot-diff.py --self-test --out-dir LocalArtifacts/P2/ScreenshotDiffSelfTest
+python Tools/Migration/btb-screenshot-diff.py `
+  --expected LocalArtifacts/P2/Acceptance/P2-Menu.png `
+  --actual   LocalArtifacts/P2/Acceptance/P2-Menu-new.png `
+  --out-dir  LocalArtifacts/P2/ScreenshotDiff
+```
+
+参数：`--pixel-threshold`（默认 8）、`--max-changed-fraction`（默认 0.01）、`--max-mean-error`（默认 2.0）。输出 `score.json`（schemaVersion、尺寸、变更像素/比例、MAE、PSNR、阈值、diffImage、passed）与 `diff.png`（6 倍增强）。
+
+退出码：0 通过、2 视觉回归、4 参数/文件错误。自测同时验证“小改动通过”和“大改动失败”，避免工具永远返回通过。限制：没有基线图库与机位注册表；动画/动态光照场景需先固定时间与曝光。
+
+## BTBDeterminism
+
+核心 `FStateHasher`/`FDeterminismVerifier` + 双实例 Finch 运行。
+
+```powershell
+./Tools/Migration/run-determinism.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+当前模式：同一世界、同一初始状态、同一 `FInputFrame` 时间线、180 个固定步；每 3 步采样位置/速度/耐久/悬浮状态，共 60 个样本。判据：位置 1 cm 容差，偏差样本比例 ≤5%，步数一致；hash 单独报告。
+
+实测：最大位置偏差 0.0000 cm、0% 超差；raw hash 不同（Chaos 浮点低位），因此不启用 hash 阻断。P3 要做的是输入录像 + 状态 hash + 构建/CL/统计模式参与，不能把当前容差模式当作完整回放。
+
+## 大舰加载
+
+```powershell
+./Tools/Migration/run-p2-load-test.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+- 样本：`Docs/Migration/Fixtures/HeavyFinch.design.json`（12 份 Finch 拼接，1,129 部件，仅一个驾驶舱）。
+- 计入：目录/构型 JSON 解析、`FShipBody::Build`、Chaos 复合体、ISM 实例、供电/悬浮注册。
+- 门禁：总计 ≤10,000 ms。实测 34.52 ms。
+- 限制：灰盒资产、无外部网格/贴图流式、无 PSO 预热、无 cook 包；正式资产就位后必须重测。
+
+## 20 舰满编
+
+```powershell
+./Tools/Migration/run-p2-engagement.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+场景：10v10 Finch、1,900 部件、80 炮塔全部索敌开火、耐久 ×100、6 秒预热 + 60 秒采样、3 轮；AI 走 `FInputFrame`。门禁 P95 ≤12.00 ms。实测三轮 10.666–10.724 ms，GPU 4.75–4.78 ms，显存 584.7–588.6 MB；最大单帧 26.7–28.9 ms，超预算帧 0.017%。
+
+限制：灰盒、无正式特效/材质、60 Hz 虚拟显示器的 Present 间隔已通过关闭 VSync/限帧与长窗口规避；40 舰 L1（33 ms 单帧、0.5% 尾部）不在本脚本口径内。
+
+## M10/M11 簇探针
+
+```powershell
+./Tools/Migration/run-p2-cluster.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+输出 `clustersPerShip/trianglesPerShip/naiveTrianglesPerShip/triangleReduction/buildMs` 与决策字段。实测 16 簇/舰、856 三角面、88.0% 降幅、0.797 ms。决策为保留原生 ISM；理由与反转条件见 `DecisionLog.md` D-21。
+
+## Demo 录制
+
+```powershell
+./Tools/Migration/run-p2-demo.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+自动演出 30 秒，按 6 Hz 请求截图，随后用 ffmpeg 编码为 1280×720 H.264。帧目录与成片写入 `LocalArtifacts/P2/Demo/`（gitignored），帧目录含 `demo.json`（schemaVersion/frames/fps/seconds）。验收归档只保留 JSON/CSV 与小体积证据。
+
+## 已知限制汇总
+
+1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。
+2. `BTBPerfCapture` 的 trace 没有自动打开/归档到 PR；`BTBDeterminism` 还没有输入录像文件格式。
+3. 截图差异没有基线库与自动机位；demo 是自动演出，不是人工操作录像。
+4. 所有性能数字是灰盒资产；正式资产、PSO、流式和打包会改变帧时与加载时间。
+5. 音频验收只到“总线 + SFX + 限流”，P3 的 ≤1.5 ms / ≤64 voice / 丢弃率与清权审计未做；当前每次 SFX 播放创建一个 procedural wave，P3 满编前需要池化以消除稳态 UObject 分配。

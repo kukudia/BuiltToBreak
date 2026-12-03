@@ -209,3 +209,58 @@ P0 已有 40 舰四条原生路径的实测：变换更新 p95 ≤0.666 ms，GPU
 | 攻城 | `FPhaseClock` 复现 `SiegePhaseClock`：准备期不占战斗时限、战斗 180 s、返航 60 s、逐舰停滞 15 s、位移阈值 2 m。阶段切换重置剩余时间与逐舰记录；返航超时以 `ShipId=INDEX_NONE` 上报，停滞按舰上报。 |
 | 边界 | 核心不持有 Actor、舰队或 UI；生成请求与失败列表由世界侧消费。 |
 | 未覆盖 | 龙卷本体与视觉、流星实例化、波次导演、舰队部署/返航、MeridianSiegeTest 场景、Unity 运行时对照。 |
+
+## D-21 M10/M11 簇重建对照与原生路径决策（2026-12-03）
+
+P2 要求“根据簇重建与原生路径对照决定是否启用 M10/M11”。本轮实现 `BTB::Render::FClusterBuilder`（8³ 簇 + 按材质贪心共面合并）与 `FClusterDirtyQueue`（去重、FIFO、单帧预算），并用 Finch 95 部件构型做数据侧对照。
+
+| 项 | 实测 |
+|---|---:|
+| 占用格 | 592 |
+| 簇数/舰 | 16 |
+| 三角面/舰 | 856 |
+| 逐块三角面/舰 | 7,104 |
+| 三角面降幅 | 88.0% |
+| 构建耗时 | 0.797 ms |
+| 20 舰投影 | 320 簇 / 17,120 三角面 |
+
+决策：**本轮不启用簇网格渲染，保留原生 ISM/HISM**。20 舰满编三次 60 s 采样 P95 10.666–10.724 ms、GPU 4.75–4.78 ms，均未触发“实例更新/提交是瓶颈”的 §5.5 条件；簇网格的收益不足以抵消材质/裁剪/重建复杂度。M10 目标与 70% 降幅已通过，数据保留为 P3 触发预案。
+
+反转条件：20 舰 P95 >12.00 ms、40 舰 P95 >16.67 ms、draw call >400，或 Insights 证明瓶颈在实例更新/提交，才进入簇网格 A/B；A/B 必须同时验证阴影、裁剪和损伤边界。数据与命令见 [P2 验收归档](Results/2026-12-03-p2/index.md#3-m10m11-簇重建对照与决策)。
+
+## D-22 P2 UI 采用 C++ UMG ViewModel/路由/样式（2026-12-03）
+
+P2 要求“UI 架构定稿（ViewModel/路由/样式）+ 关键界面升级”。选择 **C++ 构造的 UMG 控件 + UObject ViewModel + GameInstance 路由子系统**，不先制作 Blueprint 资产：
+
+| 项 | 决策 |
+|---|---|
+| ViewModel | `UBTBViewModel` 播发变更；`UBTBHudViewModel` 只接收 `FBTBHudSnapshot` 并输出文本/百分比，不访问世界 |
+| 路由 | `UBTBRouterSubsystem` + 纯逻辑 `FScreenStack`，MainMenu/Gameplay/Pause 以栈管理；暂停返回不重建任务 |
+| 样式 | `UBTBUISettings : UDeveloperSettings`（Config=Game, DefaultConfig）驱动颜色与字号，Project Settings 可改 |
+| 控件 | `UBTBHudWidget`、`UBTBMainMenuWidget` 在 `RebuildWidget` 中构造 Canvas/Border/Text/ProgressBar/ComboBox/Button；无需 .uasset |
+| 菜单 | 扫描 `Docs/Migration/Fixtures/*.design.json` 与 `Saved/BTBBench/*.design.json`；画质预设写入 `GameUserSettings` 并 `ApplySettings` |
+| 取舍 | C++ 控件保证可测试、可回滚、无资产依赖；代价是美术迭代需要后续 UMG 资产化 |
+
+HUD 的 Canvas 版本保留为历史代码但不再挂载（`HUDClass=AHUD`），避免 Canvas/UMG 双份显示。
+
+## D-23 音频总线与合成 SFX（2026-12-03）
+
+新增 `BTBAudio` 模块。Unity 版没有音频资产，因此 P2 先建立可验收的架构而非导入来源不明素材：
+
+| 项 | 决策 |
+|---|---|
+| 总线 | Master/SFX/UI/Music/Ambience/Voice 六条 `USoundSubmix`，子总线动态连接到 Master |
+| 限流 | `FVoiceLimiter` 默认炮塔 8、爆炸 4、命中 12、UI 4、音乐 2、氛围 3、Voice 4，总 64；按优先级抢占，超额转虚拟态 |
+| 混音 | `FCombatMixer` 由 `CombatIntensity` 压低音乐/氛围并提高 SFX 压缩；总线增益写入 Submix |
+| SFX | 64 槽 `UBTBSynthWave` 池，48 kHz 单声道，5 种确定性合成波形；不引入外部音频资产 |
+| 预算 | P2 只验证可用与限流；P3 按 ≤1.5 ms / ≤64 voice / 稳态丢弃 <5% 验收，正式资产须登记 `AssetManifest.csv` |
+
+## D-24 统一输入帧与运行时断裂语义（2026-12-03）
+
+| 项 | 决策 |
+|---|---|
+| 输入 | `FInputFrame`（8 字节）是玩家、AI、回放唯一命令入口；`ABTBVehicle::ApplyInputFrame` 解析移动/升降/刹车/开火边沿。悬停是边沿量，避免“按住”反复切换 |
+| 结构 | 玩家控制器逐帧组帧；`FFleetPilot` 产出同结构；回放后续按输入流喂入，不再出现第二套命令 API |
+| 断裂 | `FFracturePlan` 保留驾驶舱组；碎片用 `FShipBody::Subset` 重编号，`ABTBFragment` 继承源位姿、质心线速度 `v + ω×r` 与角速度；保留体用 `InitializeSubset` 缩体重建，并重新注册供电/悬浮绑定 |
+| 碰撞 | Chaos `OnComponentHit` → 最近存活部件 → `FContactPoint` → `FContactDamageResolver` 分摊 → 耐久；保留 `-BTBCollisionSmoke` 作为真实事件证据 |
+| 边界 | 碎片生命周期有限；未实现供电跨碎片继承、碎片间损伤、网络同步（P3+） |

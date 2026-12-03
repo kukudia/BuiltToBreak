@@ -113,6 +113,16 @@ void FDamageModel::SetCollisionCooldownSeconds(float Seconds)
     CollisionCooldownSeconds = FMath::Max(0.0f, Seconds);
 }
 
+void FDamageModel::ScaleDurability(float Factor)
+{
+    const float Scale = FMath::Clamp(Factor, 0.0f, 1000.0f);
+    for (FEntry& Entry : Entries)
+    {
+        Entry.MaxDurability *= Scale;
+        Entry.CurrentDurability = Entry.MaxDurability;
+    }
+}
+
 void FDamageModel::SetEnabled(int32 PartIndex, bool bEnabled)
 {
     if (FEntry* Entry = FindEntry(PartIndex))

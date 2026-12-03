@@ -3,6 +3,7 @@ Binaries/
 DerivedDataCache/
 Intermediate/
 Saved/
+/LocalArtifacts/
 /Builds/
 /Build/*/FileOpenOrder/*.log
 .vs/

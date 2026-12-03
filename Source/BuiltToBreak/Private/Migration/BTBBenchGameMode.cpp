@@ -3,6 +3,7 @@
 #include "Migration/BTBBenchGameMode.h"
 
 #include "BenchChaos.h"
+#include "BenchCluster.h"
 #include "BenchDesign.h"
 #include "BenchFleet.h"
 #include "BenchGpu.h"
@@ -23,6 +24,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "Sim/BTBVehicle.h"
 
 using namespace BTB::Migration;
 
@@ -172,6 +174,66 @@ void ABTBBenchGameMode::StartPlay()
 	if (bHasSplitOption && (!bChaos || Run->SplitShips < 1 || Run->SplitShips > Ships))
 	{
 		Finish(false, TEXT("SplitShips requires a Chaos scenario and must be between 1 and Ships"), 4);
+		return;
+	}
+
+	if (Run->Scenario == TEXT("load"))
+	{
+		const FString CatalogPath = FPaths::ProjectDir() / TEXT("Config/DesignParts.json");
+		const FString DesignPath = FPaths::IsRelative(Fixture) ? FPaths::ProjectDir() / Fixture : Fixture;
+		const double ParseStart = FPlatformTime::Seconds();
+		BTB::Design::FDesignCatalog Catalog;
+		BTB::Design::FDesignDocument Design;
+		FString LoadError;
+		const bool bParsed = BTB::Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, LoadError) &&
+			BTB::Design::FDesignStore::Load(DesignPath, Catalog, Design, LoadError);
+		const double ParseMs = (FPlatformTime::Seconds() - ParseStart) * 1000.0;
+		Run->Report->SetNumberField(TEXT("fixtureReadParseConvertMs"), ParseMs);
+		Run->Report->SetStringField(TEXT("fixture"), DesignPath);
+		if (!bParsed)
+		{
+			Run->Report->SetStringField(TEXT("error"), LoadError);
+			Finish(false, LoadError, 4);
+			return;
+		}
+		Run->Report->SetNumberField(TEXT("parts"), Design.Parts.Num());
+
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ABTBVehicle* Vehicle = GetWorld()->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(),
+			FVector(0.0, 0.0, 6000.0), FRotator::ZeroRotator, Params);
+		if (!Vehicle)
+		{
+			Finish(false, TEXT("Load test could not spawn a vehicle"), 4);
+			return;
+		}
+		Vehicle->DesignFile.FilePath = DesignPath;
+		Vehicle->PartCatalogFile.FilePath = CatalogPath;
+		const double InitializeStart = FPlatformTime::Seconds();
+		const bool bInitialized = Vehicle->InitializeVehicle(LoadError);
+		const double InitializeMs = (FPlatformTime::Seconds() - InitializeStart) * 1000.0;
+		Run->Report->SetNumberField(TEXT("vehicleInitializeMs"), InitializeMs);
+		Run->Report->SetNumberField(TEXT("assemblyMs"), InitializeMs);
+		Run->Report->SetNumberField(TEXT("totalLoadMs"), ParseMs + InitializeMs);
+		Run->Report->SetNumberField(TEXT("loadBudgetMs"), 10000.0);
+		Run->Report->SetNumberField(TEXT("registeredParts"),
+			bInitialized ? Vehicle->GetRetainedPartCount() : 0);
+		Run->Report->SetBoolField(TEXT("fixtureUsesGrayboxAssetsOnly"), true);
+		const bool bPassed = bInitialized && ParseMs + InitializeMs <= 10000.0;
+		if (!bInitialized)
+		{
+			Run->Report->SetStringField(TEXT("error"), LoadError);
+		}
+		Finish(bPassed, bInitialized ? (bPassed ? FString() : TEXT("Load exceeded 10 seconds")) : LoadError, bPassed ? 0 : 2);
+		return;
+	}
+
+	if (Run->Scenario == TEXT("cluster"))
+	{
+		const FString CatalogPath = FPaths::ProjectDir() / TEXT("Config/DesignParts.json");
+		const FString DesignPath = FPaths::IsRelative(Fixture) ? FPaths::ProjectDir() / Fixture : Fixture;
+		const bool bPassed = RunClusterProbe(DesignPath, CatalogPath, *Run->Report);
+		Finish(bPassed, bPassed ? FString() : TEXT("Cluster probe failed"), bPassed ? 0 : 1);
 		return;
 	}
 

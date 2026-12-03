@@ -257,3 +257,34 @@ flowchart TD
 ```
 
 [天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)
+
+## P2 垂直切片验收轮
+
+本轮补齐 P2 的 UE 侧门槛。入口地图仍为 `L_FinchPreview`，但默认流程改为 UMG 主菜单：构型库选择、画质预设、启动探索；Esc 暂停可返回菜单并继续同一任务。HUD 改为 UMG ViewModel，Canvas HUD 不再挂载。
+
+```text
+Source/
+├── BTBRuntime/                 # 纯逻辑：输入帧、AI、炮塔索敌、避障、结构支撑、簇构建、确定性、音频策略
+├── BTBAudio/                   # 六总线、voice 限流、CombatIntensity 混音、48 kHz 合成 SFX
+└── BuiltToBreak/
+    ├── Gameplay/               # Menu/Playing/Won/Lost、UMG 菜单/HUD、demo
+    ├── Sim/                    # 载具统一输入、碰撞伤害、运行时断裂、碎片 Actor、避障适配
+    ├── Bench/                  # 20 舰满编交火
+    ├── Diag/                   # MemProbe、PerfCapture、VehicleDeterminism
+    ├── Migration/              # load/cluster 基准
+    └── UI/                     # ViewModel、路由、样式、UMG 控件
+```
+
+关键运行数据（2026-12-03，RTX 3070，1280×720 DX12）：20 舰 80 炮塔三次 60 秒，P95 10.666–10.724 ms、GPU 4.75–4.78 ms、显存 584.7–588.6 MB；1,129 部件大舰加载 34.52 ms；M10/M11 探针 16 簇/舰、三角面降 88.0%，决策保留原生 ISM；38 项 `BTB.*` 自动化成功。验收媒体（PNG/MP4）保存在 gitignored 的 `LocalArtifacts/P2/`；完整数据与命令见 [P2 验收归档](Docs/Migration/Results/2026-12-03-p2/index.md)，工具用法见 [Tools](Docs/Migration/Tools.md)。
+
+```powershell
+./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-engagement.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-load-test.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-cluster.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-tools.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-determinism.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-demo.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+本阶段尚未闭环：Unity 运行时逐项对照、正式资产流式/cook 包加载、P3 的 40 舰 L1 与音频预算、完整输入回放。状态和剩余项见 [P2 状态](Docs/Migration/P2-Status.md)。

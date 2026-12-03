@@ -1,0 +1,77 @@
+// C++-only main menu and pause screen. Reads the local design library and graphics settings; raises
+// intent delegates so the player controller remains the only owner of flow changes.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "BTBMainMenuWidget.generated.h"
+
+class UButton;
+class UCanvasPanel;
+class UComboBoxString;
+class UTextBlock;
+class UVerticalBox;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBTBMenuLaunchRequested, FString, DesignPath);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBTBMenuResumeRequested);
+
+UCLASS()
+class BUILTTOBREAK_API UBTBMainMenuWidget : public UUserWidget
+{
+    GENERATED_BODY()
+
+public:
+    void SetDesignLibrary(const TArray<FString>& InDesignPaths);
+    void SetPaused(bool bInPaused);
+    FString GetSelectedDesignPath() const;
+
+    UPROPERTY(BlueprintAssignable)
+    FBTBMenuLaunchRequested OnLaunchRequested;
+
+    UPROPERTY(BlueprintAssignable)
+    FBTBMenuResumeRequested OnResumeRequested;
+
+protected:
+    virtual TSharedRef<SWidget> RebuildWidget() override;
+
+private:
+    UFUNCTION()
+    void HandleLaunchClicked();
+
+    UFUNCTION()
+    void HandleResumeClicked();
+
+    UFUNCTION()
+    void HandleDesignChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
+
+    UFUNCTION()
+    void HandleQualityChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
+
+    void RefreshDesignOptions();
+    void ApplyQuality(int32 Level);
+
+    UPROPERTY()
+    TObjectPtr<UCanvasPanel> RootCanvas;
+
+    UPROPERTY()
+    TObjectPtr<UComboBoxString> DesignCombo;
+
+    UPROPERTY()
+    TObjectPtr<UComboBoxString> QualityCombo;
+
+    UPROPERTY()
+    TObjectPtr<UButton> LaunchButton;
+
+    UPROPERTY()
+    TObjectPtr<UButton> ResumeButton;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> StatusText;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> ModeText;
+
+    TArray<FString> DesignPaths;
+    FString SelectedDesignPath;
+    bool bPaused = false;
+};

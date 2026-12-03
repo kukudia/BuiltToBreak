@@ -1,0 +1,158 @@
+// Verifies runtime fracture: the retained cockpit group keeps its pose, fragments inherit motion,
+// and the retained hull and simulation registration shrink to the surviving part set.
+#include "Sim/BTBVehicle.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "Sim/BTBFragment.h"
+#include "Sim/BTBHullBody.h"
+
+namespace
+{
+// Finds a non-cockpit part whose removal disconnects the design into more than one component.
+int32 FindArticulationPart(const BTB::Assembly::FShipBody& Body, const BTB::Design::FBlockGraph& Graph)
+{
+    for (int32 Removed = 0; Removed < Body.Parts.Num(); ++Removed)
+    {
+        if (Removed == Body.CockpitPartIndex)
+        {
+            continue;
+        }
+        TBitArray<> Visited(false, Body.Parts.Num());
+        Visited[Removed] = true;
+        int32 Components = 0;
+        TArray<int32> Stack;
+        for (int32 Root = 0; Root < Body.Parts.Num(); ++Root)
+        {
+            if (Visited[Root])
+            {
+                continue;
+            }
+            ++Components;
+            if (Components > 1)
+            {
+                break;
+            }
+            Visited[Root] = true;
+            Stack.Reset();
+            Stack.Add(Root);
+            while (!Stack.IsEmpty())
+            {
+                const int32 Current = Stack.Pop(EAllowShrinking::No);
+                for (const int32 Neighbor : Graph.GetNeighbors(Current))
+                {
+                    if (!Visited[Neighbor])
+                    {
+                        Visited[Neighbor] = true;
+                        Stack.Add(Neighbor);
+                    }
+                }
+            }
+        }
+        if (Components > 1)
+        {
+            return Removed;
+        }
+    }
+    return INDEX_NONE;
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBFractureTest, "BTB.Sim.Fracture",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBFractureTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Game world"), World))
+    {
+        return false;
+    }
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    World->BeginPlay();
+    World->GetWorldSettings()->NotifyBeginPlay();
+
+    ABTBVehicle* Vehicle = World->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), FVector(0, 0, 3000),
+        FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("Vehicle spawns"), Vehicle))
+    {
+        return false;
+    }
+    Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
+    FString Error;
+    if (!TestTrue(TEXT("Vehicle initializes"), Vehicle->InitializeVehicle(Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    TestEqual(TEXT("All parts start alive"), Vehicle->GetRetainedPartCount(), 95);
+
+    const int32 Articulation = FindArticulationPart(Vehicle->GetAssembly(), Vehicle->GetGraph());
+    if (!TestTrue(TEXT("Finch has a non-cockpit articulation part"), Articulation != INDEX_NONE))
+    {
+        return false;
+    }
+
+    // Give the source body a motion so fragment velocity inheritance is observable.
+    Vehicle->GetHull()->SetPhysicsLinearVelocity(FVector(600.0, 0.0, 0.0));
+    Vehicle->GetHull()->SetPhysicsAngularVelocityInRadians(FVector(0.0, 0.0, 1.5), false);
+    const FVector SourceLinear = Vehicle->GetHull()->GetPhysicsLinearVelocity();
+    const FVector SourceAngular = Vehicle->GetHull()->GetPhysicsAngularVelocityInRadians();
+    const FTransform SourcePose = Vehicle->GetActorTransform();
+
+    Vehicle->GetDamageModel().ApplyDamage(Articulation, 100000.0f, 0.0);
+    if (!TestTrue(TEXT("Fracture runs after a destroyed part"), Vehicle->FractureDestroyedParts()))
+    {
+        return false;
+    }
+    TestTrue(TEXT("At least one fragment spawns"), Vehicle->GetFragmentCount() > 0);
+    int32 FragmentPartCount = 0;
+    for (const TObjectPtr<ABTBFragment>& Fragment : Vehicle->GetSpawnedFragments())
+    {
+        FragmentPartCount += IsValid(Fragment) ? Fragment->GetPartCount() : 0;
+    }
+    TestTrue(TEXT("Fragments carry the detached parts"), FragmentPartCount > 0);
+    TestEqual(TEXT("The retained hull loses the destroyed and detached parts"),
+        Vehicle->GetRetainedPartCount(), 94 - FragmentPartCount);
+    TestFalse(TEXT("The destroyed part is not alive"), Vehicle->IsPartAlive(Articulation));
+    TestTrue(TEXT("The cockpit group is retained"), Vehicle->IsPartAlive(Vehicle->GetAssembly().CockpitPartIndex));
+    TestEqual(TEXT("The retained hull carries the surviving part count"),
+        Vehicle->GetHull()->GetActivePartIndices().Num(), Vehicle->GetRetainedPartCount());
+    TestTrue(TEXT("The retained hull still has a body"), Vehicle->GetHull()->IsSimulatingPhysics());
+    TestTrue(TEXT("The retained unit is registered"), Vehicle->GetUnit().Slot != INDEX_NONE);
+
+    const ABTBFragment* Fragment = Vehicle->GetSpawnedFragments()[0];
+    if (!TestNotNull(TEXT("The fragment actor exists"), Fragment))
+    {
+        return false;
+    }
+    TestTrue(TEXT("The fragment carries parts"), Fragment->GetPartCount() > 0);
+    TestTrue(TEXT("The fragment simulates physics"), Fragment->GetHull() && Fragment->GetHull()->IsSimulatingPhysics());
+    TestTrue(TEXT("The fragment keeps the source pose"), Fragment->GetActorTransform().GetLocation().Equals(
+        SourcePose.GetLocation(), 1.0));
+    const FVector FragmentVelocity = Fragment->GetHull()->GetPhysicsLinearVelocity();
+    TestTrue(TEXT("The fragment inherits the source linear velocity"), FragmentVelocity.X > 0.0);
+    TestTrue(TEXT("The fragment inherits angular velocity"),
+        Fragment->GetHull()->GetPhysicsAngularVelocityInRadians().Size() > 0.0);
+    AddInfo(FString::Printf(TEXT("Fracture: articulated part %d, retained %d, fragments %d, source v=(%.0f,%.0f,%.0f) w=(%.2f,%.2f,%.2f)"),
+        Articulation, Vehicle->GetRetainedPartCount(), Vehicle->GetFragmentCount(),
+        SourceLinear.X, SourceLinear.Y, SourceLinear.Z, SourceAngular.X, SourceAngular.Y, SourceAngular.Z));
+
+    // A second call without new destruction must be a no-op.
+    const int32 FragmentCount = Vehicle->GetFragmentCount();
+    TestFalse(TEXT("A repeat fracture without new damage is a no-op"), Vehicle->FractureDestroyedParts());
+    TestEqual(TEXT("The no-op keeps the fragment count"), Vehicle->GetFragmentCount(), FragmentCount);
+    return true;
+}
+#endif
