@@ -237,6 +237,12 @@ void ABTBVehicle::EndPlay(const EEndPlayReason::Type EndPlayReason)
     Super::EndPlay(EndPlayReason);
 }
 
+void ABTBVehicle::SetLiftHeld(bool bUp, bool bDown)
+{
+    bLiftUp = bUp && !bDown;
+    bLiftDown = bDown && !bUp;
+}
+
 bool ABTBVehicle::IsHoverPowered() const
 {
     const UBTBSimulationSubsystem* Sim = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
@@ -348,6 +354,17 @@ void ABTBVehicle::Tick(float DeltaSeconds)
     if (Steps != LastSimulationStep)
     {
         LastSimulationStep = Steps;
+        // Q/E run on the fixed step in the source, so a frame with two steps adjusts twice.
+        const bool bLiftHeld = bLiftUp || bLiftDown;
+        if (bLiftHeld)
+        {
+            AdjustTargetHeightCm(bLiftUp ? 20.0f : -20.0f);
+        }
+        else if (bLiftWasHeld)
+        {
+            TargetHeightCm = Hull->GetComponentLocation().Z;
+        }
+        bLiftWasHeld = bLiftHeld;
         StepPropulsion();
     }
 }

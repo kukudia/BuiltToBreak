@@ -121,6 +121,23 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TArray<int32> Destroyed;
     Vehicle->GetDamageModel().CollectDestroyed(Destroyed);
     TestEqual(TEXT("Direct damage destroys one part"), Destroyed.Num(), 1);
+
+    // Q/E equivalent: 20 cm per fixed step while held, and releasing snaps to the current height.
+    Vehicle->SetHoverRequested(true);
+    AdvanceFrame();
+    const float TargetBeforeLift = Vehicle->GetTargetHeightCm();
+    Vehicle->SetLiftHeld(true, false);
+    for (int32 Frame = 0; Frame < 3; ++Frame)
+    {
+        AdvanceFrame();
+    }
+    TestTrue(TEXT("Holding lift marks the command as held"), Vehicle->IsLiftHeld());
+    TestEqual(TEXT("Lift adds 20 cm per fixed step"), Vehicle->GetTargetHeightCm(), TargetBeforeLift + 60.0f, 0.01f);
+    Vehicle->SetLiftHeld(false, false);
+    AdvanceFrame();
+    TestFalse(TEXT("Releasing lift clears the command"), Vehicle->IsLiftHeld());
+    TestTrue(TEXT("Releasing lift snaps the target to the current height"),
+        FMath::IsNearlyEqual(Vehicle->GetTargetHeightCm(), Vehicle->GetHull()->GetComponentLocation().Z, 0.5f));
     return true;
 }
 #endif

@@ -36,6 +36,9 @@ public:
     void SetTargetHeightCm(float HeightCm) { TargetHeightCm = HeightCm; }
     void AdjustTargetHeightCm(float DeltaCm) { TargetHeightCm += DeltaCm; }
     float GetTargetHeightCm() const { return TargetHeightCm; }
+    // Q/E equivalent: 20 cm per fixed step while held; releasing snaps the target to the current height.
+    void SetLiftHeld(bool bUp, bool bDown);
+    bool IsLiftHeld() const { return bLiftUp || bLiftDown; }
     void SetReferenceVelocityCmPerSec(const FVector& WorldVelocityCmPerSec)
     {
         ReferenceVelocityCmPerSec = WorldVelocityCmPerSec;
@@ -110,6 +113,9 @@ private:
     float TargetHeightCm = 0.0f;
     bool bHoverRequested = false;
     bool bBrakeRequested = false;
+    bool bLiftUp = false;
+    bool bLiftDown = false;
+    bool bLiftWasHeld = false;
     bool bInitialized = false;
     int32 ThrusterApplications = 0;
     int32 TickCount = 0;

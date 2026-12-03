@@ -82,7 +82,7 @@ UE 5.9 Editor 命令行实测 Finch 共 125 条静态边，95 个部件属于同
 [ABTBVehicle](../../Source/BuiltToBreak/Public/Sim/BTBVehicle.h) 从构型与目录装配 [UBTBHullBody](../../Source/BuiltToBreak/Public/Sim/BTBHullBody.h)（单一 Chaos 复合刚体，95 个盒形状，质量 592 kg），把 38 个供电节点、悬浮控制器与 13 个悬浮推进器注册到世界仿真子系统。
 
 - 悬浮力由固定步内的 `IUnitBody` 直接写入刚体，避免依赖 Actor Tick 顺序；失电时只停止输出，刚体继续受重力。
-- 升降目标从出生高度开始，`AdjustTargetHeightCm` 对应源实现的 Q/E 调整。
+- 升降目标从出生高度开始；`SetLiftHeld` 复现 Q/E：按住每固定步 ±20 cm，松开把目标吸附到当前高度（源实现的 `wasReleasedThisFrame` 行为）。
 - 通用推进器按六向预算与 `FPropulsionControl` 的油门/制动迟滞施力，每个固定步评估一次。
 - 刚体阻尼取 `PlayManager` 的分组设置（线性 1.5、角 2.0），源实现对所有装配体使用同一组值。
 - `BTB.Sim.Vehicle` 用真实世界 Tick 验证初始化、悬浮施力、目标变化、失电停推与恢复；玩家按键映射与 Unity 运行时数值对照仍未做。
