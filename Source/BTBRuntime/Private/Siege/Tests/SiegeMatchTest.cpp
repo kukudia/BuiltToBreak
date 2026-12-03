@@ -26,7 +26,7 @@ FSiegeMatchSettings MakeSettings()
 
 // Depletes one wave's quota so the next BeginNextWave is legal again. The first attacker is defeated to exercise
 // the kill path; any further attackers leave without a reward.
-bool FinishWave(FSiegeMatch& Match)
+bool FinishMatchWave(FSiegeMatch& Match)
 {
     const int32 Wave = Match.GetWave();
     const int32 Pending = Match.GetPendingAttackers();
@@ -135,7 +135,7 @@ bool FBTBSiegeMatchTest::RunTest(const FString& Parameters)
             TestTrue(TEXT("Two waves remain until the elite wave"), Swarm.GetEliteInWaves() == 2);
         }
 
-        TestTrue(TEXT("The scenario clears the wave"), FinishWave(Swarm));
+        TestTrue(TEXT("The scenario clears the wave"), FinishMatchWave(Swarm));
     }
 
     FSiegeMatch Elite(Settings);
@@ -157,7 +157,7 @@ bool FBTBSiegeMatchTest::RunTest(const FString& Parameters)
             TestEqual(TEXT("Elite completion pays double"), Elite.GetCompletionReward(), 700);
         }
 
-        TestTrue(TEXT("The scenario clears the wave"), FinishWave(Elite));
+        TestTrue(TEXT("The scenario clears the wave"), FinishMatchWave(Elite));
     }
 
     // Return settlement defers income until the fleet is back.

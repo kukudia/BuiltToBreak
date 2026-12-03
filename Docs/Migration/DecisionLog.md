@@ -299,3 +299,19 @@ P3 先落可自动化的规则核心，再接场景与表现。四套核心放�
 | 边界 | 本轮不含 Meridian 场景、舰队生成/返航飞行、机库外壳实例化、Additive 关卡加载、40 舰/音频/M9/Soak |
 
 验证：`./Tools/CI/verify.ps1` 42/42 `BTB.*` 成功；证据见 [P3 规则核心归档](Results/2026-12-03-p3-rules/index.md)。
+
+## D-27 P3 运行时攻城场景（2026-12-03）
+
+`ABTBSiegeStage` + `ABTBSiegeGameMode` 把本轮的纯规则接进真实世界，先用灰盒验证“部署→波次→返航→判负”的时序，再补正式基地资产。
+
+| 项 | 决策 |
+|---|---|
+| 宿主 | 场景逻辑在 `ABTBSiegeStage` Actor，环境/镜头/冒烟状态机在 `ABTBSiegeGameMode`；沿用 bench 的地图 URL 覆盖 `?game=/Script/BuiltToBreak.BTBSiegeGameMode`，不新增关卡资源 |
+| 基地 | 按 `MeridianHangars.json` 放 4 个泊位地板与 8×8×8 m 核心立方体；不生成机库外壳、滑门或建筑模块，避免把未完成的 B03 世界建筑伪装成已验收 |
+| 部署 | `FindDeploymentSlot` 选槽 → `GetHangarDockTransform` 落位 → 生成 → `TrySpend`；实测重库 0/2 成功、升库 1/3 以净空拒绝且余额不变，单价 95×5=475 |
+| 敌舰 | 真实 `ABTBVehicle` + 悬浮 + `FFleetPilot` 追踪核心；击毁走 `ApplyWeaponHit`→耐久→驾驶舱销毁的真实路径，冒烟不做调试删 Actor |
+| 核心伤害 | 敌舰在 90 m 内每 2 s 对核心造成 600 伤害的简化模型，不是炮塔弹道；核心血量归零 → `LoseBase`、清空来袭者、`Defeat` |
+| 返航 | 清波进入 `Returning` 后 2 s `CompleteReturn` 入账，验证待结与单次结算；Unity 的返航飞行航线与停靠留到下一批 |
+| 冒烟断言 | 4 机库/2 可用、2 部署、升库拒绝不改余额、2 艘来袭、真实击毁、待结不变、结算 2,640、只结算一次、第 2 波、核心归零判负；报告 `Saved/BTBSiege/siege-smoke.json` 并归档到 Results |
+| 确定性 | 固定 `SpawnSeed=14741`，但真实 Chaos 位置不逐值断言；冒烟只断言数量、金币、阶段与时序 |
+| 运行约束 | 交互式编辑器占用 Live Coding 时 UBT 拒绝编译；运行脚本前需关闭编辑器，或用 `-NoHotReloadFromIDE` 但仍可能遇到 DLL 占用。本轮构建前关闭了 20:06 打开的编辑器（无未保存地图） |

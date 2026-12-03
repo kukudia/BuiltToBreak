@@ -72,7 +72,7 @@ TArray<FAttackerSnapshot> SnapshotList(const TMap<FString, FAttackerSnapshot>& S
 }
 
 // Drains the current wave so the next BeginNextWave is legal.
-bool FinishWave(FSiegeMatch& Match)
+bool ClearWave(FSiegeMatch& Match)
 {
     const int32 Wave = Match.GetWave();
     const int32 Pending = Match.GetPendingAttackers();
@@ -102,7 +102,7 @@ bool AdvanceToWave(FSiegeMatch& Match, int32 TargetWave)
     // Clears every wave before the target so the caller's BeginNextWave enters exactly TargetWave.
     while (Match.GetWave() < TargetWave - 1)
     {
-        if (!Match.BeginNextWave() || !FinishWave(Match))
+        if (!Match.BeginNextWave() || !ClearWave(Match))
         {
             return false;
         }

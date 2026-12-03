@@ -119,6 +119,16 @@ UnrealEditor-Cmd.exe <project> -dx12 -windowed -unattended -nosplash `
 
 测试在真实 PIE 中运行 2 秒，扫描 GameInstance 下的 rooted 对象，再请求结束 PIE。验收要求 `Rooted PIE GameInstance objects: 0`、测试 Success 且进程不崩溃。该测试不在 `BTB` 常规套件内（名称前缀 `MigrationEditor.`），避免每次 CI 都启动 PIE。
 
+## P3 攻城冒烟
+
+```powershell
+./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+以 `-game -nullrhi` 启动 `L_FinchPreview`，并把 GameMode 覆盖为 `BTBSiegeGameMode`；脚本先编译，再按固定序列走完 Meridian 四机库部署、两波敌舰、返航结算与核心判负。报告默认写入 `Saved/BTBSiege/siege-smoke.json`（`-SiegeReport=` 可覆盖），日志在 `Saved/Logs/P3Siege-*.log`。
+
+判据：退出码 0、报告 `passed=true`、日志含 `BTBSiegeSmoke: PASS`。报告字段：`hangars`、`usableHangarsBeforeDeploy`、`deployed`、`spawnedAttackers`、`destroyedAttackers`、`coins`、`returnSettlements`、`phase`、`milestones`。限制：泊位与核心是灰盒，没有机库外壳/滑门/改造与返航飞行航线；敌舰对核心的伤害是 2 s/600 的简化模型，不是炮塔弹道；nullrhi 不覆盖渲染观感。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。

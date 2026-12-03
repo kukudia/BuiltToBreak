@@ -20,6 +20,29 @@
 | 测试清单 | [tests.csv](tests.csv)（Name/Path/Result） |
 | 构建警告 | 仅既有 `BTBPlayableGameMode.cpp` 的 C4305（1.0/6.0 double→float），与本轮无关 |
 
+## 运行时攻城冒烟
+
+```powershell
+./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+脚本先编译，再以 `-game -nullrhi -BTBSiegeSmoke` 启动 `L_FinchPreview` 并覆盖为 `BTBSiegeGameMode`，默认把报告写到 `Saved/BTBSiege/siege-smoke.json`（可 `-SiegeReport=` 覆盖）。原始报告见 [siege-smoke.json](siege-smoke.json)，编辑器日志 `Saved/Logs/P3Siege-83fc3d24-366e-4d33-a5b5-a344047d2bb1.log`（gitignored）。
+
+| 项 | 实测 |
+|---|---|
+| 机库 / Finch 可用 | 4 / 2（重库 0、2；升库 1、3 净空不足） |
+| 部署 | 2 艘 Finch，槽 0/2，每舰 475 币；升库拒绝且余额不变 |
+| 部署后余额 | 2,050（3,000 − 2×475） |
+| 第 1 波 | 2 艘真实 Chaos 敌舰，1.0 s / 2.0 s 生成 |
+| 击毁 | 2/2，走真实 `ApplyWeaponHit`→耐久→驾驶舱销毁 |
+| 返航结算 | 2,050 → 待结 590 → 2,640，结算 1 次 |
+| 第 2 波 + 核心归零 | `Defeat`，来袭者清零，核心血量 0 |
+| 总耗时 | 4.17 s（world time） |
+
+时间线（报告 `milestones`）：0.00 初始化 → 0.17 两舰部署 → 0.17 第 1 波 → 1.17/2.17 生成 2 艘 → 2.17 清波 → 4.17 结算 2,640 → 4.17 第 2 波 → 4.17 判负。
+
+限制：基地是灰盒泊位 + 核心立方体，没有机库外壳/滑门/改造、返航飞行航线与炮塔对射；敌方对核心的伤害是 2 s/600 的简化模型，不是弹道。冒烟是 nullrhi 逻辑验证，不覆盖渲染观感。
+
 ## 实测数据
 
 ### Finch 装配包围盒（`FShipBody::BoundsCm`）

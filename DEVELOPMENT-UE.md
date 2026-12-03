@@ -330,4 +330,20 @@ flowchart TD
 
 结果 42/42 `BTB.*` 成功（新增 `BTB.Siege.Match`、`BTB.Siege.WaveDirector`、`BTB.Siege.Hangar`、`BTB.Sim.GameModeFlow`），构建成功、0 Fail。原始清单见 [P3 规则核心归档](Docs/Migration/Results/2026-12-03-p3-rules/index.md)。
 
-尚未闭环：MeridianSiegeTest 场景、舰队生成/返航飞行、机库外壳实例化与门、Additive 关卡加载/卸载、Unity 运行时逐项对照，以及 40 舰/音频预算/M9/Soak/Trend。P3 出口未签，详见 [P3 状态](Docs/Migration/P3-Status.md)。
+### 运行时攻城切片
+
+`ABTBSiegeStage` 把规则接进真实世界：按 Meridian 夹具摆 4 个灰盒泊位与核心，`FindDeploymentSlot` 选槽后生成 Finch 并扣费；`FWaveDirector` 在 130 m 环带生成真实 Chaos 敌舰，`FFleetPilot` 追踪核心；清波 2 s 后返航结算，核心血量归零判负。
+
+```text
+Source/BuiltToBreak/
+├── Public/Siege/{BTBSiegeStage.h, BTBSiegeGameMode.h}
+└── Private/Siege/{BTBSiegeStage.cpp, BTBSiegeGameMode.cpp}
+```
+
+```powershell
+./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+冒烟实测：4 机库/2 可用，槽 0/2 各部署一艘 Finch（475/舰），升库槽 1 以净空拒绝且余额不变；第 1 波 2 艘敌舰在 1.0/2.0 s 生成并被真实武器伤害击毁；返航待结 590，结算后 2,640 且只结算一次；第 2 波核心归零判 `Defeat`，全程 4.17 s。报告见 [siege-smoke.json](Docs/Migration/Results/2026-12-03-p3-rules/siege-smoke.json)。
+
+尚未闭环：正式机库外壳/滑门/改造与返航飞行航线、Meridian 正式关卡与 Additive 模式切换、Unity 运行时逐项对照，以及 40 舰/音频预算/M9/Soak/Trend。P3 出口未签，详见 [P3 状态](Docs/Migration/P3-Status.md)。
