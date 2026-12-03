@@ -169,6 +169,19 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 
 实测：初始 49 列；东移后生成 91 列、旧列卸载、新列 49 列；编辑 `1→0`；西移卸载、返回后编辑仍为 0、49 列重新装载，编辑列 generation serial 不变（回程流送可合法生成远列）。截图见 `Saved/BTBWorld/`（gitignored）。限制：地形是高度场，不支持洞穴/悬垂；建筑、敌人和正式材质未接；编辑只改表层一格。
 
+## P3 天气冒烟
+
+```powershell
+./Tools/Migration/run-p3-weather.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p3-weather.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
+```
+
+脚本以 `L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode` 启动 `-BTBWeatherSmoke`。场景强制一轮流星（1 s 预警、2 s 事件、0.1 s 间隔、0.8 s 寿命），确认生成、同屏峰值与清理；随后强制一轮龙卷，确认漏斗生成、风力生效和事件结束销毁。`-Render` 在龙卷生成时保存 DX12 1280×720 截图。
+
+报告默认写入 `Saved/BTBWeather/weather-smoke-*.json`，可用 `-WeatherReport=` 覆盖；日志在 `Saved/Logs/P3Weather-*.log`。关键字段：`meteorSpawned`、`meteorPeak`、`tornadoSpawned`、`warningObserved`、`weatherActive`。判定依据为退出码 0、`passed=true` 和日志 `BTBWorldSmoke: PASS`。
+
+实测：8 颗流星、峰值 4、龙卷生成、1 s 预警被观察、结束时 `weatherActive=false`，耗时 6.30 s。限制：陨石无伤害，龙卷只有简化风力与灰盒外观，未做 Unity 运行时对照。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。
@@ -178,3 +191,4 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 5. 音频验收只到“总线 + SFX + 限流”，P3 的 ≤1.5 ms / ≤64 voice / 丢弃率与清权审计未做；当前每次 SFX 播放创建一个 procedural wave，P3 满编前需要池化以消除稳态 UObject 分配。
 6. 回收冒烟用固定 `SalvageFinch` 与两个 authored 特殊部件控制随机性；正式运行时仍按 8%/30% 掷骰，建筑/据点残骸与死亡清仓尚未接世界层。
 7. 探索世界是灰盒高度场，不支持洞穴/悬垂；建筑、敌人、正式地形材质与磁盘持久化未接，编辑只改表层一格。
+8. 天气冒烟用 1 s 预警和 2 s 事件缩短等待；陨石不结算伤害，龙卷只有简化风力，正式 VFX/音效与 Unity 对照未做。

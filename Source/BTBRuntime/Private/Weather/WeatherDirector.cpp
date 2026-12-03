@@ -49,7 +49,18 @@ bool FWeatherDirector::BeginWave(double NowSeconds)
         return false;
     }
 
-    Current = Random.RandHelper(2) == 0 ? EWeatherEvent::MeteorShower : EWeatherEvent::Tornado;
+    return BeginEvent(Random.RandHelper(2) == 0 ? EWeatherEvent::MeteorShower : EWeatherEvent::Tornado, NowSeconds);
+}
+
+bool FWeatherDirector::BeginEvent(EWeatherEvent Event, double NowSeconds)
+{
+    if (HasEvent() || Event == EWeatherEvent::None)
+    {
+        return false;
+    }
+
+    EnsureStream();
+    Current = Event;
     const double Warning = FMath::Max(0.0f, Settings.WarningSeconds);
     StartsAt = NowSeconds + Warning;
     const double Duration = Current == EWeatherEvent::MeteorShower

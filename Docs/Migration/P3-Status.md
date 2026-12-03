@@ -13,12 +13,12 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 | B04 机库 | 源布局、前/顶门、净空、扣费和泊位可在 UE 验证 | 运行时改造/换购，升库实际舰型，Unity 对照 |
 | S01 攻城 | 部署、战斗、返航、结算、失败已通过 UE 冒烟 | 真实基地模块、敌舰编成、自主导航和 Unity 对照 |
 | X01 模式 | 规则核心已测，攻城可独立开图 | 进入探索、切换和世界卸载 |
-| T01 天气 | 已有排程规则 | 场景接线、表现和物理 |
+| T01 天气 | 流星/龙卷场景、预警、物理与清理已接；强制事件冒烟通过 | 陨石伤害、正式 VFX/音效、Unity 运行时对照 |
 | R01/R02 回收及 Bot | 货舱、残骸掉落、采集机与返航写盘已在 UE 跑通；2 特殊部件 + 84 金币入库，二次写盘不翻倍 | Unity 运行时对照、据点残骸、维修 Bot、自由飞行母舰 |
 | W01/W02 世界 | 可玩探索世界已接：49 列体素地形与碰撞、环序流送、边防护卫、Z/X 地形编辑；跨 8 列往返与卸载重载编辑保留通过 | 建筑/敌人装载、正式地形材质、Unity 运行时对照 |
 | A01 与阶段门禁 | 已有音频骨架 | 40 舰满编、断裂、音频预算、M9 和长稳工具 |
 
-验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。回收/Bot 的自动化与运行时冒烟见 [P3 回收归档](Results/2026-12-03-p3-salvage/index.md)，探索世界见 [P3 世界归档](Results/2026-12-03-p3-world/index.md)；本轮 `BTB.*` 为 52/52 Success。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
+验证见 [DX12 报告](Results/2026-12-03-p3-meridian/index.md)，重新烘焙入口见 [P3 工具](Tools.md#p3-攻城冒烟)。回收/Bot 的自动化与运行时冒烟见 [P3 回收归档](Results/2026-12-03-p3-salvage/index.md)，探索世界见 [P3 世界归档](Results/2026-12-03-p3-world/index.md)，天气见 [P3 天气归档](Results/2026-12-03-p3-weather/index.md)；本轮 `BTB.*` 为 52/52 Success。Unity 对照依据为提交 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `MeridianSiegeScenario.cs` 和 `MeridianAirworks.json`。场景内布局按 `UE(X,Y,Z) = (Unity Z,X,Y) × 100` 转成厘米。P3 出口仍待验收。
 
 ## 已有规则核心
 
@@ -78,4 +78,12 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 - 边防护卫：水平边界钳制、单步速度限制、预测包围盒就绪检查；地形未就绪时冻结并记住目标位姿/速度，就绪后传送并恢复，取消时保留暂存数据。
 - 可玩世界：`ABTBWorldStage` 以 `ProceduralMeshComponent` 生成每列地表与侧面、开启复杂碰撞；开场同步装载 49 列后生成 Finch，`ABTBWorldGameMode` 每帧用守卫推进焦点，`ABTBWorldPlayerController` 复用统一输入帧并以 **Z 挖 / X 填** 编辑视线命中的地表。编辑只重建本列与四邻列网格；`-BTBWorldSmoke` 验证跨 8 列流送、旧列卸载、无重复生成与卸载重载后的编辑保留。
 - 表现：场景动态生成天空大气、太阳光与实时 SkyLight；地形使用灰盒顶点色/单色材质，当前仍有部分背面阴影偏黑，正式地形材质留待美术阶段。
+
+### 天气场景（`ABTBWorldGameMode` + `ABTBMeteor`/`ABTBTornado`）
+
+- 调度仍由 `FWeatherDirector` 负责；新增 `BeginEvent` 供脚本/场景强制流星或龙卷，保留同一套预警、时长与流星间隔。
+- 流星：`ABTBMeteor` 为物理球体，按 `FMeteorSpawn` 的发射点、速度、角速度、缩放与质量初始化，7 s 生命周期，命中立即结束。
+- 龙卷：`ABTBTornado` 为旋转圆柱漏斗，事件开始时在玩家焦点生成；对 40 m 内的玩家刚体施加切向与上升风力，事件结束销毁。
+- 预警：`WarningSeconds` 为正时在屏幕显示倒计时，0 表示事件进行中；世界冒烟记录到 1 s 预警。
+- 冒烟：`-BTBWeatherSmoke` 先强制流星（1 s 预警、2 s 事件），验证生成与清理；再强制龙卷，验证生成、风力与结束清理。
 

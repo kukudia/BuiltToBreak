@@ -67,6 +67,8 @@ public:
     FWeatherFrame TickExploration(double NowSeconds, const FVector& FocusCm);
     // Rolls a new event when none is active. Returns true when one started.
     bool BeginWave(double NowSeconds);
+    // Forces a specific event for authored scenarios and tests; the same warning/duration/lifetime rules apply.
+    bool BeginEvent(EWeatherEvent Event, double NowSeconds);
     FWeatherFrame Tick(double NowSeconds, const FVector& FocusCm);
     void Clear();
 

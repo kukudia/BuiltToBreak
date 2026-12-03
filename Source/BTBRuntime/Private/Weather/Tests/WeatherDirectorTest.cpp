@@ -111,6 +111,23 @@ bool FBTBWeatherDirectorTest::RunTest(const FString& Parameters)
     Tornado.Tick(75.0, FVector(500, 0, 0));
     TestFalse(TEXT("The tornado event ends at its deadline"), Tornado.HasEvent());
 
+    // Authored events bypass the roll but keep the warning and duration contract.
+    FWeatherDirector Forced;
+    Forced.GetMutableSettings().EventChance = 0.0f;
+    Forced.GetMutableSettings().WarningSeconds = 2.0f;
+    Forced.GetMutableSettings().TornadoDurationSeconds = 3.0f;
+    Forced.StartExploration(0.0, 3);
+    TestFalse(TEXT("A forced empty event is rejected"), Forced.BeginEvent(EWeatherEvent::None, 0.0));
+    TestTrue(TEXT("A forced tornado starts"), Forced.BeginEvent(EWeatherEvent::Tornado, 0.0));
+    TestTrue(TEXT("The forced event is active"), Forced.GetCurrentEvent() == EWeatherEvent::Tornado);
+    TestEqual(TEXT("The forced event keeps the warning"), Forced.GetStartsAt(), 2.0, 1e-6);
+    TestEqual(TEXT("The forced event keeps its duration"), Forced.GetEndsAt(), 5.0, 1e-6);
+    TestFalse(TEXT("A second event cannot overlap"), Forced.BeginEvent(EWeatherEvent::MeteorShower, 1.0));
+    Frame = Forced.Tick(2.0, FVector::ZeroVector);
+    TestTrue(TEXT("The forced tornado spawns at its start"), Frame.Tornado.IsSet());
+    Forced.Tick(5.0, FVector::ZeroVector);
+    TestFalse(TEXT("The forced event ends on schedule"), Forced.HasEvent());
+
     // Exploration scheduling: waves keep their interval even when an event blocks a new roll.
     FWeatherDirector Explore;
     Explore.GetMutableSettings().EventChance = 1.0f;

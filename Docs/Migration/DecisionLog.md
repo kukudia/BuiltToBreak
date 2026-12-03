@@ -355,3 +355,19 @@ W01/W02 从核心推进到可玩场景：`ABTBWorldStage` 持有流送会话和�
 | 边界 | 建筑/敌人/据点装载、磁盘持久化、正式地形材质与 Unity 运行时对照未做；地形是高度场，不支持洞穴/悬垂；编辑只改表层单元 |
 
 验证：`BTB.*` 52/52 Success；世界冒烟 `passed=true`（49 列、编辑 1→0 并在卸载重载后保留，编辑列 generation serial 不变）。证据见 [P3 世界归档](Results/2026-12-03-p3-world/index.md)。
+
+## D-30 天气场景：强制事件、流星物理与龙卷风力（2026-12-03）
+
+T01 的调度核心已在 P1/P3 规则阶段完成。本轮把它接到可玩探索世界，并新增脚本可控的强制事件。
+
+| 项 | 决策 |
+|---|---|
+| 强制事件 | `FWeatherDirector::BeginEvent(Event, Now)` 绕过概率掷骰但沿用预警、时长、下一颗流星时间与龙卷单次生成规则；`BeginWave` 掷骰后调用同一入口，原有测试不变 |
+| 所有权 | `ABTBWorldGameMode` 持有 `FWeatherDirector`、流星数组与龙卷指针；正常模式用 `TickExploration` 按 90 s 波次推进，冒烟用 `Tick` 手动推进 |
+| 流星 | `ABTBMeteor` 用引擎球体、`BasicShapeMaterial` 橙色、按 spawn 的缩放/质量/线速度/角速度初始化；物理模拟、命中后 0.1 s 销毁、最长 7 s 自动销毁 |
+| 龙卷 | `ABTBTornado` 用缩放圆柱、自转；在 40 m 内对玩家 hull 施加切向与上升力，力度随距离衰减；事件结束由世界层销毁 |
+| 预警 | 正的 `WarningSeconds` 显示屏幕倒计时，0 表示事件进行中，`INDEX_NONE` 清空；世界冒烟记录到 1 s |
+| 冒烟 | `-BTBWeatherSmoke` 先强制流星（1 s 预警、2 s 事件、0.3→0.1 s 间隔、0.8 s 寿命），再强制龙卷（1 s 预警、2 s 事件），断言生成、峰值、预警、结束清理 |
+| 边界 | 陨石不结算伤害、不破坏方块；龙卷只有简单力和灰盒外观；没有正式 Niagara/音效；未与 Unity 运行时逐项对照 |
+
+验证：`BTB.*` 52/52 Success；天气冒烟 `passed=true`（8 颗流星、峰值 4、龙卷生成、预警观察、事件结束）。证据见 [P3 天气归档](Results/2026-12-03-p3-weather/index.md)。

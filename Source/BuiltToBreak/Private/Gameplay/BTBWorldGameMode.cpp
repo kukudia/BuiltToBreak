@@ -6,6 +6,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/Engine.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -19,6 +20,8 @@
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "UnrealClient.h"
+#include "Weather/BTBMeteor.h"
+#include "Weather/BTBTornado.h"
 #include "World/BTBWorldStage.h"
 
 ABTBWorldGameMode::ABTBWorldGameMode()
@@ -33,7 +36,9 @@ ABTBWorldGameMode::ABTBWorldGameMode()
 void ABTBWorldGameMode::StartPlay()
 {
     Super::StartPlay();
-    bSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWorldSmoke"));
+    const bool bWorldSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWorldSmoke"));
+    bWeatherSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWeatherSmoke"));
+    bSmoke = bWorldSmoke || bWeatherSmoke;
 
     for (TActorIterator<ABTBWorldStage> It(GetWorld()); It; ++It)
     {
@@ -94,9 +99,11 @@ void ABTBWorldGameMode::StartPlay()
 
     if (bSmoke)
     {
-        OutputPath = FPaths::ProjectSavedDir() / TEXT("BTBWorld/world-smoke.json");
+        OutputPath = FPaths::ProjectSavedDir() /
+            (bWeatherSmoke ? TEXT("BTBWeather/weather-smoke.json") : TEXT("BTBWorld/world-smoke.json"));
         FString Override;
-        if (FParse::Value(FCommandLine::Get(), TEXT("WorldReport="), Override) && !Override.IsEmpty())
+        const TCHAR* ReportParam = bWeatherSmoke ? TEXT("WeatherReport=") : TEXT("WorldReport=");
+        if (FParse::Value(FCommandLine::Get(), ReportParam, Override) && !Override.IsEmpty())
         {
             OutputPath = FPaths::ConvertRelativePathToFull(Override);
         }
@@ -105,6 +112,10 @@ void ABTBWorldGameMode::StartPlay()
         StepStartedAt = SmokeStartedAt;
         UE_LOG(LogTemp, Display, TEXT("BTBWorldSmoke: ready (columns=%d, generated=%d)"),
             Stage->GetLoadedColumnCount(), Stage->GetGeneratedColumnCount());
+    }
+    else
+    {
+        Weather.StartExploration(GetWorld()->GetTimeSeconds(), Stage->GetSeed());
     }
 }
 
@@ -157,6 +168,209 @@ void ABTBWorldGameMode::SpawnWorldLighting()
             Sky->GetLightComponent()->bRealTimeCapture = true;
             Sky->GetLightComponent()->SetIntensity(3.0f);
         }
+    }
+}
+
+void ABTBWorldGameMode::TickWeather(double NowSeconds)
+{
+    if (!IsValid(PlayerVehicle))
+    {
+        return;
+    }
+    ProcessWeatherFrame(Weather.TickExploration(NowSeconds, PlayerVehicle->GetActorLocation()));
+}
+
+void ABTBWorldGameMode::ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& Frame)
+{
+    for (const BTB::Weather::FMeteorSpawn& Spawn : Frame.Meteors)
+    {
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        ABTBMeteor* Meteor = GetWorld()->SpawnActor<ABTBMeteor>(ABTBMeteor::StaticClass(), Spawn.LaunchCm,
+            FRotator::ZeroRotator, Params);
+        if (Meteor)
+        {
+            Meteor->Initialize(Spawn, Weather.GetSettings().MeteorLifetimeSeconds);
+            Meteors.Add(Meteor);
+            ++MeteorSpawnTotal;
+        }
+    }
+
+    if (Frame.Tornado.IsSet() && !IsValid(Tornado))
+    {
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        Tornado = GetWorld()->SpawnActor<ABTBTornado>(ABTBTornado::StaticClass(), Frame.Tornado->FocusCm,
+            FRotator::ZeroRotator, Params);
+        if (Tornado)
+        {
+            Tornado->Initialize(Frame.Tornado.GetValue());
+            bTornadoSpawned = true;
+            if (!ScreenshotPath.IsEmpty())
+            {
+                FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
+                ScreenshotPath.Reset();
+            }
+        }
+    }
+
+    if (Frame.WarningSeconds != INDEX_NONE)
+    {
+        LastWarningSeconds = Frame.WarningSeconds;
+        if (Frame.WarningSeconds > 0)
+        {
+            bWarningObserved = true;
+        }
+        if (Frame.WarningSeconds > 0 && GEngine)
+        {
+            const TCHAR* Name = Weather.GetCurrentEvent() == BTB::Weather::EWeatherEvent::Tornado
+                ? TEXT("Tornado") : TEXT("Meteor shower");
+            GEngine->AddOnScreenDebugMessage(77, 1.0f, FColor::Orange,
+                FString::Printf(TEXT("%s in %d s"), Name, Frame.WarningSeconds));
+        }
+    }
+
+    if (!Weather.HasEvent() && IsValid(Tornado))
+    {
+        Tornado->Destroy();
+        Tornado = nullptr;
+    }
+
+    for (int32 Index = Meteors.Num() - 1; Index >= 0; --Index)
+    {
+        if (!IsValid(Meteors[Index]))
+        {
+            Meteors.RemoveAt(Index);
+        }
+    }
+    MeteorPeak = FMath::Max(MeteorPeak, GetMeteorCount());
+}
+
+int32 ABTBWorldGameMode::GetMeteorCount() const
+{
+    int32 Count = 0;
+    for (const ABTBMeteor* Meteor : Meteors)
+    {
+        Count += IsValid(Meteor) ? 1 : 0;
+    }
+    return Count;
+}
+
+void ABTBWorldGameMode::RunWeatherSmoke()
+{
+    if (!IsValid(Stage) || !IsValid(PlayerVehicle))
+    {
+        FinishSmoke(false, TEXT("The weather world or vehicle disappeared."));
+        return;
+    }
+
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now - SmokeStartedAt > 60.0)
+    {
+        FinishSmoke(false, FString::Printf(TEXT("Weather smoke timed out in step %d."), WeatherStep));
+        return;
+    }
+
+    const FVector Focus = PlayerVehicle->GetActorLocation();
+    switch (WeatherStep)
+    {
+    case 0:
+    {
+        Weather.Clear();
+        BTB::Weather::FWeatherSettings& Settings = Weather.GetMutableSettings();
+        Settings.WarningSeconds = 1.0f;
+        Settings.MeteorDurationSeconds = 2.0f;
+        Settings.MeteorIntervalSeconds = 0.1f;
+        Settings.MeteorFlightSeconds = 0.5f;
+        Settings.MeteorLaunchHeightCm = 3000.0f;
+        Settings.MeteorLifetimeSeconds = 0.8f;
+        Settings.MeteorRadiusCm = 2000.0f;
+        Settings.MeteorMinScale = 1.6f;
+        Settings.MeteorMaxScale = 2.0f;
+        Settings.TornadoDurationSeconds = 2.0f;
+        Weather.StartExploration(Now, Stage->GetSeed());
+        if (!Weather.BeginEvent(BTB::Weather::EWeatherEvent::MeteorShower, Now))
+        {
+            FinishSmoke(false, TEXT("The forced meteor event did not start."));
+            return;
+        }
+        WeatherStep = 1;
+        StepStartedAt = Now;
+        break;
+    }
+    case 1:
+    {
+        ProcessWeatherFrame(Weather.Tick(Now, Focus));
+        if (Now >= Weather.GetStartsAt() + 0.2)
+        {
+            if (GetMeteorCount() <= 0)
+            {
+                FinishSmoke(false, TEXT("The meteor shower spawned no meteors."));
+                return;
+            }
+            WeatherStep = 2;
+            StepStartedAt = Now;
+        }
+        break;
+    }
+    case 2:
+    {
+        ProcessWeatherFrame(Weather.Tick(Now, Focus));
+        if (!Weather.HasEvent())
+        {
+            if (GetMeteorCount() > 0)
+            {
+                break;
+            }
+            if (!Weather.BeginEvent(BTB::Weather::EWeatherEvent::Tornado, Now))
+            {
+                FinishSmoke(false, TEXT("The forced tornado event did not start."));
+                return;
+            }
+            WeatherStep = 3;
+            StepStartedAt = Now;
+        }
+        else if (Now - StepStartedAt > 8.0)
+        {
+            FinishSmoke(false, TEXT("The meteor event did not finish."));
+        }
+        break;
+    }
+    case 3:
+    {
+        ProcessWeatherFrame(Weather.Tick(Now, Focus));
+        if (Now < Weather.GetStartsAt())
+        {
+            break;
+        }
+        if (!IsValid(Tornado))
+        {
+            FinishSmoke(false, TEXT("The tornado event spawned no tornado."));
+            return;
+        }
+        bTornadoSpawned = true;
+        if (Now >= Weather.GetStartsAt() + 0.2)
+        {
+            WeatherStep = 4;
+            StepStartedAt = Now;
+        }
+        break;
+    }
+    case 4:
+    {
+        ProcessWeatherFrame(Weather.Tick(Now, Focus));
+        if (!Weather.HasEvent() && !IsValid(Tornado))
+        {
+            FinishSmoke(true, FString());
+        }
+        else if (Now - StepStartedAt > 8.0)
+        {
+            FinishSmoke(false, TEXT("The tornado did not finish and clean up."));
+        }
+        break;
+    }
+    default:
+        break;
     }
 }
 
@@ -244,7 +458,18 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
     }
     if (bSmoke && !bFinished)
     {
-        RunSmoke();
+        if (bWeatherSmoke)
+        {
+            RunWeatherSmoke();
+        }
+        else
+        {
+            RunSmoke();
+        }
+    }
+    else if (!bSmoke)
+    {
+        TickWeather(GetWorld()->GetTimeSeconds());
     }
 }
 
@@ -476,6 +701,16 @@ void ABTBWorldGameMode::FinishSmoke(bool bPassed, const FString& Error)
             MakeShared<FJsonValueNumber>(EditedColumn.Y), MakeShared<FJsonValueNumber>(EditedColumn.Z)});
         Report->SetNumberField(TEXT("elapsedSeconds"), Stage->GetElapsedSeconds());
         Report->SetStringField(TEXT("status"), bPassed ? TEXT("streaming and edits verified") : Error);
+    }
+    if (bWeatherSmoke)
+    {
+        Report->SetBoolField(TEXT("weather"), true);
+        Report->SetNumberField(TEXT("meteorSpawned"), MeteorSpawnTotal);
+        Report->SetNumberField(TEXT("meteorPeak"), MeteorPeak);
+        Report->SetBoolField(TEXT("tornadoSpawned"), bTornadoSpawned);
+        Report->SetNumberField(TEXT("lastWarningSeconds"), LastWarningSeconds);
+        Report->SetBoolField(TEXT("warningObserved"), bWarningObserved);
+        Report->SetBoolField(TEXT("weatherActive"), Weather.HasEvent());
     }
     Report->SetStringField(TEXT("commandStatus"), CommandStatus);
 
