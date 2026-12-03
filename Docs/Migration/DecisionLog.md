@@ -102,3 +102,94 @@ Unity 固定提交 `a07efb53` 中 `Assets/Scripts/Features/Flight/Hover/Thruster
 ## D-12 世界仿真子系统骨架（2026-12-03）
 
 Game / PIE 世界使用单个 `UBTBSimulationSubsystem::Tick` 调度。60 Hz 固定步依次推进激活集、活动单位的脏供电和悬浮命令。每帧最多补两步，丢弃的整步时间可读取。审计每 10 个运行帧在固定步之后独立检查，只有违反唤醒规则时写报告。世界自动化驱动真实 Tick。正式 Chaos 相位和载具绑定保留为集成边界。接口与流程见 [开发日志](../../DEVELOPMENT-UE.md#p1-仿真子系统)。
+
+## D-13 部件目录扩展为生产属性（2026-12-03）
+
+装配、伤害与飞行需要 Prefab 上的物理属性。`export-design-parts.mjs` 现在同时导出它们，`--check` 校验全部字段；任何字段缺失或非法都会拒绝整份目录，不保留半份定义。
+
+| 字段 | 来源 | 用途 |
+|---|---|---|
+| `role: cockpit` | `Cockpit` 组件 | 断裂时保留驾驶舱所在分组；同一单位只允许一个。 |
+| `gridSizeCells` | `Block.x/y/z` 按 UE 轴序 | 建造吸附、占用与重叠检查。 |
+| `massKg` | `Block.RefreshMass`（自定义质量或格体积） | 刚体质量、质心、转动惯量与推力预算。 |
+| `durability` | `Durability.maxDurability` | 部件当前/最大耐久。 |
+| `collision.sizeCm` | BoxCollider `m_Size` | 部件碰撞代理；连接探测盒与装配盒共用同一尺寸。 |
+| `collision.speedThresholdCmPerSec` / `damagePerJoule` | `Durability.collisionSpeedThreshold` / `damageMultiplier` | 碰撞伤害阈值与每焦耳伤害。 |
+| `thrust` | `HoverThruster` / `UniversalThruster` 的 `maxThrust` 与 `maxThrustChangeRate` | 悬浮绑定与六向预算。目录保存牛顿，消费方按 `1 N = 100 kg·cm/s²` 换算。 |
+| `hover` | `HoverFlightController` 的序列化字段 | 高度/倾斜/航向参数与目标高度。 |
+
+`HeightP` 在 Unity 中是未序列化的私有常数 0.5，按质量缩放（`currentHeightP = mass × 0.5`）；绑定方按同一规则计算，不写入目录。Unity 的 `_collisionDamageScale`、`_maximumCollisionHealthFraction` 与冷却仍是运行时字段，默认 1 / 1 / 0。
+
+## D-14 碰撞伤害与耐久核心（2026-12-03）
+
+按 `Durability`、`ImpactPhysics` 与 `CollisionDamageResolver` 移植到 `BTBRuntime/Combat`。
+
+| 决策 | 内容 |
+|---|---|
+| 单位 | 内部用厘米与 kg·cm/s²；伤害能量按焦耳计算，速度先换算成 m/s，再乘 `damageMultiplier`。 |
+| 能量 | `0.5 × 折合质量 × max(0, v² − 阈值²)`；阈值以下不扣耐久。 |
+| 分摊 | 一次碰撞的法向求解器能量按接触点分摊：折合质量、`effectiveMass = min(reducedMass, 法向冲量 / (v(1+e)))`，每个受击部件按接触数占比，同一帧只保留最强一次。 |
+| 上限 | 单次伤害夹到 `maxDurability × maxHealthFraction`；冷却按部件记录；爆炸保护期内不受伤。 |
+| 跳过 | IgnoreCollision 层、运动学刚体、双方爆炸保护期；无耐久归属的接触仍参与速度与冲量统计。 |
+| 遥测 | 玩家载具在法向速度超过 1 m/s 时上报焦耳与牛顿秒，供后续冲击反馈使用。 |
+| 未覆盖 | 碰撞事件接线（由载具 Actor 完成）、`DestroyManager` 的销毁表现、攻城阶段门控、UI 血条。 |
+
+## D-15 网格建造与撤销（2026-12-03）
+
+按 `BuildPlacementGeometry`、`CreateBlockAction` / `DeleteBlockAction` / `RotateBlockAction` 与 `ActionManager` 移植到 `BTBRuntime/Build`。
+
+| 决策 | 内容 |
+|---|---|
+| 锚点 | 放置、移动与旋转共用“最小角所在整数格”的锚点公式；奇数尺寸中心落在半格，偶数尺寸落在整格。 |
+| 舍入 | Unity 的 `Mathf.Round` 是银行家舍入，UE 用 `FMath::RoundHalfToEven` 复现；直接写 `FMath::RoundToInt` 会把半格情况整体偏移一格。 |
+| 旋转 | 每轴欧拉角吸附到 90° 整数倍；非对称尺寸转向会按新朝向的奇偶重新锚定半格。 |
+| 占用 | 轴对齐盒重叠检查；只共面不算占用（吸附块之间本身留 10 cm 间隙）。这是对 Unity `OverlapBox` 的明确化，避免贴面误判。 |
+| 撤销 | 创建、删除、旋转、移动四种动作保存前后完整姿态与稳定实例 ID；撤销/重做同时还原格位与部件数，重做栈在新动作时清空。 |
+| 校验 | 同一单位只允许一个驾驶舱，最后一个驾驶舱不可删除；未知部件与重叠放置被拒绝且不改状态。 |
+| 导出 | 会话可导出为 v1 构型并由 `FDesignStore` 存读，实例 ID 稳定，便于 B02 与编辑器互通。 |
+| 未覆盖 | Ghost 预览、建造距离、连接点对齐放置、材质与存档目标切换、建筑与机库规则。 |
+
+## D-16 生产刚体装配与断裂计划（2026-12-03）
+
+`BTBRuntime/Assembly` 把构型解析成物理装配：每个部件的碰撞盒、质量、耐久、质心、转动惯量、局部包围盒，以及驾驶舱与悬浮控制器索引。断裂计划按连接图求连通分量，驾驶舱所在组保留单位位姿，其余组成为碎片并携带质量与质心；驾驶舱已毁时保留最大分组（同质量取最小根索引）。
+
+| 决策 | 内容 |
+|---|---|
+| 盒代理 | 使用目录导出的 BoxCollider 尺寸与中心；`FBlockGraph` 也改为读取同一字段，保证连接与装配不出现两套尺寸。 |
+| 惯量 | 以均匀长方体解析计算并做平行轴移项，单位 kg·cm²。UE Chaos 会按形状与质量覆盖自行计算，解析值用于校验、断裂与调试，不作为刚体覆盖值写入。 |
+| 失败 | 未知部件、缺失盒代理、非正质量/耐久、多个驾驶舱都拒绝整次装配并保留调用方旧数据。 |
+| 碎片 | 计划只描述部件集合、质量与质心；世界侧负责新建刚体、继承质心速度（`v + ω×r`）与角速度。 |
+| 未覆盖 | 地基合并（建筑）、爆炸保护继承、碎片生命周期与网络同步。 |
+
+## D-17 推进控制油门与制动迟滞（2026-12-03）
+
+`FlightPropulsionControl` 已移植为 `BTB::Flight::FPropulsionControl`：参考速度转成朝向与油门，含制动迟滞（超速 75 cm/s 进入、20 cm/s 退出）、转向判定（25° 进入、8° 退出）、阻尼前馈与 0.08 s 能力缓存。阈值按 1 m/s = 100 cm/s 换算。
+
+| 决策 | 内容 |
+|---|---|
+| 能力查询 | 调用方传入 `TFunctionRef`，内部用 `FThrustModel` 计算；缓存按方向点积 0.995 与时间双重失效。 |
+| 制动 | 制动加速度至少 10 cm/s²；制动时油门直接取请求值，不走响应斜坡。 |
+| 偏差 | Unity 的阻尼前馈按 PhysX 的 `v ×= 1/(1+d·dt)` 拟合；UE Chaos 阻尼公式不同，载具集成时用同一稳态速度复测，再决定是否保留该项。 |
+| 未覆盖 | 玩家输入映射、悬停/巡航模式切换、AI 航迹闭环。 |
+
+## D-18 固定 BTB 计数器通道（2026-12-03）
+
+P1 工具链要求 Insights 通道可跑。`BTB::Diag::FStatChannel` 维护固定计数器集合，名称以 `BTB.` 开头（舰数、活动/睡眠/静态、步数、丢弃毫秒、供电重建、悬浮单位、碎片数），提供本地快照、确定性 CSV 与 `TRACE_INT_VALUE` / `TRACE_FLOAT_VALUE` 上报。
+
+| 决策 | 内容 |
+|---|---|
+| 名称 | 枚举顺序即 CSV 行序；名称是仪表盘契约，只追加不改名。 |
+| 上报 | 引擎宏要求字面量名称，因此 `Emit()` 用 switch 逐项上报，避免运行时拼名导致通道里出现重复计数器。 |
+| 写入时机 | 世界子系统在每 10 帧审计点发布一次，稳态每帧开销为一次数组写。 |
+| 未覆盖 | 编辑器仪表盘、图表定义、自动化基线的趋势回归（`trend.mjs` 仍只读 P0 JSON）。 |
+
+## D-19 §5.5 原生路径选择与 A/B 记录（2026-12-03）
+
+P0 已有 40 舰四条原生路径的实测：变换更新 p95 ≤0.666 ms，GPU p95 3.8–5.0 ms，单帧尖峰与本探针的实例上传无相关性（见 D-07）。据此决定 P1 不引入自定义 Compute/GPU 路径，继续使用 ISM/HISM 原生路径，把预算留给 P2 的簇重建对照。
+
+| 项目 | 结论 |
+|---|---|
+| 触发条件 | 原生路径超预算，且归因确认瓶颈在实例更新或提交，才进入 A/B。 |
+| 现状 | 变换更新与 GPU 均在预算内；40 舰最大帧尖峰归因于未覆盖的渲染/RHI/系统调度。 |
+| 反转条件 | 满编交火或大舰内容后 P95 超 16.67 ms，且 Insights 抓到实例更新/提交为热点；或簇重建使原生路径收益低于自定义路径。 |
+| 待补 | 2/10/20 舰 DX12 三次重复与 Present 间隔；当前归档只有 2 舰 NullRHI 冒烟与 40 舰单次灰盒。 |

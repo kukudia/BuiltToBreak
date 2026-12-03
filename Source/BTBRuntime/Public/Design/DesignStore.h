@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Flight/ThrustModel.h"
 #include "Power/PowerTypes.h"
 
 class FJsonObject;
@@ -38,13 +39,55 @@ struct FDesignConnectionDefinition
     TArray<FDesignConnector> Connectors;
 };
 
+// Durability's collision tuning. Energy is joules with meters per second; thresholds are authored in centimeters.
+struct FDesignCollisionDefinition
+{
+    // Authored BoxCollider size. The connection probe center is the same collider's center.
+    FVector SizeCm = FVector(100.0);
+    float SpeedThresholdCmPerSec = 200.0f;
+    float DamagePerJoule = 0.1f;
+};
+
+// Unity's Thruster subclasses. Newtons are converted to UE force units by the binding that consumes them.
+struct FDesignThrustDefinition
+{
+    Flight::EThrusterKind Kind = Flight::EThrusterKind::Hover;
+    float MaxThrustN = 0.0f;
+    float MaxThrustChangeRateNPerSec = 0.0f;
+};
+
+// HoverFlightController settings. HeightP is not serialized by Unity and is applied per kilogram by the binding.
+struct FDesignHoverDefinition
+{
+    float TargetHeightCm = 1000.0f;
+    float ToleranceCm = 10.0f;
+    float HeightI = 0.1f;
+    float HeightD = 2.0f;
+    float GravityCompensation = 1.0f;
+    float TiltP = 8.0f;
+    float TiltD = 2.0f;
+    float MaxTiltDeg = 15.0f;
+    float RotationSmoothing = 5.0f;
+    float HeadingResponse = 5.0f;
+};
+
 struct FDesignPartDefinition
 {
     FString Id;
     FString UnityPath;
     bool bTurret = false;
+    // Only the cockpit part is retained when a fracture splits the hull; it also bounds fragment lifetime.
+    bool bCockpit = false;
+    // Authored Block.mass in kg and Durability.maxDurability.
+    float MassKg = 1.0f;
+    float MaxDurability = 100.0f;
+    // Grid footprint in UE axes, used by the build session to snap and validate placements.
+    FIntVector GridSizeCells = FIntVector(1, 1, 1);
+    FDesignCollisionDefinition Collision;
     TOptional<FDesignConnectionDefinition> Connection;
     TOptional<Power::FPowerPartDefinition> Power;
+    TOptional<FDesignThrustDefinition> Thrust;
+    TOptional<FDesignHoverDefinition> Hover;
 };
 
 using FDesignCatalog = TArray<FDesignPartDefinition>;

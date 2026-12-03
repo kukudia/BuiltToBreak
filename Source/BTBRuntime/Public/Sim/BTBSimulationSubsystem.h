@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Flight/HoverThrust.h"
 #include "Power/PowerNetwork.h"
+#include "Sim/UnitBody.h"
 #include "Sim/WakeAudit.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
@@ -78,9 +79,10 @@ public:
 
     // Game-thread API. Power-node order and hover bindings are fixed for this registration.
     // INDEX_NONE creates a power-only unit. Invalid bindings or a full pool return an invalid handle.
+    // Body receives hover forces inside the fixed step; null keeps the output data-only.
     BTB::Sim::FUnitHandle RegisterUnit(TArray<BTB::Power::FPowerNode> PowerNodes,
         int32 HoverControllerNode = INDEX_NONE, TArray<BTB::Sim::FHoverThrusterBinding> Thrusters = {},
-        const BTB::Sim::FHoverSettings& HoverSettings = {});
+        const BTB::Sim::FHoverSettings& HoverSettings = {}, BTB::Sim::IUnitBody* Body = nullptr);
     bool ReleaseUnit(BTB::Sim::FUnitHandle Handle);
     bool SubmitInput(BTB::Sim::FUnitHandle Handle, const BTB::Sim::FUnitInput& Input);
     bool SetPowerNodeEnabled(BTB::Sim::FUnitHandle Handle, int32 NodeIndex, bool bEnabled);
@@ -112,6 +114,7 @@ private:
         TBitArray<> HoverOwnedRequests;
         TArray<BTB::Sim::FHoverThrusterBinding> Thrusters;
         BTB::Sim::FHoverSettings HoverSettings;
+        BTB::Sim::IUnitBody* Body = nullptr;
         BTB::Sim::FUnitInput Input;
         BTB::Sim::FUnitOutput Output;
         BTB::Flight::FHoverControlSolver HoverSolver;
@@ -126,6 +129,7 @@ private:
     static void ClearHover(FUnit& Unit);
     static void SuspendUnit(FUnit& Unit);
     void RunWakeAudit();
+    void PublishStats();
 
     BTB::Sim::FActivationSet Activation;
     TArray<FUnit> Units;
@@ -137,6 +141,7 @@ private:
     uint64 NextSerial = 0;
     uint64 StepCount = 0;
     uint64 WakeAuditCount = 0;
+    int32 PowerRebuildCount = 0;
     int32 FramesSinceAudit = 0;
     double AccumulatedSeconds = 0.0;
     double DroppedSeconds = 0.0;

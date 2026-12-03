@@ -152,9 +152,138 @@ bool ReadPower(const FJsonObject& Row, TOptional<Power::FPowerPartDefinition>& O
     return true;
 }
 
+bool ReadCollision(const FJsonObject& Row, FDesignCollisionDefinition& Out)
+{
+    if (!Row.HasField(TEXT("collision")))
+    {
+        return true;
+    }
+    const TSharedPtr<FJsonObject>* Object = nullptr;
+    FVector SizeCm = FVector::ZeroVector;
+    double ThresholdCmPerSec = 0;
+    double DamagePerJoule = 0;
+    if (!Row.TryGetObjectField(TEXT("collision"), Object) || !*Object ||
+        !ReadVector(**Object, TEXT("sizeCm"), SizeCm) || SizeCm.X <= 0 || SizeCm.Y <= 0 || SizeCm.Z <= 0 ||
+        SizeCm.GetMax() > 1.0e5 ||
+        !ReadNumber(**Object, TEXT("speedThresholdCmPerSec"), ThresholdCmPerSec) || ThresholdCmPerSec < 0 ||
+        !ReadNumber(**Object, TEXT("damagePerJoule"), DamagePerJoule) || DamagePerJoule < 0)
+    {
+        return false;
+    }
+    Out.SizeCm = SizeCm;
+    Out.SpeedThresholdCmPerSec = static_cast<float>(ThresholdCmPerSec);
+    Out.DamagePerJoule = static_cast<float>(DamagePerJoule);
+    return true;
+}
+
+bool ReadThrust(const FJsonObject& Row, TOptional<FDesignThrustDefinition>& Out)
+{
+    if (!Row.HasField(TEXT("thrust")))
+    {
+        return true;
+    }
+    const TSharedPtr<FJsonObject>* Object = nullptr;
+    FString Kind;
+    double MaxThrustN = 0;
+    double MaxChangeNPerSec = 0;
+    if (!Row.TryGetObjectField(TEXT("thrust"), Object) || !*Object ||
+        !ReadString(**Object, TEXT("kind"), Kind) ||
+        !ReadNumber(**Object, TEXT("maxThrustN"), MaxThrustN) || MaxThrustN <= 0 ||
+        !ReadNumber(**Object, TEXT("maxThrustChangeRateNPerSec"), MaxChangeNPerSec) || MaxChangeNPerSec < 0)
+    {
+        return false;
+    }
+    FDesignThrustDefinition Definition;
+    if (Kind == TEXT("hover"))
+    {
+        Definition.Kind = Flight::EThrusterKind::Hover;
+    }
+    else if (Kind == TEXT("main"))
+    {
+        Definition.Kind = Flight::EThrusterKind::Main;
+    }
+    else if (Kind == TEXT("universal"))
+    {
+        Definition.Kind = Flight::EThrusterKind::Universal;
+    }
+    else
+    {
+        return false;
+    }
+    Definition.MaxThrustN = static_cast<float>(MaxThrustN);
+    Definition.MaxThrustChangeRateNPerSec = static_cast<float>(MaxChangeNPerSec);
+    Out.Emplace(Definition);
+    return true;
+}
+
+bool ReadHover(const FJsonObject& Row, TOptional<FDesignHoverDefinition>& Out)
+{
+    if (!Row.HasField(TEXT("hover")))
+    {
+        return true;
+    }
+    const TSharedPtr<FJsonObject>* Object = nullptr;
+    double Values[10];
+    const TCHAR* Fields[] = {TEXT("targetHeightCm"), TEXT("toleranceCm"), TEXT("heightI"), TEXT("heightD"),
+        TEXT("gravityCompensation"), TEXT("tiltP"), TEXT("tiltD"), TEXT("maxTiltDeg"), TEXT("rotationSmoothing"),
+        TEXT("headingResponse")};
+    if (!Row.TryGetObjectField(TEXT("hover"), Object) || !*Object)
+    {
+        return false;
+    }
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Fields); ++Index)
+    {
+        if (!ReadNumber(**Object, Fields[Index], Values[Index]))
+        {
+            return false;
+        }
+    }
+    // Reject gains that would publish NaN forces or impossible tilt limits before the unit ever flies.
+    if (Values[0] < 0 || Values[1] <= 0 || Values[2] < 0 || Values[3] < 0 || Values[4] < 0 || Values[5] < 0 ||
+        Values[6] < 0 || Values[7] <= 0 || Values[7] > 90 || Values[8] < 0 || Values[9] < 0)
+    {
+        return false;
+    }
+    FDesignHoverDefinition Definition;
+    Definition.TargetHeightCm = static_cast<float>(Values[0]);
+    Definition.ToleranceCm = static_cast<float>(Values[1]);
+    Definition.HeightI = static_cast<float>(Values[2]);
+    Definition.HeightD = static_cast<float>(Values[3]);
+    Definition.GravityCompensation = static_cast<float>(Values[4]);
+    Definition.TiltP = static_cast<float>(Values[5]);
+    Definition.TiltD = static_cast<float>(Values[6]);
+    Definition.MaxTiltDeg = static_cast<float>(Values[7]);
+    Definition.RotationSmoothing = static_cast<float>(Values[8]);
+    Definition.HeadingResponse = static_cast<float>(Values[9]);
+    Out.Emplace(Definition);
+    return true;
+}
+
 bool IsGridDimension(double Value)
 {
     return Value > 0 && Value <= MAX_int32 && FMath::FloorToDouble(Value) == Value;
+}
+
+bool ReadGridSize(const FJsonObject& Row, FIntVector& Out)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+    if (!Row.TryGetArrayField(TEXT("gridSizeCells"), Values) || Values->Num() != 3)
+    {
+        return false;
+    }
+    int32 Cells[3];
+    for (int32 Axis = 0; Axis < 3; ++Axis)
+    {
+        double Value = 0;
+        if ((*Values)[Axis]->Type != EJson::Number || !(*Values)[Axis]->TryGetNumber(Value) ||
+            !IsGridDimension(Value) || Value > 64)
+        {
+            return false;
+        }
+        Cells[Axis] = static_cast<int32>(Value);
+    }
+    Out = FIntVector(Cells[0], Cells[1], Cells[2]);
+    return true;
 }
 
 bool ReadTransform(const FJsonObject& Block, FTransform& Result)
@@ -202,8 +331,7 @@ bool ResolvePart(FDesignPart& Part, const FDesignCatalog* Catalog, bool bLegacy,
     Part.TypeId = Definition->Id;
     Part.ResourcePath = Definition->UnityPath;
     Part.bTurret = Definition->bTurret;
-    return true;
-}
+    return true;}
 
 bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
     const FString& LegacyId, FDesignDocument& Out, FString& Error)
@@ -371,13 +499,23 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
         const TSharedPtr<FJsonObject>* Row = nullptr;
         FDesignPartDefinition Part;
         FString Role;
+        double MassKg = 0;
+        double Durability = 0;
+        FIntVector GridSizeCells = FIntVector::ZeroValue;
         if (!Value->TryGetObject(Row) || !*Row || !ReadString(**Row, TEXT("partId"), Part.Id) ||
             !ReadString(**Row, TEXT("resourcePath"), Part.UnityPath) || !ReadString(**Row, TEXT("role"), Role) ||
-            (Role != TEXT("block") && Role != TEXT("turret")) || Ids.Contains(Part.Id) || Paths.Contains(Part.UnityPath))
+            (Role != TEXT("block") && Role != TEXT("turret") && Role != TEXT("cockpit")) ||
+            Ids.Contains(Part.Id) || Paths.Contains(Part.UnityPath) ||
+            !ReadNumber(**Row, TEXT("massKg"), MassKg) || MassKg <= 0 || MassKg > 1.0e9 ||
+            !ReadNumber(**Row, TEXT("durability"), Durability) || Durability <= 0 || Durability > 1.0e9 ||
+            !ReadGridSize(**Row, GridSizeCells))
         {
             OutError = FString::Printf(TEXT("Invalid or duplicate catalog entry at index %d"), Candidate.Num());
             return false;
         }
+        Part.MassKg = static_cast<float>(MassKg);
+        Part.MaxDurability = static_cast<float>(Durability);
+        Part.GridSizeCells = GridSizeCells;
         if (!ReadConnection(**Row, Part.Connection))
         {
             OutError = FString::Printf(TEXT("Invalid connection geometry for catalog part %s"), *Part.Id);
@@ -388,7 +526,13 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
             OutError = FString::Printf(TEXT("Invalid power definition for catalog part %s"), *Part.Id);
             return false;
         }
+        if (!ReadCollision(**Row, Part.Collision) || !ReadThrust(**Row, Part.Thrust) || !ReadHover(**Row, Part.Hover))
+        {
+            OutError = FString::Printf(TEXT("Invalid physics or flight definition for catalog part %s"), *Part.Id);
+            return false;
+        }
         Part.bTurret = Role == TEXT("turret");
+        Part.bCockpit = Role == TEXT("cockpit");
         Ids.Add(Part.Id);
         Paths.Add(Part.UnityPath);
         Candidate.Add(MoveTemp(Part));

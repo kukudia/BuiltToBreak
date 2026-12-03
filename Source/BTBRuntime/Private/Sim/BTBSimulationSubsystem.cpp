@@ -1,6 +1,7 @@
 // Schedules activation, dirty power allocation and hover commands from the single world Tick.
 #include "Sim/BTBSimulationSubsystem.h"
 
+#include "Diag/StatChannel.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
@@ -48,6 +49,7 @@ void UBTBSimulationSubsystem::Deinitialize()
     DroppedSeconds = 0.0;
     StepCount = 0;
     WakeAuditCount = 0;
+    PowerRebuildCount = 0;
     FramesSinceAudit = 0;
     Super::Deinitialize();
 }
@@ -63,7 +65,7 @@ TStatId UBTBSimulationSubsystem::GetStatId() const
 }
 
 FUnitHandle UBTBSimulationSubsystem::RegisterUnit(TArray<FPowerNode> PowerNodes, int32 HoverControllerNode,
-    TArray<FHoverThrusterBinding> Thrusters, const FHoverSettings& HoverSettings)
+    TArray<FHoverThrusterBinding> Thrusters, const FHoverSettings& HoverSettings, IUnitBody* Body)
 {
     if (!IsInitialized() || (HoverControllerNode == INDEX_NONE ? !Thrusters.IsEmpty()
         : !IsLoad(PowerNodes, HoverControllerNode) || Thrusters.IsEmpty()))
@@ -101,6 +103,7 @@ FUnitHandle UBTBSimulationSubsystem::RegisterUnit(TArray<FPowerNode> PowerNodes,
     Unit.Thrusters = MoveTemp(Thrusters);
     Unit.HoverOwnedRequests = MoveTemp(OwnedRequests);
     Unit.HoverSettings = HoverSettings;
+    Unit.Body = Body;
     for (int32 Index = 0; Index < Unit.PowerNodes.Num(); ++Index)
     {
         const FPowerNode& Node = Unit.PowerNodes[Index];
@@ -312,6 +315,7 @@ void UBTBSimulationSubsystem::StepFixed(float DeltaTime, bool bAudit)
         {
             Unit.PowerNetwork.Rebuild(Unit.PowerNodes);
             Unit.bPowerDirty = false;
+            ++PowerRebuildCount;
         }
         if (Unit.HoverControllerNode != INDEX_NONE)
         {
@@ -322,6 +326,7 @@ void UBTBSimulationSubsystem::StepFixed(float DeltaTime, bool bAudit)
     if (bAudit)
     {
         RunWakeAudit();
+        PublishStats();
     }
 }
 
@@ -398,6 +403,17 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
     Stabilized.Z = Unit.HoverSolver.StepHeading(Forward, Input.WorldAngularVelocityRadPerSec.Z,
         Settings.HeadingResponse, DeltaTime, Controller.SupplyEfficiency);
     Unit.Output.WorldAngularVelocityRadPerSec = Stabilized;
+
+    if (Unit.Body)
+    {
+        // Apply inside the fixed step so forces reach the next physics step, as Unity's FixedUpdate does.
+        for (int32 Index = 0; Index < Unit.Thrusters.Num(); ++Index)
+        {
+            Unit.Body->ApplyHoverThrust(Index, Unit.Thrusters[Index].LocalPositionCm,
+                Unit.Output.HoverForces[Index]);
+        }
+        Unit.Body->SetWorldAngularVelocity(Stabilized);
+    }
 }
 
 void UBTBSimulationSubsystem::ClearHover(FUnit& Unit)
@@ -437,4 +453,43 @@ void UBTBSimulationSubsystem::RunWakeAudit()
     const bool bWritten = FWakeAudit::WriteCsv(Path, WakeViolations);
     ensureMsgf(false, TEXT("BTBWakeAudit found %d missed wakes at sim step %llu. Report %s: %s"),
         WakeViolations.Num(), StepCount, bWritten ? TEXT("written") : TEXT("write failed"), *Path);
+}
+
+void UBTBSimulationSubsystem::PublishStats()
+{
+    using namespace BTB::Diag;
+    int32 Active = 0;
+    int32 Sleeping = 0;
+    int32 Static = 0;
+    int32 HoverPowered = 0;
+    for (int32 Slot = 0; Slot < Units.Num(); ++Slot)
+    {
+        if (Units[Slot].Serial == 0)
+        {
+            continue;
+        }
+        switch (Activation.GetState(Slot))
+        {
+        case EUnitState::Active:
+            ++Active;
+            break;
+        case EUnitState::Sleeping:
+            ++Sleeping;
+            break;
+        case EUnitState::Static:
+            ++Static;
+            break;
+        }
+        HoverPowered += Units[Slot].Output.bHoverPowered ? 1 : 0;
+    }
+
+    FStatChannel::SetInteger(EStat::Ships, static_cast<int64>(Activation.GetRegisteredCount()));
+    FStatChannel::SetInteger(EStat::ActiveShips, static_cast<int64>(Active));
+    FStatChannel::SetInteger(EStat::SleepingShips, static_cast<int64>(Sleeping));
+    FStatChannel::SetInteger(EStat::StaticShips, static_cast<int64>(Static));
+    FStatChannel::SetInteger(EStat::Steps, static_cast<int64>(StepCount));
+    FStatChannel::SetNumber(EStat::DroppedMilliseconds, DroppedSeconds * 1000.0);
+    FStatChannel::SetInteger(EStat::PowerRebuilds, static_cast<int64>(PowerRebuildCount));
+    FStatChannel::SetInteger(EStat::HoverPoweredUnits, static_cast<int64>(HoverPowered));
+    FStatChannel::Emit();
 }

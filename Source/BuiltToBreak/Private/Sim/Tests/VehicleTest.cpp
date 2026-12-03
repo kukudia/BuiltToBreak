@@ -1,0 +1,126 @@
+// Exercises the production vehicle: design assembly, Chaos hull, simulation registration and hover power.
+#include "Sim/BTBVehicle.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "Sim/BTBHullBody.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBVehicleTest, "BTB.Sim.Vehicle",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBVehicleTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Game world"), World))
+    {
+        return false;
+    }
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    World->BeginPlay();
+    World->GetWorldSettings()->NotifyBeginPlay();
+
+    const FVector SpawnLocation(0, 0, 3000);
+    ABTBVehicle* Vehicle = World->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), SpawnLocation,
+        FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("Vehicle spawns"), Vehicle))
+    {
+        return false;
+    }
+    Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
+
+    FString Error;
+    if (!TestTrue(TEXT("Vehicle initializes from the Finch design"), Vehicle->InitializeVehicle(Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    TestEqual(TEXT("Assembly keeps all Finch parts"), Vehicle->GetAssembly().Parts.Num(), 95);
+    TestEqual(TEXT("Assembly mass follows the catalog"), Vehicle->GetAssembly().MassKg, 592.0f, 0.001f);
+    TestTrue(TEXT("Hull simulates physics"), Vehicle->GetHull() && Vehicle->GetHull()->IsSimulatingPhysics());
+    TestEqual(TEXT("Hull body carries one shape per part"), Vehicle->GetHull()->GetBodySetup()->AggGeom.BoxElems.Num(),
+        95);
+    TestEqual(TEXT("Hull mass override follows the assembly"), Vehicle->GetHull()->GetMass(), 592.0f, 0.5f);
+    TestEqual(TEXT("Every power participant is registered"), Vehicle->GetPowerNodes().Num(), 38);
+    TestTrue(TEXT("Unit registration succeeded"), Vehicle->GetUnit().Slot != INDEX_NONE);
+    TestTrue(TEXT("The hull keeps the spawn height"),
+        Vehicle->GetHull()->GetComponentLocation().Equals(SpawnLocation, 0.5));
+    TestEqual(TEXT("Target height starts at the spawn height"), Vehicle->GetTargetHeightCm(), 3000.0f, 0.5f);
+
+    // The automation world steps tickable subsystems but not actor tick functions, so drive the actor
+    // explicitly; in game the engine loop calls Tick for us.
+    const auto AdvanceFrame = [World, Vehicle](float DeltaSeconds = 1.0f / 60.0f)
+    {
+        Vehicle->Tick(DeltaSeconds);
+        World->Tick(LEVELTICK_All, DeltaSeconds);
+    };
+    UBTBSimulationSubsystem* Sim = World->GetSubsystem<UBTBSimulationSubsystem>();
+    if (!TestNotNull(TEXT("World owns the simulation subsystem"), Sim))
+    {
+        return false;
+    }
+
+    // Hover: the fixed step must push thrust into the hull and keep the request powered.
+    Vehicle->SetHoverRequested(true);
+    for (int32 Frame = 0; Frame < 10; ++Frame)
+    {
+        AdvanceFrame();
+    }
+    TestTrue(TEXT("The fixed step advances while hovering"), Sim->GetStepCount() >= 10);
+    TestTrue(TEXT("Hover can be powered"), Vehicle->IsHoverPowered());
+    TestTrue(TEXT("The hull receives hover forces"), Vehicle->GetHull()->GetThrustApplications() > 0);
+    AddInfo(FString::Printf(TEXT("Hover output: powered=%d thrusters=%d target=%.0f cm"),
+        Vehicle->IsHoverPowered() ? 1 : 0, Vehicle->GetHull()->GetThrustApplications(), Vehicle->GetTargetHeightCm()));
+
+    // Power loss: removing both generators must stop lift without changing the request.
+    int32 GeneratorsDisabled = 0;
+    for (int32 NodeIndex = 0; NodeIndex < Vehicle->GetPowerNodes().Num(); ++NodeIndex)
+    {
+        if (Vehicle->GetPowerNodes()[NodeIndex].Role == BTB::Power::EPowerRole::Generator &&
+            Vehicle->SetPowerNodeEnabled(NodeIndex, false))
+        {
+            ++GeneratorsDisabled;
+        }
+    }
+    TestEqual(TEXT("Both Finch generators are disabled"), GeneratorsDisabled, 2);
+    const int32 ApplicationsBeforeLoss = Vehicle->GetHull()->GetThrustApplications();
+    AdvanceFrame();
+    AdvanceFrame();
+    TestFalse(TEXT("Loss of all generators stops hover"), Vehicle->IsHoverPowered());
+    TestEqual(TEXT("No thrust is applied after the power loss"), Vehicle->GetHull()->GetThrustApplications(),
+        ApplicationsBeforeLoss);
+    for (int32 NodeIndex = 0; NodeIndex < Vehicle->GetPowerNodes().Num(); ++NodeIndex)
+    {
+        if (Vehicle->GetPowerNodes()[NodeIndex].Role == BTB::Power::EPowerRole::Generator)
+        {
+            Vehicle->SetPowerNodeEnabled(NodeIndex, true);
+        }
+    }
+    AdvanceFrame();
+    TestTrue(TEXT("Restoring generation resumes hover"), Vehicle->IsHoverPowered());
+
+    // Height command and release follow the source Q/E behaviour.
+    Vehicle->AdjustTargetHeightCm(200.0f);
+    TestEqual(TEXT("Height command adjusts the target"), Vehicle->GetTargetHeightCm(), 3200.0f, 0.5f);
+    Vehicle->SetHoverRequested(false);
+    AdvanceFrame();
+    TestFalse(TEXT("Releasing the request stops hover"), Vehicle->IsHoverPowered());
+
+    // Assembly damage stays independent from hover: direct damage marks parts destroyed.
+    Vehicle->GetDamageModel().ApplyDamage(0, 1000.0f, 0.0);
+    TArray<int32> Destroyed;
+    Vehicle->GetDamageModel().CollectDestroyed(Destroyed);
+    TestEqual(TEXT("Direct damage destroys one part"), Destroyed.Num(), 1);
+    return true;
+}
+#endif

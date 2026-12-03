@@ -13,6 +13,7 @@ public:
 
     TConstArrayView<int32> GetNeighbors(int32 PartIndex) const;
     int32 GetEdgeCount() const { return NeighborIndices.Num() / 2; }
+    int32 GetPartCount() const { return FMath::Max(0, Offsets.Num() - 1); }
     TArray<TArray<int32>> FindComponents() const;
 
 private:

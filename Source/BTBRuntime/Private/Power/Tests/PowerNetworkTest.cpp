@@ -259,6 +259,24 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
     BadPart->SetStringField(TEXT("partId"), TEXT("bad-power"));
     BadPart->SetStringField(TEXT("resourcePath"), TEXT("Assets/Resources/Blocks/1x1x1.prefab"));
     BadPart->SetStringField(TEXT("role"), TEXT("block"));
+    BadPart->SetNumberField(TEXT("massKg"), 1.0);
+    BadPart->SetNumberField(TEXT("durability"), 100.0);
+    TArray<TSharedPtr<FJsonValue>> GridCells;
+    for (int32 Axis = 0; Axis < 3; ++Axis)
+    {
+        GridCells.Add(MakeShared<FJsonValueNumber>(1.0));
+    }
+    BadPart->SetArrayField(TEXT("gridSizeCells"), GridCells);
+    TSharedRef<FJsonObject> BadCollision = MakeShared<FJsonObject>();
+    TArray<TSharedPtr<FJsonValue>> SizeCm;
+    for (int32 Axis = 0; Axis < 3; ++Axis)
+    {
+        SizeCm.Add(MakeShared<FJsonValueNumber>(90.0));
+    }
+    BadCollision->SetArrayField(TEXT("sizeCm"), SizeCm);
+    BadCollision->SetNumberField(TEXT("speedThresholdCmPerSec"), 200.0);
+    BadCollision->SetNumberField(TEXT("damagePerJoule"), 0.1);
+    BadPart->SetObjectField(TEXT("collision"), BadCollision);
     TSharedRef<FJsonObject> BadPower = MakeShared<FJsonObject>();
     BadPower->SetStringField(TEXT("role"), TEXT("generator"));
     BadPower->SetNumberField(TEXT("outputPower"), -1.0);

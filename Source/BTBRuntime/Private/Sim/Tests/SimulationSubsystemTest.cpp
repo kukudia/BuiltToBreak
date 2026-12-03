@@ -11,6 +11,36 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSimulationSubsystemTest, "BTB.Sim.World",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
+namespace
+{
+// Records what the fixed step pushes into the owning body.
+class FMockUnitBody final : public BTB::Sim::IUnitBody
+{
+public:
+    virtual void ApplyHoverThrust(int32 ThrusterIndex, const FVector& LocalPositionCm,
+        float ForceKgCmPerSec2) override
+    {
+        ++ForceCalls;
+        LastThrusterIndex = ThrusterIndex;
+        LastLocalPositionCm = LocalPositionCm;
+        LastForceKgCmPerSec2 = ForceKgCmPerSec2;
+    }
+
+    virtual void SetWorldAngularVelocity(const FVector& RadPerSec) override
+    {
+        ++AngularVelocityCalls;
+        LastAngularVelocityRadPerSec = RadPerSec;
+    }
+
+    int32 ForceCalls = 0;
+    int32 LastThrusterIndex = INDEX_NONE;
+    FVector LastLocalPositionCm = FVector::ZeroVector;
+    float LastForceKgCmPerSec2 = 0.0f;
+    int32 AngularVelocityCalls = 0;
+    FVector LastAngularVelocityRadPerSec = FVector::ZeroVector;
+};
+}
+
 bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
 {
     using namespace BTB::Sim;
@@ -52,8 +82,9 @@ bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
     const FUnitHandle Invalid = Sim->RegisterUnit({Generator, Relay, Load}, 2,
         {{2, FVector::ZeroVector, 500.0f, 6000.0f}}, Settings);
     TestEqual(TEXT("Controller cannot also be its own thruster load"), Invalid.Slot, INDEX_NONE);
+    FMockUnitBody Body;
     const FUnitHandle Unit = Sim->RegisterUnit({Generator, Relay, Load, Load}, 2,
-        {{3, FVector::ZeroVector, 500.0f, 6000.0f}}, Settings);
+        {{3, FVector(10, 0, 0), 500.0f, 6000.0f}}, Settings, &Body);
     if (!TestNotNull(TEXT("Registered unit output"), Sim->FindOutput(Unit)))
     {
         return false;
@@ -76,6 +107,11 @@ bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("UE dispatches a single simulation step"), Sim->GetStepCount(), uint64(1));
     TestTrue(TEXT("Hover can get power and publish a command on the first step"), Sim->FindOutput(Unit)->bHoverPowered);
     TestEqual(TEXT("Powered lift"), Sim->FindOutput(Unit)->HoverForces[0], 100.0f, 0.001f);
+    TestEqual(TEXT("The fixed step pushes thrust into the body"), Body.ForceCalls, 1);
+    TestTrue(TEXT("Thrust is applied at the thruster mount"),
+        Body.LastLocalPositionCm.Equals(FVector(10, 0, 0), 0.001));
+    TestEqual(TEXT("Body receives the computed force"), Body.LastForceKgCmPerSec2, 100.0f, 0.001f);
+    TestEqual(TEXT("Rotation correction writes the body angular velocity"), Body.AngularVelocityCalls, 1);
     const auto States = Sim->GetPowerStates(Unit);
     if (!TestEqual(TEXT("Power state follows node order"), States.Num(), 4))
     {
@@ -88,9 +124,12 @@ bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Losing the relay cuts the controller"), Sim->FindOutput(Unit)->bHoverPowered);
     TestEqual(TEXT("Controller loss clears prior force"), Sim->FindOutput(Unit)->HoverForces[0], 0.0f);
     TestEqual(TEXT("Controller loses power"), Sim->GetPowerStates(Unit)[2].CurrentPower, 0.0f);
+    TestEqual(TEXT("An unpowered unit stops pushing the body"), Body.ForceCalls, 1);
+    TestEqual(TEXT("An unpowered unit stops writing angular velocity"), Body.AngularVelocityCalls, 1);
     Sim->SetPowerNodeEnabled(Unit, 1, true);
     AdvanceFrame();
     TestTrue(TEXT("Reconnecting restores hover"), Sim->FindOutput(Unit)->bHoverPowered);
+    TestEqual(TEXT("Reconnecting resumes body thrust"), Body.ForceCalls, 2);
 
     Input.bHoverRequested = false;
     Sim->SubmitInput(Unit, Input);

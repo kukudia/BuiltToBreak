@@ -42,10 +42,20 @@ const powerScripts = new Map([
   ['9fe4526fdc8afc7479306c79f430fbcb', 'relay'],
   ['13e8de7fb0f2f044b81805122c216c9d', 'load'],
 ]);
+// The base Thruster subclass picks how the six-direction budget sees the part.
+const thrusterScripts = new Map([
+  ['2046c8acffab30e439727a99f017b258', 'hover'],
+  ['f543cb2ac4c31aa4a8e8ba0cc0963046', 'universal'],
+]);
+const durabilityScript = 'f887aec31b46cb74db9436ab89ebf777';
+const hoverScript = 'a80f9d58f40f8e8448632cacf5281bac';
 const scriptGuid = body => field(body, 'm_Script').match(/guid: ([a-f0-9]+)/)[1];
 const metersToCm = value => Math.round(value * 100);
+const componentWithScript = (records, guid) => [...records.values()]
+  .filter(record => record.kind === '114' && scriptGuid(record.body) === guid);
 
-for (const part of catalog.parts) {
+for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
+  const part = catalog.parts[partIndex];
   const read = path => execFileSync('git', ['-C', unity, 'show', `${revision}:${path}`], { encoding: 'utf8' });
   if (field(read(`${part.resourcePath}.meta`), 'guid', '') !== part.partId) throw new Error(part.resourcePath);
   const records = new Map([...read(part.resourcePath).matchAll(/^--- !u!(\d+) &(-?\d+)\r?\n([\s\S]*?)(?=^--- !u!|(?![\s\S]))/gm)]
@@ -91,36 +101,90 @@ for (const part of catalog.parts) {
   // Wireless power participants: at most one component per part, positioned by its prefab transform.
   const power = [...records.values()].filter(record => record.kind === '114' && powerScripts.has(scriptGuid(record.body)));
   if (power.length > 1) throw new Error(`Unsupported multiple power components in ${part.resourcePath}`);
-  if (power.length === 0) {
-    delete part.power;
-    continue;
+  let powerDefinition;
+  if (power.length > 0) {
+    const role = powerScripts.get(scriptGuid(power[0].body));
+    const offsetCm = axes(offsetFromRoot(transformFor(fileId(power[0].body, 'm_GameObject'))), 100);
+    if (role === 'generator') {
+      powerDefinition = { role, offsetCm, outputPower: number(power[0].body, ['_outputPower', 'outputPower']) };
+    } else if (role === 'relay') {
+      powerDefinition = {
+        role,
+        offsetCm,
+        powerRangeCm: metersToCm(number(power[0].body, ['powerRange'])),
+        connectionRangeCm: metersToCm(number(power[0].body, ['maxConnectionDistance'])),
+      };
+    } else {
+      powerDefinition = {
+        role,
+        offsetCm,
+        minWorkingPower: number(power[0].body, ['_minWorkingPower', 'minWorkingPower']),
+        standardWorkingPower: number(power[0].body, ['_standardWorkingPower', 'standardWorkingPower']),
+      };
+    }
   }
-  const role = powerScripts.get(scriptGuid(power[0].body));
-  const offsetCm = axes(offsetFromRoot(transformFor(fileId(power[0].body, 'm_GameObject'))), 100);
-  if (role === 'generator') {
-    part.power = { role, offsetCm, outputPower: number(power[0].body, ['_outputPower', 'outputPower']) };
-  } else if (role === 'relay') {
-    part.power = {
-      role,
-      offsetCm,
-      powerRangeCm: metersToCm(number(power[0].body, ['powerRange'])),
-      connectionRangeCm: metersToCm(number(power[0].body, ['maxConnectionDistance'])),
-    };
-  } else {
-    part.power = {
-      role,
-      offsetCm,
-      minWorkingPower: number(power[0].body, ['_minWorkingPower', 'minWorkingPower']),
-      standardWorkingPower: number(power[0].body, ['_standardWorkingPower', 'standardWorkingPower']),
-    };
-  }
+
+  // Mass follows Block.RefreshMass: a custom mass when authored, otherwise the grid volume.
+  const dimensions = ['x', 'y', 'z'].map(axis => Math.max(1, number(block.body, [axis])));
+  const volume = dimensions[0] * dimensions[1] * dimensions[2];
+  const massKg = number(block.body, ['_useCustomMass']) === 1 ? number(block.body, ['mass']) : volume;
+  const durability = componentWithScript(records, durabilityScript);
+  if (durability.length !== 1) throw new Error(`Expected one Durability in ${part.resourcePath}`);
+  const collision = {
+    sizeCm: axes(vector(collider.body, 'm_Size'), 100),
+    speedThresholdCmPerSec: metersToCm(number(durability[0].body, ['collisionSpeedThreshold'])),
+    damagePerJoule: number(durability[0].body, ['damageMultiplier']),
+  };
+
+  const thrusters = [...records.values()].filter(record => record.kind === '114' && thrusterScripts.has(scriptGuid(record.body)));
+  if (thrusters.length > 1) throw new Error(`Unsupported multiple thrusters in ${part.resourcePath}`);
+  const thrust = thrusters.length === 0 ? undefined : {
+    kind: thrusterScripts.get(scriptGuid(thrusters[0].body)),
+    maxThrustN: number(thrusters[0].body, ['maxThrust']),
+    maxThrustChangeRateNPerSec: number(thrusters[0].body, ['maxThrustChangeRate']),
+  };
+
+  const hover = componentWithScript(records, hoverScript);
+  if (hover.length > 1) throw new Error(`Unsupported multiple hover controllers in ${part.resourcePath}`);
+  const hoverDefinition = hover.length === 0 ? undefined : {
+    targetHeightCm: metersToCm(number(hover[0].body, ['targetHoverHeight'])),
+    toleranceCm: metersToCm(number(hover[0].body, ['heightTolerance'])),
+    heightI: number(hover[0].body, ['heightI']),
+    heightD: number(hover[0].body, ['heightD']),
+    gravityCompensation: number(hover[0].body, ['gravityCompensationFactor']),
+    tiltP: number(hover[0].body, ['tiltP']),
+    tiltD: number(hover[0].body, ['tiltD']),
+    maxTiltDeg: number(hover[0].body, ['maxTiltAngle']),
+    rotationSmoothing: number(hover[0].body, ['rotationSmoothing']),
+    headingResponse: number(hover[0].body, ['headingResponse']),
+  };
+
+  // Rebuild the row so generated keys keep one reviewable order.
+  catalog.parts[partIndex] = {
+    partId: part.partId,
+    resourcePath: part.resourcePath,
+    role: part.role,
+    connection: part.connection,
+    gridSizeCells: axes(dimensions),
+    massKg,
+    durability: number(durability[0].body, ['maxDurability']),
+    collision,
+    ...(thrust ? { thrust } : {}),
+    ...(hoverDefinition ? { hover: hoverDefinition } : {}),
+    ...(powerDefinition ? { power: powerDefinition } : {}),
+  };
 }
 
-// Keep connector points on one line and each power block on one line so changes can be reviewed in Git.
-const result = JSON.stringify(catalog, null, 2).replace(/\[\n\s+(-?[\d.]+),\n\s+(-?[\d.]+),\n\s+(-?[\d.]+)\n\s+\]/g, '[$1, $2, $3]')
-  .replace(/\{\n\s+"positionCm": (\[[^\]]+\]),\n\s+"normal": (\[[^\]]+\])\n\s+\}/g, '{"positionCm": $1, "normal": $2}')
-  .replace(/"power": \{\r?\n([\s\S]*?)\n {6}\}/g, (match, body) =>
-    '"power": {' + body.split('\n').map(line => line.trim()).filter(Boolean).join(' ') + '}') + '\n';
+// Keep connector points and the flat component records on one line so changes can be reviewed in Git.
+const inlineObject = name => new RegExp(`"${name}": \\{\\r?\\n([\\s\\S]*?)\\n {6}\\}`, 'g');
+const inline = (text, name) => text.replace(inlineObject(name), (match, body) =>
+  `"${name}": {` + body.split('\n').map(line => line.trim()).filter(Boolean).join(' ') + '}');
+let result = JSON.stringify(catalog, null, 2).replace(/\[\n\s+(-?[\d.]+),\n\s+(-?[\d.]+),\n\s+(-?[\d.]+)\n\s+\]/g, '[$1, $2, $3]')
+  .replace(/\{\n\s+"positionCm": (\[[^\]]+\]),\n\s+"normal": (\[[^\]]+\])\n\s+\}/g, '{"positionCm": $1, "normal": $2}');
+for (const name of ['power', 'collision', 'thrust', 'hover']) {
+  result = inline(result, name);
+}
+result += '\n';
 if (mode === '--check') {
   if (result !== original.replaceAll('\r\n', '\n')) throw new Error('Part catalog differs from pinned Unity prefabs');
 } else {

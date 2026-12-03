@@ -20,16 +20,17 @@ struct FPlacedConnections
     TArray<FDesignConnector> Points;
 };
 
-FPlacedConnections PlaceConnections(const FTransform& Pose, const FDesignConnectionDefinition& Definition)
+FPlacedConnections PlaceConnections(const FTransform& Pose, const FDesignPartDefinition& Definition)
 {
+    const FDesignConnectionDefinition& Connection = Definition.Connection.GetValue();
     FPlacedConnections Result;
-    Result.BoxCenter = Pose.TransformPositionNoScale(Definition.ProbeCenterCm);
+    Result.BoxCenter = Pose.TransformPositionNoScale(Connection.ProbeCenterCm);
     Result.BoxRotation = Pose.GetRotation();
-    // Legacy Block.RefreshRuntimeData shrinks the full editing box by 10 cm per axis.
-    Result.HalfSize = 50.0 * Pose.GetScale3D() - FVector(5.0);
+    // The exported BoxCollider size is the same proxy that assembly and damage use.
+    Result.HalfSize = Definition.Collision.SizeCm * 0.5;
     const FBox LocalBox(-Result.HalfSize, Result.HalfSize);
     Result.BoxBounds = LocalBox.TransformBy(FTransform(Result.BoxRotation, Result.BoxCenter));
-    for (const FDesignConnector& Point : Definition.Connectors)
+    for (const FDesignConnector& Point : Connection.Connectors)
     {
         // Pose scale stores grid dimensions. Connector positions already encode the prefab's physical size.
         const FDesignConnector Placed{Pose.TransformPositionNoScale(Point.PositionCm), Pose.TransformVectorNoScale(Point.Normal)};
@@ -78,7 +79,7 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
             OutError = FString::Printf(TEXT("Missing connection geometry for instance %s (type %s)"), *Part.Id, *Part.TypeId);
             return false;
         }
-        Placed.Add(PlaceConnections(Part.LocalTransform, Definition->Connection.GetValue()));
+        Placed.Add(PlaceConnections(Part.LocalTransform, *Definition));
     }
 
     // Scan part bounds once per source to limit connector tests to nearby boxes.

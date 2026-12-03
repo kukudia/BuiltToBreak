@@ -48,6 +48,46 @@ node Tools/Migration/export-design-parts.mjs D:/git_projects/Unity/HY-Sandbox --
 
 UE 5.9 Editor 命令行实测 Finch 共 125 条静态边，95 个部件属于同一个连通分量。`BTB.Design.Topology` 验证了双向邻接、连接方向及桥接部件移除后的分组。
 
+## 生产部件属性
+
+部件目录同时保存装配、伤害和飞行所需的 Prefab 数值。全部字段由 `export-design-parts.mjs` 从固定提交导出，`--check` 逐字段核对：
+
+| 字段 | 含义 |
+|---|---|
+| `role` | `block`、`turret` 或 `cockpit`。驾驶舱决定断裂时保留的分组，同一单位只允许一个。 |
+| `gridSizeCells` | 部件格数，按 UE 轴序。建造吸附与占用使用该值。 |
+| `massKg` | `Block.RefreshMass`：自定义质量或格体积。 |
+| `durability` | `Durability.maxDurability`。 |
+| `collision.sizeCm` | BoxCollider 的完整尺寸；连接探测盒与装配碰撞盒共用。 |
+| `collision.speedThresholdCmPerSec` | 碰撞伤害速度阈值，Unity 的米乘 100。 |
+| `collision.damagePerJoule` | 每焦耳伤害。 |
+| `thrust` | `hover` / `main` / `universal` 推进器及其牛顿推力与变化率。 |
+| `hover` | 悬浮控制器的目标高度、容差、PID 与姿态参数。 |
+
+`HeightP` 是 Unity 中未序列化的私有常数 0.5，按质量缩放，因此不写入目录；载具绑定按同一规则计算。目录里缺任一必填字段都会拒绝整份目录，与现有 v1 校验一致。
+
+## 装配、伤害与建造
+
+| 模块 | 内容 | 验证 |
+|---|---|---|
+| [FShipBody](../../Source/BTBRuntime/Public/Assembly/ShipAssembly.h) | 逐部件解析碰撞盒、质量、耐久、质心、解析转动惯量与局部包围盒，记录驾驶舱与悬浮控制器 | `BTB.Assembly.Ship`：手工可算的双盒质量/质心/惯量、90° 旋转互换惯量轴、Finch 592 kg 与质心 (1.858, 0, −141.064) cm |
+| 断裂计划 | 移除受损部件后按连通分量分组；驾驶舱组保留单位位姿，其余成为碎片并携带质量与质心；无驾驶舱时保留最大组 | `BTB.Assembly.Ship`：桥接部件移出后保留 1 个部件、碎片 2 个部件；驾驶舱被毁时改保留最大组；全毁无输出；图与刚体部件数不一致被拒绝 |
+| [FDamageModel](../../Source/BTBRuntime/Public/Combat/DamageModel.h) | 碰撞能量、按接触分摊、每部件冷却与爆炸保护、玩家冲击遥测 | `BTB.Combat.Damage`：阈值、能量换算（2 kg、5 m/s、阈值 2 m/s → 21 J）、分摊、上限、冷却边界、保护期、禁用与直接伤害 |
+| [FBuildSession](../../Source/BTBRuntime/Public/Build/BuildGrid.h) | 半格奇偶锚点、90° 旋转、占用、单驾驶舱、创建/删除/旋转/移动的撤销与重做、构型导出 | `BTB.Build.Grid`：1×1×1 与 2×2×2 的吸附、非对称尺寸旋转重新锚定、重叠拒绝、撤销还原格位与部件数、存读往返 |
+
+图与装配共用 `collision.sizeCm`，避免连接探测与刚体形状出现两套尺寸。断裂计划只描述部件集合与质心；世界侧的新建刚体、速度继承（`v + ω×r`）与碎片生命周期按 C01 在 P2 接入。
+
+## 载具集成
+
+[ABTBVehicle](../../Source/BuiltToBreak/Public/Sim/BTBVehicle.h) 从构型与目录装配 [UBTBHullBody](../../Source/BuiltToBreak/Public/Sim/BTBHullBody.h)（单一 Chaos 复合刚体，95 个盒形状，质量 592 kg），把 38 个供电节点、悬浮控制器与 13 个悬浮推进器注册到世界仿真子系统。
+
+- 悬浮力由固定步内的 `IUnitBody` 直接写入刚体，避免依赖 Actor Tick 顺序；失电时只停止输出，刚体继续受重力。
+- 升降目标从出生高度开始，`AdjustTargetHeightCm` 对应源实现的 Q/E 调整。
+- 通用推进器按六向预算与 `FPropulsionControl` 的油门/制动迟滞施力，每个固定步评估一次。
+- 刚体阻尼取 `PlayManager` 的分组设置（线性 1.5、角 2.0），源实现对所有装配体使用同一组值。
+- `BTB.Sim.Vehicle` 用真实世界 Tick 验证初始化、悬浮施力、目标变化、失电停推与恢复；玩家按键映射与 Unity 运行时数值对照仍未做。
+
+
 从工程根目录验证并导出 Finch。省略 `-Output` 时只验证。
 
 ```powershell

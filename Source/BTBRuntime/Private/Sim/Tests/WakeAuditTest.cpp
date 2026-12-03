@@ -21,7 +21,7 @@ FActivationSettings AuditSettings()
     return Settings;
 }
 
-FActivationInput FarQuiet()
+FActivationInput QuietAuditInput()
 {
     FActivationInput Input;
     Input.DistanceToPlayerCm = 40000.0f;
@@ -32,7 +32,7 @@ int32 RegisterSleeping(FActivationSet& Set, TArray<FActivationInput>& Inputs)
 {
     const int32 Slot = Set.RegisterUnit();
     Inputs.SetNum(FMath::Max(Inputs.Num(), Slot + 1));
-    Inputs[Slot] = FarQuiet();
+    Inputs[Slot] = QuietAuditInput();
     Set.Step(Inputs, 1.0f);
     return Slot;
 }
@@ -90,7 +90,7 @@ bool FBTBWakeAuditTest::RunTest(const FString& Parameters)
     // Active units are outside this audit's contract even when their inputs would wake them.
     const int32 Active = Set.RegisterUnit();
     Inputs.SetNum(FMath::Max(Inputs.Num(), Active + 1));
-    Inputs[Active] = FarQuiet();
+    Inputs[Active] = QuietAuditInput();
     Inputs[Active].bDamaged = true;
     FWakeAudit::Verify(Set, Inputs, Violations);
     TestEqual(TEXT("Only sleeping units are audited"), Violations.Num(), 1);

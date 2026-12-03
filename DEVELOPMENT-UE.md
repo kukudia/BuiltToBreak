@@ -140,6 +140,57 @@ flowchart TD
 
 [调度与命令生成](Source/BTBRuntime/Private/Sim/BTBSimulationSubsystem.cpp) · [激活规则](Source/BTBRuntime/Private/Sim/ActivationSet.cpp) · [供电分配](Source/BTBRuntime/Private/Power/PowerNetwork.cpp) · [悬浮分配](Source/BTBRuntime/Private/Flight/HoverThrust.cpp) · [独立审计](Source/BTBRuntime/Private/Sim/WakeAudit.cpp) · [世界 Tick 自动化](Source/BTBRuntime/Private/Sim/Tests/SimulationSubsystemTest.cpp)
 
-游戏线程 Tick 读取最近一次提交的快照并发布命令。超过补步上限的整步时间计入 `GetDroppedSeconds()`。睡眠与静态单位跳过分配和飞行，退出活动或控制器失电会清空悬浮命令。审计仅在发现漏唤醒时写入 `Saved/BTBWakeAudit/<会话>/wake.csv` 并触发诊断断言。正式载具仍需按技术路线把物理快照和命令接到 Chaos 的同步边界。六向推进、玩家输入和正式载具在玩法阶段接入。
+游戏线程 Tick 读取最近一次提交的快照并发布命令。超过补步上限的整步时间计入 `GetDroppedSeconds()`。睡眠与静态单位跳过分配和飞行，退出活动或控制器失电会清空悬浮命令。审计仅在发现漏唤醒时写入 `Saved/BTBWakeAudit/<会话>/wake.csv` 并触发诊断断言。正式载具已由 `ABTBVehicle` 通过 `IUnitBody` 在固定步内把悬浮力与稳定角速度写入 Chaos；玩家输入与玩法入口仍在后续阶段接入。
 
 验证入口为 `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'`。其中 `BTB.Sim.World` 通过真实 `UWorld::Tick` 验证调度、失电和恢复、睡眠与排队唤醒、审计频率、补步上限及槽位复用。
+
+## P1 装配、伤害、建造与载具
+
+装配、伤害、建造与计数器留在 `BTBRuntime`（纯逻辑、可自动化），生产刚体与载具在 `BuiltToBreak`（Chaos、Enhanced Input 与 Actor 生命周期）。
+
+```text
+Source/BTBRuntime/
+├── Public/
+│   ├── Assembly/ShipAssembly.h
+│   ├── Combat/DamageModel.h
+│   ├── Build/BuildGrid.h
+│   ├── Diag/StatChannel.h
+│   └── Flight/PropulsionControl.h
+└── Private/
+    ├── Assembly/{ShipAssembly.cpp, Tests/ShipAssemblyTest.cpp}
+    ├── Combat/{DamageModel.cpp, Tests/DamageModelTest.cpp}
+    ├── Build/{BuildGrid.cpp, Tests/BuildGridTest.cpp}
+    ├── Diag/{StatChannel.cpp, Tests/StatChannelTest.cpp}
+    └── Flight/{PropulsionControl.cpp, Tests/PropulsionTest.cpp}
+
+Source/BuiltToBreak/
+├── Public/Sim/{BTBHullBody.h, BTBVehicle.h}
+└── Private/Sim/
+    ├── BTBHullBody.cpp
+    ├── BTBVehicle.cpp
+    └── Tests/VehicleTest.cpp
+```
+
+```mermaid
+flowchart TD
+    A["ABTBVehicle::InitializeVehicle"] --> B["FDesignStore::LoadCatalog / Load"]
+    B --> C["FShipBody::Build → 质量、质心、惯量、碰撞盒"]
+    C --> D["UBTBHullBody::Initialize → Chaos 复合刚体 + 质量覆盖"]
+    C --> E["FPowerNetwork::BuildNodes → 供电节点"]
+    C --> F["目录 hover / thrust → FHoverSettings 与推进器绑定"]
+    E --> G["RegisterUnit(..., IUnitBody*)"]
+    F --> G
+    H["ABTBVehicle::Tick → SubmitInput"] --> G
+    G --> I["StepFixed → StepHover → 逐推进器力与稳定角速度"]
+    I --> J["IUnitBody::ApplyHoverThrust / SetWorldAngularVelocity"]
+    K["FPropulsionControl::Evaluate"] --> L["FThrustModel::AvailableAcceleration 六向预算"]
+    L --> M["通用推进器 AddForceAtLocation"]
+    J --> N["Chaos 刚体"]
+    M --> N
+    O["FContactDamageResolver::Record → FDamageModel::ApplyCollisionEnergy"] --> P["FFracturePlan::Plan → 保留组 / 碎片"]
+    P --> Q["C01：新建碎片刚体与速度继承（P2）"]
+```
+
+[装配](Source/BTBRuntime/Private/Assembly/ShipAssembly.cpp) · [伤害](Source/BTBRuntime/Private/Combat/DamageModel.cpp) · [建造与撤销](Source/BTBRuntime/Private/Build/BuildGrid.cpp) · [计数器](Source/BTBRuntime/Private/Diag/StatChannel.cpp) · [推进控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) · [生产刚体](Source/BuiltToBreak/Private/Sim/BTBHullBody.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
+
+固定步内的悬浮输出经 `IUnitBody` 直接写入刚体，不依赖 Actor Tick 顺序；失电只停止输出，重力继续作用。通用推进器按每个固定步一次的六向预算与油门/制动迟滞施力。断裂目前止于装配计划：运行时碎片刚体、速度继承与供电重注册按 C01 在 P2 接入。结果与边界见 [装配与载具归档](Docs/Migration/Results/2026-12-03-assembly/index.md)。
