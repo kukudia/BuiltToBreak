@@ -3,14 +3,17 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Sim/GameModeFlow.h"
 #include "Weather/WeatherDirector.h"
 #include "World/WorldStreaming.h"
 #include "BTBWorldGameMode.generated.h"
 
+class ABTBSiegeStage;
 class ABTBMeteor;
 class ABTBTornado;
 class ABTBVehicle;
 class ABTBWorldStage;
+class ULevelStreamingDynamic;
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBWorldGameMode : public AGameModeBase
@@ -24,13 +27,27 @@ public:
 
     ABTBWorldStage* GetStage() const { return Stage; }
     ABTBVehicle* GetPlayerVehicle() const { return PlayerVehicle; }
+    ABTBSiegeStage* GetSiegeStage() const { return SiegeStage.Get(); }
+    const BTB::Sim::FGameModeFlow& GetModeFlow() const { return ModeFlow; }
     bool EditTerrainAtVehicle(bool bBuild);
+    // Exploration -> build -> Siege additive level, releasing the exploration actors first.
+    bool EnterSiege(FString& OutError);
+    // Siege return -> unload the additive level -> recreate exploration and resume.
+    bool ExitSiege(FString& OutError);
 
 private:
     void SpawnPlayer();
     void SpawnWorldLighting();
+    bool CreateExplorationWorld(FString& OutError);
+    void ReleaseExplorationWorld();
+    void StartSiegeLoad();
+    UFUNCTION()
+    void HandleSiegeLevelLoaded();
+    UFUNCTION()
+    void HandleSiegeLevelUnloaded();
     void RunSmoke();
     void RunWeatherSmoke();
+    void RunModeSmoke();
     void TickWeather(double NowSeconds);
     void ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& Frame);
     int32 GetMeteorCount() const;
@@ -50,14 +67,28 @@ private:
     UPROPERTY()
     TObjectPtr<ABTBTornado> Tornado;
 
+    UPROPERTY()
+    TObjectPtr<ULevelStreamingDynamic> SiegeStreamingLevel;
+
+    UPROPERTY()
+    TArray<TObjectPtr<AActor>> SpawnedLighting;
+
+    TWeakObjectPtr<ABTBSiegeStage> SiegeStage;
+    TWeakObjectPtr<ABTBWorldStage> PreviousWorldStage;
+    TWeakObjectPtr<ABTBVehicle> PreviousPlayerVehicle;
+    BTB::Sim::FGameModeFlow ModeFlow;
     BTB::Weather::FWeatherDirector Weather;
     TUniquePtr<BTB::World::FPlayerStreamingGuard> Guard;
 
     bool bSmoke = false;
     bool bWeatherSmoke = false;
+    bool bModeSmoke = false;
     bool bFinished = false;
     int32 Step = 0;
     int32 WeatherStep = 0;
+    int32 ModeStep = 0;
+    int32 ModeSerial = 0;
+    double SiegeLoadStartedAt = 0.0;
     int32 MeteorSpawnTotal = 0;
     int32 MeteorPeak = 0;
     int32 LastWarningSeconds = INDEX_NONE;

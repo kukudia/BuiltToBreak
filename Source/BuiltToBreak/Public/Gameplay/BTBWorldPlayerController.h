@@ -18,6 +18,8 @@ private:
     void DigTerrain();
     void BuildTerrain();
     void EditTerrain(bool bBuild);
+    void EnterSiegeMode();
+    void ExitSiegeMode();
 
     float CameraYaw = 0.0f;
 };

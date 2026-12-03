@@ -182,6 +182,19 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 
 实测：8 颗流星、峰值 4、龙卷生成、1 s 预警被观察、结束时 `weatherActive=false`，耗时 6.30 s。限制：陨石无伤害，龙卷只有简化风力与灰盒外观，未做 Unity 运行时对照。
 
+## P3 模式切换冒烟
+
+```powershell
+./Tools/Migration/run-p3-mode.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p3-mode.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
+```
+
+脚本以 `L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode` 启动 `-BTBModeSmoke`：从探索状态进入攻城，释放探索 Stage/玩家/天气/光照，以 `ULevelStreamingDynamic` 装载 `L_MeridianSiege` 并初始化 `ABTBSiegeStage`；随后卸载流送层、重建探索世界并回到 Exploring。`-Render` 在攻城关卡加载后保存截图。
+
+报告默认写入 `Saved/BTBMode/mode-smoke-*.json`，可用 `-ModeReport=` 覆盖；日志在 `Saved/Logs/P3Mode-*.log`。关键字段：`modeState`、`modeScenes`、`worldStageValid`、`playerVehicleValid`、`siegeStageValid`、`siegeLevelValid`。判定依据为退出码 0、`passed=true` 和日志 `BTBWorldSmoke: PASS`。
+
+实测：起始 Exploring → Siege（探索 Stage 无效、攻城 Stage 有效、模式场景 1）→ 返回 Exploring（新世界与玩家有效、攻城 Stage/流送层为空、旧弱引用失效）。限制：未接共享服务/存档交接，攻城中的玩家自由驾驶与返航仍属后续工作。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。
@@ -192,3 +205,4 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 6. 回收冒烟用固定 `SalvageFinch` 与两个 authored 特殊部件控制随机性；正式运行时仍按 8%/30% 掷骰，建筑/据点残骸与死亡清仓尚未接世界层。
 7. 探索世界是灰盒高度场，不支持洞穴/悬垂；建筑、敌人、正式地形材质与磁盘持久化未接，编辑只改表层一格。
 8. 天气冒烟用 1 s 预警和 2 s 事件缩短等待；陨石不结算伤害，龙卷只有简化风力，正式 VFX/音效与 Unity 对照未做。
+9. 模式冒烟验证切换、释放与返回，但不覆盖共享服务/存档交接、攻城内自由驾驶与失败恢复 UI。

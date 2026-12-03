@@ -1,12 +1,14 @@
 // Exploration world hosting, player spawn and the streaming/edit smoke.
 #include "Gameplay/BTBWorldGameMode.h"
 
+#include "Camera/CameraActor.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Engine/LevelStreamingDynamic.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -17,12 +19,39 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
+#include "Siege/BTBSiegeStage.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "UnrealClient.h"
 #include "Weather/BTBMeteor.h"
 #include "Weather/BTBTornado.h"
 #include "World/BTBWorldStage.h"
+
+namespace
+{
+FString ModeStateName(BTB::Sim::EGameModeState State)
+{
+    switch (State)
+    {
+    case BTB::Sim::EGameModeState::Building:
+        return TEXT("Building");
+    case BTB::Sim::EGameModeState::Choosing:
+        return TEXT("Choosing");
+    case BTB::Sim::EGameModeState::Loading:
+        return TEXT("Loading");
+    case BTB::Sim::EGameModeState::Exploring:
+        return TEXT("Exploring");
+    case BTB::Sim::EGameModeState::Siege:
+        return TEXT("Siege");
+    case BTB::Sim::EGameModeState::Returning:
+        return TEXT("Returning");
+    case BTB::Sim::EGameModeState::Failed:
+        return TEXT("Failed");
+    default:
+        return TEXT("Unknown");
+    }
+}
+}
 
 ABTBWorldGameMode::ABTBWorldGameMode()
 {
@@ -38,8 +67,59 @@ void ABTBWorldGameMode::StartPlay()
     Super::StartPlay();
     const bool bWorldSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWorldSmoke"));
     bWeatherSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWeatherSmoke"));
-    bSmoke = bWorldSmoke || bWeatherSmoke;
+    bModeSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBModeSmoke"));
+    bSmoke = bWorldSmoke || bWeatherSmoke || bModeSmoke;
 
+    if (bSmoke)
+    {
+        OutputPath = FPaths::ProjectSavedDir() /
+            (bModeSmoke ? TEXT("BTBMode/mode-smoke.json")
+                        : bWeatherSmoke ? TEXT("BTBWeather/weather-smoke.json")
+                                        : TEXT("BTBWorld/world-smoke.json"));
+        FString Override;
+        const TCHAR* ReportParam = bModeSmoke ? TEXT("ModeReport=")
+            : bWeatherSmoke ? TEXT("WeatherReport=") : TEXT("WorldReport=");
+        if (FParse::Value(FCommandLine::Get(), ReportParam, Override) && !Override.IsEmpty())
+        {
+            OutputPath = FPaths::ConvertRelativePathToFull(Override);
+        }
+        FParse::Value(FCommandLine::Get(), TEXT("WorldScreenshot="), ScreenshotPath);
+        SmokeStartedAt = GetWorld()->GetTimeSeconds();
+        StepStartedAt = SmokeStartedAt;
+    }
+
+    FString Error;
+    if (!CreateExplorationWorld(Error))
+    {
+        CommandStatus = Error.IsEmpty() ? TEXT("The exploration world did not initialize.") : Error;
+        if (bSmoke)
+        {
+            FinishSmoke(false, CommandStatus);
+        }
+        return;
+    }
+
+    FString Reason;
+    ModeFlow.ShowSelection(false, Reason);
+    BTB::Sim::FModeSelectRequest Request;
+    Request.Target = BTB::Sim::EGameModeTarget::Exploration;
+    Request.bCanStartPlay = true;
+    ModeFlow.Select(Request, Reason);
+    ModeFlow.NotifyLoadSucceeded();
+
+    if (bSmoke)
+    {
+        UE_LOG(LogTemp, Display, TEXT("BTBWorldSmoke: ready (columns=%d, generated=%d)"),
+            Stage->GetLoadedColumnCount(), Stage->GetGeneratedColumnCount());
+    }
+    else
+    {
+        Weather.StartExploration(GetWorld()->GetTimeSeconds(), Stage->GetSeed());
+    }
+}
+
+bool ABTBWorldGameMode::CreateExplorationWorld(FString& OutError)
+{
     for (TActorIterator<ABTBWorldStage> It(GetWorld()); It; ++It)
     {
         Stage = *It;
@@ -52,28 +132,18 @@ void ABTBWorldGameMode::StartPlay()
         Stage = GetWorld()->SpawnActor<ABTBWorldStage>(ABTBWorldStage::StaticClass(), FVector::ZeroVector,
             FRotator::ZeroRotator, Params);
     }
-
-    FString Error;
-    if (!Stage || !Stage->InitializeWorld(Error))
+    if (!Stage || !Stage->InitializeWorld(OutError))
     {
-        CommandStatus = Error.IsEmpty() ? TEXT("The exploration world did not initialize.") : Error;
-        if (bSmoke)
-        {
-            FinishSmoke(false, CommandStatus);
-        }
-        return;
+        OutError = OutError.IsEmpty() ? TEXT("The exploration world did not initialize.") : OutError;
+        return false;
     }
-    SpawnWorldLighting();
 
+    SpawnWorldLighting();
     SpawnPlayer();
     if (!IsValid(PlayerVehicle))
     {
-        CommandStatus = TEXT("The exploration vehicle did not spawn.");
-        if (bSmoke)
-        {
-            FinishSmoke(false, CommandStatus);
-        }
-        return;
+        OutError = TEXT("The exploration vehicle did not spawn.");
+        return false;
     }
     Guard = MakeUnique<BTB::World::FPlayerStreamingGuard>(Stage->GetSettings());
 
@@ -96,29 +166,51 @@ void ABTBWorldGameMode::StartPlay()
     {
         UE_LOG(LogTemp, Warning, TEXT("BTBWorldSmoke: terrain probe missed"));
     }
-
-    if (bSmoke)
-    {
-        OutputPath = FPaths::ProjectSavedDir() /
-            (bWeatherSmoke ? TEXT("BTBWeather/weather-smoke.json") : TEXT("BTBWorld/world-smoke.json"));
-        FString Override;
-        const TCHAR* ReportParam = bWeatherSmoke ? TEXT("WeatherReport=") : TEXT("WorldReport=");
-        if (FParse::Value(FCommandLine::Get(), ReportParam, Override) && !Override.IsEmpty())
-        {
-            OutputPath = FPaths::ConvertRelativePathToFull(Override);
-        }
-        FParse::Value(FCommandLine::Get(), TEXT("WorldScreenshot="), ScreenshotPath);
-        SmokeStartedAt = GetWorld()->GetTimeSeconds();
-        StepStartedAt = SmokeStartedAt;
-        UE_LOG(LogTemp, Display, TEXT("BTBWorldSmoke: ready (columns=%d, generated=%d)"),
-            Stage->GetLoadedColumnCount(), Stage->GetGeneratedColumnCount());
-    }
-    else
-    {
-        Weather.StartExploration(GetWorld()->GetTimeSeconds(), Stage->GetSeed());
-    }
+    return true;
 }
 
+void ABTBWorldGameMode::ReleaseExplorationWorld()
+{
+    for (ABTBMeteor* Meteor : Meteors)
+    {
+        if (IsValid(Meteor))
+        {
+            Meteor->Destroy();
+        }
+    }
+    Meteors.Reset();
+    MeteorSpawnTotal = 0;
+    MeteorPeak = 0;
+    LastWarningSeconds = INDEX_NONE;
+    bWarningObserved = false;
+    bTornadoSpawned = false;
+    if (IsValid(Tornado))
+    {
+        Tornado->Destroy();
+    }
+    Tornado = nullptr;
+    Weather.Clear();
+
+    if (IsValid(PlayerVehicle))
+    {
+        PlayerVehicle->Destroy();
+    }
+    PlayerVehicle = nullptr;
+    if (IsValid(Stage))
+    {
+        Stage->Destroy();
+    }
+    Stage = nullptr;
+    for (AActor* Light : SpawnedLighting)
+    {
+        if (IsValid(Light))
+        {
+            Light->Destroy();
+        }
+    }
+    SpawnedLighting.Reset();
+    Guard.Reset();
+}
 void ABTBWorldGameMode::SpawnWorldLighting()
 {
     bool bHasSun = false;
@@ -142,12 +234,20 @@ void ABTBWorldGameMode::SpawnWorldLighting()
 
     if (!bHasSkyAtmosphere)
     {
-        GetWorld()->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator);
+        if (ASkyAtmosphere* Atmosphere = GetWorld()->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector,
+            FRotator::ZeroRotator))
+        {
+            SpawnedLighting.Add(Atmosphere);
+        }
     }
     if (!bHasSun)
     {
         ADirectionalLight* Sun = GetWorld()->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 10000.0f),
             FRotator(-42.0f, 35.0f, 0.0f));
+        if (Sun)
+        {
+            SpawnedLighting.Add(Sun);
+        }
         if (Sun && Sun->GetComponent())
         {
             UDirectionalLightComponent* Light = Sun->GetComponent();
@@ -161,6 +261,10 @@ void ABTBWorldGameMode::SpawnWorldLighting()
     if (!bHasSkyLight)
     {
         ASkyLight* Sky = GetWorld()->SpawnActor<ASkyLight>(FVector(0.0f, 0.0f, 5000.0f), FRotator::ZeroRotator);
+        if (Sky)
+        {
+            SpawnedLighting.Add(Sky);
+        }
         if (Sky && Sky->GetLightComponent())
         {
             Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);
@@ -374,6 +478,280 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     }
 }
 
+bool ABTBWorldGameMode::EnterSiege(FString& OutError)
+{
+    if (ModeFlow.GetState() != BTB::Sim::EGameModeState::Exploring)
+    {
+        OutError = TEXT("Siege can only start from exploration.");
+        return false;
+    }
+    FString Reason;
+    if (ModeFlow.RequestReturn() != BTB::Sim::EModeReturnRequest::EndExploration)
+    {
+        OutError = TEXT("Exploration did not hand off to the return path.");
+        return false;
+    }
+    ModeFlow.NotifyExplorationEnded();
+
+    PreviousWorldStage = Stage.Get();
+    PreviousPlayerVehicle = PlayerVehicle.Get();
+    ReleaseExplorationWorld();
+    ModeFlow.NotifyReturnFinished();
+    if (!ModeFlow.ShowSelection(false, Reason))
+    {
+        OutError = Reason;
+        return false;
+    }
+
+    BTB::Sim::FModeSelectRequest Request;
+    Request.Target = BTB::Sim::EGameModeTarget::Siege;
+    Request.bCanStartPlay = true;
+    if (!ModeFlow.Select(Request, Reason))
+    {
+        OutError = Reason;
+        return false;
+    }
+
+    StartSiegeLoad();
+    OutError.Reset();
+    return true;
+}
+
+void ABTBWorldGameMode::StartSiegeLoad()
+{
+    bool bSuccess = false;
+    SiegeStreamingLevel = ULevelStreamingDynamic::LoadLevelInstance(this,
+        TEXT("/Game/BTB/Maps/L_MeridianSiege"), FVector::ZeroVector, FRotator::ZeroRotator, bSuccess,
+        FString::Printf(TEXT("BTBSiegeMode_%d"), ++ModeSerial));
+    if (!bSuccess || !SiegeStreamingLevel)
+    {
+        const FString Error = TEXT("The siege level instance could not be created.");
+        CommandStatus = Error;
+        ModeFlow.NotifyLoadFailed(Error);
+        ModeFlow.NotifyReturnFinished();
+        return;
+    }
+
+    SiegeStreamingLevel->OnLevelLoaded.AddDynamic(this, &ABTBWorldGameMode::HandleSiegeLevelLoaded);
+    SiegeLoadStartedAt = GetWorld()->GetTimeSeconds();
+    if (SiegeStreamingLevel->IsLevelLoaded())
+    {
+        HandleSiegeLevelLoaded();
+    }
+}
+
+void ABTBWorldGameMode::HandleSiegeLevelLoaded()
+{
+    if (ModeFlow.GetState() != BTB::Sim::EGameModeState::Loading)
+    {
+        return;
+    }
+
+    ABTBSiegeStage* Found = nullptr;
+    for (TActorIterator<ABTBSiegeStage> It(GetWorld()); It; ++It)
+    {
+        Found = *It;
+        break;
+    }
+    FString Error;
+    if (!Found)
+    {
+        UE_LOG(LogTemp, Verbose, TEXT("BTBWorldSmoke: streamed siege level has no stage yet"));
+        return;
+    }
+    if (!Found->InitializeStage(Error))
+    {
+        UE_LOG(LogTemp, Verbose, TEXT("BTBWorldSmoke: siege stage not ready yet: %s"), *Error);
+        return;
+    }
+
+    SiegeStage = Found;
+    ModeFlow.NotifyLoadSucceeded();
+    if (!ScreenshotPath.IsEmpty())
+    {
+        FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
+        ScreenshotPath.Reset();
+    }
+    if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
+    {
+        bool bCameraBound = false;
+        for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
+        {
+            if (It->ActorHasTag(TEXT("SiegeOverview")))
+            {
+                Controller->SetViewTarget(*It);
+                bCameraBound = true;
+                break;
+            }
+        }
+        if (!bCameraBound)
+        {
+            Controller->SetViewTarget(Found);
+        }
+    }
+    UE_LOG(LogTemp, Display, TEXT("BTBWorldSmoke: siege level loaded"));
+}
+
+bool ABTBWorldGameMode::ExitSiege(FString& OutError)
+{
+    if (ModeFlow.GetState() != BTB::Sim::EGameModeState::Siege)
+    {
+        OutError = TEXT("Siege can only end while it is active.");
+        return false;
+    }
+    if (ModeFlow.RequestReturn() != BTB::Sim::EModeReturnRequest::Returning)
+    {
+        OutError = TEXT("Siege did not start the return path.");
+        return false;
+    }
+
+    if (IsValid(SiegeStreamingLevel))
+    {
+        SiegeStreamingLevel->OnLevelUnloaded.AddDynamic(this, &ABTBWorldGameMode::HandleSiegeLevelUnloaded);
+        SiegeStreamingLevel->SetShouldBeLoaded(false);
+        SiegeStreamingLevel->SetShouldBeVisible(false);
+    }
+    else
+    {
+        HandleSiegeLevelUnloaded();
+    }
+    OutError.Reset();
+    return true;
+}
+
+void ABTBWorldGameMode::HandleSiegeLevelUnloaded()
+{
+    if (ModeFlow.GetState() != BTB::Sim::EGameModeState::Returning)
+    {
+        return;
+    }
+
+    SiegeStage = nullptr;
+    SiegeStreamingLevel = nullptr;
+    ModeFlow.NotifyReturnFinished();
+
+    FString Error;
+    if (!CreateExplorationWorld(Error))
+    {
+        CommandStatus = Error;
+        return;
+    }
+
+    FString Reason;
+    ModeFlow.ShowSelection(false, Reason);
+    BTB::Sim::FModeSelectRequest Request;
+    Request.Target = BTB::Sim::EGameModeTarget::Exploration;
+    Request.bCanStartPlay = true;
+    if (!ModeFlow.Select(Request, Reason))
+    {
+        CommandStatus = Reason;
+        return;
+    }
+    ModeFlow.NotifyLoadSucceeded();
+    UE_LOG(LogTemp, Display, TEXT("BTBWorldSmoke: exploration restored"));
+}
+
+void ABTBWorldGameMode::RunModeSmoke()
+{
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now - SmokeStartedAt > 90.0)
+    {
+        FinishSmoke(false, FString::Printf(TEXT("Mode smoke timed out in step %d."), ModeStep));
+        return;
+    }
+
+    FString Error;
+    switch (ModeStep)
+    {
+    case 0:
+    {
+        if (ModeFlow.GetState() != BTB::Sim::EGameModeState::Exploring || !IsValid(Stage) ||
+            !IsValid(PlayerVehicle))
+        {
+            FinishSmoke(false, TEXT("The mode smoke did not start in exploration."));
+            return;
+        }
+        PreviousWorldStage = Stage.Get();
+        PreviousPlayerVehicle = PlayerVehicle.Get();
+        if (!EnterSiege(Error))
+        {
+            FinishSmoke(false, FString::Printf(TEXT("EnterSiege failed: %s"), *Error));
+            return;
+        }
+        ModeStep = 1;
+        StepStartedAt = Now;
+        break;
+    }
+    case 1:
+    {
+        if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Siege)
+        {
+            if (IsValid(Stage) || !IsValid(SiegeStage.Get()) || !IsValid(SiegeStreamingLevel) ||
+                !SiegeStreamingLevel->IsLevelLoaded())
+            {
+                FinishSmoke(false, TEXT("The Siege state is missing its stage or still owns the world stage."));
+                return;
+            }
+            if (ModeFlow.GetLoadedModeSceneCount() != 1)
+            {
+                FinishSmoke(false, TEXT("Siege did not own exactly one mode scene."));
+                return;
+            }
+            ModeStep = 2;
+            StepStartedAt = Now;
+        }
+        else if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Failed || Now - StepStartedAt > 45.0)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Siege did not load; state %s."),
+                *ModeStateName(ModeFlow.GetState())));
+        }
+        break;
+    }
+    case 2:
+    {
+        if (!ExitSiege(Error))
+        {
+            FinishSmoke(false, FString::Printf(TEXT("ExitSiege failed: %s"), *Error));
+            return;
+        }
+        ModeStep = 3;
+        StepStartedAt = Now;
+        break;
+    }
+    case 3:
+    {
+        if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Exploring)
+        {
+            if (!IsValid(Stage) || !IsValid(PlayerVehicle) || IsValid(SiegeStage.Get()) ||
+                IsValid(SiegeStreamingLevel))
+            {
+                FinishSmoke(false, TEXT("Returning left the siege level or missed the exploration actors."));
+                return;
+            }
+            if (PreviousWorldStage.IsValid() || PreviousPlayerVehicle.IsValid())
+            {
+                FinishSmoke(false, TEXT("The previous exploration actors were not released."));
+                return;
+            }
+            if (ModeFlow.GetLoadedModeSceneCount() != 1)
+            {
+                FinishSmoke(false, TEXT("Exploration did not own exactly one mode scene after return."));
+                return;
+            }
+            FinishSmoke(true, FString());
+        }
+        else if (Now - StepStartedAt > 45.0)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("Exploration did not return; state %s."),
+                *ModeStateName(ModeFlow.GetState())));
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 void ABTBWorldGameMode::SpawnPlayer()
 {
     const FVector Spawn = Stage->GetSpawnPositionCm() + FVector(0.0f, 0.0f, 200.0f);
@@ -403,10 +781,15 @@ void ABTBWorldGameMode::SpawnPlayer()
 void ABTBWorldGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Loading && IsValid(SiegeStreamingLevel) &&
+        SiegeStreamingLevel->IsLevelLoaded() && !IsValid(SiegeStage.Get()))
+    {
+        // Level instances report loaded before their actors finish registering; retry until the stage is there.
+        HandleSiegeLevelLoaded();
+    }
     if (Stage && IsValid(PlayerVehicle))
     {
-        UBTBHullBody* Hull = PlayerVehicle->GetHull();
-        const FVector Position = PlayerVehicle->GetActorLocation();
+        UBTBHullBody* Hull = PlayerVehicle->GetHull();        const FVector Position = PlayerVehicle->GetActorLocation();
         const FVector Velocity = Hull ? Hull->GetPhysicsLinearVelocity() : FVector::ZeroVector;
         const FBox Bounds = PlayerVehicle->GetAssembly().BoundsCm;
         const FVector Extents = Bounds.IsValid ? Bounds.GetExtent() : FVector(400.0f, 400.0f, 300.0f);
@@ -458,7 +841,11 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
     }
     if (bSmoke && !bFinished)
     {
-        if (bWeatherSmoke)
+        if (bModeSmoke)
+        {
+            RunModeSmoke();
+        }
+        else if (bWeatherSmoke)
         {
             RunWeatherSmoke();
         }
@@ -711,6 +1098,16 @@ void ABTBWorldGameMode::FinishSmoke(bool bPassed, const FString& Error)
         Report->SetNumberField(TEXT("lastWarningSeconds"), LastWarningSeconds);
         Report->SetBoolField(TEXT("warningObserved"), bWarningObserved);
         Report->SetBoolField(TEXT("weatherActive"), Weather.HasEvent());
+    }
+    if (bModeSmoke)
+    {
+        Report->SetBoolField(TEXT("modeSmoke"), true);
+        Report->SetStringField(TEXT("modeState"), ModeStateName(ModeFlow.GetState()));
+        Report->SetNumberField(TEXT("modeScenes"), ModeFlow.GetLoadedModeSceneCount());
+        Report->SetBoolField(TEXT("worldStageValid"), IsValid(Stage));
+        Report->SetBoolField(TEXT("playerVehicleValid"), IsValid(PlayerVehicle));
+        Report->SetBoolField(TEXT("siegeStageValid"), IsValid(SiegeStage.Get()));
+        Report->SetBoolField(TEXT("siegeLevelValid"), IsValid(SiegeStreamingLevel));
     }
     Report->SetStringField(TEXT("commandStatus"), CommandStatus);
 

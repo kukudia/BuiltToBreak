@@ -371,3 +371,20 @@ T01 的调度核心已在 P1/P3 规则阶段完成。本轮把它接到可玩探
 | 边界 | 陨石不结算伤害、不破坏方块；龙卷只有简单力和灰盒外观；没有正式 Niagara/音效；未与 Unity 运行时逐项对照 |
 
 验证：`BTB.*` 52/52 Success；天气冒烟 `passed=true`（8 颗流星、峰值 4、龙卷生成、预警观察、事件结束）。证据见 [P3 天气归档](Results/2026-12-03-p3-weather/index.md)。
+
+## D-31 双模式切换：释放探索世界并用关卡实例装载攻城（2026-12-03）
+
+X01 的规则核心已在 P3 规则阶段完成。本轮把 `EnterSiege`/`ExitSiege` 接到可玩世界，采用“返回 → 选择 → 加载/卸载”的显式流程，而不是同时保留两个 GameMode。
+
+| 项 | 决策 |
+|---|---|
+| 流程 | 探索 → `RequestReturn`（EndExploration）→ `NotifyExplorationEnded` → 释放探索 → `NotifyReturnFinished` → Choosing → `Select(Siege)` → Loading；退出反向执行 |
+| 释放 | 进入攻城前销毁探索 Stage（连带列 Actor）、玩家 Finch、流星/龙卷与动态天空/太阳/SkyLight，重置边防护卫与天气；旧 Stage/Player 用弱引用记录，供冒烟验证已释放 |
+| 攻城关卡 | `ULevelStreamingDynamic::LoadLevelInstance` 装载 `/Game/BTB/Maps/L_MeridianSiege` 为实例关卡，名字带递增序号；不新增二进制地图 |
+| Stage 就绪 | 关卡实例的 `OnLevelLoaded` 可能早于 Actor 注册；世界层在 Loading 期间逐帧查找 `ABTBSiegeStage` 并重试 `InitializeStage`，成功后 `NotifyLoadSucceeded` 并切到 `SiegeOverview` 相机 |
+| 返回 | `RequestReturn` → `SetShouldBeLoaded(false)`/`SetShouldBeVisible(false)` → `OnLevelUnloaded` → 重建探索世界（含 49 列地形、玩家、光照）→ 重新 Selecting/Exploring |
+| 输入 | 探索控制器 M/N 手动切换；攻城时玩家载具为空，控制器移动/编辑逻辑自然停用 |
+| 冒烟 | `-BTBModeSmoke`：检查起始 Exploring → Siege 时探索 Stage 无效、攻城 Stage 有效、单模式场景=1 → 退出 → Exploring 时新世界有效、旧弱引用失效、流送层为空 |
+| 边界 | 共享服务/存档交接、攻城中的玩家自由驾驶与返航、Unity 运行时对照未做；加载失败会停在 Failed，不会自动恢复探索 |
+
+验证：`BTB.*` 52/52 Success；模式冒烟 `passed=true`（Exploring↔Siege、旧场景释放、单模式场景）。证据见 [P3 模式归档](Results/2026-12-03-p3-mode/index.md)。

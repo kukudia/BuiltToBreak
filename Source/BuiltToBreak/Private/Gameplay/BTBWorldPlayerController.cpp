@@ -13,6 +13,8 @@ void ABTBWorldPlayerController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBWorldPlayerController::DigTerrain);
     InputComponent->BindKey(EKeys::X, IE_Pressed, this, &ABTBWorldPlayerController::BuildTerrain);
+    InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABTBWorldPlayerController::EnterSiegeMode);
+    InputComponent->BindKey(EKeys::N, IE_Pressed, this, &ABTBWorldPlayerController::ExitSiegeMode);
 }
 
 void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
@@ -56,7 +58,6 @@ void ABTBWorldPlayerController::DigTerrain()
 {
     EditTerrain(false);
 }
-
 void ABTBWorldPlayerController::BuildTerrain()
 {
     EditTerrain(true);
@@ -83,4 +84,28 @@ void ABTBWorldPlayerController::EditTerrain(bool bBuild)
         return;
     }
     Stage->EditTerrainAt(Aim, 1, bBuild ? 1 : -1);
+}
+
+void ABTBWorldPlayerController::EnterSiegeMode()
+{
+    if (ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())
+    {
+        FString Error;
+        if (!Mode->EnterSiege(Error))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("EnterSiege refused: %s"), *Error);
+        }
+    }
+}
+
+void ABTBWorldPlayerController::ExitSiegeMode()
+{
+    if (ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())
+    {
+        FString Error;
+        if (!Mode->ExitSiege(Error))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("ExitSiege refused: %s"), *Error);
+        }
+    }
 }
