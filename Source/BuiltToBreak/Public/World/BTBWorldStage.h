@@ -3,9 +3,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Sim/FleetAbstraction.h"
 #include "World/WorldStreaming.h"
 #include "BTBWorldStage.generated.h"
 
+class ABTBVehicle;
 class ABTBWorldColumnActor;
 
 UCLASS(NotBlueprintable)
@@ -35,6 +37,12 @@ public:
     int32 GetStreamingLoadSerial() const;
     int32 GetColumnGenerationSerial(const FIntVector& Coordinate) const;
     double GetElapsedSeconds() const;
+
+    // M9 far patrol: actual vehicles that switch to the statistical path while far, offscreen and idle.
+    int32 GetFarPatrolCount() const { return FarPatrol.Num(); }
+    bool IsFarPatrolAbstracted() const { return bFarPatrolAbstracted; }
+    FVector GetFarPatrolLocation(int32 Index) const;
+    int64 GetFarPatrolSteps() const;
 
     // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
     int32 EditTerrainAt(const FVector& WorldLocation, int32 RadiusCells, int32 Delta);
@@ -74,9 +82,19 @@ private:
     void DestroyColumnActor(const FIntVector& Coordinate);
     void RebuildColumn(const FIntVector& Coordinate);
     FIntVector LocationToCell(const FVector& WorldLocation) const;
+    void SpawnFarPatrol();
+    void TickFarPatrol(float DeltaSeconds);
+    bool IsLocationOffscreen(const FVector& Location) const;
 
     UPROPERTY()
     TMap<FIntVector, TObjectPtr<ABTBWorldColumnActor>> ColumnActors;
+
+    UPROPERTY()
+    TArray<TObjectPtr<ABTBVehicle>> FarPatrol;
+
+    TUniquePtr<BTB::Sim::FFleetAbstraction> FarFleet;
+    bool bFarPatrolAbstracted = false;
+    float FarPatrolAccumulator = 0.0f;
 
     TUniquePtr<BTB::World::FWorldSession> Session;
     TUniquePtr<BTB::World::FRegionStreaming> Streaming;

@@ -68,17 +68,20 @@ void ABTBWorldGameMode::StartPlay()
     const bool bWorldSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWorldSmoke"));
     bWeatherSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWeatherSmoke"));
     bModeSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBModeSmoke"));
-    bSmoke = bWorldSmoke || bWeatherSmoke || bModeSmoke;
+    bM9Smoke = FParse::Param(FCommandLine::Get(), TEXT("BTBM9Smoke"));
+    bSmoke = bWorldSmoke || bWeatherSmoke || bModeSmoke || bM9Smoke;
 
     if (bSmoke)
     {
         OutputPath = FPaths::ProjectSavedDir() /
             (bModeSmoke ? TEXT("BTBMode/mode-smoke.json")
                         : bWeatherSmoke ? TEXT("BTBWeather/weather-smoke.json")
-                                        : TEXT("BTBWorld/world-smoke.json"));
+                        : bM9Smoke ? TEXT("BTBM9/m9-world.json")
+                                   : TEXT("BTBWorld/world-smoke.json"));
         FString Override;
         const TCHAR* ReportParam = bModeSmoke ? TEXT("ModeReport=")
-            : bWeatherSmoke ? TEXT("WeatherReport=") : TEXT("WorldReport=");
+            : bWeatherSmoke ? TEXT("WeatherReport=")
+            : bM9Smoke ? TEXT("M9Report=") : TEXT("WorldReport=");
         if (FParse::Value(FCommandLine::Get(), ReportParam, Override) && !Override.IsEmpty())
         {
             OutputPath = FPaths::ConvertRelativePathToFull(Override);
@@ -849,6 +852,10 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
         {
             RunWeatherSmoke();
         }
+        else if (bM9Smoke)
+        {
+            RunM9Smoke();
+        }
         else
         {
             RunSmoke();
@@ -889,6 +896,74 @@ bool ABTBWorldGameMode::EditTerrainAtVehicle(bool bBuild)
     }
     const FVector Aim = PlayerVehicle->GetActorLocation() + PlayerVehicle->GetActorForwardVector() * 1400.0f;
     return Stage->EditTerrainAt(Aim, 1, bBuild ? 1 : -1) > 0;
+}
+
+void ABTBWorldGameMode::RunM9Smoke()
+{
+    if (!IsValid(Stage) || !IsValid(PlayerVehicle))
+    {
+        FinishSmoke(false, TEXT("The M9 exploration world or vehicle disappeared."));
+        return;
+    }
+
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now - SmokeStartedAt > 30.0)
+    {
+        FinishSmoke(false, FString::Printf(TEXT("M9 smoke timed out in step %d."), M9Step));
+        return;
+    }
+
+    if (M9Step == 0)
+    {
+        if (Stage->GetFarPatrolCount() < 4)
+        {
+            FinishSmoke(false, FString::Printf(TEXT("M9 far patrol has %d ships."), Stage->GetFarPatrolCount()));
+            return;
+        }
+        if (!Stage->IsFarPatrolAbstracted())
+        {
+            FinishSmoke(false, TEXT("The far patrol did not start on the statistical path."));
+            return;
+        }
+        M9StartPosition = Stage->GetFarPatrolLocation(0);
+        bM9AbstractedSeen = true;
+        M9Step = 1;
+        StepStartedAt = Now;
+        return;
+    }
+
+    if (M9Step == 1 && Now - StepStartedAt >= 2.0)
+    {
+        if (!Stage->IsFarPatrolAbstracted())
+        {
+            FinishSmoke(false, TEXT("The far patrol left the statistical path while still far."));
+            return;
+        }
+        // The patrol moves at 400 cm/s; two seconds must advance it by roughly 800 cm.
+        M9TravelCm = FVector::Dist(Stage->GetFarPatrolLocation(0), M9StartPosition);
+        if (Stage->GetFarPatrolSteps() <= 0)
+        {
+            FinishSmoke(false, TEXT("The statistical path never advanced."));
+            return;
+        }
+        const FVector First = Stage->GetFarPatrolLocation(0);
+        TeleportPlayer(First + FVector(12000.0f, 0.0f, 2500.0f));
+        M9Step = 2;
+        StepStartedAt = Now;
+        return;
+    }
+
+    if (M9Step == 2 && Now - StepStartedAt >= 1.5)
+    {
+        if (Stage->IsFarPatrolAbstracted())
+        {
+            FinishSmoke(false, TEXT("The far patrol did not resume when the player approached."));
+            return;
+        }
+        bM9Resumed = true;
+        FinishSmoke(true, FString());
+        return;
+    }
 }
 
 void ABTBWorldGameMode::RunSmoke()
@@ -1108,6 +1183,16 @@ void ABTBWorldGameMode::FinishSmoke(bool bPassed, const FString& Error)
         Report->SetBoolField(TEXT("playerVehicleValid"), IsValid(PlayerVehicle));
         Report->SetBoolField(TEXT("siegeStageValid"), IsValid(SiegeStage.Get()));
         Report->SetBoolField(TEXT("siegeLevelValid"), IsValid(SiegeStreamingLevel));
+    }
+    if (bM9Smoke)
+    {
+        Report->SetBoolField(TEXT("m9Smoke"), true);
+        Report->SetNumberField(TEXT("m9Patrol"), IsValid(Stage) ? Stage->GetFarPatrolCount() : 0);
+        Report->SetBoolField(TEXT("m9Abstracted"), IsValid(Stage) ? Stage->IsFarPatrolAbstracted() : false);
+        Report->SetBoolField(TEXT("m9AbstractedAtStart"), bM9AbstractedSeen);
+        Report->SetBoolField(TEXT("m9Resumed"), bM9Resumed);
+        Report->SetNumberField(TEXT("m9Steps"), IsValid(Stage) ? Stage->GetFarPatrolSteps() : 0);
+        Report->SetNumberField(TEXT("m9TravelCm"), M9TravelCm);
     }
     Report->SetStringField(TEXT("commandStatus"), CommandStatus);
 

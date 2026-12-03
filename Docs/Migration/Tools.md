@@ -237,6 +237,14 @@ node Tools/Migration/parity-check.mjs
 
 校验 22 个数据行字段完整、`UEStatus` 非空，且 9 个 P3 行含 UE 验收证据；输出 `Saved/BTBMigration/parity.json`，缺失/空状态退出码 2。`ue-ci.yml` 已接入。限制：证明覆盖，不替代每行 Unity 运行时数值对照。
 
+## P3 M9 世界巡逻
+
+```powershell
+./Tools/Migration/run-p3-m9.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+探索世界生成 4 艘真实 Finch 远巡逻队（出生点西侧 350 m），按 300/150 m 滞回与 5 Hz 统计路径切换；`-BTBM9Smoke` 验证起始抽象、2 s 位移约 802 cm（10 步）、传送到 120 m 后恢复 tick/物理。实测 `passed=true`。限制：巡逻队不参与战斗，伤害/资源公式由核心对照覆盖。
+
 ## 已知限制汇总
 
 1. 工具均未接入 GitHub Actions；当前由脚本在固定硬件上手动运行。

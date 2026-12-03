@@ -465,3 +465,18 @@ P3 要求 ParityMatrix 100%。本轮把它定义成可自动校验的“每行 U
 | 边界 | 覆盖门禁不等于每行都做过 Unity 运行时数值对照；B04/S01/U01/U02 等仍标注 Unity 对照待采样，作为证据强度限制保留 |
 
 验证：`node Tools/Migration/parity-check.mjs` PASS。证据见 [P3 Parity 归档](Results/2026-12-03-p3-parity/index.md)。
+
+## D-37 M9 探索世界巡逻队（2026-12-04）
+
+M9 核心一致性已通过，但世界层没有真实远端舰队。本轮在探索世界加入可观察的远巡逻队，并把距离/离屏切换接到真实 Actor。
+
+| 项 | 决策 |
+|---|---|
+| 生成 | `ABTBWorldStage::SpawnFarPatrol` 在出生点西侧 350 m 用 `EnsureSurfaceZAt` 生成 4 艘真实 Finch，关闭 tick/物理 |
+| 模式 | 进入 300 m / 退出 150 m、5 Hz；远 + 离屏 + 无交互才抽象，低于退出距离或回到视野/交互即恢复 |
+| 推进 | 抽象中按 0.2 s 步长积分位置（400 cm/s），每帧写回 Actor 位置；恢复时打开 tick/物理、重新请求悬浮 |
+| 验证 | `-BTBM9Smoke`：4 舰、起始抽象、2 s 位移 801.9 cm、10 步、传送到 120 m 后恢复；`run-p3-m9.ps1` 校验并归档 |
+| 结果 | `passed=true`；世界冒烟仍 49 列/编辑保留 |
+| 边界 | 巡逻队不参与战斗，伤害/资源公式由 `BTB.Sim.FleetAbstraction` 对照；探索世界用 300/150 m，600/300 m 由核心测试覆盖 |
+
+验证：`BTB.*` 53/53；M9 world `passed=true`。证据见 [P3 M9 世界归档](Results/2026-12-03-p3-m9-world/index.md)。

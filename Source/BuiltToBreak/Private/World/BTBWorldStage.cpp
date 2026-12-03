@@ -2,6 +2,9 @@
 #include "World/BTBWorldStage.h"
 
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Sim/BTBHullBody.h"
+#include "Sim/BTBVehicle.h"
 #include "World/BTBWorldColumnActor.h"
 
 ABTBWorldStage::ABTBWorldStage()
@@ -58,6 +61,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
 
     bReady = true;
     StartedAt = GetWorld() ? static_cast<double>(GetWorld()->GetTimeSeconds()) : 0.0;
+    SpawnFarPatrol();
     OutError.Reset();
     return true;
 }
@@ -95,6 +99,175 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
     {
         SpawnColumnActor(Step.LoadedColumn);
     }
+    TickFarPatrol(DeltaSeconds);
+}
+
+void ABTBWorldStage::SpawnFarPatrol()
+{
+    if (!Session)
+    {
+        return;
+    }
+    FarFleet = MakeUnique<BTB::Sim::FFleetAbstraction>();
+    BTB::Sim::FFleetAbstractionSettings M9;
+    M9.EnterDistanceCm = 30000.0f;
+    M9.ExitDistanceCm = 15000.0f;
+    M9.StepSeconds = 0.2f;
+    FarFleet->Configure(M9);
+
+    const FVector Origin = Session->GetSpawnPositionCm();
+    TArray<BTB::Sim::FAbstractShipState> States;
+    for (int32 Index = 0; Index < 4; ++Index)
+    {
+        const float YOffset = (Index - 1.5f) * 2000.0f;
+        const float X = Origin.X - 35000.0f;
+        const float Y = Origin.Y + YOffset;
+        const int32 CellX = FMath::RoundToInt(X / Settings.CellSizeCm);
+        const int32 CellY = FMath::RoundToInt(Y / Settings.CellSizeCm);
+        const int32 Surface = EnsureSurfaceZAt(CellX, CellY);
+        if (Surface == INDEX_NONE)
+        {
+            continue;
+        }
+
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        const FVector Location(X, Y, (Surface + 2) * Settings.CellSizeCm);
+        ABTBVehicle* Ship = GetWorld()->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), Location,
+            FRotator::ZeroRotator, Params);
+        if (!Ship)
+        {
+            continue;
+        }
+        Ship->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+        Ship->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
+        Ship->bIsPlayerVehicle = false;
+        Ship->bEnableFracture = false;
+        FString Error;
+        if (!Ship->InitializeVehicle(Error))
+        {
+            Ship->Destroy();
+            continue;
+        }
+        Ship->SetActorTickEnabled(false);
+        if (UBTBHullBody* Hull = Ship->GetHull())
+        {
+            Hull->SetSimulatePhysics(false);
+        }
+        FarPatrol.Add(Ship);
+
+        BTB::Sim::FAbstractShipState State;
+        State.Id = Index;
+        State.PositionCm = Location;
+        State.VelocityCmPerSec = FVector(400.0f, 0.0f, 0.0f);
+        State.Health = Ship->GetDamageModel().GetTotalDurability();
+        State.MaxHealth = Ship->GetDamageModel().GetTotalMaxDurability();
+        State.AliveParts = Ship->GetAssembly().Parts.Num();
+        State.TotalParts = State.AliveParts;
+        States.Add(State);
+    }
+    FarFleet->SetShips(MoveTemp(States));
+    bFarPatrolAbstracted = FarPatrol.Num() > 0;
+    UE_LOG(LogTemp, Display, TEXT("BTB M9 far patrol: %d ships at %.0f cm"), FarPatrol.Num(), 35000.0f);
+}
+
+bool ABTBWorldStage::IsLocationOffscreen(const FVector& Location) const
+{
+    const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+    if (!Controller)
+    {
+        return true;
+    }
+    FVector CameraLocation;
+    FRotator CameraRotation;
+    Controller->GetPlayerViewPoint(CameraLocation, CameraRotation);
+    const FVector ToTarget = (Location - CameraLocation).GetSafeNormal();
+    return FVector::DotProduct(CameraRotation.Vector(), ToTarget) < 0.1f;
+}
+
+void ABTBWorldStage::TickFarPatrol(float DeltaSeconds)
+{
+    if (!FarFleet || FarPatrol.IsEmpty())
+    {
+        return;
+    }
+
+    float MinDistance = TNumericLimits<float>::Max();
+    for (const BTB::Sim::FAbstractShipState& State : FarFleet->GetShips())
+    {
+        MinDistance = FMath::Min(MinDistance, FVector::Dist2D(Focus, State.PositionCm));
+    }
+    const bool bOffscreen = IsLocationOffscreen(FarFleet->GetShips()[0].PositionCm);
+
+    if (bFarPatrolAbstracted)
+    {
+        FarPatrolAccumulator += DeltaSeconds;
+        if (FarPatrolAccumulator >= FarFleet->GetSettings().StepSeconds)
+        {
+            FarFleet->Advance(FarPatrolAccumulator, 0.0f);
+            FarPatrolAccumulator = 0.0f;
+        }
+        for (int32 Index = 0; Index < FarPatrol.Num() && Index < FarFleet->GetShips().Num(); ++Index)
+        {
+            if (IsValid(FarPatrol[Index]))
+            {
+                FarPatrol[Index]->SetActorLocation(FarFleet->GetShips()[Index].PositionCm, false, nullptr,
+                    ETeleportType::TeleportPhysics);
+            }
+        }
+        if (FarFleet->ShouldResume(MinDistance, bOffscreen, false))
+        {
+            bFarPatrolAbstracted = false;
+            for (int32 Index = 0; Index < FarPatrol.Num() && Index < FarFleet->GetShips().Num(); ++Index)
+            {
+                ABTBVehicle* Ship = FarPatrol[Index];
+                if (!IsValid(Ship))
+                {
+                    continue;
+                }
+                Ship->SetActorLocation(FarFleet->GetShips()[Index].PositionCm, false, nullptr,
+                    ETeleportType::TeleportPhysics);
+                Ship->SetActorTickEnabled(true);
+                Ship->SetHoverRequested(true);
+                if (UBTBHullBody* Hull = Ship->GetHull())
+                {
+                    Hull->SetSimulatePhysics(true);
+                }
+            }
+            UE_LOG(LogTemp, Display, TEXT("BTB M9 far patrol resumed at %.0f cm"), MinDistance);
+        }
+    }
+    else if (FarFleet->ShouldAbstract(MinDistance, bOffscreen, false))
+    {
+        bFarPatrolAbstracted = true;
+        FarPatrolAccumulator = 0.0f;
+        for (ABTBVehicle* Ship : FarPatrol)
+        {
+            if (IsValid(Ship))
+            {
+                Ship->SetActorTickEnabled(false);
+                if (UBTBHullBody* Hull = Ship->GetHull())
+                {
+                    Hull->SetSimulatePhysics(false);
+                }
+            }
+        }
+        UE_LOG(LogTemp, Display, TEXT("BTB M9 far patrol abstracted at %.0f cm"), MinDistance);
+    }
+}
+
+FVector ABTBWorldStage::GetFarPatrolLocation(int32 Index) const
+{
+    if (FarFleet && FarFleet->GetShips().IsValidIndex(Index))
+    {
+        return FarFleet->GetShips()[Index].PositionCm;
+    }
+    return FVector::ZeroVector;
+}
+
+int64 ABTBWorldStage::GetFarPatrolSteps() const
+{
+    return FarFleet ? FarFleet->GetStepCount() : 0;
 }
 
 void ABTBWorldStage::SpawnColumnActor(const FIntVector& Coordinate)

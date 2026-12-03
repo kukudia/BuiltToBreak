@@ -48,6 +48,7 @@ private:
     void RunSmoke();
     void RunWeatherSmoke();
     void RunModeSmoke();
+    void RunM9Smoke();
     void TickWeather(double NowSeconds);
     void ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& Frame);
     int32 GetMeteorCount() const;
@@ -83,10 +84,16 @@ private:
     bool bSmoke = false;
     bool bWeatherSmoke = false;
     bool bModeSmoke = false;
+    bool bM9Smoke = false;
     bool bFinished = false;
     int32 Step = 0;
     int32 WeatherStep = 0;
     int32 ModeStep = 0;
+    int32 M9Step = 0;
+    float M9TravelCm = 0.0f;
+    FVector M9StartPosition = FVector::ZeroVector;
+    bool bM9AbstractedSeen = false;
+    bool bM9Resumed = false;
     int32 ModeSerial = 0;
     double SiegeLoadStartedAt = 0.0;
     int32 MeteorSpawnTotal = 0;
