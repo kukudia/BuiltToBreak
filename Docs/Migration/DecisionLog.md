@@ -69,7 +69,7 @@ Unity 固定提交 `a07efb53` 中 `Assets/Scripts/Features/Flight/Hover/Thruster
 | 分配 | 升降需求先夹在 `[0, totalMaxThrust]`，再按各推进器 `maxThrust/totalMaxThrust` 分配；停用推进器份额不重分配；倾斜项按力臂、`cross(positionFromCOM, up)` 与倾斜方向的投影加权，并逐推进器夹紧。 |
 | 供电 | `PowerEfficiency = isWorking ? efficiency : 0`。先缩放目标推力并夹到组件最大值，再按最大变化率从上次输出逼近；移除工作请求后的残余推力仍按变化率衰减。 |
 | 坐标系 | 航向用 UE 的 XY 平面（Unity 用 XZ），固定 90° 轴差在差角里抵消；角速度用 rad/s，`FQuat::ToAxisAndAngle` 的角度 >180° 时折算为负角以对齐 Unity。 |
-| 未实现 | 刚体施力、输入（Q/E、WASD）、失电退出、六向推力预算（技术路线中的 `FThrustModel`）与 AI 航迹控制。F01/F02 的飞行验收需 P2 载具集成后才能签。 |
+| 未实现 | 刚体施力、输入（Q/E、WASD）、失电退出与 AI 巡航状态机（`FlightPropulsionControl` 的油门/制动迟滞）。六向推力预算与航迹步进已由 `FThrustModel`、`FFlightControlMath` 补上。F01/F02 的飞行验收需 P2 载具集成后才能签。 |
 
 ## D-10 供电覆盖改用单位局部坐标（2026-12-03）
 

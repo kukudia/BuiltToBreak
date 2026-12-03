@@ -47,3 +47,11 @@ UE 5.9.0 / CL 60738873，BuiltToBreakEditor Win64 Development，编辑器自动�
 ## 源文件编码备注
 
 固定提交中 `ThrusterAllocator.cs` 为 GB18030，其余 Flight 源文件为 UTF-8。比对源码时按文件逐个判定编码，不要整目录按一种编码读取。
+
+## 补充：六向推力预算与航迹步进（2026-12-03）
+
+`FThrustModel::AvailableAcceleration` 移植 `FlightPropulsionControl.AvailableAcceleration`：按方向汇总主推进器的余弦投影、固定通用推进器的喷口投影、可转向通用推进器的全向推力，并乘已确认供电效率；悬浮推进器不计入巡航预算。`FFlightControlMath` 提供 `ResponseBlend` 与水平面 `StepCourse`（限制转向速率与加速度，Z 轴向上）。
+
+`BTB.Flight.ThrustModel` 覆盖：主推进器正向/背向/45°、固定与可转向通用推进器、悬浮排除、停用与外部推进器、供电效率、负推力、0.01 质量下限与多源累加。`BTB.Flight.Course` 覆盖：每步 1.8° 转向、制动、静止起步、整窗转向、零转向率、忽略垂直分量与响应混合。
+
+未覆盖：`FlightPropulsionControl` 的油门/制动迟滞状态机与刚体集成。

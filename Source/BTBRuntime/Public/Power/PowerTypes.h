@@ -14,7 +14,7 @@ enum class EPowerRole : uint8
     Load,
 };
 
-// Catalog metadata for one part type. Ranges are world-space centimeters.
+// Catalog metadata for one part type. Ranges are centimeters; the offset is relative to the part origin.
 struct FPowerPartDefinition
 {
     EPowerRole Role = EPowerRole::None;

@@ -1,17 +1,9 @@
 // Ports the hover control solver's math. Distances are centimeters and angular velocity is radians per second.
 #include "Flight/HoverControl.h"
+#include "Flight/FlightControlMath.h"
 
 namespace BTB::Flight
 {
-namespace
-{
-// Unity's FlightControlMath.ResponseBlend.
-float ResponseBlend(float Response, float DeltaTime)
-{
-    return 1.0f - FMath::Exp(-FMath::Max(0.0f, Response) * FMath::Max(0.0f, DeltaTime));
-}
-}
-
 void FHoverControlSolver::Reset()
 {
     HeightIntegral = 0.0f;
@@ -50,7 +42,8 @@ float FHoverControlSolver::StepHeading(const FVector& Forward, float YawSpeedRad
     // The 90-degree axis difference between Unity and UE cancels in the difference; both wrap at 360.
     const float ErrorRad = static_cast<float>(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(Heading, HeadingDegrees)));
     const float TargetSpeed = FMath::Clamp(ErrorRad * 2.0f, -1.0f, 1.0f);
-    const float Blend = ResponseBlend(Response * FMath::Clamp(Efficiency, 0.0f, 1.0f), DeltaTime);
+    const float Blend = FFlightControlMath::ResponseBlend(Response * FMath::Clamp(Efficiency, 0.0f, 1.0f),
+        DeltaTime);
     return FMath::Lerp(YawSpeedRadPerSec, TargetSpeed, Blend);
 }
 
