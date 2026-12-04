@@ -1,0 +1,64 @@
+{
+	"schemaVersion": 1,
+	"scenario": "engagement",
+	"engine": "5.9.0-60738873+++UE5+Release-5.9",
+	"ships": 40,
+	"shipsPerTeam": 20,
+	"turrets": 160,
+	"partsPerShip": 95,
+	"partsTotal": 3800,
+	"seed": 4721,
+	"warmupSeconds": 6,
+	"requestedSeconds": 60,
+	"note": "Frame intervals measure wall time between PostPhysics game-mode ticks. GPU and game-thread phase timings are reported separately.",
+	"rhi": "D3D12",
+	"gpuAdapter": "NVIDIA GeForce RTX 3070",
+	"gpuDriver": "621.01",
+	"reservedSamplesPerSeries": 28800,
+	"gcPauseLimitSeconds": 30,
+	"gcPausedAtFinish": false,
+	"frameIntervalMs":
+	{
+		"samples": 3682,
+		"p50": 17.49880239367485,
+		"p95": 25.688298046588898,
+		"p99": 29.890600591897964,
+		"max": 37.240702658891678
+	},
+	"pilotWorkMs":
+	{
+		"samples": 3682,
+		"p50": 0.31659999876865186,
+		"p95": 0.42220000250381418,
+		"p99": 0.52180000056978315,
+		"max": 1.5309999980672728
+	},
+	"turretWorkMs":
+	{
+		"samples": 3682,
+		"p50": 0.11470000026747584,
+		"p95": 0.39459999970858917,
+		"p99": 0.49220000073546544,
+		"max": 0.84649999917019159
+	},
+	"gpuFrameSamples": 3682,
+	"gpuFrameReserve": 28800,
+	"gpuTimingDiscontinuities": 0,
+	"vramSamples": 233,
+	"gpuFrameMs": 22.918299999999999,
+	"vramMB": 566.78399999999999,
+	"shots": 19406,
+	"hits": 19406,
+	"worstFrameMs": 37.240702658891678,
+	"worstSampleIndex": 2423,
+	"worstSampleMs": 37.240702658891678,
+	"overBudgetFraction": 0.56871265616512767,
+	"l1": true,
+	"soak": false,
+	"p95GateMs": 16.670000000000002,
+	"averageFps": 57.105980572065079,
+	"sampleSeconds": 60.009870402514935,
+	"exitCode": 2,
+	"passed": false,
+	"error": "Frame budget exceeded: p95 25.688 ms (max 37.241 ms reported)"
+}
