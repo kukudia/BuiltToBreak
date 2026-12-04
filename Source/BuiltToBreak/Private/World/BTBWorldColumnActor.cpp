@@ -1,7 +1,6 @@
 // Heightfield meshing for one streamed column. Vertices are column-local; the actor sits at the column origin.
 #include "World/BTBWorldColumnActor.h"
 
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "World/WorldStreaming.h"
@@ -13,11 +12,11 @@ FLinearColor MaterialColor(uint8 Material)
     switch (static_cast<BTB::World::EVoxelMaterial>(Material))
     {
     case BTB::World::EVoxelMaterial::Soil:
-        return FLinearColor(0.20f, 0.30f, 0.14f);
+        return FLinearColor(0.21f, 0.16f, 0.104f);
     case BTB::World::EVoxelMaterial::Rock:
-        return FLinearColor(0.30f, 0.31f, 0.34f);
+        return FLinearColor(0.17f, 0.13f, 0.113f);
     case BTB::World::EVoxelMaterial::Metal:
-        return FLinearColor(0.22f, 0.30f, 0.42f);
+        return FLinearColor(0.14f, 0.20f, 0.23f);
     default:
         return FLinearColor(0.1f, 0.1f, 0.1f);
     }
@@ -34,16 +33,11 @@ ABTBWorldColumnActor::ABTBWorldColumnActor()
     Mesh->SetCollisionResponseToAllChannels(ECR_Block);
     Mesh->bUseComplexAsSimpleCollision = true;
     Mesh->SetCastShadow(true);
-    if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr,
-        TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
-    {
-        Material = UMaterialInstanceDynamic::Create(Base, this);
-        Mesh->SetMaterial(0, Material);
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("BTBWorldColumn: BasicShapeMaterial failed to load"));
-    }
+}
+
+void ABTBWorldColumnActor::SetTerrainMaterial(UMaterialInterface* Material)
+{
+    Mesh->SetMaterial(0, Material);
 }
 
 void ABTBWorldColumnActor::BuildMesh(BTB::World::FWorldSession& Session,
@@ -63,21 +57,8 @@ void ABTBWorldColumnActor::BuildMesh(BTB::World::FWorldSession& Session,
         for (int32 BorderX = -1; BorderX <= Chunk; ++BorderX)
         {
             const FIntVector WorldCell = Session.ColumnToWorldCell(Coordinate, FIntVector(BorderX, BorderY, 0));
-            int32 Height = INDEX_NONE;
-            uint8 SurfaceMaterial = 0;
-            for (int32 Z = Settings.WorldHeight - 1; Z >= 0; --Z)
-            {
-                const uint8 Value = Session.GetCell(FIntVector(WorldCell.X, WorldCell.Y, Z));
-                if (Value != 0)
-                {
-                    Height = Z;
-                    SurfaceMaterial = Value;
-                    break;
-                }
-            }
             const int32 Index = (BorderY + 1) * Dim + (BorderX + 1);
-            Heights[Index] = Height;
-            SurfaceMaterials[Index] = SurfaceMaterial;
+            Heights[Index] = Session.FindSurface(WorldCell.X, WorldCell.Y, SurfaceMaterials[Index]);
         }
     }
 
@@ -128,9 +109,10 @@ void ABTBWorldColumnActor::BuildMesh(BTB::World::FWorldSession& Session,
     {
         // Voxel side faces can meet the camera from either side; emit both windings so backface culling never
         // reveals the sky through a wall. The visible copy still carries the authored outward normal.
-        AddQuad(A, B, C, D, Normal, Color, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
+        const FLinearColor FaceColor = Color * 0.72f;
+        AddQuad(A, B, C, D, Normal, FaceColor, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
             FVector2D(1.0f, 1.0f), FVector2D(1.0f, 0.0f));
-        AddQuad(A, D, C, B, Normal, Color, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
+        AddQuad(A, D, C, B, Normal, FaceColor, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
             FVector2D(1.0f, 1.0f), FVector2D(1.0f, 0.0f));
     };
 
@@ -158,7 +140,9 @@ void ABTBWorldColumnActor::BuildMesh(BTB::World::FWorldSession& Session,
             const float Y0 = Y * Cell;
             const float Y1 = (Y + 1) * Cell;
             const float ZTop = (Top + 1) * Cell;
-            const FLinearColor Color = MaterialColor(MaterialAt(X, Y));
+            const FIntVector CellPosition = Session.ColumnToWorldCell(Coordinate, FIntVector(X, Y, 0));
+            const uint32 Variation = GetTypeHash(CellPosition) & 7u;
+            const FLinearColor Color = MaterialColor(MaterialAt(X, Y)) * (0.93f + 0.02f * Variation);
 
             AddQuad(FVector(X0, Y0, ZTop), FVector(X0, Y1, ZTop), FVector(X1, Y1, ZTop), FVector(X1, Y0, ZTop),
                 FVector(0.0f, 0.0f, 1.0f), Color, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
@@ -195,31 +179,13 @@ void ABTBWorldColumnActor::BuildMesh(BTB::World::FWorldSession& Session,
         }
     }
 
-    Mesh->ClearAllMeshSections();
     if (Vertices.Num() > 0)
     {
         Mesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, true);
     }
+    else
+    {
+        Mesh->ClearMeshSection(0);
+    }
 
-    FLinearColor Average = FLinearColor::Black;
-    int32 ColorSamples = 0;
-    for (int32 Y = 0; Y < Chunk; ++Y)
-    {
-        for (int32 X = 0; X < Chunk; ++X)
-        {
-            if (HeightAt(X, Y) >= 0)
-            {
-                Average += MaterialColor(MaterialAt(X, Y));
-                ++ColorSamples;
-            }
-        }
-    }
-    if (ColorSamples > 0)
-    {
-        Average /= static_cast<float>(ColorSamples);
-    }
-    if (Material)
-    {
-        Material->SetVectorParameterValue(TEXT("Color"), Average);
-    }
 }

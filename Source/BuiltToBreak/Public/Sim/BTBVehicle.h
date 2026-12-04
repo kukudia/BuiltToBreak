@@ -95,6 +95,7 @@ public:
     bool IsCockpitDestroyed() const;
     FVector GetCockpitLocation() const;
     void SetCameraYaw(float Degrees);
+    void SetCameraOrbit(float YawDegrees, float PitchDegrees, float DistanceCm);
     BTB::Combat::FDamageModel& GetDamageModel() { return Damage; }
     const BTB::Combat::FDamageModel& GetDamageModel() const { return Damage; }
     const BTB::Flight::FPropulsionCommand& GetPropulsionCommand() const { return PropulsionCommand; }

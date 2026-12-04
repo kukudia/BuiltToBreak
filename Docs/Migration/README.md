@@ -6,6 +6,7 @@
 |---|---|
 | [P0-Runbook.md](P0-Runbook.md) | 构建、引擎复现、P0 夹具参数和验证口径 |
 | [ParityMatrix.csv](ParityMatrix.csv) | Unity 行为的源码、样本、验收点及 UE 迁移状态 |
+| [Exploration.md](Exploration.md) | 正式探索入口、可编辑关卡、基础资产与流送函数图 |
 | [DesignFormat.md](DesignFormat.md) | 构型命名、兼容字段、数据单位和两端导入验收 |
 | [Fixtures/Finch.design.json](Fixtures/Finch.design.json) | 95 部件构型样本 |
 | [AssetManifest.csv](AssetManifest.csv) | Finch 的 15 个部件引用、尺寸、直接网格来源和导入状态 |

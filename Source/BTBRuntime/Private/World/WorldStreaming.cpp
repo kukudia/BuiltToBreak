@@ -198,6 +198,32 @@ uint8 FWorldSession::GetCell(FIntVector WorldCell) const
     return Stored->Data.Get(Local);
 }
 
+int32 FWorldSession::FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial) const
+{
+    OutMaterial = 0;
+    const int32 ChunkSize = Settings.ChunkSize;
+    const FWorldColumn* Column = Columns.Find(FIntVector(FloorDiv(WorldX, ChunkSize), FloorDiv(WorldY, ChunkSize), 0));
+    if (!Column || !Column->IsGenerated())
+    {
+        return INDEX_NONE;
+    }
+
+    const FVoxelWorldData& Data = Column->Data;
+    const int32 LayerSize = Data.Size.X * Data.Size.Y;
+    const int32 LocalX = PositiveModulo(WorldX, ChunkSize);
+    const int32 LocalY = PositiveModulo(WorldY, ChunkSize);
+    int32 Index = (Data.Size.Z - 1) * LayerSize + LocalY * Data.Size.X + LocalX;
+    for (int32 Z = Data.Size.Z - 1; Z >= 0; --Z, Index -= LayerSize)
+    {
+        OutMaterial = Data.Cells[Index];
+        if (OutMaterial != 0)
+        {
+            return Z;
+        }
+    }
+    return INDEX_NONE;
+}
+
 TArray<FIntVector> FWorldSession::GetLoadedColumns() const
 {    TArray<FIntVector> Result;
     Result.Reserve(LoadedCount);

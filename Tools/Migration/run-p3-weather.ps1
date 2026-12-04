@@ -19,7 +19,7 @@ $report = Join-Path $root ("Saved/BTBWeather/weather-smoke-{0}.json" -f [guid]::
 New-Item -ItemType Directory -Force (Split-Path $report) | Out-Null
 $log = Join-Path $root ("Saved/Logs/P3Weather-{0}.log" -f [guid]::NewGuid())
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
-$map = '/Game/BTB/Maps/L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode'
+$map = '/Game/BTB/Maps/L_Exploration'
 $arguments = @(
     ('"{0}"' -f $project),
     ('"{0}"' -f $map),

@@ -66,6 +66,8 @@ public:
 
     bool SetCell(FIntVector WorldCell, uint8 Material);
     uint8 GetCell(FIntVector WorldCell) const;
+    // Resolves the owning column once for a vertical scan, including retained unloaded terrain.
+    int32 FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial) const;
 
     TArray<FIntVector> GetLoadedColumns() const;
     int32 GetLoadedColumnCount() const { return LoadedCount; }

@@ -22,16 +22,21 @@ void ABTBSiegeHUD::DrawHUD()
     const ABTBSiegeStage* Stage = Mode ? Mode->GetStage() : WorldMode->GetSiegeStage();
     if (WorldMode && !Stage)
     {
-        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 680, 102);
         const bool bExploring = IsValid(WorldMode->GetPlayerVehicle());
+        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 680, bExploring ? 126 : 102);
         DrawText(bExploring ? TEXT("EXPLORATION") : TEXT("PLAY MODE"), FLinearColor(0.48f, 0.86f, 1.0f),
             42, 36, GEngine->GetMediumFont());
         DrawText(bExploring ? TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    M  Siege    Esc  Main menu")
             : TEXT("Esc  Main menu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
+        if (bExploring)
+        {
+            DrawText(TEXT("Right drag  Orbit    Wheel  Zoom"), FLinearColor(0.72f, 0.82f, 0.9f),
+                42, 91, GEngine->GetSmallFont(), 1.2f);
+        }
         const FString Warning = WorldMode->GetWeatherWarning();
         const FString Status = WorldMode->GetCommandStatus().IsEmpty()
             ? (Warning.IsEmpty() ? WorldMode->GetModeFlow().GetStatus() : Warning) : WorldMode->GetCommandStatus();
-        DrawText(Status, FLinearColor(1.0f, 0.80f, 0.45f), 42, 91, GEngine->GetSmallFont(), 1.2f);
+        DrawText(Status, FLinearColor(1.0f, 0.80f, 0.45f), 42, bExploring ? 117 : 91, GEngine->GetSmallFont(), 1.2f);
         return;
     }
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 640, 126);

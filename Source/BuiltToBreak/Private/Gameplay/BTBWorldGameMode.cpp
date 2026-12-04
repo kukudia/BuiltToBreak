@@ -3,14 +3,10 @@
 
 #include "Camera/CameraActor.h"
 #include "Build/BuildLibrary.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/SkyAtmosphereComponent.h"
-#include "Components/SkyLightComponent.h"
 #include "Dom/JsonObject.h"
-#include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
-#include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -34,6 +30,18 @@
 
 namespace
 {
+const TCHAR* ExplorationMap = TEXT("/Game/BTB/Maps/L_Exploration");
+const TCHAR* ExplorationScene = TEXT("/Game/BTB/Maps/L_ExplorationOutpost");
+
+void RequestModeLevelUnload(ULevelStreamingDynamic* Level)
+{
+    if (IsValid(Level))
+    {
+        Level->SetShouldBeVisible(false);
+        Level->SetShouldBeLoaded(false);
+    }
+}
+
 FString ModeStateName(BTB::Sim::EGameModeState State)
 {
     switch (State)
@@ -77,7 +85,7 @@ void ABTBWorldGameMode::OpenFromMenu(const UObject* WorldContext, const FString&
     {
         Options += TEXT("?BTBDesign=") + FBase64::Encode(DesignPath, EBase64Mode::UrlSafe);
     }
-    UGameplayStatics::OpenLevel(WorldContext, FName(TEXT("/Game/BTB/Maps/L_FinchPreview")), true, Options);
+    UGameplayStatics::OpenLevel(WorldContext, FName(ExplorationMap), true, Options);
 }
 
 void ABTBWorldGameMode::StartPlay()
@@ -105,6 +113,7 @@ void ABTBWorldGameMode::StartPlay()
             OutputPath = FPaths::ConvertRelativePathToFull(Override);
         }
         FParse::Value(FCommandLine::Get(), TEXT("WorldScreenshot="), ScreenshotPath);
+        FParse::Value(FCommandLine::Get(), TEXT("WorldOpeningScreenshot="), OpeningScreenshotPath);
         SmokeStartedAt = GetWorld()->GetTimeSeconds();
         StepStartedAt = SmokeStartedAt;
     }
@@ -138,22 +147,40 @@ void ABTBWorldGameMode::StartSelectedMode(BTB::Sim::EGameModeTarget Target)
         StartSiegeLoad();
         return;
     }
-    if (!CreateExplorationWorld(Reason))
+    bool bSuccess = false;
+    ExplorationStreamingLevel = ULevelStreamingDynamic::LoadLevelInstance(this, ExplorationScene,
+        FVector::ZeroVector, FRotator::ZeroRotator, bSuccess,
+        FString::Printf(TEXT("BTBExplorationMode_%d"), ++ModeSerial));
+    if (!bSuccess || !ExplorationStreamingLevel)
     {
-        ReleaseExplorationWorld();
-        ModeFlow.NotifyLoadFailed(Reason);
-        ModeFlow.NotifyReturnFinished();
-        CommandStatus = Reason;
-        if (bSmoke)
+        FailExplorationLoad(TEXT("The exploration outpost level could not be opened."));
+        return;
+    }
+    ModeLoadStartedAt = GetWorld()->GetTimeSeconds();
+}
+
+void ABTBWorldGameMode::FinishExplorationLoad()
+{
+    ULevel* VisibleLevel = ExplorationStreamingLevel->GetLoadedLevel();
+    for (AActor* Actor : VisibleLevel->Actors)
+    {
+        if (ABTBWorldStage* WorldStage = Cast<ABTBWorldStage>(Actor); IsValid(WorldStage))
         {
-            FinishSmoke(false, Reason);
+            Stage = WorldStage;
+            break;
         }
+    }
+    FString Reason;
+    if (!Stage || !CreateExplorationWorld(Reason))
+    {
+        FailExplorationLoad(Reason.IsEmpty() ? TEXT("Exploration outpost is missing its world stage.") : Reason);
         return;
     }
     ModeFlow.NotifyLoadSucceeded();
 
     if (bSmoke)
     {
+        StepStartedAt = GetWorld()->GetTimeSeconds();
         UE_LOG(LogTemp, Display, TEXT("BTBWorldSmoke: ready (columns=%d, generated=%d)"),
             Stage->GetLoadedColumnCount(), Stage->GetGeneratedColumnCount());
     }
@@ -163,27 +190,32 @@ void ABTBWorldGameMode::StartSelectedMode(BTB::Sim::EGameModeTarget Target)
     }
 }
 
+void ABTBWorldGameMode::FailExplorationLoad(const FString& Reason)
+{
+    ReleaseExplorationWorld();
+    RequestModeLevelUnload(ExplorationStreamingLevel);
+    if (IsValid(ExplorationStreamingLevel))
+    {
+        ExplorationStreamingLevel->SetIsRequestingUnloadAndRemoval(true);
+    }
+    ExplorationStreamingLevel = nullptr;
+    ModeFlow.NotifyLoadFailed(Reason);
+    ModeFlow.NotifyReturnFinished();
+    CommandStatus = Reason;
+    if (bSmoke)
+    {
+        FinishSmoke(false, Reason);
+    }
+}
+
 bool ABTBWorldGameMode::CreateExplorationWorld(FString& OutError)
 {
-    for (TActorIterator<ABTBWorldStage> It(GetWorld()); It; ++It)
-    {
-        Stage = *It;
-        break;
-    }
-    if (!Stage)
-    {
-        FActorSpawnParameters Params;
-        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        Stage = GetWorld()->SpawnActor<ABTBWorldStage>(ABTBWorldStage::StaticClass(), FVector::ZeroVector,
-            FRotator::ZeroRotator, Params);
-    }
-    if (!Stage || !Stage->InitializeWorld(OutError))
+    if (!Stage->InitializeWorld(OutError))
     {
         OutError = OutError.IsEmpty() ? TEXT("The exploration world did not initialize.") : OutError;
         return false;
     }
 
-    SpawnWorldLighting();
     SpawnPlayer();
     if (!IsValid(PlayerVehicle))
     {
@@ -246,78 +278,7 @@ void ABTBWorldGameMode::ReleaseExplorationWorld()
         Stage->Destroy();
     }
     Stage = nullptr;
-    for (AActor* Light : SpawnedLighting)
-    {
-        if (IsValid(Light))
-        {
-            Light->Destroy();
-        }
-    }
-    SpawnedLighting.Reset();
     Guard.Reset();
-}
-void ABTBWorldGameMode::SpawnWorldLighting()
-{
-    bool bHasSun = false;
-    bool bHasSkyAtmosphere = false;
-    bool bHasSkyLight = false;
-    for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
-    {
-        bHasSun = true;
-        break;
-    }
-    for (TActorIterator<ASkyAtmosphere> It(GetWorld()); It; ++It)
-    {
-        bHasSkyAtmosphere = true;
-        break;
-    }
-    for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
-    {
-        bHasSkyLight = true;
-        break;
-    }
-
-    if (!bHasSkyAtmosphere)
-    {
-        if (ASkyAtmosphere* Atmosphere = GetWorld()->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector,
-            FRotator::ZeroRotator))
-        {
-            SpawnedLighting.Add(Atmosphere);
-        }
-    }
-    if (!bHasSun)
-    {
-        ADirectionalLight* Sun = GetWorld()->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 10000.0f),
-            FRotator(-42.0f, 35.0f, 0.0f));
-        if (Sun)
-        {
-            SpawnedLighting.Add(Sun);
-        }
-        if (Sun && Sun->GetComponent())
-        {
-            UDirectionalLightComponent* Light = Sun->GetComponent();
-            Light->SetMobility(EComponentMobility::Movable);
-            Light->SetIntensity(2.8f);
-            Light->SetLightColor(FLinearColor(1.0f, 0.94f, 0.84f));
-            Light->bAtmosphereSunLight = true;
-            Light->ForwardShadingPriority = 1;
-        }
-    }
-    if (!bHasSkyLight)
-    {
-        ASkyLight* Sky = GetWorld()->SpawnActor<ASkyLight>(FVector(0.0f, 0.0f, 5000.0f), FRotator::ZeroRotator);
-        if (Sky)
-        {
-            SpawnedLighting.Add(Sky);
-        }
-        if (Sky && Sky->GetLightComponent())
-        {
-            Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);
-            Sky->GetLightComponent()->SourceType = ESkyLightSourceType::SLS_CapturedScene;
-            Sky->GetLightComponent()->bRealTimeCapture = true;
-            Sky->GetLightComponent()->SetIntensity(3.0f);
-        }
-    }
 }
 
 void ABTBWorldGameMode::TickWeather(double NowSeconds)
@@ -544,11 +505,9 @@ bool ABTBWorldGameMode::EnterSiege(FString& OutError)
     PreviousWorldStage = Stage.Get();
     PreviousPlayerVehicle = PlayerVehicle.Get();
     ReleaseExplorationWorld();
-    ModeFlow.NotifyReturnFinished();
-    StartSelectedMode(BTB::Sim::EGameModeTarget::Siege);
-    OutError = CommandStatus;
-    return ModeFlow.GetState() == BTB::Sim::EGameModeState::Loading ||
-        ModeFlow.GetState() == BTB::Sim::EGameModeState::Siege;
+    RequestModeLevelUnload(ExplorationStreamingLevel);
+    OutError.Reset();
+    return true;
 }
 
 bool ABTBWorldGameMode::PrepareSiegeDesign(FString& OutError)
@@ -645,7 +604,7 @@ void ABTBWorldGameMode::StartSiegeLoad()
     }
 
     SiegeStreamingLevel->OnLevelLoaded.AddDynamic(this, &ABTBWorldGameMode::HandleSiegeLevelLoaded);
-    SiegeLoadStartedAt = GetWorld()->GetTimeSeconds();
+    ModeLoadStartedAt = GetWorld()->GetTimeSeconds();
     if (SiegeStreamingLevel->IsLevelLoaded())
     {
         HandleSiegeLevelLoaded();
@@ -903,13 +862,36 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     // Once streaming has detached the old actors, it is safe to rebuild the exploration world.
-    if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Returning &&
-        (!IsValid(SiegeStreamingLevel) || !SiegeStreamingLevel->IsLevelLoaded()))
+    if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Returning)
     {
-        HandleSiegeLevelUnloaded();
+        if (IsValid(ExplorationStreamingLevel))
+        {
+            if (!ExplorationStreamingLevel->IsLevelLoaded())
+            {
+                ExplorationStreamingLevel->SetIsRequestingUnloadAndRemoval(true);
+                ExplorationStreamingLevel = nullptr;
+                ModeFlow.NotifyReturnFinished();
+                StartSelectedMode(BTB::Sim::EGameModeTarget::Siege);
+            }
+        }
+        else if (!IsValid(SiegeStreamingLevel) || !SiegeStreamingLevel->IsLevelLoaded())
+        {
+            HandleSiegeLevelUnloaded();
+        }
+    }
+    if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Loading && IsValid(ExplorationStreamingLevel))
+    {
+        if (ExplorationStreamingLevel->IsLevelVisible())
+        {
+            FinishExplorationLoad();
+        }
+        else if (GetWorld()->GetTimeSeconds() - ModeLoadStartedAt > 30.0)
+        {
+            FailExplorationLoad(TEXT("Timed out loading the exploration outpost."));
+        }
     }
     if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Loading && IsValid(SiegeStreamingLevel) &&
-        GetWorld()->GetTimeSeconds() - SiegeLoadStartedAt > 30.0)
+        GetWorld()->GetTimeSeconds() - ModeLoadStartedAt > 30.0)
     {
         FailSiegeLoad(TEXT("Timed out loading Meridian. Return to the main menu to try again."));
     }
@@ -972,7 +954,7 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
             }
         }
     }
-    if (bSmoke && !bFinished)
+    if (bSmoke && !bFinished && (Stage || (bModeSmoke && ModeStep > 0)))
     {
         if (bModeSmoke)
         {
@@ -1119,6 +1101,17 @@ void ABTBWorldGameMode::RunSmoke()
     {
     case 0:
     {
+        if (!OpeningScreenshotPath.IsEmpty())
+        {
+            if (Now - StepStartedAt < 2.0)
+            {
+                return;
+            }
+            FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(OpeningScreenshotPath), true, false);
+            OpeningScreenshotPath.Reset();
+            // Leave the opening view in place for this rendered frame.
+            return;
+        }
         if (Stage->GetLoadedColumnCount() < ExpectedColumns ||
             Stage->GetColumnActorCount() < ExpectedColumns)
         {

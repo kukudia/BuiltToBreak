@@ -9,6 +9,7 @@
 
 class ABTBVehicle;
 class ABTBWorldColumnActor;
+class UMaterialInterface;
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBWorldStage : public AActor
@@ -77,8 +78,12 @@ public:
     UPROPERTY(EditAnywhere, Category = "World")
     float SpawnClearanceCm = 600.0f;
 
+    UPROPERTY(EditAnywhere, Category = "World|Presentation")
+    TObjectPtr<UMaterialInterface> TerrainMaterial;
+
 private:
     void SpawnColumnActor(const FIntVector& Coordinate);
+    void RefreshColumnSeams(const FIntVector& Coordinate);
     void DestroyColumnActor(const FIntVector& Coordinate);
     void RebuildColumn(const FIntVector& Coordinate);
     FIntVector LocationToCell(const FVector& WorldLocation) const;

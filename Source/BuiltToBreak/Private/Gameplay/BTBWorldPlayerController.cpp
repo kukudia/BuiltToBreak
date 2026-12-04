@@ -17,6 +17,7 @@ void ABTBWorldPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABTBWorldPlayerController::EnterSiegeMode);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &ABTBWorldPlayerController::ExitSiegeMode);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::ReturnToMenu);
+    InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &ABTBWorldPlayerController::ZoomOrbit);
 }
 
 void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
@@ -54,8 +55,12 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
         float MouseY = 0.0f;
         GetInputMouseDelta(MouseX, MouseY);
         CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f);
+        CameraPitch = FMath::Clamp(CameraPitch - MouseY * 0.2f, -60.0f, 30.0f);
     }
-    Vehicle->SetCameraYaw(CameraYaw);
+    // The selected design can be far larger than Finch. Frame its horizontal extent at the default zoom.
+    const FVector Extent = Vehicle->GetAssembly().BoundsCm.GetExtent();
+    const float FrameDistance = FMath::Max(3200.0f, static_cast<float>(FMath::Max(Extent.X, Extent.Y) * 3.5));
+    Vehicle->SetCameraOrbit(CameraYaw, CameraPitch, FrameDistance * OrbitScale);
 
     BTB::Input::FInputFrame Frame;
     Frame.MoveX = BTB::Input::FInputFrame::Quantize(
@@ -69,6 +74,14 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     Frame.SetButton(BTB::Input::EInputButton::LiftDown, IsInputKeyDown(EKeys::Q));
     Frame.SetButton(BTB::Input::EInputButton::Brake, IsInputKeyDown(EKeys::LeftShift));
     Vehicle->ApplyInputFrame(Frame, CameraYaw);
+}
+
+void ABTBWorldPlayerController::ZoomOrbit(float Scroll)
+{
+    if (!FMath::IsNearlyZero(Scroll))
+    {
+        OrbitScale = FMath::Clamp(OrbitScale * FMath::Pow(0.86f, Scroll), 0.45f, 2.2f);
+    }
 }
 
 void ABTBWorldPlayerController::DigTerrain()

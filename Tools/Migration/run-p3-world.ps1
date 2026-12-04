@@ -19,7 +19,7 @@ $report = Join-Path $root ("Saved/BTBWorld/world-smoke-{0}.json" -f [guid]::NewG
 New-Item -ItemType Directory -Force (Split-Path $report) | Out-Null
 $log = Join-Path $root ("Saved/Logs/P3World-{0}.log" -f [guid]::NewGuid())
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
-$map = '/Game/BTB/Maps/L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode'
+$map = '/Game/BTB/Maps/L_Exploration'
 $arguments = @(
     ('"{0}"' -f $project),
     ('"{0}"' -f $map),
@@ -28,8 +28,9 @@ $arguments = @(
 )
 if ($Render) {
     $screenshot = [IO.Path]::ChangeExtension($report, '.png')
+    $opening = [IO.Path]::ChangeExtension($report, '.opening.png')
     $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',
-        ('-WorldScreenshot="{0}"' -f $screenshot))
+        ('-WorldScreenshot="{0}"' -f $screenshot), ('-WorldOpeningScreenshot="{0}"' -f $opening))
 } else {
     $arguments += '-nullrhi'
 }
@@ -54,6 +55,9 @@ Write-Output $result.Line
 Write-Output "report: $report"
 Write-Output "log: $log"
 if ($Render) {
-    if (!(Test-Path -LiteralPath $screenshot -PathType Leaf)) { throw "No screenshot was saved. See $log" }
+    if (!(Test-Path -LiteralPath $screenshot -PathType Leaf) -or !(Test-Path -LiteralPath $opening -PathType Leaf)) {
+        throw "An exploration screenshot was not saved. See $log"
+    }
+    Write-Output "opening: $opening"
     Write-Output "screenshot: $screenshot"
 }

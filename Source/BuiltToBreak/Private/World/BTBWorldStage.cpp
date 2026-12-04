@@ -17,6 +17,7 @@ ABTBWorldStage::ABTBWorldStage()
 
 bool ABTBWorldStage::InitializeWorld(FString& OutError)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_InitializeExplorationWorld);
     Settings.Seed = Seed;
     Settings.CellSizeCm = CellSizeCm;
     Settings.ChunkSize = ChunkSize;
@@ -43,14 +44,17 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     Streaming = MakeUnique<BTB::World::FRegionStreaming>(*Session, Settings);
     Focus = Session->GetSpawnPositionCm();
 
-    // Generate the opening ring before the player exists; every column the guard can touch has collision.
+    // Generate all neighbor data first. Building collision while the ring is still growing bakes temporary
+    // walls and recooks each seam when the next column is generated.
     const FIntVector Center = Session->WorldToColumn(Focus);
+    TArray<FIntVector> OpeningColumns;
+    const double RingStartedAt = FPlatformTime::Seconds();
     for (int32 Attempt = 0; Attempt < 4096; ++Attempt)
     {
         const BTB::World::FStreamingStep Step = Streaming->LoadNext(Center, 0.0);
         if (Step.bLoadedWork)
         {
-            SpawnColumnActor(Step.LoadedColumn);
+            OpeningColumns.Add(Step.LoadedColumn);
             continue;
         }
         if (!Step.bRetiredWork)
@@ -58,6 +62,12 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
             break;
         }
     }
+    for (const FIntVector& Coordinate : OpeningColumns)
+    {
+        SpawnColumnActor(Coordinate);
+    }
+    UE_LOG(LogTemp, Display, TEXT("BTB exploration opening ring: %d meshes in %.2f ms"),
+        ColumnActors.Num(), 1000.0 * (FPlatformTime::Seconds() - RingStartedAt));
 
     bReady = true;
     StartedAt = GetWorld() ? static_cast<double>(GetWorld()->GetTimeSeconds()) : 0.0;
@@ -108,6 +118,7 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
     if (Step.bLoadedWork)
     {
         SpawnColumnActor(Step.LoadedColumn);
+        RefreshColumnSeams(Step.LoadedColumn);
     }
     TickFarPatrol(DeltaSeconds);
 }
@@ -300,9 +311,13 @@ void ABTBWorldStage::SpawnColumnActor(const FIntVector& Coordinate)
         return;
     }
     Actor->SetCoordinate(Coordinate);
+    Actor->SetTerrainMaterial(TerrainMaterial);
     Actor->BuildMesh(*Session, Settings);
     ColumnActors.Add(Coordinate, Actor);
+}
 
+void ABTBWorldStage::RefreshColumnSeams(const FIntVector& Coordinate)
+{
     // A newly loaded neighbor removes the seam wall the previous edge column baked against empty space.
     RebuildColumn(Coordinate + FIntVector(1, 0, 0));
     RebuildColumn(Coordinate + FIntVector(-1, 0, 0));
@@ -398,18 +413,8 @@ uint8 ABTBWorldStage::GetCellAt(const FVector& WorldLocation) const
 
 int32 ABTBWorldStage::GetSurfaceZAt(int32 WorldX, int32 WorldY) const
 {
-    if (!Session)
-    {
-        return INDEX_NONE;
-    }
-    for (int32 Z = Settings.WorldHeight - 1; Z >= 0; --Z)
-    {
-        if (Session->GetCell(FIntVector(WorldX, WorldY, Z)) != 0)
-        {
-            return Z;
-        }
-    }
-    return INDEX_NONE;
+    uint8 Material = 0;
+    return Session ? Session->FindSurface(WorldX, WorldY, Material) : INDEX_NONE;
 }
 
 int32 ABTBWorldStage::EnsureSurfaceZAt(int32 WorldX, int32 WorldY)

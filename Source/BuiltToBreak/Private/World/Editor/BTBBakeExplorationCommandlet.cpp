@@ -1,0 +1,64 @@
+// Bakes the exploration host and delegates the editable outpost environment to its scene authoring code.
+#include "World/Editor/BTBBakeExplorationCommandlet.h"
+
+#if WITH_EDITOR
+#include "Engine/World.h"
+#include "FileHelpers.h"
+#include "GameFramework/WorldSettings.h"
+#include "Gameplay/BTBWorldGameMode.h"
+#include "Misc/PackageName.h"
+#include "World/Editor/ExplorationOutpost.h"
+#endif
+
+UBTBBakeExplorationCommandlet::UBTBBakeExplorationCommandlet()
+{
+    IsClient = false;
+    IsServer = false;
+    IsEditor = true;
+    LogToConsole = true;
+}
+
+int32 UBTBBakeExplorationCommandlet::Main(const FString& Params)
+{
+#if WITH_EDITOR
+    FString HostPath(TEXT("/Game/BTB/Maps/L_Exploration"));
+    FString ScenePath(TEXT("/Game/BTB/Maps/L_ExplorationOutpost"));
+    FParse::Value(*Params, TEXT("Host="), HostPath);
+    FParse::Value(*Params, TEXT("Scene="), ScenePath);
+    if (HostPath == ScenePath || !FPackageName::IsValidLongPackageName(HostPath) ||
+        !FPackageName::IsValidLongPackageName(ScenePath))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Choose two distinct map package paths."));
+        return 1;
+    }
+
+    // Existing map packages are the hand-editable source of truth. To preview another bake, use new paths.
+    if (!FPackageName::DoesPackageExist(ScenePath))
+    {
+        UWorld* Scene = UEditorLoadingAndSavingUtils::NewBlankMap(false);
+        if (!Scene || !BTB::Editor::AuthorExplorationOutpost(*Scene) ||
+            !UEditorLoadingAndSavingUtils::SaveMap(Scene, ScenePath))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Could not save the exploration outpost: %s"), *ScenePath);
+            return 1;
+        }
+    }
+    if (!FPackageName::DoesPackageExist(HostPath))
+    {
+        UWorld* Host = UEditorLoadingAndSavingUtils::NewBlankMap(false);
+        if (!Host)
+        {
+            return 1;
+        }
+        Host->GetWorldSettings()->DefaultGameMode = ABTBWorldGameMode::StaticClass();
+        if (!UEditorLoadingAndSavingUtils::SaveMap(Host, HostPath))
+        {
+            return 1;
+        }
+    }
+    UE_LOG(LogTemp, Display, TEXT("BTBBakeExploration: %s and %s are available."), *HostPath, *ScenePath);
+    return 0;
+#else
+    return 1;
+#endif
+}

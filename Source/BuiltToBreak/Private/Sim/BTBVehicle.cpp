@@ -811,6 +811,13 @@ void ABTBVehicle::SetCameraYaw(float Degrees)
     CameraBoom->SetWorldRotation(FRotator(-8.0f, Degrees, 0.0f));
 }
 
+void ABTBVehicle::SetCameraOrbit(float YawDegrees, float PitchDegrees, float DistanceCm)
+{
+    CameraBoom->bDoCollisionTest = true;
+    CameraBoom->TargetArmLength = DistanceCm;
+    CameraBoom->SetWorldRotation(FRotator(PitchDegrees, YawDegrees, 0.0f));
+}
+
 void ABTBVehicle::SubmitSimulationInput()
 {
     UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();

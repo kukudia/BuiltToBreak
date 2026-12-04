@@ -47,7 +47,8 @@ private:
     bool SettleSiegeCargo();
     void FailSiegeLoad(const FString& Error);
     void SpawnPlayer();
-    void SpawnWorldLighting();
+    void FinishExplorationLoad();
+    void FailExplorationLoad(const FString& Reason);
     bool CreateExplorationWorld(FString& OutError);
     void ReleaseExplorationWorld();
     void StartSiegeLoad();
@@ -81,7 +82,7 @@ private:
     TObjectPtr<ULevelStreamingDynamic> SiegeStreamingLevel;
 
     UPROPERTY()
-    TArray<TObjectPtr<AActor>> SpawnedLighting;
+    TObjectPtr<ULevelStreamingDynamic> ExplorationStreamingLevel;
 
     TWeakObjectPtr<ABTBSiegeStage> SiegeStage;
     TWeakObjectPtr<ABTBWorldStage> PreviousWorldStage;
@@ -104,7 +105,7 @@ private:
     bool bM9AbstractedSeen = false;
     bool bM9Resumed = false;
     int32 ModeSerial = 0;
-    double SiegeLoadStartedAt = 0.0;
+    double ModeLoadStartedAt = 0.0;
     int32 MeteorSpawnTotal = 0;
     int32 MeteorPeak = 0;
     int32 LastWarningSeconds = INDEX_NONE;
@@ -114,6 +115,7 @@ private:
     double SmokeStartedAt = 0.0;
     FString OutputPath;
     FString ScreenshotPath;
+    FString OpeningScreenshotPath;
     FString CommandStatus;
     FString DesignPath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
     FString SiegeDesignPath;

@@ -163,7 +163,7 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 ./Tools/Migration/run-p3-world.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
 ```
 
-脚本编译后以 `L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode` 启动 `-BTBWorldSmoke`。`ABTBWorldStage` 先同步生成 49 列体素地形（8×8×24 格/列、2 m 格、半径 3、卸载 5）并生成 Finch；随后向东移 8 列触发卸载/装载，挖掉一格，再向西移 8 列卸载，最后回到编辑点验证编辑仍在且生成列数不增加。`-Render` 会以 DX12 1280×720 保存截图。
+脚本编译后以 `L_Exploration` 启动 `-BTBWorldSmoke`。`ABTBWorldStage` 先同步生成 49 列体素地形（8×8×24 格/列、2 m 格、半径 3、卸载 5）并生成 Finch；随后向东移 8 列触发卸载/装载，挖掉一格，再向西移 8 列卸载，最后回到编辑点验证编辑仍在且生成列数不增加。`-Render` 会以 DX12 1280×720 保存开局与回到编辑区两张截图。
 
 报告默认写入 `Saved/BTBWorld/world-smoke-*.json`，可用 `-WorldReport=` 覆盖；日志在 `Saved/Logs/P3World-*.log`。关键字段：`loadedColumns`、`generatedColumns`、`columnActors`、`generatedAtStart/Move/BeforeReturn`、`editBefore/editAfter`。判定依据为退出码 0、`passed=true` 和日志 `BTBWorldSmoke: PASS`。
 
@@ -176,7 +176,7 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 ./Tools/Migration/run-p3-weather.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
 ```
 
-脚本以 `L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode` 启动 `-BTBWeatherSmoke`。场景强制一轮流星（1 s 预警、2 s 事件、0.1 s 间隔、0.8 s 寿命），确认生成、同屏峰值与清理；随后强制一轮龙卷，确认漏斗生成、风力生效和事件结束销毁。`-Render` 在龙卷生成时保存 DX12 1280×720 截图。
+脚本以 `L_Exploration` 启动 `-BTBWeatherSmoke`。场景强制一轮流星（1 s 预警、2 s 事件、0.1 s 间隔、0.8 s 寿命），确认生成、同屏峰值与清理；随后强制一轮龙卷，确认漏斗生成、风力生效和事件结束销毁。`-Render` 在龙卷生成时保存 DX12 1280×720 截图。
 
 报告默认写入 `Saved/BTBWeather/weather-smoke-*.json`，可用 `-WeatherReport=` 覆盖；日志在 `Saved/Logs/P3Weather-*.log`。关键字段：`meteorSpawned`、`meteorPeak`、`tornadoSpawned`、`warningObserved`、`weatherActive`。判定依据为退出码 0、`passed=true` 和日志 `BTBWorldSmoke: PASS`。
 
@@ -197,7 +197,7 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 ./Tools/Migration/run-p3-mode.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
 ```
 
-脚本以 `L_FinchPreview?game=/Script/BuiltToBreak.BTBWorldGameMode` 启动 `-BTBModeSmoke`：从探索状态进入攻城，释放探索 Stage/玩家/天气/光照，以 `ULevelStreamingDynamic` 装载 `L_MeridianSiege` 并初始化 `ABTBSiegeStage`；随后卸载流送层、重建探索世界并回到 Exploring。`-Render` 在攻城关卡加载后保存截图。
+脚本以 `L_Exploration` 启动 `-BTBModeSmoke`：从探索状态进入攻城，释放探索 Stage、玩家和天气并卸载 L_ExplorationOutpost，以 `ULevelStreamingDynamic` 装载 `L_MeridianSiege` 并初始化 `ABTBSiegeStage`；随后卸载流送层、重建探索世界并回到 Exploring。`-Render` 在攻城关卡加载后保存截图。
 
 报告默认写入 `Saved/BTBMode/mode-smoke-*.json`，可用 `-ModeReport=` 覆盖；日志在 `Saved/Logs/P3Mode-*.log`。关键字段：`modeState`、`modeScenes`、`worldStageValid`、`playerVehicleValid`、`siegeStageValid`、`siegeLevelValid`。判定依据为退出码 0、`passed=true` 和日志 `BTBWorldSmoke: PASS`。
 

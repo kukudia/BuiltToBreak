@@ -1,0 +1,62 @@
+# 探索场景
+
+从正式菜单选择构型，点击 Launch。也可在 UE Editor 打开 `/Game/BTB/Maps/L_Exploration` 后直接 PIE，默认载入 Finch。WASD 飞行，Q/E 升降，Z/X 挖填，按住右键拖动环绕，滚轮缩放。M 切换到 Meridian 攻城，攻城时按 N 返回探索，Esc 返回主菜单。
+
+## 编辑与生成
+
+- 播放入口 `L_Exploration` 的 World Settings 使用 `BTBWorldGameMode`。
+- 在 Content Browser 打开 `L_ExplorationOutpost` 编辑地形 Stage、日照、雾、场景布置。中继站和维护平台各有独立 Actor，可在 Details 中调整各 ISM 组件的实例。地形材质在 Stage 上设置，材质资产位于 `/Game/BTB/World/Outpost/Materials`。
+- 关卡使用 2 m 体素。中继站与维护平台由 UE Engine BasicShapes 和项目自制材质搭建，按 20–60 m 载具的第三人称距离设计，使用静态实例批次和无碰撞远地面。两处设施是飞行地标，可破坏地形仍提供实体碰撞。源布局、调色、种子和灯光参数在 [ExplorationOutpost.cpp](../../Source/BuiltToBreak/Private/World/Editor/ExplorationOutpost.cpp)。没有引入第三方下载。
+- 使用当前工程的 [UE 构建命令](P0-Runbook.md) 后可烘焙关卡。现有包保留为可继续编辑的源资产。要生成预览副本，给 `-Host` 与 `-Scene` 分别传入未占用的包路径，直接打开输出的场景包检查。
+
+```powershell
+$editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
+& $editor (Resolve-Path BuiltToBreak.uproject).Path -run=BTBBakeExploration -unattended -nullrhi
+```
+
+## 运行路径
+
+```text
+Source/
+├── BuiltToBreak/
+│   ├── Private/Gameplay/BTBWorldGameMode.cpp
+│   ├── Private/Gameplay/BTBWorldPlayerController.cpp
+│   └── Private/World/
+│       ├── BTBWorldStage.cpp
+│       ├── BTBWorldColumnActor.cpp
+│       └── Editor/
+│           ├── BTBBakeExplorationCommandlet.cpp
+│           └── ExplorationOutpost.cpp
+└── BTBRuntime/
+    └── Private/World/WorldStreaming.cpp
+```
+
+```mermaid
+flowchart TD
+    Menu["正式菜单 · Launch"] --> Host["L_Exploration · ABTBWorldGameMode::StartPlay"]
+    Direct["直接 PIE"] --> Host
+    Host --> Load["StartSelectedMode · 请求流送 L_ExplorationOutpost"]
+    Load -.-> Visible["Tick · 等待流送关卡可见"]
+    Visible --> Init["FinishExplorationLoad · 找到场景 Stage"]
+    Init --> Ring["InitializeWorld · 先生成全部开局体素列，再创建网格与碰撞"]
+    Ring --> Surface["BuildMesh · 通过 FWorldSession::FindSurface 读取表面和边界"]
+    Ring --> Player["SpawnPlayer · 激活输入、镜头和流送保护"]
+    Player --> Exit["EnterSiege · 销毁载具与 Stage，卸载探索关卡"]
+    Exit -.-> Siege["Tick · 卸载完成后开始流送 Meridian"]
+    Siege --> Return["ExitSiege · 结算货舱，卸载 Meridian"]
+    Return -.-> Load
+```
+
+模式、输入和切换见 [BTBWorldGameMode.cpp](../../Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) 和 [BTBWorldPlayerController.cpp](../../Source/BuiltToBreak/Private/Gameplay/BTBWorldPlayerController.cpp)。体素生成和查询见 [BTBWorldStage.cpp](../../Source/BuiltToBreak/Private/World/BTBWorldStage.cpp) 与 [WorldStreaming.cpp](../../Source/BTBRuntime/Private/World/WorldStreaming.cpp)。
+
+## Unity 对照
+
+参考 Unity `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `Assets/Scenes/Exploration.unity`、`Assets/World/WorldGeneration.asset` 和相机代码。当前 UE 保留原有固定种子 14721、8×8×24 格/列、加载半径 3；Unity 实配为随机种子、16×16×32 格/列、加载半径 6，远景距离 600 m。当前中继站与维护平台是 UE 新布置，Unity 的玩家建筑流送、据点生命周期及远景网格仍待移植。
+
+同一 UE 初始 7×7 区域，旧路径每列创建一次网格，并为 84 个内部邻接边各刷新一次先载入的邻列。新路径先生成全部数据，每列只构建一次。133→49 是开局网格构建次数的变化，Unity 对照帧时需要同负载实测。
+
+## 验收
+
+- UE 5.9 CL 60738873 的当前工作区完成 Editor 构建和 58 项自动化。WorldEntry 从实际菜单按钮进入探索，检查场景及材质，切换到 Meridian 后确认探索背景卸载，返回探索时重新载入。另覆盖直接打开探索地图 PIE。
+- `run-p3-world.ps1 -Render` 在 DX12 1280×720 实际输出开局和编辑区截图，验证 49 列开局碰撞、跨区卸载、体素挖掘及重载回访。该轮开局环生成与网格创建耗时 20.19 ms。两张截图与引擎日志保存在本机 `Saved`。
+- `run-p3-mode.ps1` 在 NullRHI 验证探索、攻城往返及旧载具和 Stage 清理。实际鼠标操作手感与打包运行未在本轮覆盖。

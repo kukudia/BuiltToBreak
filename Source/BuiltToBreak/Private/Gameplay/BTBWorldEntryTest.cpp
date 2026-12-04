@@ -5,6 +5,7 @@
 #include "Components/Button.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "HAL/FileManager.h"
@@ -23,6 +24,18 @@ UWorld* EntryTestWorld()
 {
     const FWorldContext* Context = GEditor->GetPIEWorldContext();
     return Context ? Context->World() : nullptr;
+}
+
+bool HasExplorationBackdrop(UWorld& World)
+{
+    for (TActorIterator<AActor> Actor(&World); Actor; ++Actor)
+    {
+        if (Actor->ActorHasTag(TEXT("ExplorationBackdrop")))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 }
 
@@ -106,6 +119,8 @@ bool FCheckBTBExplorationEntry::Update()
         Test->TestTrue(TEXT("Exploration starts streaming and patrol simulation"),
             Mode->GetStage() && Mode->GetStage()->GetLoadedColumnCount() > 0 && Mode->GetStage()->GetFarPatrolCount() > 0);
         Test->TestFalse(TEXT("Exploration has no active siege stage"), IsValid(Mode->GetSiegeStage()));
+        Test->TestTrue(TEXT("Exploration loaded its authored scene and material"),
+            HasExplorationBackdrop(*World) && Mode->GetStage() && Mode->GetStage()->TerrainMaterial != nullptr);
         if (!bAfterSiege)
         {
             FString Error;
@@ -129,6 +144,7 @@ bool FCheckBTBSiegeEntry::Update()
     if (Test->TestNotNull(TEXT("Production Siege reaches the streamed Meridian stage"), Stage))
     {
         Test->TestTrue(TEXT("Stage is initialized and salvage is enabled"), Stage->IsStageReady() && Stage->IsSalvageEnabled());
+        Test->TestFalse(TEXT("The exploration backdrop is absent during siege"), HasExplorationBackdrop(*World));
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
         FString Error;
         if (Test->TestTrue(TEXT("The selected ship can deploy"), Stage->DeployDefender(INDEX_NONE, Error)))
@@ -195,6 +211,11 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("SiegeButton"), DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, false));
     ADD_LATENT_AUTOMATION_COMMAND(FCleanupBTBWorldEntry(this, DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_Exploration")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this,
+        TEXT("Docs/Migration/Fixtures/Finch.design.json"), true));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }
