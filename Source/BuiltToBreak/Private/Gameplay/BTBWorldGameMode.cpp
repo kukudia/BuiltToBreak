@@ -260,7 +260,7 @@ bool ABTBWorldGameMode::CreateExplorationWorld(FString& OutError)
     return true;
 }
 
-void ABTBWorldGameMode::ReleaseExplorationWorld()
+void ABTBWorldGameMode::ReleaseWeatherActors()
 {
     for (ABTBMeteor* Meteor : Meteors)
     {
@@ -270,16 +270,21 @@ void ABTBWorldGameMode::ReleaseExplorationWorld()
         }
     }
     Meteors.Reset();
-    MeteorSpawnTotal = 0;
-    MeteorPeak = 0;
-    LastWarningSeconds = INDEX_NONE;
-    bWarningObserved = false;
-    bTornadoSpawned = false;
     if (IsValid(Tornado))
     {
         Tornado->Destroy();
     }
     Tornado = nullptr;
+}
+
+void ABTBWorldGameMode::ReleaseExplorationWorld()
+{
+    ReleaseWeatherActors();
+    MeteorSpawnTotal = 0;
+    MeteorPeak = 0;
+    LastWarningSeconds = INDEX_NONE;
+    bWarningObserved = false;
+    bTornadoSpawned = false;
     Weather.Clear();
 
     if (IsValid(PlayerVehicle))
@@ -354,10 +359,11 @@ void ABTBWorldGameMode::ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& F
         }
     }
 
-    if (!Weather.HasEvent() && IsValid(Tornado))
+    if (!Weather.HasEvent())
     {
-        Tornado->Destroy();
-        Tornado = nullptr;
+        // The event owns its actors even when an individual meteor still has time left to live.
+        ReleaseWeatherActors();
+        return;
     }
 
     for (int32 Index = Meteors.Num() - 1; Index >= 0; --Index)
@@ -396,6 +402,8 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     }
 
     const FVector Focus = PlayerVehicle->GetActorLocation();
+    // Keep the long-lived test meteors clear of terrain until the event ends.
+    const FVector MeteorFocus = Focus + FVector(0.0, 0.0, 100000.0);
     switch (WeatherStep)
     {
     case 0:
@@ -407,7 +415,7 @@ void ABTBWorldGameMode::RunWeatherSmoke()
         Settings.MeteorIntervalSeconds = 0.1f;
         Settings.MeteorFlightSeconds = 0.5f;
         Settings.MeteorLaunchHeightCm = 3000.0f;
-        Settings.MeteorLifetimeSeconds = 0.8f;
+        Settings.MeteorLifetimeSeconds = 10.0f;
         Settings.MeteorRadiusCm = 2000.0f;
         Settings.MeteorMinScale = 1.6f;
         Settings.MeteorMaxScale = 2.0f;
@@ -424,7 +432,7 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     }
     case 1:
     {
-        ProcessWeatherFrame(Weather.Tick(Now, Focus));
+        ProcessWeatherFrame(Weather.Tick(Now, MeteorFocus));
         if (Now >= Weather.GetStartsAt() + 0.2)
         {
             if (GetMeteorCount() <= 0)
@@ -439,13 +447,18 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     }
     case 2:
     {
-        ProcessWeatherFrame(Weather.Tick(Now, Focus));
+        const int32 LiveMeteorsBeforeTick = GetMeteorCount();
+        const TWeakObjectPtr<ABTBMeteor> MeteorBeforeTick = Meteors.IsEmpty() ? nullptr : Meteors.Last().Get();
+        ProcessWeatherFrame(Weather.Tick(Now, MeteorFocus));
         if (!Weather.HasEvent())
         {
-            if (GetMeteorCount() > 0)
+            if (LiveMeteorsBeforeTick == 0 || GetMeteorCount() != 0 || MeteorBeforeTick.IsValid())
             {
-                break;
+                FinishSmoke(false, TEXT("Live meteors must be destroyed on the event-ending tick."));
+                return;
             }
+            UE_LOG(LogTemp, Display, TEXT("BTBWeatherCleanup: retired %d live meteors on the ending tick."),
+                LiveMeteorsBeforeTick);
             if (!Weather.BeginEvent(BTB::Weather::EWeatherEvent::Tornado, Now))
             {
                 FinishSmoke(false, TEXT("The forced tornado event did not start."));
@@ -482,8 +495,10 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     }
     case 4:
     {
+        const TWeakObjectPtr<ABTBTornado> TornadoBeforeTick = Tornado.Get();
+        const bool bHadTornado = TornadoBeforeTick.IsValid();
         ProcessWeatherFrame(Weather.Tick(Now, Focus));
-        if (!Weather.HasEvent() && !IsValid(Tornado))
+        if (!Weather.HasEvent() && bHadTornado && !TornadoBeforeTick.IsValid() && !IsValid(Tornado))
         {
             FinishSmoke(true, FString());
         }
@@ -776,11 +791,32 @@ void ABTBWorldGameMode::RunModeSmoke()
         }
         PreviousWorldStage = Stage.Get();
         PreviousPlayerVehicle = PlayerVehicle.Get();
+        Weather.GetMutableSettings().WarningSeconds = 0.0f;
+        if (!Weather.BeginEvent(BTB::Weather::EWeatherEvent::Tornado, Now))
+        {
+            FinishSmoke(false, TEXT("Could not start the weather fixture before switching modes."));
+            return;
+        }
+        ProcessWeatherFrame(Weather.Tick(Now, PlayerVehicle->GetActorLocation()));
+        const TWeakObjectPtr<ABTBTornado> ActiveTornado = Tornado.Get();
+        if (!ActiveTornado.IsValid())
+        {
+            FinishSmoke(false, TEXT("The transition fixture has no live tornado."));
+            return;
+        }
         if (!EnterSiege(Error))
         {
             FinishSmoke(false, FString::Printf(TEXT("EnterSiege failed: %s"), *Error));
             return;
         }
+        if (ActiveTornado.IsValid() || IsValid(Tornado) || Weather.HasEvent())
+        {
+            FinishSmoke(false, TEXT("The tornado or schedule survived the exploration-to-siege handoff."));
+            return;
+        }
+        // The forced zero-warning setting belongs to the outgoing fixture only.
+        Weather.GetMutableSettings().WarningSeconds = BTB::Weather::FWeatherSettings{}.WarningSeconds;
+        UE_LOG(LogTemp, Display, TEXT("BTBWeatherCleanup: retired an active tornado on the siege handoff."));
         ModeStep = 1;
         StepStartedAt = Now;
         break;

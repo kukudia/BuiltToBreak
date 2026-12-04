@@ -367,6 +367,16 @@ flowchart TD
     J --> K["返航指引与场景失败处理（P3）"]
 ```
 
+探索天气 Actor 由 [ABTBWorldGameMode](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) 持有。调度结束当帧或退出探索时，统一销毁当前流星和龙卷。
+
+```mermaid
+flowchart LR
+    A["FWeatherDirector::Tick → Finish"] --> B["ABTBWorldGameMode::ProcessWeatherFrame"]
+    B --> C["ReleaseWeatherActors"]
+    D["ReleaseExplorationWorld"] --> C
+    D --> E["FWeatherDirector::Clear"]
+```
+
 [天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)
 
 ## P2 垂直切片验收轮
