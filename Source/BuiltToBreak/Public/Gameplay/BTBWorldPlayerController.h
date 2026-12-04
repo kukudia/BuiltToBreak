@@ -20,6 +20,7 @@ private:
     void EditTerrain(bool bBuild);
     void EnterSiegeMode();
     void ExitSiegeMode();
+    void ReturnToMenu();
 
     float CameraYaw = 0.0f;
 };

@@ -4,6 +4,7 @@
 #include "BTBAudioSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Gameplay/BTBPlayableGameMode.h"
+#include "Gameplay/BTBWorldGameMode.h"
 #include "Input/InputFrame.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
@@ -40,6 +41,8 @@ void ABTBPlayablePlayerController::EnsureWidgets()
         if (MenuWidget)
         {
             MenuWidget->OnLaunchRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleLaunchRequested);
+            MenuWidget->OnSiegeRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleSiegeRequested);
+            MenuWidget->OnTrialRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleTrialRequested);
             MenuWidget->OnResumeRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleResumeRequested);
             MenuWidget->OnWorkshopRequested.AddDynamic(this, &ABTBPlayablePlayerController::HandleWorkshopRequested);
         }
@@ -296,6 +299,16 @@ void ABTBPlayablePlayerController::ToggleMenu()
 }
 
 void ABTBPlayablePlayerController::HandleLaunchRequested(FString DesignPath)
+{
+    ABTBWorldGameMode::OpenFromMenu(this, DesignPath, BTB::Sim::EGameModeTarget::Exploration);
+}
+
+void ABTBPlayablePlayerController::HandleSiegeRequested(FString DesignPath)
+{
+    ABTBWorldGameMode::OpenFromMenu(this, DesignPath, BTB::Sim::EGameModeTarget::Siege);
+}
+
+void ABTBPlayablePlayerController::HandleTrialRequested(FString DesignPath)
 {
     if (ABTBPlayableGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBPlayableGameMode>())
     {

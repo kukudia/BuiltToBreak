@@ -24,11 +24,17 @@ public:
     ABTBWorldGameMode();
     virtual void StartPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+    static void OpenFromMenu(const UObject* WorldContext, const FString& DesignPath, BTB::Sim::EGameModeTarget Target);
+    bool ReturnToMenu();
+    void RestartSiege();
 
     ABTBWorldStage* GetStage() const { return Stage; }
     ABTBVehicle* GetPlayerVehicle() const { return PlayerVehicle; }
     ABTBSiegeStage* GetSiegeStage() const { return SiegeStage.Get(); }
     const BTB::Sim::FGameModeFlow& GetModeFlow() const { return ModeFlow; }
+    const FString& GetCommandStatus() const { return CommandStatus; }
+    FString GetWeatherWarning() const;
+    void SetCommandStatus(const FString& Status) { CommandStatus = Status; }
     bool EditTerrainAtVehicle(bool bBuild);
     // Exploration -> build -> Siege additive level, releasing the exploration actors first.
     bool EnterSiege(FString& OutError);
@@ -36,6 +42,10 @@ public:
     bool ExitSiege(FString& OutError);
 
 private:
+    void StartSelectedMode(BTB::Sim::EGameModeTarget Target);
+    bool PrepareSiegeDesign(FString& OutError);
+    bool SettleSiegeCargo();
+    void FailSiegeLoad(const FString& Error);
     void SpawnPlayer();
     void SpawnWorldLighting();
     bool CreateExplorationWorld(FString& OutError);
@@ -43,7 +53,6 @@ private:
     void StartSiegeLoad();
     UFUNCTION()
     void HandleSiegeLevelLoaded();
-    UFUNCTION()
     void HandleSiegeLevelUnloaded();
     void RunSmoke();
     void RunWeatherSmoke();
@@ -106,6 +115,8 @@ private:
     FString OutputPath;
     FString ScreenshotPath;
     FString CommandStatus;
+    FString DesignPath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    FString SiegeDesignPath;
     FIntVector StartColumn = FIntVector::ZeroValue;
     FIntVector NewColumn = FIntVector::ZeroValue;
     FIntVector EditedColumn = FIntVector::ZeroValue;

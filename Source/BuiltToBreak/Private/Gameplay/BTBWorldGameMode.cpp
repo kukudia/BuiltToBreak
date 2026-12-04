@@ -2,6 +2,7 @@
 #include "Gameplay/BTBWorldGameMode.h"
 
 #include "Camera/CameraActor.h"
+#include "Build/BuildLibrary.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -15,11 +16,15 @@
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/BTBWorldPlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/Base64.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "UnrealClient.h"
@@ -57,9 +62,22 @@ ABTBWorldGameMode::ABTBWorldGameMode()
 {
     DefaultPawnClass = nullptr;
     PlayerControllerClass = ABTBWorldPlayerController::StaticClass();
-    HUDClass = nullptr;
+    HUDClass = ABTBSiegeHUD::StaticClass();
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickGroup = TG_PostPhysics;
+}
+
+void ABTBWorldGameMode::OpenFromMenu(const UObject* WorldContext, const FString& DesignPath,
+    BTB::Sim::EGameModeTarget Target)
+{
+    // A URL-safe value keeps spaces, Unicode and URL delimiters in player filenames intact.
+    FString Options = TEXT("game=/Script/BuiltToBreak.BTBWorldGameMode");
+    Options += Target == BTB::Sim::EGameModeTarget::Siege ? TEXT("?BTBMode=Siege") : TEXT("?BTBMode=Exploration");
+    if (!DesignPath.IsEmpty())
+    {
+        Options += TEXT("?BTBDesign=") + FBase64::Encode(DesignPath, EBase64Mode::UrlSafe);
+    }
+    UGameplayStatics::OpenLevel(WorldContext, FName(TEXT("/Game/BTB/Maps/L_FinchPreview")), true, Options);
 }
 
 void ABTBWorldGameMode::StartPlay()
@@ -91,23 +109,47 @@ void ABTBWorldGameMode::StartPlay()
         StepStartedAt = SmokeStartedAt;
     }
 
-    FString Error;
-    if (!CreateExplorationWorld(Error))
+    const FString EncodedDesign = UGameplayStatics::ParseOption(OptionsString, TEXT("BTBDesign"));
+    if (!EncodedDesign.IsEmpty() && !FBase64::Decode(EncodedDesign, DesignPath, EBase64Mode::UrlSafe))
     {
-        CommandStatus = Error.IsEmpty() ? TEXT("The exploration world did not initialize.") : Error;
+        CommandStatus = TEXT("The selected design could not be read. Return to the main menu and choose it again.");
+        return;
+    }
+    const auto Target = !bSmoke && UGameplayStatics::ParseOption(OptionsString, TEXT("BTBMode")) == TEXT("Siege")
+        ? BTB::Sim::EGameModeTarget::Siege : BTB::Sim::EGameModeTarget::Exploration;
+    StartSelectedMode(Target);
+}
+
+void ABTBWorldGameMode::StartSelectedMode(BTB::Sim::EGameModeTarget Target)
+{
+    FString Reason;
+    BTB::Sim::FModeSelectRequest Request;
+    Request.Target = Target;
+    Request.bCanStartPlay = true;
+    if ((!ModeFlow.ShowSelection(false, Reason) && ModeFlow.GetState() != BTB::Sim::EGameModeState::Failed) ||
+        !ModeFlow.Select(Request, Reason))
+    {
+        CommandStatus = Reason;
+        return;
+    }
+    CommandStatus.Reset();
+    if (Target == BTB::Sim::EGameModeTarget::Siege)
+    {
+        StartSiegeLoad();
+        return;
+    }
+    if (!CreateExplorationWorld(Reason))
+    {
+        ReleaseExplorationWorld();
+        ModeFlow.NotifyLoadFailed(Reason);
+        ModeFlow.NotifyReturnFinished();
+        CommandStatus = Reason;
         if (bSmoke)
         {
-            FinishSmoke(false, CommandStatus);
+            FinishSmoke(false, Reason);
         }
         return;
     }
-
-    FString Reason;
-    ModeFlow.ShowSelection(false, Reason);
-    BTB::Sim::FModeSelectRequest Request;
-    Request.Target = BTB::Sim::EGameModeTarget::Exploration;
-    Request.bCanStartPlay = true;
-    ModeFlow.Select(Request, Reason);
     ModeFlow.NotifyLoadSucceeded();
 
     if (bSmoke)
@@ -328,7 +370,7 @@ void ABTBWorldGameMode::ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& F
         {
             bWarningObserved = true;
         }
-        if (Frame.WarningSeconds > 0 && GEngine)
+        if (bSmoke && Frame.WarningSeconds > 0 && GEngine)
         {
             const TCHAR* Name = Weather.GetCurrentEvent() == BTB::Weather::EWeatherEvent::Tornado
                 ? TEXT("Tornado") : TEXT("Meteor shower");
@@ -488,7 +530,10 @@ bool ABTBWorldGameMode::EnterSiege(FString& OutError)
         OutError = TEXT("Siege can only start from exploration.");
         return false;
     }
-    FString Reason;
+    if (!PrepareSiegeDesign(OutError))
+    {
+        return false;
+    }
     if (ModeFlow.RequestReturn() != BTB::Sim::EModeReturnRequest::EndExploration)
     {
         OutError = TEXT("Exploration did not hand off to the return path.");
@@ -500,38 +545,102 @@ bool ABTBWorldGameMode::EnterSiege(FString& OutError)
     PreviousPlayerVehicle = PlayerVehicle.Get();
     ReleaseExplorationWorld();
     ModeFlow.NotifyReturnFinished();
-    if (!ModeFlow.ShowSelection(false, Reason))
+    StartSelectedMode(BTB::Sim::EGameModeTarget::Siege);
+    OutError = CommandStatus;
+    return ModeFlow.GetState() == BTB::Sim::EGameModeState::Loading ||
+        ModeFlow.GetState() == BTB::Sim::EGameModeState::Siege;
+}
+
+bool ABTBWorldGameMode::PrepareSiegeDesign(FString& OutError)
+{
+    if (bSmoke || !SiegeDesignPath.IsEmpty())
     {
-        OutError = Reason;
+        return true;
+    }
+    const FString Source = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), DesignPath);
+    const BTB::Build::FBuildLibrary Library;
+    const auto Kind = BTB::Build::EBuildTargetKind::PlayerDesign;
+    if (FPaths::IsUnderDirectory(Source, Library.GetDirectory(Kind)))
+    {
+        SiegeDesignPath = Source;
+        return true;
+    }
+    const FString Directory = Library.GetDirectory(Kind);
+    if (!IFileManager::Get().DirectoryExists(*Directory) &&
+        !IFileManager::Get().MakeDirectory(*Directory, true))
+    {
+        OutError = TEXT("Could not create the workshop design directory.");
         return false;
     }
-
-    BTB::Sim::FModeSelectRequest Request;
-    Request.Target = BTB::Sim::EGameModeTarget::Siege;
-    Request.bCanStartPlay = true;
-    if (!ModeFlow.Select(Request, Reason))
+    // A bundled example is read-only. Give this run its own named copy in the workshop library.
+    FString Name = FPaths::GetCleanFilename(Source);
+    Name.RemoveFromEnd(TEXT(".design.json"));
+    const FString Copy = Library.GetPath(Kind, Name + TEXT(" Siege ") + FGuid::NewGuid().ToString(EGuidFormats::Short));
+    if (IFileManager::Get().Copy(*Copy, *Source, false, true) != COPY_OK)
     {
-        OutError = Reason;
+        OutError = TEXT("Could not copy the selected design into the workshop library.");
         return false;
     }
-
-    StartSiegeLoad();
-    OutError.Reset();
+    SiegeDesignPath = Copy;
     return true;
+}
+
+bool ABTBWorldGameMode::SettleSiegeCargo()
+{
+    ABTBSiegeStage* ActiveSiege = SiegeStage.Get();
+    if (!ActiveSiege || !ActiveSiege->IsSalvageEnabled() || ActiveSiege->GetSalvageHoldCount() == 0 ||
+        ActiveSiege->SaveReturnCargoNow(ActiveSiege->GetMatch().GetPhase() != BTB::Siege::EPhase::Defeat))
+    {
+        return true;
+    }
+    CommandStatus = ActiveSiege->GetReturnCargoFailure();
+    return false;
+}
+
+bool ABTBWorldGameMode::ReturnToMenu()
+{
+    if (!SettleSiegeCargo())
+    {
+        return false;
+    }
+    UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/BTB/Maps/L_FinchPreview")), true);
+    return true;
+}
+
+void ABTBWorldGameMode::RestartSiege()
+{
+    if (SettleSiegeCargo())
+    {
+        OpenFromMenu(this, SiegeDesignPath, BTB::Sim::EGameModeTarget::Siege);
+    }
+}
+
+FString ABTBWorldGameMode::GetWeatherWarning() const
+{
+    if (!Weather.HasEvent() || LastWarningSeconds <= 0 || GetWorld()->GetTimeSeconds() >= Weather.GetStartsAt())
+    {
+        return FString();
+    }
+    const TCHAR* Name = Weather.GetCurrentEvent() == BTB::Weather::EWeatherEvent::Tornado
+        ? TEXT("Tornado") : TEXT("Meteor shower");
+    return FString::Printf(TEXT("%s in %d s"), Name, LastWarningSeconds);
 }
 
 void ABTBWorldGameMode::StartSiegeLoad()
 {
+    FString Error;
+    if (!PrepareSiegeDesign(Error))
+    {
+        FailSiegeLoad(Error);
+        return;
+    }
     bool bSuccess = false;
     SiegeStreamingLevel = ULevelStreamingDynamic::LoadLevelInstance(this,
         TEXT("/Game/BTB/Maps/L_MeridianSiege"), FVector::ZeroVector, FRotator::ZeroRotator, bSuccess,
         FString::Printf(TEXT("BTBSiegeMode_%d"), ++ModeSerial));
     if (!bSuccess || !SiegeStreamingLevel)
     {
-        const FString Error = TEXT("The siege level instance could not be created.");
-        CommandStatus = Error;
-        ModeFlow.NotifyLoadFailed(Error);
-        ModeFlow.NotifyReturnFinished();
+        FailSiegeLoad(TEXT("The siege level instance could not be created."));
         return;
     }
 
@@ -541,6 +650,20 @@ void ABTBWorldGameMode::StartSiegeLoad()
     {
         HandleSiegeLevelLoaded();
     }
+}
+
+void ABTBWorldGameMode::FailSiegeLoad(const FString& Error)
+{
+    CommandStatus = Error;
+    if (IsValid(SiegeStreamingLevel))
+    {
+        SiegeStreamingLevel->SetShouldBeVisible(false);
+        SiegeStreamingLevel->SetShouldBeLoaded(false);
+        SiegeStreamingLevel->SetIsRequestingUnloadAndRemoval(true);
+        SiegeStreamingLevel = nullptr;
+    }
+    ModeFlow.NotifyLoadFailed(Error);
+    ModeFlow.NotifyReturnFinished();
 }
 
 void ABTBWorldGameMode::HandleSiegeLevelLoaded()
@@ -562,9 +685,15 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
         UE_LOG(LogTemp, Verbose, TEXT("BTBWorldSmoke: streamed siege level has no stage yet"));
         return;
     }
+    if (!bSmoke)
+    {
+        Found->DefenderDesignFile.FilePath = SiegeDesignPath;
+        Found->SetSalvageEnabled(true);
+        Found->SetReturnDesignPath(SiegeDesignPath);
+    }
     if (!Found->InitializeStage(Error))
     {
-        UE_LOG(LogTemp, Verbose, TEXT("BTBWorldSmoke: siege stage not ready yet: %s"), *Error);
+        FailSiegeLoad(Error.IsEmpty() ? TEXT("The Meridian siege stage could not initialize.") : Error);
         return;
     }
 
@@ -602,6 +731,11 @@ bool ABTBWorldGameMode::ExitSiege(FString& OutError)
         OutError = TEXT("Siege can only end while it is active.");
         return false;
     }
+    if (!SettleSiegeCargo())
+    {
+        OutError = CommandStatus;
+        return false;
+    }
     if (ModeFlow.RequestReturn() != BTB::Sim::EModeReturnRequest::Returning)
     {
         OutError = TEXT("Siege did not start the return path.");
@@ -610,9 +744,8 @@ bool ABTBWorldGameMode::ExitSiege(FString& OutError)
 
     if (IsValid(SiegeStreamingLevel))
     {
-        SiegeStreamingLevel->OnLevelUnloaded.AddDynamic(this, &ABTBWorldGameMode::HandleSiegeLevelUnloaded);
-        SiegeStreamingLevel->SetShouldBeLoaded(false);
         SiegeStreamingLevel->SetShouldBeVisible(false);
+        SiegeStreamingLevel->SetShouldBeLoaded(false);
     }
     else
     {
@@ -630,28 +763,14 @@ void ABTBWorldGameMode::HandleSiegeLevelUnloaded()
     }
 
     SiegeStage = nullptr;
+    if (IsValid(SiegeStreamingLevel))
+    {
+        SiegeStreamingLevel->SetIsRequestingUnloadAndRemoval(true);
+    }
     SiegeStreamingLevel = nullptr;
     ModeFlow.NotifyReturnFinished();
 
-    FString Error;
-    if (!CreateExplorationWorld(Error))
-    {
-        CommandStatus = Error;
-        return;
-    }
-
-    FString Reason;
-    ModeFlow.ShowSelection(false, Reason);
-    BTB::Sim::FModeSelectRequest Request;
-    Request.Target = BTB::Sim::EGameModeTarget::Exploration;
-    Request.bCanStartPlay = true;
-    if (!ModeFlow.Select(Request, Reason))
-    {
-        CommandStatus = Reason;
-        return;
-    }
-    ModeFlow.NotifyLoadSucceeded();
-    UE_LOG(LogTemp, Display, TEXT("BTBWorldSmoke: exploration restored"));
+    StartSelectedMode(BTB::Sim::EGameModeTarget::Exploration);
 }
 
 void ABTBWorldGameMode::RunModeSmoke()
@@ -766,7 +885,7 @@ void ABTBWorldGameMode::SpawnPlayer()
     {
         return;
     }
-    PlayerVehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    PlayerVehicle->DesignFile.FilePath = DesignPath;
     PlayerVehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     PlayerVehicle->bIsPlayerVehicle = true;
     PlayerVehicle->bEnableFracture = false;
@@ -784,6 +903,17 @@ void ABTBWorldGameMode::SpawnPlayer()
 void ABTBWorldGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    // Once streaming has detached the old actors, it is safe to rebuild the exploration world.
+    if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Returning &&
+        (!IsValid(SiegeStreamingLevel) || !SiegeStreamingLevel->IsLevelLoaded()))
+    {
+        HandleSiegeLevelUnloaded();
+    }
+    if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Loading && IsValid(SiegeStreamingLevel) &&
+        GetWorld()->GetTimeSeconds() - SiegeLoadStartedAt > 30.0)
+    {
+        FailSiegeLoad(TEXT("Timed out loading Meridian. Return to the main menu to try again."));
+    }
     if (ModeFlow.GetState() == BTB::Sim::EGameModeState::Loading && IsValid(SiegeStreamingLevel) &&
         SiegeStreamingLevel->IsLevelLoaded() && !IsValid(SiegeStage.Get()))
     {
@@ -792,7 +922,8 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
     }
     if (Stage && IsValid(PlayerVehicle))
     {
-        UBTBHullBody* Hull = PlayerVehicle->GetHull();        const FVector Position = PlayerVehicle->GetActorLocation();
+        UBTBHullBody* Hull = PlayerVehicle->GetHull();
+        const FVector Position = PlayerVehicle->GetActorLocation();
         const FVector Velocity = Hull ? Hull->GetPhysicsLinearVelocity() : FVector::ZeroVector;
         const FBox Bounds = PlayerVehicle->GetAssembly().BoundsCm;
         const FVector Extents = Bounds.IsValid ? Bounds.GetExtent() : FVector(400.0f, 400.0f, 300.0f);

@@ -340,7 +340,24 @@ flowchart TD
 
 ## P2 垂直切片验收轮
 
-本轮补齐 P2 的 UE 侧门槛。入口地图仍为 `L_FinchPreview`，但默认流程改为 UMG 主菜单：构型库选择、画质预设、启动探索；Esc 暂停可返回菜单并继续同一任务。HUD 改为 UMG ViewModel，Canvas HUD 不再挂载。
+入口地图为 `L_FinchPreview`。UMG 主菜单提供构型库、画质预设、探索、Meridian 攻城、飞行试炼和建造工坊。飞行试炼保留 Esc 暂停、继续同一任务和 UMG 战斗 HUD。
+
+探索使用菜单选中的构型。WASD 飞行，Q/E 升降，Z/X 挖填，M 进入 Meridian，Esc 回主菜单。探索会话内地形改动跨流送保留，离开探索后重建地形。天气按探索时钟触发，回到探索时重新启动时钟。
+
+Meridian 使用地图内的固定基地，菜单构型用于部署守卫舰。D 自动选库，数字键指定库位，Space 开波，战败后 R 重试，N 进入探索，Esc 回主菜单。想验收回收可在菜单选 `SalvageFinch`。其货舱和采集机随部署初始化，HUD 显示回收数量。工坊构型结算回原路径，随包构型复制到工坊构型库，副本名称带 `Siege`。写盘失败时留在攻城并显示原因。
+
+```mermaid
+flowchart LR
+    A[主菜单] --> B["ABTBWorldGameMode::OpenFromMenu"]
+    B --> C["StartSelectedMode"]
+    C -->|探索| D["CreateExplorationWorld / Weather.StartExploration"]
+    C -->|攻城| E["StartSiegeLoad / HandleSiegeLevelLoaded"]
+    D -->|M| E
+    E --> F["ReadBTBSiegeActions / ABTBSiegeStage"]
+    F --> G["SettleSiegeCargo"]
+    G -->|N| D
+    G -->|Esc| A
+```
 
 ```text
 Source/

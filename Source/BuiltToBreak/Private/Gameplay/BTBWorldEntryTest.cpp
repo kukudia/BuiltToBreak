@@ -1,0 +1,158 @@
+// The production UMG buttons must reach their real map, GameMode and save target in PIE.
+#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+
+#include "Build/BuildLibrary.h"
+#include "Components/Button.h"
+#include "Editor.h"
+#include "Engine/World.h"
+#include "Gameplay/BTBPlayablePlayerController.h"
+#include "Gameplay/BTBWorldGameMode.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
+#include "Siege/BTBSiegeStage.h"
+#include "Sim/BTBVehicle.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "UI/BTBMainMenuWidget.h"
+#include "World/BTBWorldStage.h"
+
+namespace
+{
+UWorld* EntryTestWorld()
+{
+    const FWorldContext* Context = GEditor->GetPIEWorldContext();
+    return Context ? Context->World() : nullptr;
+}
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FClickBTBWorldEntry, FAutomationTestBase*, Test,
+    FString, ButtonName, FString, DesignFile);
+bool FClickBTBWorldEntry::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Controller = World ? Cast<ABTBPlayablePlayerController>(World->GetFirstPlayerController()) : nullptr;
+    UBTBMainMenuWidget* Menu = Controller ? Controller->GetMenuWidget() : nullptr;
+    UButton* Button = Menu ? Cast<UButton>(Menu->GetWidgetFromName(FName(*ButtonName))) : nullptr;
+    if (!Button && FPlatformTime::Seconds() - StartTime < 10.0)
+    {
+        return false;
+    }
+    if (Test->TestNotNull(*FString::Printf(TEXT("Main menu exposes %s"), *ButtonName), Button))
+    {
+        Menu->SetDesignLibrary({DesignFile});
+        Button->OnClicked.Broadcast();
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBExplorationEntry, FAutomationTestBase*, Test,
+    FString, DesignFile, bool, bAfterSiege);
+bool FCheckBTBExplorationEntry::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    if ((!Mode || !Mode->GetPlayerVehicle()) && FPlatformTime::Seconds() - StartTime < 20.0)
+    {
+        return false;
+    }
+    if (Test->TestNotNull(TEXT("Exploration spawns the player vehicle"), Mode ? Mode->GetPlayerVehicle() : nullptr))
+    {
+        Test->TestEqual(TEXT("The selected Unicode design path survives travel"),
+            Mode->GetPlayerVehicle()->DesignFile.FilePath, DesignFile);
+        Test->TestTrue(TEXT("Exploration starts streaming and patrol simulation"),
+            Mode->GetStage() && Mode->GetStage()->GetLoadedColumnCount() > 0 && Mode->GetStage()->GetFarPatrolCount() > 0);
+        Test->TestFalse(TEXT("Exploration has no active siege stage"), IsValid(Mode->GetSiegeStage()));
+        if (!bAfterSiege)
+        {
+            FString Error;
+            Test->TestTrue(TEXT("Exploration can enter siege"), Mode->EnterSiege(Error));
+        }
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBSiegeEntry, FAutomationTestBase*, Test,
+    FString, DesignFile, bool, bReturnToExploration);
+bool FCheckBTBSiegeEntry::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    ABTBSiegeStage* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
+    if (!Stage && FPlatformTime::Seconds() - StartTime < 20.0)
+    {
+        return false;
+    }
+    if (Test->TestNotNull(TEXT("Production Siege reaches the streamed Meridian stage"), Stage))
+    {
+        Test->TestTrue(TEXT("Stage is initialized and salvage is enabled"), Stage->IsStageReady() && Stage->IsSalvageEnabled());
+        Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
+        FString Error;
+        if (Test->TestTrue(TEXT("The selected ship can deploy"), Stage->DeployDefender(INDEX_NONE, Error)))
+        {
+            Test->TestTrue(TEXT("The deployment has salvage holds and a collector"),
+                Stage->GetSalvageHoldCount() > 0 && Stage->GetSalvageBotCount() > 0);
+            Test->TestTrue(TEXT("The deployed fleet can start the normal wave"), Stage->BeginWave(Error));
+        }
+        if (bReturnToExploration)
+        {
+            Test->TestTrue(TEXT("Return settles cargo and restores exploration"), Mode->ExitSiege(Error));
+            Test->TestTrue(TEXT("Settlement uses the selected workshop design"),
+                IFileManager::Get().FileExists(*(DesignFile + TEXT(".cargo.bak"))));
+        }
+        else
+        {
+            Test->TestTrue(TEXT("Siege can return to the main menu"), Mode->ReturnToMenu());
+        }
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCleanupBTBWorldEntry, FAutomationTestBase*, Test,
+    FString, DesignFile);
+bool FCleanupBTBWorldEntry::Update()
+{
+    UWorld* World = EntryTestWorld();
+    if ((!World || !World->GetAuthGameMode() || World->GetAuthGameMode<ABTBWorldGameMode>()) &&
+        FPlatformTime::Seconds() - StartTime < 10.0)
+    {
+        return false;
+    }
+    Test->TestTrue(TEXT("Esc flow returns to the production menu"),
+        World && Cast<ABTBPlayablePlayerController>(World->GetFirstPlayerController()) != nullptr);
+    IFileManager::Get().Delete(*DesignFile);
+    IFileManager::Get().Delete(*(DesignFile + TEXT(".cargo.bak")), false);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorldEntryTest, "BTB.Editor.WorldEntry",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
+{
+    const BTB::Build::FBuildLibrary Library;
+    const auto Kind = BTB::Build::EBuildTargetKind::PlayerDesign;
+    const FString DesignFile = Library.GetPath(Kind, TEXT("BTB Test 回收 ") + FGuid::NewGuid().ToString());
+    IFileManager::Get().MakeDirectory(*Library.GetDirectory(Kind), true);
+    const FString Sample = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json");
+    if (!TestTrue(TEXT("Prepare an isolated workshop design"),
+        IFileManager::Get().Copy(*DesignFile, *Sample, false) == COPY_OK))
+    {
+        return false;
+    }
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("SiegeButton"), DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCleanupBTBWorldEntry(this, DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
+#endif

@@ -5,6 +5,7 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Input/InputFrame.h"
 #include "InputCoreTypes.h"
+#include "Siege/BTBSiegeInput.h"
 #include "Sim/BTBVehicle.h"
 #include "World/BTBWorldStage.h"
 
@@ -15,6 +16,7 @@ void ABTBWorldPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::X, IE_Pressed, this, &ABTBWorldPlayerController::BuildTerrain);
     InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABTBWorldPlayerController::EnterSiegeMode);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &ABTBWorldPlayerController::ExitSiegeMode);
+    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::ReturnToMenu);
 }
 
 void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
@@ -23,6 +25,21 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
     if (!Mode)
     {
+        return;
+    }
+    if (ABTBSiegeStage* Siege = Mode->GetSiegeStage(); Siege && Siege->IsStageReady())
+    {
+        if (Siege->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
+        {
+            if (WasInputKeyJustPressed(EKeys::R))
+            {
+                Mode->RestartSiege();
+            }
+            return;
+        }
+        FString Status = Mode->GetCommandStatus();
+        ReadBTBSiegeActions(*this, *Siege, Status);
+        Mode->SetCommandStatus(Status);
         return;
     }
     ABTBVehicle* Vehicle = Mode->GetPlayerVehicle();
@@ -93,7 +110,7 @@ void ABTBWorldPlayerController::EnterSiegeMode()
         FString Error;
         if (!Mode->EnterSiege(Error))
         {
-            UE_LOG(LogTemp, Warning, TEXT("EnterSiege refused: %s"), *Error);
+            Mode->SetCommandStatus(Error);
         }
     }
 }
@@ -105,7 +122,15 @@ void ABTBWorldPlayerController::ExitSiegeMode()
         FString Error;
         if (!Mode->ExitSiege(Error))
         {
-            UE_LOG(LogTemp, Warning, TEXT("ExitSiege refused: %s"), *Error);
+            Mode->SetCommandStatus(Error);
         }
+    }
+}
+
+void ABTBWorldPlayerController::ReturnToMenu()
+{
+    if (ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())
+    {
+        Mode->ReturnToMenu();
     }
 }

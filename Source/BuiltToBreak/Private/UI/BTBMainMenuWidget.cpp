@@ -85,7 +85,6 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
     if (DesignPaths.IsEmpty())
     {
         ScanDesigns(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures"), DesignPaths);
-        ScanDesigns(FPaths::ProjectSavedDir() / TEXT("BTBBench"), DesignPaths);
         const BTB::Build::FBuildLibrary WorkshopLibrary;
         ScanDesigns(WorkshopLibrary.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign), DesignPaths);
     }
@@ -217,6 +216,18 @@ void UBTBMainMenuWidget::HandleLaunchClicked()
     OnLaunchRequested.Broadcast(GetSelectedDesignPath());
 }
 
+void UBTBMainMenuWidget::HandleSiegeClicked()
+{
+    PlayUiClick(this);
+    OnSiegeRequested.Broadcast(GetSelectedDesignPath());
+}
+
+void UBTBMainMenuWidget::HandleTrialClicked()
+{
+    PlayUiClick(this);
+    OnTrialRequested.Broadcast(GetSelectedDesignPath());
+}
+
 void UBTBMainMenuWidget::HandleResumeClicked()
 {
     PlayUiClick(this);
@@ -295,6 +306,16 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
         AddMenuRow(Column, LaunchButton, 10.0f);
 
+        UButton* SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), TEXT("ENTER MERIDIAN SIEGE"),
+            Style.AccentColor, Style.BodyFontSize);
+        SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
+        AddMenuRow(Column, SiegeButton, 10.0f);
+
+        UButton* TrialButton = MakeMenuButton(WidgetTree, TEXT("TrialButton"), TEXT("FLIGHT TRIAL"),
+            Style.MutedColor, Style.BodyFontSize);
+        TrialButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleTrialClicked);
+        AddMenuRow(Column, TrialButton, 10.0f);
+
         ResumeButton = MakeMenuButton(WidgetTree, TEXT("ResumeButton"), TEXT("RESUME MISSION"), Style.MutedColor,
             Style.BodyFontSize);
         ResumeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleResumeClicked);
@@ -308,7 +329,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
 
         StatusText = MakeMenuText(WidgetTree, TEXT("MenuStatus"), Style.HintFontSize, Style.MutedColor,
             ETextJustify::Center);
-        StatusText->SetText(FText::FromString(TEXT("Grid graybox build. WASD flight is available after launch.")));
+        StatusText->SetText(FText::FromString(TEXT("Your selected design is used for exploration and siege defenders.")));
         AddMenuRow(Column, StatusText, 0.0f);
 
         UCanvasPanelSlot* PanelSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(Panel));

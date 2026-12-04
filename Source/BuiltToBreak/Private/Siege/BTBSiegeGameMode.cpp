@@ -1,5 +1,6 @@
 // Binds the authored siege stage, camera and player commands, and drives the runtime smoke.
 #include "Siege/BTBSiegeGameMode.h"
+#include "Siege/BTBSiegeInput.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -668,21 +669,5 @@ void ABTBSiegeGameMode::ReadPlayerCommands()
         UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
         return;
     }
-    const FKey SlotKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
-    for (int32 Slot = 0; Slot < Stage->GetHangarCount() && Slot < UE_ARRAY_COUNT(SlotKeys); ++Slot)
-    {
-        if (Controller->WasInputKeyJustPressed(SlotKeys[Slot]))
-        {
-            Stage->DeployDefender(Slot, CommandStatus);
-            return;
-        }
-    }
-    if (Controller->WasInputKeyJustPressed(EKeys::D))
-    {
-        Stage->DeployDefender(INDEX_NONE, CommandStatus);
-    }
-    else if (Controller->WasInputKeyJustPressed(EKeys::SpaceBar))
-    {
-        Stage->BeginWave(CommandStatus);
-    }
+    ReadBTBSiegeActions(*Controller, *Stage, CommandStatus);
 }

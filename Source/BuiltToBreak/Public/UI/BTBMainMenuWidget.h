@@ -29,6 +29,9 @@ public:
     UPROPERTY(BlueprintAssignable)
     FBTBMenuLaunchRequested OnLaunchRequested;
 
+    FBTBMenuLaunchRequested OnSiegeRequested;
+    FBTBMenuLaunchRequested OnTrialRequested;
+
     UPROPERTY(BlueprintAssignable)
     FBTBMenuResumeRequested OnResumeRequested;
 
@@ -41,6 +44,10 @@ protected:
 private:
     UFUNCTION()
     void HandleLaunchClicked();
+    UFUNCTION()
+    void HandleSiegeClicked();
+    UFUNCTION()
+    void HandleTrialClicked();
 
     UFUNCTION()
     void HandleResumeClicked();
