@@ -13,6 +13,7 @@
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
@@ -25,6 +26,15 @@
 
 namespace
 {
+const FName ApproachMarkersTag(TEXT("OutpostApproachMarkers"));
+
+double GroundHeight(const ABTBWorldStage& Stage, const BTB::World::FTerrainNoise& Noise, double X, double Y)
+{
+    const int32 CellX = FMath::FloorToInt(X / Stage.CellSizeCm);
+    const int32 CellY = FMath::FloorToInt(Y / Stage.CellSizeCm);
+    return (Noise.SurfaceHeight(CellX, CellY, Stage.WorldHeight) + 1) * Stage.CellSizeCm;
+}
+
 UMaterial* OutpostMaterial(const TCHAR* Name, FLinearColor Color, float Roughness, float Metalness,
     float EmissiveStrength = 0.0f, bool bVertexColor = false)
 {
@@ -209,6 +219,29 @@ void AuthorServicePad(UWorld& World, const FVector& Origin, UStaticMesh& Cube, U
     Place(Paint, {-12, 0, 10}, {1.8, 0.15, 0.03});
     Place(Paint, {-12, 0, 10}, {0.15, 1.8, 0.03});
 }
+
+void AuthorApproachMarkers(UWorld& World, const ABTBWorldStage& Stage, UStaticMesh& Cube, UMaterial& Frame,
+    UMaterial& Panel, UMaterial& Signal)
+{
+    AActor& Markers = PlaceGroup(World, TEXT("04 | Maintenance Approach Markers"), FVector::ZeroVector);
+    Markers.Tags.Add(ApproachMarkersTag);
+    auto& Bases = AddMeshBatch(Markers, TEXT("BasesAndMasts"), Cube, Frame, true);
+    auto& Panels = AddMeshBatch(Markers, TEXT("PanelHousings"), Cube, Panel, true);
+    auto& Signals = AddMeshBatch(Markers, TEXT("SignalStrips"), Cube, Signal, false);
+
+    const auto Noise = BTB::World::FTerrainNoise::FromSeed(Stage.Seed);
+    // A pair frames the entrance from spawn. The third marker leads left toward the maintenance pad.
+    const FVector2D Positions[] = {{1700, -1150}, {1700, 1150}, {2750, -1550}};
+    for (const FVector2D& Position : Positions)
+    {
+        const FVector Ground(Position.X, Position.Y, GroundHeight(Stage, Noise, Position.X, Position.Y));
+        Place(Bases, Ground + FVector(0, 0, -38), {1.6, 1.6, 1.0});
+        Place(Bases, Ground + FVector(0, 0, 144), {0.44, 0.70, 3.1});
+        Place(Panels, Ground + FVector(-24, 0, 304), {0.8, 1.62, 0.74});
+        Place(Signals, Ground + FVector(-66, 0, 304), {0.05, 1.42, 0.38});
+        Place(Signals, Ground + FVector(18, 0, 304), {0.05, 1.42, 0.38});
+    }
+}
 }
 
 bool BTB::Editor::AuthorExplorationOutpost(UWorld& World)
@@ -232,14 +265,11 @@ bool BTB::Editor::AuthorExplorationOutpost(UWorld& World)
     Stage->TerrainMaterial = Terrain;
 
     const BTB::World::FTerrainNoise Noise = BTB::World::FTerrainNoise::FromSeed(Stage->Seed);
-    auto Ground = [&](double X, double Y)
-    {
-        const int32 CellX = FMath::FloorToInt(X / Stage->CellSizeCm);
-        const int32 CellY = FMath::FloorToInt(Y / Stage->CellSizeCm);
-        return (Noise.SurfaceHeight(CellX, CellY, Stage->WorldHeight) + 1) * Stage->CellSizeCm;
-    };
-    AuthorRelay(World, {4620, 2440, Ground(4620, 2440) + 60}, *Cube, *Cylinder, *Cone, *Frame, *Panel, *Signal);
-    AuthorServicePad(World, {3420, -2170, Ground(3420, -2170) + 80}, *Cube, *Cylinder, *Frame, *Panel, *Signal);
+    AuthorRelay(World, {4620, 2440, GroundHeight(*Stage, Noise, 4620, 2440) + 60},
+        *Cube, *Cylinder, *Cone, *Frame, *Panel, *Signal);
+    AuthorServicePad(World, {3420, -2170, GroundHeight(*Stage, Noise, 3420, -2170) + 80},
+        *Cube, *Cylinder, *Frame, *Panel, *Signal);
+    AuthorApproachMarkers(World, *Stage, *Cube, *Frame, *Panel, *Signal);
 
     AActor& DistantGround = PlaceGroup(World, TEXT("03 | Dust Basin"), {0, 0, 300});
     DistantGround.Tags.Add(TEXT("ExplorationBackdrop"));
@@ -248,6 +278,39 @@ bool BTB::Editor::AuthorExplorationOutpost(UWorld& World)
     Place(GroundPlane, FVector::ZeroVector, {1800, 1800, 1});
 
     AuthorAtmosphere(World);
+    return true;
+}
+
+bool BTB::Editor::AddMissingOutpostApproachMarkers(UWorld& World, bool& bAdded)
+{
+    bAdded = false;
+    ABTBWorldStage* Stage = nullptr;
+    for (TActorIterator<AActor> It(&World); It; ++It)
+    {
+        if (It->ActorHasTag(ApproachMarkersTag))
+        {
+            return true;
+        }
+        if (auto* Found = Cast<ABTBWorldStage>(*It))
+        {
+            Stage = Found;
+        }
+    }
+
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    UMaterial* Frame = LoadObject<UMaterial>(nullptr,
+        TEXT("/Game/BTB/World/Outpost/Materials/M_OutpostFrame.M_OutpostFrame"));
+    UMaterial* Panel = LoadObject<UMaterial>(nullptr,
+        TEXT("/Game/BTB/World/Outpost/Materials/M_OutpostPanel.M_OutpostPanel"));
+    UMaterial* Signal = LoadObject<UMaterial>(nullptr,
+        TEXT("/Game/BTB/World/Outpost/Materials/M_OutpostSignal.M_OutpostSignal"));
+    if (!Stage || Stage->CellSizeCm <= 0.0f || !Cube || !Frame || !Panel || !Signal)
+    {
+        return false;
+    }
+
+    AuthorApproachMarkers(World, *Stage, *Cube, *Frame, *Panel, *Signal);
+    bAdded = true;
     return true;
 }
 

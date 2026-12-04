@@ -1,6 +1,13 @@
 
 # BuiltToBreak UE 开发日志
 
+## 2026-12-04 夜班检查点
+
+- 探索前哨新增三座出生点导引航标，使用三个 ISM 批次且不增加碰撞；烘焙入口和资产预算见 [探索场景说明](Docs/Migration/Exploration.md) 与 [前哨资产规格](Docs/Migration/AssetSpec-Outpost.md)。
+- UE 5.9 CL 60738873 Editor 构建通过。`run-p3-world.ps1 -Render` 在 DX12 验证 49 列加载、挖掘与重载后保留改动，开局截图可见航标。重复烘焙确认地图哈希不变。报告：`Saved/BTBWorld/world-smoke-b5cb2e3e-8a28-4153-b065-fa94e748a842.json`。
+- 40 舰/160 炮塔 L1 DX12 三轮未通过 33 ms 尾部帧门槛；结果和下一步定位记录在 [决策 D-33](Docs/Migration/DecisionLog.md)。不得将本轮探索烟测或 Editor 构建表述为 L1 性能通过。
+- 当前尚未验证正式菜单入口的人工操作、Standalone/打包表现及外部模型授权；工作区提交前状态以夜班状态文件与 Git 为准。
+
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
 ## 建造工坊（BuildManager / SaveManager）

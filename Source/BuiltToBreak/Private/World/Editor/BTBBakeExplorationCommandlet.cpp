@@ -33,6 +33,22 @@ int32 UBTBBakeExplorationCommandlet::Main(const FString& Params)
     }
 
     // Existing map packages are the hand-editable source of truth. To preview another bake, use new paths.
+    if (FParse::Param(*Params, TEXT("AddApproachMarkers")))
+    {
+        UWorld* Scene = FPackageName::DoesPackageExist(ScenePath)
+            ? UEditorLoadingAndSavingUtils::LoadMap(ScenePath)
+            : nullptr;
+        bool bAdded = false;
+        if (!Scene || !BTB::Editor::AddMissingOutpostApproachMarkers(*Scene, bAdded) ||
+            (bAdded && !UEditorLoadingAndSavingUtils::SaveMap(Scene, ScenePath)))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Could not add approach markers to %s."), *ScenePath);
+            return 1;
+        }
+        UE_LOG(LogTemp, Display, TEXT("Approach markers %s in %s."),
+            bAdded ? TEXT("saved") : TEXT("already exist"), *ScenePath);
+        return 0;
+    }
     if (!FPackageName::DoesPackageExist(ScenePath))
     {
         UWorld* Scene = UEditorLoadingAndSavingUtils::NewBlankMap(false);

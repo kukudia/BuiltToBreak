@@ -6,6 +6,7 @@ class UWorld;
 namespace BTB::Editor
 {
 bool AuthorExplorationOutpost(UWorld& World);
+bool AddMissingOutpostApproachMarkers(UWorld& World, bool& bAdded);
 bool RefreshExplorationOutpostMaterials();
 }
 #endif

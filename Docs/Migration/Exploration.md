@@ -7,11 +7,15 @@
 - 播放入口 `L_Exploration` 的 World Settings 使用 `BTBWorldGameMode`。
 - 在 Content Browser 打开 `L_ExplorationOutpost` 编辑地形 Stage、日照、雾、场景布置。中继站和维护平台各有独立 Actor，可在 Details 中调整各 ISM 组件的实例。地形材质在 Stage 上设置，材质资产位于 `/Game/BTB/World/Outpost/Materials`。
 - 关卡使用 2 m 体素。中继站与维护平台由 UE Engine BasicShapes 和项目自制材质搭建，按 20–60 m 载具的第三人称距离设计，使用静态实例批次和无碰撞远地面。两处设施是飞行地标，可破坏地形仍提供实体碰撞。源布局、调色、种子和灯光参数在 [ExplorationOutpost.cpp](../../Source/BuiltToBreak/Private/World/Editor/ExplorationOutpost.cpp)。没有引入第三方下载。
+- 出生点前方有三座航标。两座框出航道，第三座引向左侧维护平台。在 `04 | Maintenance Approach Markers` Actor 下可调整底座与立柱、面板、信号灯三个无碰撞实例组。
+- [基础资产规格](AssetSpec-Outpost.md) 记录当前灰盒资产预算、许可边界与正式网格导入门槛。
 - 使用当前工程的 [UE 构建命令](P0-Runbook.md) 后可烘焙关卡。现有包保留为可继续编辑的源资产。要生成预览副本，给 `-Host` 与 `-Scene` 分别传入未占用的包路径，直接打开输出的场景包检查。
 
 ```powershell
 $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 & $editor (Resolve-Path BuiltToBreak.uproject).Path -run=BTBBakeExploration -unattended -nullrhi
+# 仅在已有场景缺少航标时补齐，保留手工布置
+& $editor (Resolve-Path BuiltToBreak.uproject).Path -run=BTBBakeExploration -AddApproachMarkers -unattended -nullrhi
 ```
 
 ## 运行路径
