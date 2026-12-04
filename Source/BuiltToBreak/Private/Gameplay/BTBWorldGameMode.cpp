@@ -888,7 +888,6 @@ void ABTBWorldGameMode::SpawnPlayer()
     PlayerVehicle->DesignFile.FilePath = DesignPath;
     PlayerVehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     PlayerVehicle->bIsPlayerVehicle = true;
-    PlayerVehicle->bEnableFracture = false;
     FString Error;
     if (!PlayerVehicle->InitializeVehicle(Error))
     {

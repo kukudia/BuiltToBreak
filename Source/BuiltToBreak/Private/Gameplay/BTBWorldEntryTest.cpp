@@ -46,6 +46,49 @@ bool FClickBTBWorldEntry::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBExplorationFracture, FAutomationTestBase*, Test,
+    TSharedRef<int32>, ExpectedCount);
+bool FCheckBTBExplorationFracture::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    ABTBVehicle* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
+    if (!Vehicle && FPlatformTime::Seconds() - StartTime < 20.0)
+    {
+        return false;
+    }
+    if (!Test->TestNotNull(TEXT("The exploration vehicle exists for the fracture check"), Vehicle))
+    {
+        return true;
+    }
+    if (*ExpectedCount == INDEX_NONE)
+    {
+        const auto& Body = Vehicle->GetAssembly();
+        for (const auto& Part : Body.Parts)
+        {
+            if (Part.PartIndex != Body.CockpitPartIndex && Vehicle->IsPartAlive(Part.PartIndex) &&
+                Vehicle->GetGraph().GetNeighbors(Part.PartIndex).Num() == 1)
+            {
+                *ExpectedCount = Vehicle->GetRetainedPartCount() - 1;
+                const FVector Hit = Vehicle->GetActorTransform().TransformPosition(Part.Box.CenterCm);
+                Test->TestTrue(TEXT("A weapon hit destroys an exploration part"),
+                    Vehicle->ApplyWeaponHit(Hit, 1000000.0f, World->GetTimeSeconds()));
+                return false;
+            }
+        }
+        Test->AddError(TEXT("The exploration fixture needs a removable leaf part"));
+        return true;
+    }
+    if (Vehicle->GetRetainedPartCount() > *ExpectedCount && FPlatformTime::Seconds() - StartTime < 25.0)
+    {
+        return false;
+    }
+    Test->TestEqual(TEXT("Normal exploration ticks remove the destroyed part"), Vehicle->GetRetainedPartCount(),
+        *ExpectedCount);
+    Test->TestEqual(TEXT("A leaf removal creates no detached rigid body"), Vehicle->GetFragmentCount(), 0);
+    return true;
+}
+
 DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBExplorationEntry, FAutomationTestBase*, Test,
     FString, DesignFile, bool, bAfterSiege);
 bool FCheckBTBExplorationEntry::Update()
@@ -143,6 +186,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationFracture(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));

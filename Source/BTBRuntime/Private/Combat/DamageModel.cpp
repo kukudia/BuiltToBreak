@@ -75,6 +75,7 @@ float FImpactMath::Restitution(float FirstBounciness, float SecondBounciness, EI
 
 void FDamageModel::Initialize(const Assembly::FShipBody& Body)
 {
+    NewlyDestroyed.Reset();
     Entries.Reset(Body.Parts.Num());
     for (const Assembly::FPartPhysics& Part : Body.Parts)
     {
@@ -88,6 +89,7 @@ void FDamageModel::Initialize(const Assembly::FShipBody& Body)
 
 void FDamageModel::Reset()
 {
+    NewlyDestroyed.Reset();
     for (FEntry& Entry : Entries)
     {
         Entry.CurrentDurability = Entry.MaxDurability;
@@ -115,11 +117,17 @@ void FDamageModel::SetCollisionCooldownSeconds(float Seconds)
 
 void FDamageModel::ScaleDurability(float Factor)
 {
+    NewlyDestroyed.Reset();
     const float Scale = FMath::Clamp(Factor, 0.0f, 1000.0f);
-    for (FEntry& Entry : Entries)
+    for (int32 Index = 0; Index < Entries.Num(); ++Index)
     {
+        FEntry& Entry = Entries[Index];
         Entry.MaxDurability *= Scale;
         Entry.CurrentDurability = Entry.MaxDurability;
+        if (Entry.CurrentDurability <= 0.0f)
+        {
+            NewlyDestroyed.Add(Index);
+        }
     }
 }
 
@@ -142,11 +150,15 @@ void FDamageModel::ProtectFromExplosion(double UntilSeconds)
 bool FDamageModel::ApplyDamage(int32 PartIndex, float Amount, double TimeSeconds)
 {
     FEntry* Entry = FindEntry(PartIndex);
-    if (!Entry || !Entry->bEnabled || Amount <= 0.0f)
+    if (!Entry || !Entry->bEnabled || Entry->CurrentDurability <= 0.0f || Amount <= 0.0f)
     {
         return false;
     }
     Entry->CurrentDurability = FMath::Clamp(Entry->CurrentDurability - Amount, 0.0f, Entry->MaxDurability);
+    if (Entry->CurrentDurability <= 0.0f)
+    {
+        NewlyDestroyed.Add(PartIndex);
+    }
     return true;
 }
 
@@ -178,6 +190,10 @@ bool FDamageModel::ApplyCollisionEnergy(int32 PartIndex, float ReducedMassKg, fl
     Entry->NextCollisionTime = TimeSeconds + CollisionCooldownSeconds;
     Entry->bDestroyedByCollision = Damage >= Entry->CurrentDurability;
     Entry->CurrentDurability = FMath::Clamp(Entry->CurrentDurability - Damage, 0.0f, Entry->MaxDurability);
+    if (Entry->bDestroyedByCollision)
+    {
+        NewlyDestroyed.Add(PartIndex);
+    }
     return true;
 }
 

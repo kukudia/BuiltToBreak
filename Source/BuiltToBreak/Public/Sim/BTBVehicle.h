@@ -176,9 +176,9 @@ private:
     BTB::Flight::FPropulsionControl Propulsion;
     BTB::Flight::FPropulsionCommand PropulsionCommand;
     BTB::Sim::FUnitHandle Unit;
-    TArray<bool> bPartAlive;
+    TBitArray<> bPartAlive;
     TArray<TObjectPtr<ABTBFragment>> SpawnedFragments;
-    int32 LastDestroyedPartCount = 0;
+    bool bOwnedPartsConnected = false;
     float LastImpactEnergyJ = 0.0f;
     int32 HitEventCount = 0;
 

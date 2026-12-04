@@ -19,7 +19,8 @@ public:
 
     // Body is a renumbered standalone assembly. Velocity is sampled at the fragment's center of mass.
     bool InitializeFragment(const BTB::Assembly::FShipBody& Body, const FTransform& SourcePose,
-        const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec, FString& OutError);
+        const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec,
+        const FVector& SourceCenterOfMass, FString& OutError);
 
     UBTBHullBody* GetHull() const { return Hull; }
     int32 GetPartCount() const { return Body.Parts.Num(); }

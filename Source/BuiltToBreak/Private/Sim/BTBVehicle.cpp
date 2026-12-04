@@ -13,6 +13,7 @@
 #include "Sim/BTBHullBody.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 namespace
 {
@@ -88,7 +89,7 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
         return false;
     }
     bPartAlive.Init(true, Body.Parts.Num());
-    LastDestroyedPartCount = 0;
+    bOwnedPartsConnected = Graph.FindComponents().Num() == 1;
     TurretMountsLocal.Reset();
     TurretPartIndices.Reset();
     for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
@@ -218,8 +219,8 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
             return false;
         }
         const BTB::Design::FDesignHoverDefinition& Hover = Controller->Hover.GetValue();
-        // The source scales the height gain by the current mass, so the fixed body mass is used here.
-        Settings.HeightP = SourceHeightPPerKilogram * Body.MassKg;
+        // Unity scales height gain with the mass left on the current rigid body.
+        Settings.HeightP = SourceHeightPPerKilogram * Hull->GetMass();
         Settings.HeightI = Hover.HeightI;
         Settings.HeightD = Hover.HeightD;
         Settings.HeightToleranceCm = Hover.ToleranceCm;
@@ -367,8 +368,7 @@ bool ABTBVehicle::ApplyWeaponHit(const FVector& WorldHit, float DamageAmount, do
     const FTransform HullTransform = Hull->GetComponentTransform();
     for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
     {
-        // The trial retains the compound hull until defeat. Subsequent hits penetrate dead parts.
-        if (Damage.IsDestroyed(Part.PartIndex))
+        if (!IsPartAlive(Part.PartIndex) || Damage.IsDestroyed(Part.PartIndex))
         {
             continue;
         }
@@ -628,20 +628,17 @@ BTB::Nav::FNavigationEscape ABTBVehicle::QueryNavigationEscape(float ClearanceCm
 
 void ABTBVehicle::FlushPendingContactDamage()
 {
-    if (!ContactResolver.HasPendingDamage())
+    if (ContactResolver.HasPendingDamage())
     {
-        return;
-    }
-    ContactResolver.Flush(Damage, GetWorld()->GetTimeSeconds());
-    if (bEnableFracture)
-    {
-        FractureDestroyedParts();
+        ContactResolver.Flush(Damage, GetWorld()->GetTimeSeconds());
     }
 }
 
 void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
 {
-    VisualParts->ClearInstances();
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureRetainedVisuals);
+    TArray<FTransform> Transforms;
+    Transforms.Reserve(PartIndices.Num());
     for (const int32 PartIndex : PartIndices)
     {
         if (!Body.Parts.IsValidIndex(PartIndex))
@@ -650,8 +647,10 @@ void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
         }
         const BTB::Assembly::FPartPhysics& Part = Body.Parts[PartIndex];
         const FTransform PartTransform(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
-        VisualParts->AddInstance(PartTransform, false);
+        Transforms.Add(PartTransform);
     }
+    VisualParts->ClearInstances();
+    VisualParts->AddInstances(Transforms, false, false, false);
 }
 
 void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
@@ -677,6 +676,7 @@ bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
         RebuildAliveMask({});
         VisualParts->ClearInstances();
         Hull->SetSimulatePhysics(false);
+        Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         if (Unit.Slot != INDEX_NONE)
         {
             if (UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>())
@@ -689,17 +689,23 @@ bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
         return true;
     }
 
+    const bool bWasSimulating = Hull->IsSimulatingPhysics();
     const FVector LinearVelocity = Hull->GetPhysicsLinearVelocity();
     const FVector AngularVelocity = Hull->GetPhysicsAngularVelocityInRadians();
+    const FVector OldCenterOfMass = Hull->GetCenterOfMass();
     FString Error;
     if (!Hull->InitializeSubset(Body, PartIndices, Error))
     {
         UE_LOG(LogTemp, Error, TEXT("BTBVehicle could not rebuild the retained hull: %s"), *Error);
         return false;
     }
-    Hull->SetSimulatePhysics(true);
-    Hull->SetPhysicsLinearVelocity(LinearVelocity);
-    Hull->SetPhysicsAngularVelocityInRadians(AngularVelocity, false);
+    // Siege defenders can still be docked when damage removes a part.
+    if (bWasSimulating)
+    {
+        Hull->SetPhysicsLinearVelocity(BTB::Assembly::VelocityAtPoint(
+            LinearVelocity, AngularVelocity, Hull->GetCenterOfMass(), OldCenterOfMass));
+        Hull->SetPhysicsAngularVelocityInRadians(AngularVelocity, false);
+    }
     RebuildVisuals(PartIndices);
     RebuildAliveMask(PartIndices);
 
@@ -726,27 +732,51 @@ bool ABTBVehicle::FractureDestroyedParts()
     {
         return false;
     }
-    TArray<int32> Destroyed;
-    Damage.CollectDestroyed(Destroyed);
-    if (Destroyed.Num() <= LastDestroyedPartCount)
+    if (Damage.GetNewlyDestroyed().IsEmpty())
     {
         return false;
     }
-    LastDestroyedPartCount = Destroyed.Num();
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureCommit);
+    TArray<int32, TInlineAllocator<8>> Destroyed;
+    for (const int32 PartIndex : Damage.GetNewlyDestroyed())
+    {
+        if (IsPartAlive(PartIndex))
+        {
+            Destroyed.Add(PartIndex);
+        }
+    }
+    if (Destroyed.IsEmpty())
+    {
+        Damage.ClearNewlyDestroyed();
+        return false;
+    }
 
     BTB::Assembly::FFracturePlan Plan;
     FString Error;
-    if (!BTB::Assembly::FFracturePlan::Plan(Body, Graph, Destroyed, Plan, Error))
     {
-        UE_LOG(LogTemp, Error, TEXT("BTBVehicle fracture plan failed: %s"), *Error);
-        return false;
+        TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FracturePlan);
+        if (!BTB::Assembly::FFracturePlan::Plan(Body, Graph, Destroyed, Plan, Error,
+            &bPartAlive, bOwnedPartsConnected))
+        {
+            UE_LOG(LogTemp, Error, TEXT("BTBVehicle fracture plan failed: %s"), *Error);
+            return false;
+        }
     }
 
     const FTransform SourcePose = GetActorTransform();
-    const FVector LinearVelocity = Hull->GetPhysicsLinearVelocity();
-    const FVector AngularVelocity = Hull->GetPhysicsAngularVelocityInRadians();
-    const FVector WorldCenterOfMass = SourcePose.TransformPosition(Body.CenterOfMassCm);
+    const bool bWasSimulating = Hull->IsSimulatingPhysics();
+    const FVector LinearVelocity = bWasSimulating ? Hull->GetPhysicsLinearVelocity() : FVector::ZeroVector;
+    const FVector AngularVelocity = bWasSimulating ? Hull->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector;
+    const FVector WorldCenterOfMass = Hull->GetCenterOfMass();
 
+    if (!ApplyRetainedParts(Plan.RetainedPartIndices))
+    {
+        return false;
+    }
+    Damage.ClearNewlyDestroyed();
+    bOwnedPartsConnected = true;
+
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureSpawnFragments);
     for (const BTB::Assembly::FFragmentPlan& Fragment : Plan.Fragments)
     {
         BTB::Assembly::FShipBody FragmentBody;
@@ -755,10 +785,6 @@ bool ABTBVehicle::FractureDestroyedParts()
             UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment body failed: %s"), *Error);
             continue;
         }
-        const FVector FragmentCenter = SourcePose.TransformPosition(Fragment.CenterOfMassCm);
-        const FVector FragmentVelocity = LinearVelocity +
-            FVector::CrossProduct(AngularVelocity, FragmentCenter - WorldCenterOfMass);
-
         FActorSpawnParameters Params;
         Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         ABTBFragment* Spawned = GetWorld()->SpawnActor<ABTBFragment>(ABTBFragment::StaticClass(), SourcePose, Params);
@@ -766,7 +792,8 @@ bool ABTBVehicle::FractureDestroyedParts()
         {
             continue;
         }
-        if (!Spawned->InitializeFragment(FragmentBody, SourcePose, FragmentVelocity, AngularVelocity, Error))
+        if (!Spawned->InitializeFragment(FragmentBody, SourcePose, LinearVelocity, AngularVelocity,
+            WorldCenterOfMass, Error))
         {
             UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment initialization failed: %s"), *Error);
             Spawned->Destroy();
@@ -776,7 +803,7 @@ bool ABTBVehicle::FractureDestroyedParts()
         SpawnedFragments.Add(Spawned);
     }
 
-    return ApplyRetainedParts(Plan.RetainedPartIndices);
+    return true;
 }
 
 void ABTBVehicle::SetCameraYaw(float Degrees)
@@ -795,9 +822,9 @@ void ABTBVehicle::SubmitSimulationInput()
     BTB::Sim::FUnitInput Input;
     Input.bHoverRequested = bHoverRequested;
     Input.HeightErrorCm = TargetHeightCm - static_cast<float>(Location.Z);
-    Input.MassKg = Body.MassKg;
+    Input.MassKg = Hull->GetMass();
     Input.GravityMagnitudeCmPerSecSquared = FMath::Abs(GetWorld()->GetGravityZ());
-    Input.LocalCenterOfMassCm = Body.CenterOfMassCm;
+    Input.LocalCenterOfMassCm = Hull->GetComponentTransform().InverseTransformPosition(Hull->GetCenterOfMass());
     Input.WorldRotation = Hull->GetComponentQuat();
     Input.WorldAngularVelocityRadPerSec = Hull->GetPhysicsAngularVelocityInRadians();
     Input.Activation.SpeedCmPerSec = Hull->GetPhysicsLinearVelocity().Size();
@@ -829,7 +856,7 @@ void ABTBVehicle::StepPropulsion()
         1.0f / 60.0f, Hull->GetLinearDamping(),
         [&Sources, this](const FVector& Direction)
         {
-            return BTB::Flight::FThrustModel::AvailableAcceleration(Sources, Direction, Body.MassKg);
+            return BTB::Flight::FThrustModel::AvailableAcceleration(Sources, Direction, Hull->GetMass());
         });
 
     if (PropulsionCommand.Throttle <= 0.0f || PropulsionCommand.Direction.IsNearlyZero())
@@ -863,6 +890,19 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         return;
     }
     FlushPendingContactDamage();
+    // Publish one batch before Chaos advances. Weapon lethals share the collision damage queue.
+    if (bEnableFracture)
+    {
+        FractureDestroyedParts();
+    }
+    else
+    {
+        Damage.ClearNewlyDestroyed();
+    }
+    if (Unit.Slot == INDEX_NONE)
+    {
+        return;
+    }
     SubmitSimulationInput();
     UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
     if (!Sim)

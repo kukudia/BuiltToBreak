@@ -46,7 +46,8 @@ void ABTBFractureBurstGameMode::StartPlay()
         }
         Ship->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
         Ship->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
-        Ship->bEnableFracture = true;
+        // Keep the fixture intact until the scripted hit even if a hull contacts the map.
+        Ship->GetDamageModel().SetCollisionScale(0.0f);
         FString Error;
         if (!Ship->InitializeVehicle(Error))
         {
@@ -120,16 +121,19 @@ void ABTBFractureBurstGameMode::Tick(float DeltaSeconds)
             return;
         }
 
+        TArray<int32> Targets;
+        Targets.Reserve(Ships.Num());
+        for (const ABTBVehicle* Ship : Ships)
+        {
+            Targets.Add(IsValid(Ship) ? FindArticulationPart(*Ship) : INDEX_NONE);
+        }
         ObjectsBefore = GUObjectArray.GetObjectArrayNum();
         const double Start = FPlatformTime::Seconds();
-        for (ABTBVehicle* Ship : Ships)
+        for (int32 Index = 0; Index < Ships.Num(); ++Index)
         {
-            if (!IsValid(Ship))
-            {
-                continue;
-            }
-            const int32 Articulation = FindArticulationPart(*Ship);
-            if (Articulation == INDEX_NONE)
+            ABTBVehicle* Ship = Ships[Index];
+            const int32 Articulation = Targets[Index];
+            if (!IsValid(Ship) || Articulation == INDEX_NONE)
             {
                 continue;
             }

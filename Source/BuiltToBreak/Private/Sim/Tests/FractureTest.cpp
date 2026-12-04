@@ -110,6 +110,7 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     const FVector SourceLinear = Vehicle->GetHull()->GetPhysicsLinearVelocity();
     const FVector SourceAngular = Vehicle->GetHull()->GetPhysicsAngularVelocityInRadians();
     const FTransform SourcePose = Vehicle->GetActorTransform();
+    const FVector SourceCenter = Vehicle->GetHull()->GetCenterOfMass();
 
     Vehicle->GetDamageModel().ApplyDamage(Articulation, 100000.0f, 0.0);
     if (!TestTrue(TEXT("Fracture runs after a destroyed part"), Vehicle->FractureDestroyedParts()))
@@ -142,7 +143,13 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The fragment keeps the source pose"), Fragment->GetActorTransform().GetLocation().Equals(
         SourcePose.GetLocation(), 1.0));
     const FVector FragmentVelocity = Fragment->GetHull()->GetPhysicsLinearVelocity();
-    TestTrue(TEXT("The fragment inherits the source linear velocity"), FragmentVelocity.X > 0.0);
+    const FVector ExpectedFragmentVelocity = SourceLinear +
+        FVector::CrossProduct(SourceAngular, Fragment->GetHull()->GetCenterOfMass() - SourceCenter);
+    TestTrue(TEXT("Fragment inherits velocity at its new center"), FragmentVelocity.Equals(ExpectedFragmentVelocity, 1.0));
+    const FVector ExpectedRetainedVelocity = SourceLinear +
+        FVector::CrossProduct(SourceAngular, Vehicle->GetHull()->GetCenterOfMass() - SourceCenter);
+    TestTrue(TEXT("Retained hull inherits velocity at its new center"),
+        Vehicle->GetHull()->GetPhysicsLinearVelocity().Equals(ExpectedRetainedVelocity, 1.0));
     TestTrue(TEXT("The fragment inherits angular velocity"),
         Fragment->GetHull()->GetPhysicsAngularVelocityInRadians().Size() > 0.0);
     AddInfo(FString::Printf(TEXT("Fracture: articulated part %d, retained %d, fragments %d, source v=(%.0f,%.0f,%.0f) w=(%.2f,%.2f,%.2f)"),
@@ -153,6 +160,40 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     const int32 FragmentCount = Vehicle->GetFragmentCount();
     TestFalse(TEXT("A repeat fracture without new damage is a no-op"), Vehicle->FractureDestroyedParts());
     TestEqual(TEXT("The no-op keeps the fragment count"), Vehicle->GetFragmentCount(), FragmentCount);
+
+    // Two weapon lethals in one step must share a commit and keep earlier debris out of the plan.
+    TArray<int32> NextTargets;
+    for (const int32 PartIndex : Vehicle->GetHull()->GetActivePartIndices())
+    {
+        if (PartIndex != Vehicle->GetAssembly().CockpitPartIndex)
+        {
+            NextTargets.Add(PartIndex);
+            if (NextTargets.Num() == 2)
+            {
+                break;
+            }
+        }
+    }
+    if (!TestEqual(TEXT("The retained hull has two eligible targets"), NextTargets.Num(), 2))
+    {
+        return false;
+    }
+    for (const int32 Target : NextTargets)
+    {
+        const FVector WorldHit = Vehicle->GetActorTransform().TransformPosition(
+            Vehicle->GetAssembly().Parts[Target].Box.CenterCm);
+        TestTrue(TEXT("The weapon damages a currently owned part"), Vehicle->ApplyWeaponHit(WorldHit, 100000.0f, 1.0));
+    }
+    TestEqual(TEXT("Weapon damage queues both removals"), Vehicle->GetDamageModel().GetNewlyDestroyed().Num(), 2);
+    TestTrue(TEXT("Hit parts stay present until the next pre-physics tick"), Vehicle->IsPartAlive(NextTargets[0]));
+    Vehicle->Tick(1.0f / 60.0f);
+    int32 PublishedParts = Vehicle->GetRetainedPartCount();
+    for (const TObjectPtr<ABTBFragment>& PublishedFragment : Vehicle->GetSpawnedFragments())
+    {
+        PublishedParts += IsValid(PublishedFragment) ? PublishedFragment->GetPartCount() : 0;
+    }
+    TestEqual(TEXT("Both hits commit without resurrecting earlier debris"), PublishedParts, 92);
+    TestFalse(TEXT("No second commit is pending"), Vehicle->FractureDestroyedParts());
     return true;
 }
 #endif

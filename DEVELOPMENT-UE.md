@@ -308,13 +308,15 @@ flowchart TD
     L --> M["通用推进器 AddForceAtLocation"]
     J --> N["Chaos 刚体"]
     M --> N
-    O["FContactDamageResolver::Record → FDamageModel::ApplyCollisionEnergy"] --> P["FFracturePlan::Plan → 保留组 / 碎片"]
-    P --> Q["C01：新建碎片刚体与速度继承（P2）"]
+    O["碰撞队列 / ABTBVehicle::ApplyWeaponHit"] --> T["FDamageModel 记录首次归零的部件"]
+    T --> P["ABTBVehicle::Tick (PrePhysics) → FFracturePlan::Plan"]
+    P --> Q["ApplyRetainedParts：当前主体重建、质心速度和供电状态"]
+    P --> S["ABTBFragment::InitializeFragment：碎片碰撞、渲染实例和质心速度"]
 ```
 
 [装配](Source/BTBRuntime/Private/Assembly/ShipAssembly.cpp) · [伤害](Source/BTBRuntime/Private/Combat/DamageModel.cpp) · [建造与撤销](Source/BTBRuntime/Private/Build/BuildGrid.cpp) · [计数器](Source/BTBRuntime/Private/Diag/StatChannel.cpp) · [推进控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) · [生产刚体](Source/BuiltToBreak/Private/Sim/BTBHullBody.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
-固定步内的悬浮输出经 `IUnitBody` 直接写入刚体，不依赖 Actor Tick 顺序；失电只停止输出，重力继续作用。通用推进器按每个固定步一次的六向预算与油门/制动迟滞施力。断裂目前止于装配计划：运行时碎片刚体、速度继承与供电重注册按 C01 在 P2 接入。结果与边界见 [装配与载具归档](Docs/Migration/Results/2026-12-03-assembly/index.md)。
+固定步内的悬浮输出经 `IUnitBody` 直接写入刚体，不依赖 Actor Tick 顺序；失电只停止输出，重力继续作用。通用推进器按每个固定步一次的六向预算与油门/制动迟滞施力。断裂仅规划当前刚体持有的部件。对已连通的主体，移除部件后先检查存活邻居之间是否仍连通，必要时重新划分所有存活部件。探索和攻城都接入了这条链路。复现命令与采样见 [断裂处理验收](Docs/Migration/Results/2026-12-04-fracture/index.md)。
 ## P1 Siege/天气调度核心
 
 纲领 §2.5 第 6 步的两项玩法在 P1 只落调度核心，表现与场景留到 P3：

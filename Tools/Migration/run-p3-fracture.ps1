@@ -1,7 +1,8 @@
 # Runs the P3 fracture burst: fixed simultaneous hull breaks, frame cost and object settle.
 param(
     [Parameter(Mandatory)][string] $Engine,
-    [int] $Ships = 16
+    [int] $Ships = 16,
+    [switch] $Trace
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,6 +28,10 @@ $arguments = @(
     "-FractureShips=$Ships",
     ('-FractureReport="{0}"' -f $report), ('-abslog="{0}"' -f $log)
 )
+if ($Trace) {
+    $traceFile = [IO.Path]::ChangeExtension($report, '.utrace')
+    $arguments += @('-trace=cpu,frame', ('-tracefile="{0}"' -f $traceFile))
+}
 $process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru
 if (!$process.WaitForExit(300000)) {
     Stop-Process -Id $process.Id
@@ -45,3 +50,7 @@ if ($process.ExitCode -ne 0 -or !$json.passed -or !$result -or $fatal) {
 Write-Output $result.Line
 Write-Output "report: $report"
 Write-Output "log: $log"
+if ($Trace) {
+    if (!(Test-Path -LiteralPath $traceFile -PathType Leaf)) { throw "No CPU trace was saved. See $log" }
+    Write-Output "trace: $traceFile"
+}

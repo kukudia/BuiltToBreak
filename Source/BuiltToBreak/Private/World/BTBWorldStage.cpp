@@ -152,7 +152,6 @@ void ABTBWorldStage::SpawnFarPatrol()
         Ship->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
         Ship->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
         Ship->bIsPlayerVehicle = false;
-        Ship->bEnableFracture = false;
         FString Error;
         if (!Ship->InitializeVehicle(Error))
         {

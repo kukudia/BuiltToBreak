@@ -99,6 +99,8 @@ public:
     float GetTotalMaxDurability() const;
     int32 GetPartCount() const { return Entries.Num(); }
     void CollectDestroyed(TArray<int32>& OutDestroyed) const;
+    TConstArrayView<int32> GetNewlyDestroyed() const { return NewlyDestroyed; }
+    void ClearNewlyDestroyed() { NewlyDestroyed.Reset(); }
 
 private:
     struct FEntry
@@ -117,6 +119,7 @@ private:
     const FEntry* FindEntry(int32 PartIndex) const;
 
     TArray<FEntry> Entries;
+    TArray<int32> NewlyDestroyed;
     float CollisionScale = 1.0f;
     float MaximumHealthFraction = 1.0f;
     float CollisionCooldownSeconds = 0.0f;

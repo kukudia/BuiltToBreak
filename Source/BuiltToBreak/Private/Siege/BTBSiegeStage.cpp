@@ -317,7 +317,6 @@ ABTBVehicle* ABTBSiegeStage::SpawnShip(const FString& DesignPath, const FVector&
 
     Vehicle->DesignFile.FilePath = DesignPath;
     Vehicle->PartCatalogFile.FilePath = CatalogFile.FilePath;
-    Vehicle->bEnableFracture = false;
     Vehicle->SetHoverRequested(true);
     if (!Vehicle->InitializeVehicle(OutError))
     {

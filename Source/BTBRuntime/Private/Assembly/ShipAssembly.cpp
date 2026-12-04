@@ -74,8 +74,56 @@ void AccumulateGroup(const FShipBody& Body, TConstArrayView<int32> PartIndices, 
     }
 }
 
+// In a previously connected hull, every surviving component touches a removed part.
+bool SurvivingBoundaryIsConnected(const Design::FBlockGraph& Graph, const TBitArray<>& Alive,
+    TConstArrayView<int32> Destroyed)
+{
+    TBitArray<> Boundary(false, Alive.Num());
+    int32 Remaining = 0;
+    int32 Start = INDEX_NONE;
+    for (const int32 Removed : Destroyed)
+    {
+        for (const int32 Neighbor : Graph.GetNeighbors(Removed))
+        {
+            if (Alive[Neighbor] && !Boundary[Neighbor])
+            {
+                Boundary[Neighbor] = true;
+                ++Remaining;
+                Start = Neighbor;
+            }
+        }
+    }
+    if (Remaining <= 1)
+    {
+        return true;
+    }
+
+    TBitArray<> Visited(false, Alive.Num());
+    TArray<int32> Stack;
+    Stack.Add(Start);
+    Visited[Start] = true;
+    --Remaining;
+    while (!Stack.IsEmpty())
+    {
+        for (const int32 Neighbor : Graph.GetNeighbors(Stack.Pop(EAllowShrinking::No)))
+        {
+            if (!Alive[Neighbor] || Visited[Neighbor])
+            {
+                continue;
+            }
+            Visited[Neighbor] = true;
+            if (Boundary[Neighbor] && --Remaining == 0)
+            {
+                return true;
+            }
+            Stack.Add(Neighbor);
+        }
+    }
+    return false;
+}
+
 // Groups alive parts into connected components, ordered by their lowest part index.
-void FindAliveComponents(const FShipBody& Body, const Design::FBlockGraph& Graph, TConstArrayView<bool> Alive,
+void FindAliveComponents(const FShipBody& Body, const Design::FBlockGraph& Graph, const TBitArray<>& Alive,
     TArray<TArray<int32>>& OutComponents)
 {
     TBitArray<> Visited(false, Body.Parts.Num());
@@ -258,7 +306,8 @@ bool FShipBody::Subset(const FShipBody& Source, TConstArrayView<int32> PartIndic
 }
 
 bool FFracturePlan::Plan(const FShipBody& Body, const Design::FBlockGraph& Graph,
-    TConstArrayView<int32> DestroyedPartIndices, FFracturePlan& Out, FString& OutError)
+    TConstArrayView<int32> DestroyedPartIndices, FFracturePlan& Out, FString& OutError,
+    const TBitArray<>* OwnedParts, bool bOwnedPartsWereConnected)
 {
     if (Graph.GetPartCount() != Body.Parts.Num())
     {
@@ -267,22 +316,38 @@ bool FFracturePlan::Plan(const FShipBody& Body, const Design::FBlockGraph& Graph
         return false;
     }
 
-    TArray<bool> Alive;
-    Alive.Init(true, Body.Parts.Num());
+    if (OwnedParts && OwnedParts->Num() != Body.Parts.Num())
+    {
+        OutError = TEXT("The owned part mask does not cover the assembly");
+        return false;
+    }
+    TBitArray<> Alive = OwnedParts ? *OwnedParts : TBitArray<>(true, Body.Parts.Num());
     for (const int32 PartIndex : DestroyedPartIndices)
     {
-        if (!Alive.IsValidIndex(PartIndex))
+        if (!Alive.IsValidIndex(PartIndex) || (OwnedParts && !(*OwnedParts)[PartIndex]))
         {
-            OutError = FString::Printf(TEXT("Destroyed part index %d is outside the body"), PartIndex);
+            OutError = FString::Printf(TEXT("Destroyed part index %d is not owned by the body"), PartIndex);
             return false;
         }
         Alive[PartIndex] = false;
     }
 
+    FFracturePlan Candidate;
+    if (bOwnedPartsWereConnected && SurvivingBoundaryIsConnected(Graph, Alive, DestroyedPartIndices))
+    {
+        for (TConstSetBitIterator<> Part(Alive); Part; ++Part)
+        {
+            Candidate.RetainedPartIndices.Add(Part.GetIndex());
+        }
+        AccumulateGroup(Body, Candidate.RetainedPartIndices, Candidate.RetainedMassKg,
+            Candidate.RetainedCenterOfMassCm);
+        Out = MoveTemp(Candidate);
+        OutError.Reset();
+        return true;
+    }
+
     TArray<TArray<int32>> Components;
     FindAliveComponents(Body, Graph, Alive, Components);
-
-    FFracturePlan Candidate;
     if (Components.IsEmpty())
     {
         Out = MoveTemp(Candidate);
@@ -301,15 +366,12 @@ bool FFracturePlan::Plan(const FShipBody& Body, const Design::FBlockGraph& Graph
     if (Retained == INDEX_NONE)
     {
         // Without a cockpit the largest group keeps the unit's pose; ties fall to the earliest root.
-        float LargestMass = -1.0f;
+        int32 LargestCount = 0;
         for (int32 Index = 0; Index < Components.Num(); ++Index)
         {
-            float Mass = 0.0f;
-            FVector Center;
-            AccumulateGroup(Body, Components[Index], Mass, Center);
-            if (Mass > LargestMass)
+            if (Components[Index].Num() > LargestCount)
             {
-                LargestMass = Mass;
+                LargestCount = Components[Index].Num();
                 Retained = Index;
             }
         }
@@ -329,10 +391,6 @@ bool FFracturePlan::Plan(const FShipBody& Body, const Design::FBlockGraph& Graph
         AccumulateGroup(Body, Fragment.PartIndices, Fragment.MassKg, Fragment.CenterOfMassCm);
     }
 
-    Candidate.Fragments.Sort([](const FFragmentPlan& A, const FFragmentPlan& B)
-    {
-        return A.PartIndices[0] < B.PartIndices[0];
-    });
     Out = MoveTemp(Candidate);
     OutError.Reset();
     return true;

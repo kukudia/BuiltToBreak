@@ -2,6 +2,7 @@
 #include "Sim/BTBHullBody.h"
 
 #include "PhysicsEngine/BodySetup.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 UBTBHullBody::UBTBHullBody()
 {
@@ -30,6 +31,7 @@ bool UBTBHullBody::Initialize(const BTB::Assembly::FShipBody& Body, FString& Out
 bool UBTBHullBody::InitializeSubset(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices,
     FString& OutError)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_BuildChaosHull);
     if (Body.Parts.IsEmpty() || PartIndices.IsEmpty())
     {
         OutError = TEXT("Cannot build a hull body from an empty part set");

@@ -185,10 +185,10 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 ## P3 断裂突发
 
 ```powershell
-./Tools/Migration/run-p3-fracture.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p3-fracture.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Trace
 ```
 
-`-BTBFractureBurst` 生成 16 艘 Finch，逐舰找到会分裂连接图的关节部件，施加致命伤害后同帧调用生产断裂路径；报告当帧重建耗时、碎片/保留部件与 2 s 后 UObject 增量。实测 299 碎片、1,316 保留部件、5.695 ms、对象增量 300，`passed=true`。限制：固定 16 舰、碎片未全部到期、无 Unity 对照。
+`-BTBFractureBurst` 生成 16 艘 Finch，先选关节点，再计时施加致命伤害和生产断裂提交。报告记录同帧耗时、碎片、保留部件和 2 秒后 UObject 增量。`-Trace` 保存 CPU 采样。见 [断裂处理验收](Results/2026-12-04-fracture/index.md)。
 
 ## P3 模式切换冒烟
 

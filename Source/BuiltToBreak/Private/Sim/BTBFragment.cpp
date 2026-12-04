@@ -1,9 +1,11 @@
+// Creates a detached rigid body and transfers motion from the original hull's center of mass.
 #include "Sim/BTBFragment.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Sim/BTBHullBody.h"
 #include "UObject/ConstructorHelpers.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 ABTBFragment::ABTBFragment()
 {
@@ -19,7 +21,8 @@ ABTBFragment::ABTBFragment()
 }
 
 bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, const FTransform& SourcePose,
-    const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec, FString& OutError)
+    const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec,
+    const FVector& SourceCenterOfMass, FString& OutError)
 {
     if (InBody.Parts.IsEmpty() || InBody.MassKg <= 0.0f)
     {
@@ -42,14 +45,19 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
     Hull->SetLinearDamping(LinearDamping);
     Hull->SetAngularDamping(AngularDamping);
     Hull->SetSimulatePhysics(true);
-    Hull->SetPhysicsLinearVelocity(LinearVelocityCmPerSec);
+    Hull->SetPhysicsLinearVelocity(BTB::Assembly::VelocityAtPoint(
+        LinearVelocityCmPerSec, AngularVelocityRadPerSec, Hull->GetCenterOfMass(), SourceCenterOfMass));
     Hull->SetPhysicsAngularVelocityInRadians(AngularVelocityRadPerSec, false);
 
-    VisualParts->ClearInstances();
-    for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
     {
-        const FTransform PartTransform(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
-        VisualParts->AddInstance(PartTransform, false);
+        TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureFragmentVisuals);
+        TArray<FTransform> Transforms;
+        Transforms.Reserve(Body.Parts.Num());
+        for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
+        {
+            Transforms.Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
+        }
+        VisualParts->AddInstances(Transforms, false, false, false);
     }
     return true;
 }
