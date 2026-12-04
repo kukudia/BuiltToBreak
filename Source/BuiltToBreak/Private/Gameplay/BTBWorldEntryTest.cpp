@@ -4,6 +4,7 @@
 #include "Build/BuildLibrary.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
+#include "Design/DesignStore.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -12,6 +13,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Siege/UI/BTBSiegeHUD.h"
@@ -22,6 +24,9 @@
 
 namespace
 {
+constexpr int32 SavedCoins = 17;
+constexpr TCHAR CoinHoldId[] = TEXT("CODEX_E01_Finch_061");
+
 UWorld* EntryTestWorld()
 {
     const FWorldContext* Context = GEditor->GetPIEWorldContext();
@@ -177,15 +182,46 @@ bool FCheckBTBSiegeEntry::Update()
                 InitialCoins - Stage->GetDefenderPrice());
             Test->TestTrue(TEXT("The deployment has salvage holds and a collector"),
                 Stage->GetSalvageHoldCount() > 0 && Stage->GetSalvageBotCount() > 0);
+            Test->TestEqual(TEXT("The deployed hold restores exactly the saved coins"),
+                Stage->GetSalvageStoredCoinCount(), SavedCoins);
             HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
             Test->TestTrue(TEXT("The deployed fleet can start the normal wave"),
                 Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle && Mode->GetCommandStatus().IsEmpty());
         }
         if (bReturnToExploration)
         {
+            FString Original;
+            const FString Damaged = TEXT("{ damaged save");
+            if (Test->TestTrue(TEXT("Read the isolated save before simulating damage"),
+                FFileHelper::LoadFileToString(Original, *DesignFile)) &&
+                Test->TestTrue(TEXT("Damage only the isolated test save"),
+                    FFileHelper::SaveStringToFile(Damaged, *DesignFile)))
+            {
+                Test->TestFalse(TEXT("A damaged save blocks return"), Mode->ExitSiege(Error));
+                Test->TestTrue(TEXT("Return failure keeps the stage and reports a retry reason"),
+                    Mode->GetSiegeStage() == Stage && Stage->IsStageReady() && Error.Contains(TEXT("damaged")));
+                FString AfterFailure;
+                Test->TestTrue(TEXT("A failed return leaves the damaged file available for recovery"),
+                    FFileHelper::LoadFileToString(AfterFailure, *DesignFile) && AfterFailure == Damaged);
+                Test->TestTrue(TEXT("Restore the isolated save for a retry"),
+                    FFileHelper::SaveStringToFile(Original, *DesignFile));
+            }
             Test->TestTrue(TEXT("Return settles cargo and restores exploration"), Mode->ExitSiege(Error));
             Test->TestTrue(TEXT("Settlement uses the selected workshop design"),
                 IFileManager::Get().FileExists(*(DesignFile + TEXT(".cargo.bak"))));
+            BTB::Design::FDesignCatalog Catalog;
+            BTB::Design::FDesignDocument Design;
+            if (Test->TestTrue(TEXT("Read the settled design from disk"),
+                BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"),
+                    Catalog, Error) && BTB::Design::FDesignStore::Load(DesignFile, Catalog, Design, Error)))
+            {
+                const auto* Part = Design.Parts.FindByPredicate(
+                    [](const BTB::Design::FDesignPart& Entry) { return Entry.Id == CoinHoldId; });
+                Test->TestTrue(TEXT("The original hold ID retains exactly its saved coins"),
+                    Part && Part->Cargo.IsSet() && Part->Cargo->Num() == 1 &&
+                    (*Part->Cargo)[0].Kind == BTB::Salvage::ECargoKind::Coins &&
+                    (*Part->Cargo)[0].Amount == SavedCoins);
+            }
         }
         else
         {
@@ -222,8 +258,24 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     const FString DesignFile = Library.GetPath(Kind, TEXT("BTB Test 回收 ") + FGuid::NewGuid().ToString());
     IFileManager::Get().MakeDirectory(*Library.GetDirectory(Kind), true);
     const FString Sample = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json");
-    if (!TestTrue(TEXT("Prepare an isolated workshop design"),
-        IFileManager::Get().Copy(*DesignFile, *Sample, false) == COPY_OK))
+    BTB::Design::FDesignCatalog Catalog;
+    BTB::Design::FDesignDocument Design;
+    FString Error;
+    if (!TestTrue(TEXT("Read the read-only salvage fixture"),
+        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+        BTB::Design::FDesignStore::Load(Sample, Catalog, Design, Error)))
+    {
+        return false;
+    }
+    auto* Part = Design.Parts.FindByPredicate(
+        [](const BTB::Design::FDesignPart& Entry) { return Entry.Id == CoinHoldId; });
+    if (!TestNotNull(TEXT("The salvage fixture contains the known coin hold"), Part))
+    {
+        return false;
+    }
+    Part->Cargo = TArray<BTB::Salvage::FCargoItem>{{BTB::Salvage::ECargoKind::Coins, FString(), SavedCoins}};
+    if (!TestTrue(TEXT("Prepare an isolated workshop design with return cargo"),
+        BTB::Design::FDesignStore::Save(DesignFile, Catalog, Design, Error)))
     {
         return false;
     }

@@ -6,6 +6,7 @@
 |---|---|
 | [P0-Runbook.md](P0-Runbook.md) | 构建、引擎复现、P0 夹具参数和验证口径 |
 | [ParityMatrix.csv](ParityMatrix.csv) | Unity 行为的源码、样本、验收点及 UE 迁移状态 |
+| [下一轮玩法迁移](Gameplay-Parity-Next.md) | 工坊、出击、返航和重读的开发顺序与验收 |
 | [Exploration.md](Exploration.md) | 正式探索入口、可编辑关卡、基础资产与流送函数图 |
 | [DesignFormat.md](DesignFormat.md) | 构型命名、兼容字段、数据单位和两端导入验收 |
 | [Fixtures/Finch.design.json](Fixtures/Finch.design.json) | 95 部件构型样本 |

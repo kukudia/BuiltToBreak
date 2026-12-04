@@ -377,6 +377,24 @@ flowchart TD
 
 Meridian 使用地图内的固定基地，菜单选中的 Design 用于部署守卫舰。HUD 显示价格、机库净空和占用状态，可点机库部署，也可用 D 自动选库或数字键指定库位。点 Start wave 或按 Space 开波，战败后 R 重试，N 进入探索，Esc 回主菜单。选 `SalvageFinch` 可用货舱和采集机，HUD 显示回收数量。工坊构型结算回原路径，随包构型复制到工坊构型库，副本名称带 `Siege`。写盘失败时显示操作原因并保持攻城会话。
 
+### 正式入口与构型货舱往返
+
+部署时，[ABTBSiegeStage::InitializeSalvage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 用构型部件 ID 建立货舱绑定，并用 [FCargoHold::Restore](Source/BTBRuntime/Private/Salvage/Cargo.cpp) 恢复已保存货物。恢复沿用类型与容量校验，供电门槛用于新货物入仓。离开 Meridian 时，[ABTBWorldGameMode::SettleSiegeCargo](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) 经 [SaveReturnCargo](Source/BTBRuntime/Private/Salvage/CargoPersistence.cpp) 写回选中构型。
+
+以下流程按源码推导。 [下一轮玩法迁移](Docs/Migration/Gameplay-Parity-Next.md) 记录验收范围。
+
+```mermaid
+flowchart TD
+    A["Meridian HUD 部署"] --> B["ABTBSiegeStage::InitializeSalvage"]
+    B --> C["FDesignStore::Load → FCargoHold::Restore"]
+    D["N 返回探索或 Esc 返回菜单"] --> E["ABTBWorldGameMode::SettleSiegeCargo"]
+    E --> F["ABTBSiegeStage::SaveReturnCargoNow → SaveReturnCargo"]
+    F -->|写入成功| G["切换模式或返回菜单"]
+    F -->|写入失败| H["显示原因并保留当前会话"]
+    H -->|恢复存档后重试| D
+    G -.->|从菜单重新选择同一构型| A
+```
+
 正式攻城通过 HUD 和键盘调用同一 Stage 接口。炮塔从可见目标提交供电请求，在固定步确认达到工作功率后开火。命中后画出光束和火花。驾驶舱失效后先处理回收，再由载具提交断裂，剩余船体作为 Chaos 刚体留在攻城场景。Stage 负责爆炸音效和 10 米光环，效果使用有容量上限的批次。[攻城 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
 ```mermaid

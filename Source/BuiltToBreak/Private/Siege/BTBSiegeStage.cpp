@@ -557,6 +557,11 @@ void ABTBSiegeStage::InitializeSalvage(ABTBVehicle* Defender)
             Binding.LocalOffset = Part.LocalTransform.GetLocation();
             Binding.PowerNodeIndex = PartToNode.FindRef(PartIndex);
             Binding.Hold = MakeUnique<BTB::Salvage::FCargoHold>(Kind, Capacity, true);
+            if (Part.Cargo.IsSet())
+            {
+                // Restoring a saved hold precedes power checks, which only govern new intake.
+                Binding.Hold->Restore(Part.Cargo.GetValue());
+            }
             continue;
         }
 
