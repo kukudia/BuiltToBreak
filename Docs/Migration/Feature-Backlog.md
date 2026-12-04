@@ -12,9 +12,9 @@
   - 实现：固定 Unity Prefab → `export-design-parts.mjs` → 目录 → `FDesignExplosionDefinition` → `FPartPhysics`。爆炸参数归目录，构型存档格式保持不变。
   - 验收：Finch 95 部件与 Cockpit `1000/100/10/0.375` 回读一致；两种主推进器 `500/200`、`4000/1600 N` 实配一致；无字段旧档可加载。
 
-- [~] **C01-2 爆炸概率断边**（运行时已接入；确定性抽样/边界验收待完成）
+- [~] **C01-2 爆炸概率断边**（运行时已接入；候选规则与概率边界自动化通过，完整注入断边集对照待完成）
   - 实现：依赖 C01-1；沿现有 Connector 图断边并交给断裂流程，保留跨间隙等合法连接。
-  - 验收：注入确定的抽样结果时，两端得到相同的断边集、保留根和碎片分组；另核对半径边界及概率 0 / 1，不要求两引擎原生随机数逐次相同。当前 `BTB.Sim.Fracture` 验证普通毁件重组，DX12 Meridian 实战验证舰体毁坏和残骸，不证明随机爆炸断边分布或半径边界；详见 [本轮验收](Results/2026-12-05-flight-combat.md)。
+  - 验收：`BTB.Design.Topology` 对生产共用规则注入样本，验证概率 0 / 1、半径包含边界、半径外不取样、样本等于概率时保留，以及确定性样本选择后双向边移除/组件重分；生产路径仍使用 UE 随机源。Unity 与 UE 对同一批多部件注入样本后的完整断边集/保留根逐项对照及随机分布统计仍待完成，不要求两引擎原生随机数逐次相同；详见 [本轮验收](Results/2026-12-05-flight-combat.md)。
 
 - [~] **C01-3 爆炸冲量**（运行时已接入；生产冲量、速度上限与 1 s 保护已自动化，Unity 手感对照待完成）
   - 实现：重组后重查 PhysicsScene 动态刚体，对复合体求最近盒点；`falloff=1-d/r`，`AddImpulseAtLocation((dir+Up*1.2).normalized*min(force*0.75*falloff,mass*5000 cm/s))`；同载具先开 `FDamageModel::ProtectFromExplosion(now+1s)`。

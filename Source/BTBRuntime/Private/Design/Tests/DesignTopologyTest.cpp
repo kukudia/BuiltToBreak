@@ -2,6 +2,7 @@
 #include "Design/DesignTopology.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Combat/ExplosionSeparation.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 
@@ -66,9 +67,29 @@ bool FBTBDesignTopologyTest::RunTest(const FString& Parameters)
         return false;
     }
     TestEqual(TEXT("Rotated bridge retains both links"), Graph.GetEdgeCount(), 2);
+    FDesignExplosionDefinition Explosion;
+    Explosion.bEnabled = true;
+    Explosion.RadiusCm = 1000.0f;
+    const auto UnexpectedSample = [this]
+    {
+        AddError(TEXT("A deterministic blast outcome consumed a random sample"));
+        return 0.0f;
+    };
+    using BTB::Combat::ShouldSeparatePart;
+    TestFalse(TEXT("Probability zero preserves links"), ShouldSeparatePart(Explosion, 0.0, UnexpectedSample));
+    Explosion.DisconnectProbability = 1.0f;
+    TestTrue(TEXT("Probability one includes the radius boundary"),
+        ShouldSeparatePart(Explosion, FMath::Square(1000.0), UnexpectedSample));
+    TestFalse(TEXT("Probability one cannot cut outside the radius"),
+        ShouldSeparatePart(Explosion, FMath::Square(1000.01), UnexpectedSample));
+    Explosion.DisconnectProbability = 0.375f;
+    TestFalse(TEXT("A sample equal to the probability preserves the links"),
+        ShouldSeparatePart(Explosion, FMath::Square(999.99), [] { return 0.375f; }));
+    TestFalse(TEXT("An out of range part does not consume a sample"),
+        ShouldSeparatePart(Explosion, FMath::Square(1000.01), UnexpectedSample));
     FBlockGraph BlastGraph = Graph;
     TBitArray<> Selected(false, Chain.Parts.Num());
-    Selected[1] = true;
+    Selected[1] = ShouldSeparatePart(Explosion, FMath::Square(1000.0), [] { return 0.374f; });
     BlastGraph.DisconnectParts(Selected);
     TestEqual(TEXT("Blast clears both links of the selected bridge"), BlastGraph.GetEdgeCount(), 0);
     TestEqual(TEXT("All three stable part indices survive separation"), BlastGraph.FindComponents().Num(), 3);

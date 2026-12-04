@@ -13,8 +13,10 @@
 | 归档 EXE `L_Exploration -BTBModeSmoke -dx12` | 包级 DX12 探索/攻城切换通过：探索流送至 Meridian 后返回探索；报告 `passed=true`、结束状态 `Exploring`、探索 Stage 和玩家载具有效，攻城 Stage 和流送关卡已卸载。报告 `Saved/PackagedMode-837265cbad8649ebba307792ada53047.json`，日志 `Saved/Logs/PackagedMode-837265cbad8649ebba307792ada53047.log`。 |
 | `BTB.Sim.Fracture` | 自动化通过：正式驾驶舱爆炸链对相对位置刚体施加非零冲量，速度保持在 5000 cm/s 上限内；0.5 s 内碰撞伤害被 ExplosionProtection 阻断，1.1 s 后恢复。 |
 | `BTB.Editor.WorldEntry` | 自动化通过：从正式探索 Stage 触发驾驶舱致命命中和 `ReleaseDestroyedHull()`，确认爆点内实体地形格被 `ABTBWorldStage::DamageTerrainSphere` 移除。 |
+| `BTB.Design.Topology` | 新增生产共用爆炸候选规则的确定性注入测试：概率 0 不取样且不切边；概率 1 包含半径边界但不作用半径外；样本等于概率时不切；确定样本选择应用到连接图后双向边被移除且稳定索引的组件正确分开。 |
+| 最新 Win64 包 DX12 复测 | C++ 断边判定改动后重建 Cook/Stage/Pak 成功。新包再次通过 Meridian LiveCombat（42 命中、2 驾驶舱爆炸、2 敌舰击毁、1 返航结算）和 `BTBTrialSmoke`；日志 `Saved/Logs/Separation-Meridian.log`、`Saved/Logs/Separation-Trial.log`。 |
 
-本轮验证了固定步悬浮/升降、真实武器射线和实际命中点、断裂后刚体重建、生产驾驶舱爆炸冲量与碰撞保护、正式探索地形球形破坏、DX12 试炼结果流、Meridian 炮火/驾驶舱爆炸/返航，以及打包版 DX12 试炼。C01-2 的确定性概率抽样、半径边界和概率 0/1 仍未完成；C01-3 的碎片角速度与 Unity 手感对照仍需人工/跨引擎验证；C01-4 的建筑支撑刷新依赖 W01，尚未验收。键鼠真实手感、旋转大部件边缘命中及 Unity 运行时数值对照仍需人工验证。
+本轮验证了固定步悬浮/升降自动化、武器射线实际命中、断裂后刚体运动继承、生产驾驶舱爆炸冲量与保护窗口、探索地形破坏、DX12 试炼和包级 Meridian 实战。C01-2 已覆盖共用候选规则的确定性阈值和半径边界，但完整多部件注入断边集与 Unity 对照、随机分布统计仍未完成；C01-3 的角速度继承由自动化验证，Unity 数值/实机碎片旋转对照仍待；C01-4 的建筑支撑刷新依赖 W01。真实键鼠操控手感和旋转大部件边缘命中仍需人工验证。
 
 ## 地图资源核对
 

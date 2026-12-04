@@ -4,6 +4,7 @@
 #include "Design/DesignTopology.h"
 #include "Camera/CameraComponent.h"
 #include "BTBAudioSubsystem.h"
+#include "Combat/ExplosionSeparation.h"
 #include "Engine/GameInstance.h"
 #include "Components/LineBatchComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -852,9 +853,9 @@ bool ABTBVehicle::FractureDestroyedParts()
         {
             const int32 Index = Part.GetIndex();
             if (!Disconnected[Index] && !Damage.IsDestroyed(Index) && !Graph.GetNeighbors(Index).IsEmpty() &&
-                FVector::DistSquared(Origin, Design.Parts[Index].LocalTransform.GetLocation()) <=
-                    FMath::Square(Explosion.RadiusCm) &&
-                (Explosion.DisconnectProbability >= 1.0f || FMath::FRand() < Explosion.DisconnectProbability))
+                BTB::Combat::ShouldSeparatePart(Explosion,
+                    FVector::DistSquared(Origin, Design.Parts[Index].LocalTransform.GetLocation()),
+                    [] { return FMath::FRand(); }))
             {
                 Disconnected[Index] = true;
                 bDisconnected = true;
