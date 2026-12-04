@@ -205,6 +205,46 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("Both hits commit without resurrecting earlier debris"), PublishedParts, 92);
     TestFalse(TEXT("No second commit is pending"), Vehicle->FractureDestroyedParts());
+
+    // Drive the authored cockpit explosion through the production path. A second Finch sits inside the
+    // authored 10 m blast radius so the test observes both Chaos impulse and collision protection.
+    ABTBVehicle* BlastTarget = World->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(),
+        FVector(600, 0, 3000), FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("Blast target spawns"), BlastTarget))
+    {
+        return false;
+    }
+    BlastTarget->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    BlastTarget->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
+    if (!TestTrue(TEXT("Blast target initializes"), BlastTarget->InitializeVehicle(Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    BlastTarget->SetActorLocation(Vehicle->GetCockpitLocation() + FVector(500.0, 0.0, 0.0), false,
+        nullptr, ETeleportType::TeleportPhysics);
+    BlastTarget->GetHull()->SetPhysicsLinearVelocity(FVector::ZeroVector);
+    BlastTarget->GetHull()->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector, false);
+    const FVector TargetVelocityBefore = BlastTarget->GetHull()->GetPhysicsLinearVelocity();
+    const FVector CockpitHit = Vehicle->GetCockpitLocation();
+    TestTrue(TEXT("The production weapon path destroys the source cockpit"),
+        Vehicle->ApplyWeaponHit(CockpitHit, 1000000.0f, 0.0));
+    TestTrue(TEXT("The source cockpit has an enabled authored explosion"),
+        Vehicle->IsCockpitDestroyed() &&
+        Vehicle->GetAssembly().Parts[Vehicle->GetAssembly().CockpitPartIndex].Explosion.bEnabled);
+    Vehicle->ReleaseDestroyedHull();
+    World->Tick(LEVELTICK_All, 1.0f / 60.0f);
+    const FVector TargetVelocityAfter = BlastTarget->GetHull()->GetPhysicsLinearVelocity();
+    TestTrue(TEXT("Cockpit destruction emits its authored blast impulse"),
+        (TargetVelocityAfter - TargetVelocityBefore).Size() > 0.1f);
+    TestTrue(TEXT("Explosion impulse respects the authored 50 m/s speed-change cap"),
+        TargetVelocityAfter.Size() <= 5000.0f + 1.0f);
+
+    const int32 ProtectedPart = BlastTarget->GetHull()->GetActivePartIndices()[0];
+    TestFalse(TEXT("Explosion protection blocks collision damage during its one second window"),
+        BlastTarget->GetDamageModel().ApplyCollisionEnergy(ProtectedPart, 500.0f, 210.0f, 1.0f, 0.5));
+    TestTrue(TEXT("Collision damage resumes after explosion protection expires"),
+        BlastTarget->GetDamageModel().ApplyCollisionEnergy(ProtectedPart, 500.0f, 210.0f, 1.0f, 1.1));
     return true;
 }
 #endif

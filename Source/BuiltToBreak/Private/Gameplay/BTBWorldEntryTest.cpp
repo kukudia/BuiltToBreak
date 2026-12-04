@@ -423,7 +423,38 @@ bool FCheckBTBExplorationCockpitBurst::Update()
     {
         return true;
     }
+    ABTBWorldStage* Stage = Mode->GetStage();
+    if (!Test->TestNotNull(TEXT("The explosion has its production exploration stage"), Stage))
+    {
+        return true;
+    }
+    // The authored spawn is 600 cm above the surface; lower the fixture so its blast reaches terrain.
+    Vehicle->SetActorLocation(Stage->GetSpawnPositionCm() - FVector(0.0, 0.0, 400.0), false,
+        nullptr, ETeleportType::TeleportPhysics);
     const FVector Cockpit = Vehicle->GetCockpitLocation();
+    const double CellSize = Stage->GetSettings().CellSizeCm;
+    const double Radius = Vehicle->GetAssembly().Parts[Vehicle->GetAssembly().CockpitPartIndex].Explosion.RadiusCm;
+    TArray<FIntVector> SolidCellsInBlast;
+    const FIntVector Min(FMath::FloorToInt((Cockpit.X - Radius) / CellSize),
+        FMath::FloorToInt((Cockpit.Y - Radius) / CellSize), FMath::FloorToInt((Cockpit.Z - Radius) / CellSize));
+    const FIntVector Max(FMath::FloorToInt((Cockpit.X + Radius) / CellSize),
+        FMath::FloorToInt((Cockpit.Y + Radius) / CellSize), FMath::FloorToInt((Cockpit.Z + Radius) / CellSize));
+    for (int32 Z = Min.Z; Z <= Max.Z; ++Z)
+    {
+        for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
+        {
+            for (int32 X = Min.X; X <= Max.X; ++X)
+            {
+                const FIntVector Cell(X, Y, Z);
+                const FVector Center = (FVector(Cell) + FVector(0.5)) * CellSize;
+                if (FVector::DistSquared(Center, Cockpit) <= FMath::Square(Radius) &&
+                    Stage->GetCellAt(Center) != static_cast<uint8>(BTB::World::EVoxelMaterial::Air))
+                {
+                    SolidCellsInBlast.Add(Cell);
+                }
+            }
+        }
+    }
     const int32 Before = Lines->BatchedLines.Num();
     Vehicle->ApplyWeaponHit(Cockpit, 1.0e6f, World->GetTimeSeconds());
     const int32 After = Lines->BatchedLines.Num();
@@ -435,6 +466,15 @@ bool FCheckBTBExplorationCockpitBurst::Update()
             FMath::IsNearlyEqual(FVector::Dist(Lines->BatchedLines[Before].Start, Cockpit), 1000.0, 0.1) &&
             Lines->BatchedLines[Before].RemainingLifeTime > 0.0f);
     }
+    Vehicle->ReleaseDestroyedHull();
+    int32 RemovedTerrainCells = 0;
+    for (const FIntVector& Cell : SolidCellsInBlast)
+    {
+        const FVector Center = (FVector(Cell) + FVector(0.5)) * CellSize;
+        RemovedTerrainCells += Stage->GetCellAt(Center) == static_cast<uint8>(BTB::World::EVoxelMaterial::Air) ? 1 : 0;
+    }
+    Test->TestTrue(TEXT("The production cockpit explosion damages terrain through the active world stage"),
+        RemovedTerrainCells > 0);
     Vehicle->ApplyWeaponHit(Cockpit, 1.0f, World->GetTimeSeconds());
     Test->TestEqual(TEXT("Repeated damage does not replay the cockpit effect"), Lines->BatchedLines.Num(), After);
     return true;
