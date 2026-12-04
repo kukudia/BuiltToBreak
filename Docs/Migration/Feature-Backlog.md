@@ -188,9 +188,8 @@
   - 实现：若确认启用，`FDamageModel::ApplyRadialDamage(center, parts, radius, base, falloff)`，可选 `LineTrace` 遮挡；默认关闭，保持正式爆炸不扣邻近耐久。
   - 验收：记录产品决定；启用时半径/衰减/遮挡单独测试。
 
-- [~] **T01-4 事件结束清理**（部分；UE 只清龙卷）
-  - 实现：`FWeatherDirector::Finish` 返回结束事件；`ABTBWorldGameMode`/`ABTBSiegeStage` 清空 `Meteors` 数组；下一波从干净状态开始。
-  - 验收：事件结束流星/龙卷立即消失。
+- [x] **T01-4 探索天气结束清理**（UE 已验收。[运行证据](Results/2026-12-05-weather-cleanup.md)）
+  - 自然结束或退出探索时即时回收流星和龙卷。攻城天气沿 T01-1 接入。
 
 - [x] **T01-5 探索预警与 ACTIVE 横幅**（UE 已验收；[运行证据](Results/2026-12-05-weather-banner.md)）
   - 实现：复用探索正式 HUD 和已有天气三态；独立显示 `METEOR SHOWER` / `TORNADO` 的倒计时或 `ACTIVE`，不覆盖操作反馈。
@@ -334,7 +333,7 @@ Unity 的 `WeatherEventDirector` 同时存在于 `Exploration` 与 `SiegeGamepla
 | T01-1 攻城波次天气与闸门 | 缺实现 | `SiegeGameplayStage.cs:276-288,381-392`；`SiegeMatch.cs:162-169` | `BTBSiegeStage.cpp` 与 `BTBSiegeGameMode.cpp` 无天气引用；`SetWaveObjectivePending` 只有核心/测试调用，正式波次从不置位 | 每波 15 s 预警、事件开始/ACTIVE/结束；天气未结束时敌舰清空也停在 Battle，结束后才 Returning |
 | T01-2 流星重力、命中与残留 | 部分 | `WeatherEventDirector.cs:118-147`；`Meteor.cs:26-68`；`WeatherEventAuthoring.cs:76-80` | `BTBMeteor.cpp:36-52` 未关闭重力，命中 0.1 s 销毁；无拖尾/灯光/撞击 VFX/镜头震动/5 s 残留 | 1.7 s 跨越、50 m/s 下落、无重力；命中表现和 5 s 物理残留与源一致 |
 | T01-3 龙卷路径、范围与力 | 部分 | `WeatherTornado.cs:10-24,31-91` | `BTBTornado.h:24-32` 半径 40 m；`BTBTornado.cpp:39-73` 静止在焦点上方、只作用于玩家 Hull、无向内拉力/高度判定；`AddForce(..., true)` 把 650000/260000 cm/s² 当加速度，约 6500/2600 m/s²，对比源 18/24/11，疑似量级错误 | 45 m/70 m 内所有非 kinematic 刚体；起点焦点后方 72 m、5 m/s 扫过；切向/向内/向上加速度与源同量级 |
-| T01-4 事件结束清理 | 部分 | `WeatherEventDirector.cs:174-198` | `BTBWorldGameMode.cpp:355-370` 只销毁龙卷，流星继续落直到 7 s 寿命 | 事件结束立即清空流星与龙卷，下一波从干净状态开始 |
+| T01-4 探索天气结束清理 | UE 已验收 | `WeatherEventDirector.cs:174-198` | `ProcessWeatherFrame` 和 `ReleaseExplorationWorld` 共用 `ReleaseWeatherActors`。攻城由 T01-1 接入 | [结束当帧与切攻城清理证据](Results/2026-12-05-weather-cleanup.md) |
 | T01-5 探索预警与 ACTIVE 横幅 | UE 已验收 | `WeatherEventDirector.cs:154-181`；探索场景引用 `Weather Events.prefab` | `ProcessWeatherFrame` 根据已有三态更新横幅；正式 Canvas HUD 将天气与操作反馈分行。攻城由 T01-1 接入 | [DX12 运行与正式入口证据](Results/2026-12-05-weather-banner.md) |
 | T01-6 种子与配置资产化 | 部分 / 范围另议 | 探索用 `SessionSeed` 与 `System.Random`；Prefab 可调 | 当前 Stage 默认 `Seed=14721`（可在关卡覆盖），用 `FRandomStream`；参数在 `WeatherDirector.h:16-32` 编译期常量，仅冒烟覆写 | 记录“同种子不同序列”的差异或对齐随机流；正式参数可从资产/配置调整 |
 

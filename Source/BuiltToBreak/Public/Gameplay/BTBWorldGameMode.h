@@ -61,6 +61,7 @@ private:
     void RunM9Smoke();
     void TickWeather(double NowSeconds);
     void ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& Frame);
+    void ReleaseWeatherActors();
     int32 GetMeteorCount() const;
     void FinishSmoke(bool bPassed, const FString& Error);
     void TeleportPlayer(const FVector& Location);

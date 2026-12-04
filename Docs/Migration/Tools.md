@@ -185,11 +185,11 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 ./Tools/Migration/run-p3-weather.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render
 ```
 
-脚本以 `L_Exploration` 启动 `-BTBWeatherSmoke`。场景强制一轮流星（1 s 预警、2 s 事件、0.1 s 间隔、0.8 s 寿命），确认生成、同屏峰值与清理；随后强制一轮龙卷，确认漏斗生成、风力生效和事件结束销毁。`-Render` 在龙卷生成时保存 DX12 1280×720 截图。
+脚本以 `L_Exploration` 启动 `-BTBWeatherSmoke`。场景先强制 1 s 预警、2 s 流星雨。夹具在高空发射寿命 10 s 的流星，断言事件结束当帧有存活流星并已被销毁。随后强制龙卷，核对生成和自然结束销毁。`-Render` 在龙卷生成时保存 DX12 1280×720 截图。
 
 报告默认写入 `Saved/BTBWeather/weather-smoke-*.json`，可用 `-WeatherReport=` 覆盖；日志在 `Saved/Logs/P3Weather-*.log`。关键字段：`meteorSpawned`、`meteorPeak`、`tornadoSpawned`、`warningObserved`、`weatherActive`。判定依据为退出码 0、`passed=true` 和日志 `BTBWorldSmoke: PASS`。
 
-实测：8 颗流星、峰值 4、龙卷生成、1 s 预警被观察、结束时 `weatherActive=false`，耗时 6.30 s。限制：陨石无伤害，龙卷只有简化风力与灰盒外观，未做 Unity 运行时对照。
+模式夹具 `./Tools/Migration/run-p3-mode.ps1 -Engine <Engine目录>` 会在探索生成一场龙卷，再经正式 `EnterSiege` 切换并验证龙卷与调度同时清理。结果见 [T01-4 验收](Results/2026-12-05-weather-cleanup.md)。
 
 ## P3 断裂突发
 
