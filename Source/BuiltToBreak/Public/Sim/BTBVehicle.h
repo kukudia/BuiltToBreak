@@ -143,6 +143,7 @@ private:
     bool BuildAssemblies(const FString& DesignPath, const FString& CatalogPath, FString& OutError);
     bool RegisterSimulationUnit(FString& OutError, bool bAllowNoHover = false);
     void SubmitSimulationInput();
+    float GetHullMassKg() const;
     void StepPropulsion();
     void ApplyThrusterForce(const FVector& WorldForce, const FVector& LocalPositionCm);
     void RebuildVisuals(TConstArrayView<int32> PartIndices);

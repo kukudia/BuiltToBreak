@@ -160,7 +160,7 @@ void ABTBBuildGameMode::EnsureEnvironment()
             FRotator(-48.0f, -35.0f, 0.0f)))
         {
             SpawnedLighting.Add(Sun);
-            if (UDirectionalLightComponent* Light = Sun->GetComponent())
+            if (UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
             {
                 Light->SetMobility(EComponentMobility::Movable);
                 Light->SetIntensity(3.0f);

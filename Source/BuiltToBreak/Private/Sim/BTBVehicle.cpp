@@ -231,7 +231,7 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
         }
         const BTB::Design::FDesignHoverDefinition& Hover = Controller->Hover.GetValue();
         // Unity scales height gain with the mass left on the current rigid body.
-        Settings.HeightP = SourceHeightPPerKilogram * Hull->GetMass();
+        Settings.HeightP = SourceHeightPPerKilogram * GetHullMassKg();
         Settings.HeightI = Hover.HeightI;
         Settings.HeightD = Hover.HeightD;
         Settings.HeightToleranceCm = Hover.ToleranceCm;
@@ -552,7 +552,7 @@ bool ABTBVehicle::RecordContact(const FVector& WorldPoint, const FVector& OtherV
     Event.bBodySimulating = Hull->IsSimulatingPhysics();
     Event.bOtherStatic = bOtherStatic;
     Event.TimeSeconds = GetWorld()->GetTimeSeconds();
-    Event.BodyMassKg = Hull->GetMass();
+    Event.BodyMassKg = GetHullMassKg();
     Event.OtherMassKg = OtherMassKg;
     Event.RelativeVelocityCmPerSec = Hull->GetPhysicsLinearVelocity() - OtherVelocityCmPerSec;
     Event.bIsPlayerUnit = bIsPlayerVehicle;
@@ -825,6 +825,12 @@ void ABTBVehicle::SetCameraOrbit(float YawDegrees, float PitchDegrees, float Dis
     CameraBoom->SetWorldRotation(FRotator(PitchDegrees, YawDegrees, 0.0f));
 }
 
+float ABTBVehicle::GetHullMassKg() const
+{
+    // An inactive hull keeps its assembled mass but cannot answer a Chaos mass query.
+    return Hull->IsSimulatingPhysics() ? Hull->GetMass() : Body.MassKg;
+}
+
 void ABTBVehicle::SubmitSimulationInput()
 {
     UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
@@ -836,7 +842,7 @@ void ABTBVehicle::SubmitSimulationInput()
     BTB::Sim::FUnitInput Input;
     Input.bHoverRequested = bHoverRequested;
     Input.HeightErrorCm = TargetHeightCm - static_cast<float>(Location.Z);
-    Input.MassKg = Hull->GetMass();
+    Input.MassKg = GetHullMassKg();
     Input.GravityMagnitudeCmPerSecSquared = FMath::Abs(GetWorld()->GetGravityZ());
     Input.LocalCenterOfMassCm = Hull->GetComponentTransform().InverseTransformPosition(Hull->GetCenterOfMass());
     Input.WorldRotation = Hull->GetComponentQuat();
@@ -870,7 +876,7 @@ void ABTBVehicle::StepPropulsion()
         1.0f / 60.0f, Hull->GetLinearDamping(),
         [&Sources, this](const FVector& Direction)
         {
-            return BTB::Flight::FThrustModel::AvailableAcceleration(Sources, Direction, Hull->GetMass());
+            return BTB::Flight::FThrustModel::AvailableAcceleration(Sources, Direction, GetHullMassKg());
         });
 
     if (PropulsionCommand.Throttle <= 0.0f || PropulsionCommand.Direction.IsNearlyZero())
