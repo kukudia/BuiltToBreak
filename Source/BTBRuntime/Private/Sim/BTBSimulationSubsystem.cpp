@@ -13,7 +13,7 @@ using namespace BTB::Flight;
 
 namespace
 {
-constexpr double FixedSeconds = 1.0 / 60.0;
+constexpr double FixedSeconds = UBTBSimulationSubsystem::FixedStepSeconds;
 constexpr int32 MaxStepsPerFrame = 2;
 constexpr int32 WakeAuditFrames = 10;
 

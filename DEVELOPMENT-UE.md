@@ -72,6 +72,21 @@ flowchart LR
     E --> F["FBuildWorkshop::SwitchTarget"]
 ```
 
+## 操控、战斗与伤害迁移
+
+探索和飞行试炼沿用同一 `FInputFrame` 语义：Q 升、E 降，目标高度按已完成的仿真时间以 10 m/s 变化，松键锁定当前高度。Meridian 守卫在可见目标中选择最近命中点，供电确认后扣耐久；武器与碰撞使用相同的旋转部件盒归属。
+
+```mermaid
+flowchart LR
+    A["PlayerTick → ApplyInputFrame"] --> B["ABTBVehicle::Tick → SubmitSimulationInput"]
+    C["ABTBSiegeStage::UpdateDefenderAI"] --> D["ABTBVehicle::ApplyWeaponHit"]
+    E["HandleHullHit → RecordContact"] --> F["ResolvePartAtWorldLocation"]
+    D --> F
+    F --> G["FDamageModel → FractureDestroyedParts"]
+```
+
+[载具入口](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp) · [守卫战斗](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [本轮验收](Docs/Migration/Results/2026-12-05-flight-combat.md)
+
 ## P3 Meridian 攻城
 
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。

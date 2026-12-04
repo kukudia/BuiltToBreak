@@ -158,7 +158,6 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
         Hull = nullptr;
         return false;
     }
-    LastSimulationStep = 0;
     bInitialized = true;
     return true;
 }
@@ -321,6 +320,7 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
         OutError = TEXT("The simulation subsystem rejected the vehicle registration");
         return false;
     }
+    LastSimulationStep = Sim->GetStepCount();
     return true;
 }
 
@@ -388,25 +388,8 @@ bool ABTBVehicle::ApplyWeaponHit(const FVector& WorldHit, float DamageAmount, do
         return false;
     }
 
-    int32 ClosestPart = INDEX_NONE;
-    double ClosestDistanceSquared = TNumericLimits<double>::Max();
-    const FTransform HullTransform = Hull->GetComponentTransform();
-    for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
-    {
-        if (!IsPartAlive(Part.PartIndex) || Damage.IsDestroyed(Part.PartIndex))
-        {
-            continue;
-        }
-        const FVector PartCenter = HullTransform.TransformPosition(Part.Box.CenterCm);
-        const double DistanceSquared = FVector::DistSquared(WorldHit, PartCenter);
-        if (DistanceSquared < ClosestDistanceSquared)
-        {
-            ClosestDistanceSquared = DistanceSquared;
-            ClosestPart = Part.PartIndex;
-        }
-    }
-
-    const bool bApplied = Damage.ApplyDamage(ClosestPart, DamageAmount, TimeSeconds);
+    const int32 PartIndex = ResolvePartAtWorldLocation(WorldHit);
+    const bool bApplied = Damage.ApplyDamage(PartIndex, DamageAmount, TimeSeconds);
     // A mode may remove the actor immediately after a weapon hit, before its next tick.
     EmitCockpitBurstIfDestroyed();
     return bApplied;
@@ -576,18 +559,25 @@ int32 ABTBVehicle::ResolvePartAtWorldLocation(const FVector& WorldLocation) cons
 {
     int32 ClosestPart = INDEX_NONE;
     double ClosestDistanceSquared = TNumericLimits<double>::Max();
-    const FTransform HullTransform = Hull->GetComponentTransform();
+    double ClosestCenterSquared = TNumericLimits<double>::Max();
+    const FVector LocalHit = Hull->GetComponentTransform().InverseTransformPosition(WorldLocation);
     for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
     {
-        if (!IsPartAlive(Part.PartIndex))
+        if (!IsPartAlive(Part.PartIndex) || Damage.IsDestroyed(Part.PartIndex))
         {
             continue;
         }
-        const FVector PartCenter = HullTransform.TransformPosition(Part.Box.CenterCm);
-        const double DistanceSquared = FVector::DistSquared(WorldLocation, PartCenter);
-        if (DistanceSquared < ClosestDistanceSquared)
+        // The hit is on a compound hull. A large box surface can be closer to a neighboring
+        // part's center than to its own center, so only use centers to break overlapping ties.
+        const FVector Offset = Part.Box.Rotation.UnrotateVector(LocalHit - Part.Box.CenterCm);
+        const FVector HalfSize = Part.Box.SizeCm * 0.5;
+        const double DistanceSquared = FBox(-HalfSize, HalfSize).ComputeSquaredDistanceToPoint(Offset);
+        const double CenterSquared = Offset.SizeSquared();
+        if (DistanceSquared < ClosestDistanceSquared ||
+            (DistanceSquared == ClosestDistanceSquared && CenterSquared < ClosestCenterSquared))
         {
             ClosestDistanceSquared = DistanceSquared;
+            ClosestCenterSquared = CenterSquared;
             ClosestPart = Part.PartIndex;
         }
     }
@@ -1040,28 +1030,31 @@ void ABTBVehicle::Tick(float DeltaSeconds)
     {
         return;
     }
-    SubmitSimulationInput();
     UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
     if (!Sim)
     {
         return;
     }
-    // One propulsion evaluation per fixed step keeps acceleration independent of frame rate.
     const uint64 Steps = Sim->GetStepCount();
-    if (Steps != LastSimulationStep)
+    if (Steps > LastSimulationStep)
     {
+        const uint64 ElapsedSteps = Steps - LastSimulationStep;
         LastSimulationStep = Steps;
-        // Q/E run on the fixed step in the source, so a frame with two steps adjusts twice.
+        // Unity changes the target by 20 cm every 0.02 s. Keep the same rate at UE's step size.
         const bool bLiftHeld = bLiftUp || bLiftDown;
         if (bLiftHeld)
         {
-            AdjustTargetHeightCm(bLiftUp ? 20.0f : -20.0f);
+            constexpr float LiftRateCmPerSec = 1000.0f;
+            const float TravelCm = LiftRateCmPerSec * UBTBSimulationSubsystem::FixedStepSeconds * ElapsedSteps;
+            AdjustTargetHeightCm(bLiftUp ? TravelCm : -TravelCm);
         }
         else if (bLiftWasHeld)
         {
             TargetHeightCm = Hull->GetComponentLocation().Z;
         }
         bLiftWasHeld = bLiftHeld;
+        // Chaos consumes a force over the frame, so evaluate propulsion once even after catch-up.
         StepPropulsion();
     }
+    SubmitSimulationInput();
 }

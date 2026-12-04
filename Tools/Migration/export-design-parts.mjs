@@ -161,6 +161,14 @@ for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
     headingResponse: number(hover[0].body, ['headingResponse']),
   };
 
+  const explosion = {
+    enabled: number(block.body, ['canExplode']) === 1,
+    impulseNs: number(block.body, ['explosionForce']),
+    terrainEnergy: number(block.body, ['explosionDamage']),
+    radiusCm: metersToCm(number(block.body, ['explosionRadius'])),
+    disconnectProbability: number(block.body, ['explosionDisconnectProbability']),
+  };
+
   // Rebuild the row so generated keys keep one reviewable order.
   catalog.parts[partIndex] = {
     partId: part.partId,
@@ -171,6 +179,7 @@ for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
     massKg,
     durability: number(durability[0].body, ['maxDurability']),
     collision,
+    explosion,
     ...(thrust ? { thrust } : {}),
     ...(hoverDefinition ? { hover: hoverDefinition } : {}),
     ...(powerDefinition ? { power: powerDefinition } : {}),
@@ -183,7 +192,7 @@ const inline = (text, name) => text.replace(inlineObject(name), (match, body) =>
   `"${name}": {` + body.split('\n').map(line => line.trim()).filter(Boolean).join(' ') + '}');
 let result = JSON.stringify(catalog, null, 2).replace(/\[\n\s+(-?[\d.]+),\n\s+(-?[\d.]+),\n\s+(-?[\d.]+)\n\s+\]/g, '[$1, $2, $3]')
   .replace(/\{\n\s+"positionCm": (\[[^\]]+\]),\n\s+"normal": (\[[^\]]+\])\n\s+\}/g, '{"positionCm": $1, "normal": $2}');
-for (const name of ['power', 'collision', 'thrust', 'hover']) {
+for (const name of ['power', 'collision', 'thrust', 'hover', 'explosion']) {
   result = inline(result, name);
 }
 result += '\n';

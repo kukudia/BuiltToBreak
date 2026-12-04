@@ -76,6 +76,16 @@ struct FDesignHoverDefinition
     float HeadingResponse = 5.0f;
 };
 
+// Authored Block explosion; an older catalog without the record leaves it disabled.
+struct FDesignExplosionDefinition
+{
+    bool bEnabled = false;
+    float ImpulseNs = 0.0f;
+    float TerrainEnergy = 0.0f;
+    float RadiusCm = 0.0f;
+    float DisconnectProbability = 0.0f;
+};
+
 struct FDesignPartDefinition
 {
     FString Id;
@@ -89,6 +99,7 @@ struct FDesignPartDefinition
     // Grid footprint in UE axes, used by the build session to snap and validate placements.
     FIntVector GridSizeCells = FIntVector(1, 1, 1);
     FDesignCollisionDefinition Collision;
+    FDesignExplosionDefinition Explosion;
     TOptional<FDesignConnectionDefinition> Connection;
     TOptional<Power::FPowerPartDefinition> Power;
     TOptional<FDesignThrustDefinition> Thrust;

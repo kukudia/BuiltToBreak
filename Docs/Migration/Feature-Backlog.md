@@ -8,8 +8,8 @@
 
 ## 前置依赖
 
-- [ ] **C01-1 爆炸字段与 `canExplode`**（缺实现；Unity `Block.cs:30-36`，UE `DesignParts.json` 无字段）
-  - 实现：`FDesignPartDefinition` 增 `FExplosionDefinition`（`canExplode`、`force`、`damage`、`radius`、`disconnectProbability`）；`DesignStore.cpp` 解析/写出；`FPartPhysics` 复制；`Tools/Migration/export-design-parts.mjs` 从 Prefab/Blocks.csv 导出；旧档缺字段按 Prefab 默认值。
+- [x] **C01-1 爆炸字段与 `canExplode`**（18 种已收录部件的源字段已导出并回读；旧目录缺字段时禁用）
+  - 实现：固定 Unity Prefab → `export-design-parts.mjs` → 目录 → `FDesignExplosionDefinition` → `FPartPhysics`。爆炸参数归目录，构型存档格式保持不变。
   - 验收：Finch 95 部件与 Cockpit `1000/100/10/0.375` 回读一致；无字段旧档可加载。
 
 - [ ] **C01-2 爆炸概率断边**（缺实现；区别于已支持的部件毁坏断裂）
@@ -309,7 +309,7 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
-| C01-1 爆炸四字段与 `canExplode` | 缺实现 | `Block.cs:30-36`；Cockpit/CargoHold/推进器/炮塔/发电机 Prefab 实配 | `Config/DesignParts.json` 部件行无这些字段；`DesignStore.h:86-91` 与 `ShipAssembly.h:18-28` 的结构体也没有；UE 无法知道哪个部件会爆 | 目录可导出/回读 `canExplode`、`explosionForce`、`explosionDamage`、`explosionRadius`、`explosionDisconnectProbability`；Finch 95 部件与 Cockpit 样本逐值一致 |
+| C01-1 爆炸四字段与 `canExplode` | 目录与装配回读完成 | `Block.cs:30-36`；Cockpit/CargoHold/推进器/炮塔/发电机 Prefab 实配 | `Config/DesignParts.json` 已导出爆炸记录，`FShipBody::Build` 将其复制给部件，断边和冲量见 C01-2/3 | 目录可导出/回读 `canExplode`、`explosionForce`、`explosionDamage`、`explosionRadius`、`explosionDisconnectProbability`；Finch 95 部件与 Cockpit 样本逐值一致 |
 | C01-2 半径概率断边 | 缺实现 | `ExplosionPropagation.cs:26-84` | `BTBVehicle.cpp:820-877` 只按“已毁部件”重算断裂，没有按半径抽断连接；`DamageModel` 也不持有连接图 | 给定同一抽样结果时，两端得到相同断边集、保留根和碎片分组；断边不扣耐久 |
 | C01-3 冲量与碰撞免伤 | 缺实现 | `ExplosionPropagation.cs:86-180`；`Build.unity:33893-33896` | 全源码无 `AddImpulse`/径向冲量；碎片只继承质心线速度与角速度（`BTBVehicle.cpp:879-906`；`BTBFragment.cpp:57-59`）；`ProtectFromExplosion` 仅测试可达 | 碎片线速度、角速度和最近点偏心与 Unity 同量级；单次 Δv 上限与 1 s 免伤生效 |
 | C01-4 地形球形破坏 | 缺实现 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | `BTBWorldStage.cpp:382-431` 的 `EditTerrainAt` 只服务 Z/X 建造输入，没有球形累积伤害、材料硬度或支撑通知 | 同半径/能量产生相同体素坑；土/岩/金属阈值与结构支撑刷新一致 |

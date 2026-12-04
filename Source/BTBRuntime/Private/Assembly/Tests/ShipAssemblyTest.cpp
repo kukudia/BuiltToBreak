@@ -133,6 +133,12 @@ bool FBTBShipAssemblyTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Finch center of mass matches the exported prefab masses"),
         Body.CenterOfMassCm.Equals(FVector(1.858, 0.0, -141.064), 0.01));
     TestEqual(TEXT("Finch cockpit is instance 45"), Body.CockpitPartIndex, 45);
+    const auto& CockpitExplosion = Body.Parts[45].Explosion;
+    TestTrue(TEXT("The assembled cockpit keeps its authored explosion"), CockpitExplosion.bEnabled);
+    TestEqual(TEXT("Cockpit impulse in N s"), CockpitExplosion.ImpulseNs, 1000.0f);
+    TestEqual(TEXT("Cockpit terrain energy"), CockpitExplosion.TerrainEnergy, 100.0f);
+    TestEqual(TEXT("Cockpit blast radius in cm"), CockpitExplosion.RadiusCm, 1000.0f);
+    TestEqual(TEXT("Cockpit disconnection chance"), CockpitExplosion.DisconnectProbability, 0.375f);
     TestTrue(TEXT("Finch cockpit part is flagged"), Body.Parts[45].bCockpit);
     TestEqual(TEXT("Finch hover controller is instance 60"), Body.HoverControllerPartIndex, 60);
     TestEqual(TEXT("Finch publishes 38 power nodes"), Body.PowerNodeCount, 38);

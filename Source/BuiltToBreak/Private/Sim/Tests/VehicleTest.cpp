@@ -156,19 +156,23 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     Vehicle->GetDamageModel().CollectDestroyed(Destroyed);
     TestEqual(TEXT("Direct damage destroys one part"), Destroyed.Num(), 1);
 
-    // Q/E equivalent: 20 cm per fixed step while held, and releasing snaps to the current height.
+    // Three completed steps, including two during one game frame, still give 0.05 s of lift.
     Vehicle->SetHoverRequested(true);
     AdvanceFrame();
+    Vehicle->Tick(1.0f / 60.0f);
     const float TargetBeforeLift = Vehicle->GetTargetHeightCm();
+    const uint64 StepsBeforeLift = Sim->GetStepCount();
     Vehicle->SetLiftHeld(true, false);
-    for (int32 Frame = 0; Frame < 3; ++Frame)
-    {
-        AdvanceFrame();
-    }
-    TestTrue(TEXT("Holding lift marks the command as held"), Vehicle->IsLiftHeld());
-    TestEqual(TEXT("Lift adds 20 cm per fixed step"), Vehicle->GetTargetHeightCm(), TargetBeforeLift + 60.0f, 0.01f);
-    Vehicle->SetLiftHeld(false, false);
+    World->Tick(LEVELTICK_All, 2.0f / 60.0f);
     AdvanceFrame();
+    Vehicle->Tick(1.0f / 60.0f);
+    TestEqual(TEXT("The fixture completed three fixed steps"), Sim->GetStepCount() - StepsBeforeLift, uint64(3));
+    TestTrue(TEXT("Holding lift marks the command as held"), Vehicle->IsLiftHeld());
+    TestEqual(TEXT("Lift preserves the source rate through a catch-up frame"),
+        Vehicle->GetTargetHeightCm(), TargetBeforeLift + 50.0f, 0.01f);
+    Vehicle->SetLiftHeld(false, false);
+    World->Tick(LEVELTICK_All, 1.0f / 60.0f);
+    Vehicle->Tick(1.0f / 60.0f);
     TestFalse(TEXT("Releasing lift clears the command"), Vehicle->IsLiftHeld());
     TestTrue(TEXT("Releasing lift snaps the target to the current height"),
         FMath::IsNearlyEqual(Vehicle->GetTargetHeightCm(), Vehicle->GetHull()->GetComponentLocation().Z, 0.5f));

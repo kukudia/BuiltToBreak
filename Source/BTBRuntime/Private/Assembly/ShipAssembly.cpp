@@ -207,6 +207,7 @@ bool FShipBody::Build(const Design::FDesignDocument& Design, const Design::FDesi
         Part.MaxDurability = Definition->MaxDurability;
         Part.CollisionSpeedThresholdCmPerSec = Definition->Collision.SpeedThresholdCmPerSec;
         Part.DamagePerJoule = Definition->Collision.DamagePerJoule;
+        Part.Explosion = Definition->Explosion;
         Part.bCockpit = Definition->bCockpit;
         Part.Box.SizeCm = Definition->Collision.SizeCm;
         Part.Box.CenterCm = Source.LocalTransform.TransformPositionNoScale(Definition->Connection->ProbeCenterCm);

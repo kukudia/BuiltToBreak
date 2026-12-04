@@ -181,6 +181,32 @@ bool ReadCollision(const FJsonObject& Row, FDesignCollisionDefinition& Out)
     return true;
 }
 
+bool ReadExplosion(const FJsonObject& Row, FDesignExplosionDefinition& Out)
+{
+    if (!Row.HasField(TEXT("explosion")))
+    {
+        return true;
+    }
+    const TSharedPtr<FJsonObject>* Object = nullptr;
+    bool bEnabled = false;
+    double ImpulseNs = 0.0;
+    double TerrainEnergy = 0.0;
+    double RadiusCm = 0.0;
+    double Probability = 0.0;
+    if (!Row.TryGetObjectField(TEXT("explosion"), Object) || !*Object ||
+        !(*Object)->TryGetBoolField(TEXT("enabled"), bEnabled) ||
+        !ReadNumber(**Object, TEXT("impulseNs"), ImpulseNs) || ImpulseNs < 0 || ImpulseNs > 1.0e9 ||
+        !ReadNumber(**Object, TEXT("terrainEnergy"), TerrainEnergy) || TerrainEnergy < 0 || TerrainEnergy > 1.0e9 ||
+        !ReadNumber(**Object, TEXT("radiusCm"), RadiusCm) || RadiusCm < 0 || RadiusCm > 1.0e5 ||
+        !ReadNumber(**Object, TEXT("disconnectProbability"), Probability) || Probability < 0 || Probability > 1)
+    {
+        return false;
+    }
+    Out = {bEnabled, static_cast<float>(ImpulseNs), static_cast<float>(TerrainEnergy),
+        static_cast<float>(RadiusCm), static_cast<float>(Probability)};
+    return true;
+}
+
 bool ReadThrust(const FJsonObject& Row, TOptional<FDesignThrustDefinition>& Out)
 {
     if (!Row.HasField(TEXT("thrust")))
@@ -571,7 +597,8 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
             OutError = FString::Printf(TEXT("Invalid power definition for catalog part %s"), *Part.Id);
             return false;
         }
-        if (!ReadCollision(**Row, Part.Collision) || !ReadThrust(**Row, Part.Thrust) || !ReadHover(**Row, Part.Hover))
+        if (!ReadCollision(**Row, Part.Collision) || !ReadExplosion(**Row, Part.Explosion) ||
+            !ReadThrust(**Row, Part.Thrust) || !ReadHover(**Row, Part.Hover))
         {
             OutError = FString::Printf(TEXT("Invalid physics or flight definition for catalog part %s"), *Part.Id);
             return false;

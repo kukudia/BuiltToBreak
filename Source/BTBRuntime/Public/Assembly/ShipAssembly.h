@@ -23,6 +23,7 @@ struct FPartPhysics
     // Durability tuning copied from the catalog so damage never re-resolves the definition.
     float CollisionSpeedThresholdCmPerSec = 200.0f;
     float DamagePerJoule = 0.1f;
+    Design::FDesignExplosionDefinition Explosion;
     FPartBox Box;
     bool bCockpit = false;
 };

@@ -1207,7 +1207,10 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
                 Defender->SetTurretTargetAvailable(MountIndex, false);
                 continue;
             }
-            bool bHasTarget = false;
+            ABTBVehicle* NearestTarget = nullptr;
+            FVector ImpactPoint = FVector::ZeroVector;
+            double NearestDistanceSquared = FMath::Square(14500.0);
+            // The wave caps the attacker list. Check one cockpit ray per eligible enemy and mount.
             for (const FSiegeAttacker& Attacker : Attackers)
             {
                 ABTBVehicle* Target = Attacker.Vehicle;
@@ -1225,24 +1228,25 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
                 if (GetWorld()->LineTraceSingleByChannel(Hit, Mount, Aim, ECC_Visibility, Query)
                     && Hit.GetActor() == Target)
                 {
-                    bHasTarget = true;
-                    if (!Defender->SetTurretTargetAvailable(MountIndex, true))
+                    const double DistanceSquared = FVector::DistSquared(Mount, Hit.ImpactPoint);
+                    if (DistanceSquared < NearestDistanceSquared)
                     {
-                        break;
+                        NearestDistanceSquared = DistanceSquared;
+                        NearestTarget = Target;
+                        ImpactPoint = Hit.ImpactPoint;
                     }
-                    const int32 DestroyedBefore = Target->GetDamageModel().GetNewlyDestroyed().Num();
-                    if (Target->ApplyWeaponHit(Hit.ImpactPoint, 24.0f, Now))
-                    {
-                        ++DefenderHitCount;
-                        PlayShotFeedback(Mount, Hit.ImpactPoint, true,
-                            Target->GetDamageModel().GetNewlyDestroyed().Num() > DestroyedBefore);
-                    }
-                    break;
                 }
             }
-            if (!bHasTarget)
+            if (!Defender->SetTurretTargetAvailable(MountIndex, NearestTarget != nullptr) || !NearestTarget)
             {
-                Defender->SetTurretTargetAvailable(MountIndex, false);
+                continue;
+            }
+            const int32 DestroyedBefore = NearestTarget->GetDamageModel().GetNewlyDestroyed().Num();
+            if (NearestTarget->ApplyWeaponHit(ImpactPoint, 24.0f, Now))
+            {
+                ++DefenderHitCount;
+                PlayShotFeedback(Mount, ImpactPoint, true,
+                    NearestTarget->GetDamageModel().GetNewlyDestroyed().Num() > DestroyedBefore);
             }
         }
     }

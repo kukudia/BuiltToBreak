@@ -95,6 +95,7 @@ public:
     // Results are borrowed on the game thread. Read again after a step or registration change.
     const BTB::Sim::FUnitOutput* FindOutput(BTB::Sim::FUnitHandle Handle) const;
     TConstArrayView<BTB::Power::FPowerNodeState> GetPowerStates(BTB::Sim::FUnitHandle Handle) const;
+    static constexpr double FixedStepSeconds = 1.0 / 60.0;
     uint64 GetStepCount() const { return StepCount; }
     uint64 GetWakeAuditCount() const { return WakeAuditCount; }
     double GetDroppedSeconds() const { return DroppedSeconds; }

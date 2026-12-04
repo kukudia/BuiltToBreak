@@ -70,8 +70,8 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     Frame.Throttle = 255;
     Frame.Mode = static_cast<uint8>(BTB::Input::EInputMode::Gameplay);
     Frame.SetButton(BTB::Input::EInputButton::Hover, IsInputKeyDown(EKeys::SpaceBar));
-    Frame.SetButton(BTB::Input::EInputButton::LiftUp, IsInputKeyDown(EKeys::E));
-    Frame.SetButton(BTB::Input::EInputButton::LiftDown, IsInputKeyDown(EKeys::Q));
+    Frame.SetButton(BTB::Input::EInputButton::LiftUp, IsInputKeyDown(EKeys::Q));
+    Frame.SetButton(BTB::Input::EInputButton::LiftDown, IsInputKeyDown(EKeys::E));
     Frame.SetButton(BTB::Input::EInputButton::Brake, IsInputKeyDown(EKeys::LeftShift));
     Vehicle->ApplyInputFrame(Frame, CameraYaw);
 }

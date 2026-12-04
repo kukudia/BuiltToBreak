@@ -19,7 +19,8 @@
       "gridSizeCells": [1, 1, 1],
       "massKg": 1,
       "durability": 100,
-      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1}
+      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375}
     },
     {
       "partId": "4e7a5552c274afa448f3b818472b788c",
@@ -57,7 +58,8 @@
       "gridSizeCells": [2, 2, 2],
       "massKg": 8,
       "durability": 400,
-      "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1}
+      "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375}
     },
     {
       "partId": "875b5c34d96955f46acd8cf88e0d4eeb",
@@ -95,7 +97,8 @@
       "gridSizeCells": [2, 2, 2],
       "massKg": 8,
       "durability": 500,
-      "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1}
+      "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 1000, "terrainEnergy": 100, "radiusCm": 1000, "disconnectProbability": 0.375}
     },
     {
       "partId": "f8831fc55e9a0ac468a5f06fbe42b7ce",
@@ -112,6 +115,7 @@
       "massKg": 1,
       "durability": 100,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "hover": {"targetHeightCm": 1000, "toleranceCm": 10, "heightI": 0.1, "heightD": 2, "gravityCompensation": 1, "tiltP": 8, "tiltD": 2, "maxTiltDeg": 15, "rotationSmoothing": 5, "headingResponse": 5},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 100, "standardWorkingPower": 100}
     },
@@ -133,6 +137,7 @@
       "massKg": 8,
       "durability": 100,
       "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 800, "terrainEnergy": 80, "radiusCm": 800, "disconnectProbability": 0.375},
       "thrust": {"kind": "hover", "maxThrustN": 1600, "maxThrustChangeRateNPerSec": 600},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     },
@@ -154,6 +159,7 @@
       "massKg": 8,
       "durability": 500,
       "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 800, "terrainEnergy": 80, "radiusCm": 800, "disconnectProbability": 0.375},
       "power": {"role": "generator", "offsetCm": [0, 0, 0], "outputPower": 4000}
     },
     {
@@ -171,6 +177,7 @@
       "massKg": 1,
       "durability": 100,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "relay", "offsetCm": [0, 0, 0], "powerRangeCm": 500, "connectionRangeCm": 1000}
     },
     {
@@ -188,6 +195,7 @@
       "massKg": 1,
       "durability": 200,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 75, "standardWorkingPower": 150}
     },
     {
@@ -205,6 +213,7 @@
       "massKg": 1,
       "durability": 200,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     },
     {
@@ -225,7 +234,8 @@
       "gridSizeCells": [1, 1, 1],
       "massKg": 1,
       "durability": 100,
-      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1}
+      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375}
     },
     {
       "partId": "7af3f54da9c5d374b9b08227463f50ba",
@@ -244,7 +254,8 @@
       "gridSizeCells": [1, 1, 1],
       "massKg": 1,
       "durability": 100,
-      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1}
+      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375}
     },
     {
       "partId": "3f19ab9bc623c97439beb755aa71a2d8",
@@ -265,6 +276,7 @@
       "massKg": 1,
       "durability": 100,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 10, "standardWorkingPower": 20}
     },
     {
@@ -282,6 +294,7 @@
       "massKg": 1,
       "durability": 200,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 150, "standardWorkingPower": 300}
     },
     {
@@ -299,6 +312,7 @@
       "massKg": 1,
       "durability": 100,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "thrust": {"kind": "universal", "maxThrustN": 200, "maxThrustChangeRateNPerSec": 75},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     },
@@ -320,6 +334,7 @@
       "massKg": 8,
       "durability": 400,
       "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 800, "terrainEnergy": 80, "radiusCm": 800, "disconnectProbability": 0.375},
       "thrust": {"kind": "universal", "maxThrustN": 1600, "maxThrustChangeRateNPerSec": 600},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     },
@@ -360,6 +375,7 @@
       "massKg": 8,
       "durability": 400,
       "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 800, "terrainEnergy": 80, "radiusCm": 800, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 10, "standardWorkingPower": 20}
     },
     {
@@ -377,6 +393,7 @@
       "massKg": 1,
       "durability": 100,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 20, "standardWorkingPower": 20}
     },
     {
@@ -398,6 +415,7 @@
       "massKg": 1,
       "durability": 100,
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 10, "standardWorkingPower": 20}
     }
   ]
