@@ -55,6 +55,18 @@ int32 UBTBBakeMeridianCommandlet::Main(const FString& Params)
         UE_LOG(LogTemp, Error, TEXT("Invalid map package: %s"), *MapPath);
         return 1;
     }
+    if (FParse::Param(*Params, TEXT("UpdateFinishes")))
+    {
+        UWorld* ExistingWorld = UEditorLoadingAndSavingUtils::LoadMap(MapPath);
+        if (!ExistingWorld || !static_cast<bool>(TActorIterator<ABTBSiegeStage>(ExistingWorld)))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Open an existing Meridian siege map: %s"), *MapPath);
+            return 1;
+        }
+        const int32 Changed = BTB::Editor::ApplyMeridianFinishes(*ExistingWorld);
+        UE_LOG(LogTemp, Display, TEXT("BTBBakeMeridian: %d finish slots changed."), Changed);
+        return Changed < 0 || (Changed > 0 && !UEditorLoadingAndSavingUtils::SaveMap(ExistingWorld, MapPath)) ? 1 : 0;
+    }
     if (FParse::Param(*Params, TEXT("UpdateEnvironment")))
     {
         UWorld* ExistingWorld = UEditorLoadingAndSavingUtils::LoadMap(MapPath);
@@ -172,7 +184,8 @@ int32 UBTBBakeMeridianCommandlet::Main(const FString& Params)
         ++BlockCount;
     }
 
-    if (!bHasCore || NextSlot != 4 || !UEditorLoadingAndSavingUtils::SaveMap(World, MapPath))
+    if (!bHasCore || NextSlot != 4 || BTB::Editor::ApplyMeridianFinishes(*World) < 0 ||
+        !UEditorLoadingAndSavingUtils::SaveMap(World, MapPath))
     {
         UE_LOG(LogTemp, Error, TEXT("Meridian map bake failed (core=%d, hangars=%d)."), bHasCore, NextSlot);
         return 1;

@@ -74,7 +74,7 @@ Source/BuiltToBreak/
 
 下图按源码推导运行次序。地图保存入口是 [BTBBakeMeridianCommandlet::Main](Source/BuiltToBreak/Private/Siege/Editor/BTBBakeMeridianCommandlet.cpp)，运行入口是 [ABTBSiegeGameMode::StartPlay](Source/BuiltToBreak/Private/Siege/BTBSiegeGameMode.cpp)。部署、路线和结算见 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)，门和壳由 [ABTBSiegeHangar](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 管理。
 
-地图烘焙与环境刷新共用 `ApplyMeridianEnvironment`。它使用 UE 5.9 自带天空与云素材，保存可编辑的环境 Actor，并生成关卡引用的地平面材质。规格以 DX12 总览镜头为基准，环境组件不参与玩法碰撞。[环境源码](Source/BuiltToBreak/Private/Siege/Editor/MeridianEnvironment.cpp)
+地图烘焙与环境刷新共用 `ApplyMeridianEnvironment`。它使用 UE 5.9 自带天空与云素材，保存可编辑的环境 Actor，并生成关卡引用的地平面材质。`-UpdateFinishes` 为已有 Meridian 地图烘焙机库、舱门、停机坪、结构和核心材质。[环境源码](Source/BuiltToBreak/Private/Siege/Editor/MeridianEnvironment.cpp) · [材质规格和复烘焙命令](Docs/Migration/AssetSpec-MeridianFinishes.md)
 
 ```mermaid
 flowchart TD

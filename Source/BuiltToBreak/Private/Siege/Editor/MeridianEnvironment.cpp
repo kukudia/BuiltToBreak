@@ -19,36 +19,55 @@
 #include "EngineUtils.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "Siege/Hangars/BTBSiegeHangar.h"
 #include "UObject/SavePackage.h"
 
 namespace
 {
-UMaterialInterface* LoadMeridianHorizonMaterial()
+UMaterialInterface* LoadMeridianMaterial(const TCHAR* Name, const FLinearColor& Color, float Roughness,
+    float Metallic, bool bUnlit = false)
 {
-    const TCHAR* PackagePath = TEXT("/Game/BTB/Maps/Materials/M_MeridianHorizon");
-    const TCHAR* Name = TEXT("M_MeridianHorizon");
-    const FString ObjectPath = FString::Printf(TEXT("%s.%s"), PackagePath, Name);
+    const FString PackagePath = FString(TEXT("/Game/BTB/Maps/Materials/")) + Name;
+    const FString ObjectPath = FString::Printf(TEXT("%s.%s"), *PackagePath, Name);
     if (FPackageName::DoesPackageExist(PackagePath))
     {
         return LoadObject<UMaterialInterface>(nullptr, *ObjectPath);
     }
 
-    UPackage* Package = CreatePackage(PackagePath);
+    UPackage* Package = CreatePackage(*PackagePath);
     UMaterial* Material = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone);
-    Material->SetShadingModel(MSM_Unlit);
     UMaterialExpressionConstant3Vector* Tint = NewObject<UMaterialExpressionConstant3Vector>(Material);
-    Tint->Constant = FLinearColor(0.09f, 0.12f, 0.15f);
+    Tint->Constant = Color;
     Material->GetExpressionCollection().AddExpression(Tint);
-    Material->GetEditorOnlyData()->EmissiveColor.Connect(0, Tint);
+    if (bUnlit)
+    {
+        Material->SetShadingModel(MSM_Unlit);
+        Material->GetEditorOnlyData()->EmissiveColor.Connect(0, Tint);
+    }
+    else
+    {
+        Material->GetEditorOnlyData()->BaseColor.Connect(0, Tint);
+        auto* RoughnessNode = NewObject<UMaterialExpressionConstant>(Material);
+        RoughnessNode->R = Roughness;
+        RoughnessNode->MaterialExpressionEditorY = 160;
+        Material->GetExpressionCollection().AddExpression(RoughnessNode);
+        Material->GetEditorOnlyData()->Roughness.Connect(0, RoughnessNode);
+        auto* MetallicNode = NewObject<UMaterialExpressionConstant>(Material);
+        MetallicNode->R = Metallic;
+        MetallicNode->MaterialExpressionEditorY = 320;
+        Material->GetExpressionCollection().AddExpression(MetallicNode);
+        Material->GetEditorOnlyData()->Metallic.Connect(0, MetallicNode);
+    }
     Material->PostEditChange();
     FSavePackageArgs Args;
     Args.TopLevelFlags = RF_Public | RF_Standalone;
     const FString Filename = FPackageName::LongPackageNameToFilename(PackagePath, FPackageName::GetAssetPackageExtension());
     if (!UPackage::SavePackage(Package, Material, *Filename, Args))
     {
-        UE_LOG(LogTemp, Error, TEXT("Could not save the Meridian horizon material."));
+        UE_LOG(LogTemp, Error, TEXT("Could not save Meridian material %s."), Name);
         return nullptr;
     }
     return Material;
@@ -146,7 +165,8 @@ void BTB::Editor::ApplyMeridianEnvironment(UWorld& World)
     // The distant ground fills the horizon but can't change gameplay collision or turret sight.
     AStaticMeshActor& Horizon = MeridianEnvironmentActor<AStaticMeshActor>(World, TEXT("MeridianHorizon"), TEXT("Horizon Ground"));
     Horizon.GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")));
-    Horizon.GetStaticMeshComponent()->SetMaterial(0, LoadMeridianHorizonMaterial());
+    Horizon.GetStaticMeshComponent()->SetMaterial(0, LoadMeridianMaterial(TEXT("M_MeridianHorizon"),
+        FLinearColor(0.09f, 0.12f, 0.15f), 1.0f, 0.0f, true));
     Horizon.GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Horizon.GetStaticMeshComponent()->SetCastShadow(false);
     Horizon.GetStaticMeshComponent()->SetAffectDistanceFieldLighting(false);
@@ -164,5 +184,73 @@ void BTB::Editor::ApplyMeridianEnvironment(UWorld& World)
             break;
         }
     }
+}
+
+int32 BTB::Editor::ApplyMeridianFinishes(UWorld& World)
+{
+    UMaterialInterface* Ground = LoadMeridianMaterial(TEXT("M_MeridianApron"),
+        FLinearColor(0.065f, 0.08f, 0.095f), 0.92f, 0.0f);
+    UMaterialInterface* Structure = LoadMeridianMaterial(TEXT("M_MeridianStructure"),
+        FLinearColor(0.22f, 0.28f, 0.31f), 0.78f, 0.15f);
+    UMaterialInterface* Shell = LoadMeridianMaterial(TEXT("M_MeridianHangarShell"),
+        FLinearColor(0.07f, 0.19f, 0.25f), 0.62f, 0.20f);
+    UMaterialInterface* Doors = LoadMeridianMaterial(TEXT("M_MeridianServiceDoors"),
+        FLinearColor(0.05f, 0.47f, 0.51f), 0.61f, 0.20f);
+    UMaterialInterface* Core = LoadMeridianMaterial(TEXT("M_MeridianCore"),
+        FLinearColor(0.83f, 0.23f, 0.035f), 0.54f, 0.25f);
+    if (!Ground || !Structure || !Shell || !Doors || !Core)
+    {
+        return INDEX_NONE;
+    }
+
+    int32 Changed = 0;
+    auto Assign = [&Changed](UStaticMeshComponent& Mesh, UMaterialInterface* Material,
+        UMaterialInterface* Replace = nullptr)
+    {
+        if (Mesh.GetNumOverrideMaterials() == 0 || (Replace && Mesh.GetMaterial(0) == Replace))
+        {
+            Mesh.Modify();
+            Mesh.SetMaterial(0, Material);
+            ++Changed;
+        }
+    };
+    const AStaticMeshActor* CoreActor = nullptr;
+    for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
+    {
+        if (It->ActorHasTag(TEXT("SiegeCore")))
+        {
+            CoreActor = *It;
+            break;
+        }
+    }
+    for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
+    {
+        // The actual core is under the service deck. Tint its overhead tiles at the overview scale.
+        const FVector OffsetFromCore = CoreActor ? It->GetActorLocation() - CoreActor->GetActorLocation()
+            : FVector::ZeroVector;
+        const bool bCoreCanopy = CoreActor && It->GetActorLabel().StartsWith(TEXT("deck-2/")) &&
+            FMath::Abs(OffsetFromCore.X) <= 210.0 && FMath::Abs(OffsetFromCore.Y) <= 210.0;
+        if (*It == CoreActor || bCoreCanopy)
+        {
+            Assign(*It->GetStaticMeshComponent(), Core, Structure);
+        }
+        else if (It->GetFolderPath() == TEXT("Meridian/Modules"))
+        {
+            Assign(*It->GetStaticMeshComponent(), Structure);
+        }
+        else if (It->GetFolderPath() == TEXT("Arena") && It->GetActorLabel() == TEXT("Arena Ground"))
+        {
+            Assign(*It->GetStaticMeshComponent(), Ground);
+        }
+    }
+    for (TActorIterator<ABTBSiegeHangar> It(&World); It; ++It)
+    {
+        TInlineComponentArray<UStaticMeshComponent*> Panels(*It);
+        for (UStaticMeshComponent* Panel : Panels)
+        {
+            Assign(*Panel, Panel->GetName().EndsWith(TEXT("Door")) ? Doors : Shell);
+        }
+    }
+    return Changed;
 }
 #endif
