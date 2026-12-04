@@ -159,6 +159,7 @@ private:
     bool ApplyRetainedParts(TConstArrayView<int32> PartIndices);
     int32 ResolvePartAtWorldLocation(const FVector& WorldLocation) const;
     void FlushPendingContactDamage();
+    void ApplyPartExplosionImpulse(const FVector& Origin, const BTB::Design::FDesignExplosionDefinition& Explosion);
     void RebuildAliveMask(TConstArrayView<int32> PartIndices);
 
     UFUNCTION()
@@ -214,6 +215,8 @@ private:
     {
         int32 PowerNodeIndex = INDEX_NONE;
         FVector LocalPositionCm = FVector::ZeroVector;
+        FVector LocalForward = FVector::ForwardVector;
+        BTB::Flight::EThrusterKind Kind = BTB::Flight::EThrusterKind::Universal;
         float MaxForceKgCmPerSec2 = 0.0f;
     };
     TArray<FPropulsionMount> PropulsionMounts;

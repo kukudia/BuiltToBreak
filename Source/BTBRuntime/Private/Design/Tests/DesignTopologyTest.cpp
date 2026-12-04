@@ -66,6 +66,13 @@ bool FBTBDesignTopologyTest::RunTest(const FString& Parameters)
         return false;
     }
     TestEqual(TEXT("Rotated bridge retains both links"), Graph.GetEdgeCount(), 2);
+    FBlockGraph BlastGraph = Graph;
+    TBitArray<> Selected(false, Chain.Parts.Num());
+    Selected[1] = true;
+    BlastGraph.DisconnectParts(Selected);
+    TestEqual(TEXT("Blast clears both links of the selected bridge"), BlastGraph.GetEdgeCount(), 0);
+    TestEqual(TEXT("All three stable part indices survive separation"), BlastGraph.FindComponents().Num(), 3);
+    TestEqual(TEXT("The input graph still has both links"), Graph.GetEdgeCount(), 2);
     Chain.Parts.RemoveAt(1);
     if (!FBlockGraph::Build(Chain, Catalog, Graph, Error))
     {

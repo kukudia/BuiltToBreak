@@ -8,20 +8,20 @@
 
 ## 前置依赖
 
-- [x] **C01-1 爆炸字段与 `canExplode`**（18 种已收录部件的源字段已导出并回读；旧目录缺字段时禁用）
+- [x] **C01-1 爆炸字段与 `canExplode`**（20 种已收录部件的源字段已导出并回读；旧目录缺字段时禁用）
   - 实现：固定 Unity Prefab → `export-design-parts.mjs` → 目录 → `FDesignExplosionDefinition` → `FPartPhysics`。爆炸参数归目录，构型存档格式保持不变。
-  - 验收：Finch 95 部件与 Cockpit `1000/100/10/0.375` 回读一致；无字段旧档可加载。
+  - 验收：Finch 95 部件与 Cockpit `1000/100/10/0.375` 回读一致；两种主推进器 `500/200`、`4000/1600 N` 实配一致；无字段旧档可加载。
 
-- [ ] **C01-2 爆炸概率断边**（缺实现；区别于已支持的部件毁坏断裂）
+- [~] **C01-2 爆炸概率断边**（运行时已接入；采样实测待完成）
   - 实现：依赖 C01-1；沿现有 Connector 图断边并交给断裂流程，保留跨间隙等合法连接。
   - 验收：注入确定的抽样结果时，两端得到相同的断边集、保留根和碎片分组；另核对半径边界及概率 0 / 1，不要求两引擎原生随机数逐次相同。
 
-- [ ] **C01-3 爆炸冲量**（缺实现；Unity `ExplosionPropagation.cs:86-180`，生产覆盖 scale 0.75/50 m/s/1 s）
-  - 实现：新增 `FExplosionResolver::ApplyImpulse`；`OverlapMultiByObjectType(ECC_PhysicsBody)` 取半径内 `ABTBVehicle`/`ABTBFragment`；对每个 `FPartBox` 求最近点，`falloff=1-d/r`，`Impulse=(dir+Up*1.2).normalized*min(force*falloff*scale,mass*50m/s)`；`Hull->AddImpulseAtLocation`；先 `FDamageModel::ProtectFromExplosion(now+1s)`，在整批断边/重组后统一施加。
+- [~] **C01-3 爆炸冲量**（运行时已接入；实战手感待核对；生产覆盖 scale 0.75/50 m/s/1 s）
+  - 实现：重组后重查 PhysicsScene 动态刚体，对复合体求最近盒点；`falloff=1-d/r`，`AddImpulseAtLocation((dir+Up*1.2).normalized*min(force*0.75*falloff,mass*5000 cm/s))`；同载具先开 `FDamageModel::ProtectFromExplosion(now+1s)`。
   - 验收：碎片线/角速度与 Unity 同量级；50 m/s 上限；1 s 内碰撞不二次扣耐久。
 
-- [ ] **C01-4 地形球形破坏**（缺实现；Unity `ExplosionDamageSession.cs:45-52`）
-  - 实现：`FWorldSession::DamageSphere(center,radius,energy)` 用 `TMap<FIntVector,float>` 累积，按土/岩/金属 20/60/100 删格，返回受影响列；`ABTBWorldStage::ApplySphereDamage` 重建列/邻列并通知结构支撑；`ABTBMeteor` 与爆炸共用。
+- [~] **C01-4 地形球形破坏**（运行时与体素测试已接入；支撑重算依赖 W01）
+  - 实现：`FWorldSession::DamageSphere(center,radius,energy)` 用 `TMap<FIntVector,double>` 累积已生成格的能量，按土/岩/金属 20/60/100 删格并返回受影响列；`ABTBWorldStage::DamageTerrainSphere` 重建列及邻接缝；结构支撑重算依赖 W01。
   - 验收：同半径/能量坑一致；无 per-cell actor；支撑刷新。
 
 - [ ] **R01-3 探索返航结算与写盘**（缺实现；Unity `MainUIPanels.cs:294-300`/`CargoPersistence.cs:39-47`）
@@ -247,15 +247,15 @@
   - 初稿实现：`FBuildGrid`/`FStructureSupport` 扩展运行时放置；`ABTBBuildStage` 基础板；材质目录走 `FBlockMaterialCatalog` 等价表。
 - [ ] **B06 部件目录**：补齐 2x1x1、2x2x1、Bot、Connector、Door、推进器、RepairBotContianer、11 装甲 Prefab；爆炸字段随 C01-1 导出。
   - 初稿实现：扩展 `Tools/Migration/export-design-parts.mjs` 与 `Config/DesignParts.json`；网格/碰撞/材质按 Prefab 导入；爆炸字段与 C01-1 同批。
-- [ ] **F01 玩家/镜头/悬浮**：输入、镜头、上下船、死亡/观察；与 U01 状态反馈联调。
+- [~] **F01 玩家/镜头/悬浮**：升降锁高、镜头和试炼死亡/观察已接入。上下船与 Unity 键鼠对照待完成。
   - 初稿实现：`BTB::Input::FInputFrame` + `ABTBVehicle` 控制；`CameraBoom` 轨道；死亡/观察用 `FGameModeFlow` + HUD 事件。
-- [ ] **F02 推进器飞行**：主/通用/悬浮推力、巡航、失电；面板/喷焰由 U01-7..9 承接。
+- [~] **F02 推进器飞行**：主/通用/悬浮推力和供电缩放已接入。巡航闭环与 Unity 数值对照待完成。面板/喷焰由 U01-7..9 承接。
   - 初稿实现：`FThrustModel`/`FPropulsionControl` 六向预算；Main/Universal/Hover 挂点统一注册；失电按 `FPowerNodeState::SupplyEfficiency` 缩放。
 - [ ] **P01 供电**：覆盖/需求切换/失电/调试视图；状态图标/灯由 U01-10..13 承接。
   - 初稿实现：`FPowerNetwork` 每节点 `Current/Potential/SupplyEfficiency`；调试视图用 `UBTBDebugViewSubsystem` 或 UMG 覆盖层；状态图标/灯订阅节点状态。
 - [ ] **C02 敌舰行为**：构型/生成、局部规划、接近预测、清障/脱困。
   - 初稿实现：`FFleetPilot` + `FNavigationQuery`；敌舰构型从 `EnemyDesigns` 生成；局部规划/接近预测/清障复用现有 C02 核心。
-- [ ] **K01 武器/弹体/反馈**：炮型、命中类型、锁定；战报/名牌/威胁由 U01-2..6 承接。
+- [~] **K01 武器/弹体/反馈**：试炼和攻城按可见碰撞点扣耐久。探索实弹、炮型差异和源选敌对照待完成。战报/名牌/威胁由 U01-2..6 承接。
   - 初稿实现：`FTurretTargetSelector` + 弹体 Actor/池；命中类型走 `FDamageModel`；锁定/击毁事件发 `FCombatKillEvent` 给 U01。
 - [ ] **S02 机库/基地工坊/战间装配**：运行时改建、编成、换装、占用/预览。
   - 初稿实现：`FHangarRules` 运行时尺寸/费用；`ABTBSiegeHangar` 门/净空/泊位；编成/换装走 `FSiegeFleet` + 基地工坊。
@@ -310,9 +310,9 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
 | C01-1 爆炸四字段与 `canExplode` | 目录与装配回读完成 | `Block.cs:30-36`；Cockpit/CargoHold/推进器/炮塔/发电机 Prefab 实配 | `Config/DesignParts.json` 已导出爆炸记录，`FShipBody::Build` 将其复制给部件，断边和冲量见 C01-2/3 | 目录可导出/回读 `canExplode`、`explosionForce`、`explosionDamage`、`explosionRadius`、`explosionDisconnectProbability`；Finch 95 部件与 Cockpit 样本逐值一致 |
-| C01-2 半径概率断边 | 缺实现 | `ExplosionPropagation.cs:26-84` | `BTBVehicle.cpp:820-877` 只按“已毁部件”重算断裂，没有按半径抽断连接；`DamageModel` 也不持有连接图 | 给定同一抽样结果时，两端得到相同断边集、保留根和碎片分组；断边不扣耐久 |
-| C01-3 冲量与碰撞免伤 | 缺实现 | `ExplosionPropagation.cs:86-180`；`Build.unity:33893-33896` | 全源码无 `AddImpulse`/径向冲量；碎片只继承质心线速度与角速度（`BTBVehicle.cpp:879-906`；`BTBFragment.cpp:57-59`）；`ProtectFromExplosion` 仅测试可达 | 碎片线速度、角速度和最近点偏心与 Unity 同量级；单次 Δv 上限与 1 s 免伤生效 |
-| C01-4 地形球形破坏 | 缺实现 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | `BTBWorldStage.cpp:382-431` 的 `EditTerrainAt` 只服务 Z/X 建造输入，没有球形累积伤害、材料硬度或支撑通知 | 同半径/能量产生相同体素坑；土/岩/金属阈值与结构支撑刷新一致 |
+| C01-2 半径概率断边 | 已接入 | `ExplosionPropagation.cs:26-84` | 毁坏源按源部件原点和目录半径独立采样当前刚体内活部件，再于重组前双向清边 | 确定性拓扑覆盖断边双向性、稳定索引和旧图不变；随机分布实测待补 |
+| C01-3 冲量与碰撞免伤 | 已接入 | `ExplosionPropagation.cs:86-180`；`Build.unity:33893-33896` | 当前重组后的动态部件和碎片按最近点、线性衰减、0.75 缩放、50m/s 限值偏心施力；同载具开启 1 s 碰撞免伤 | 编译与自动化通过；仍需 DX12 速度和旋转实测 |
+| C01-4 地形球形破坏 | 已接入 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | 探索世界会对已生成体素按球形能量累计，土/岩/金属硬度 20/60/100，编辑后重建触及列及接缝；无新结构支撑系统 | `BTB.World.VoxelBlast` 覆盖范围边界、材料阈值、累积能量和列边界；支撑重算依赖 W01 |
 | C01-5 径向耐久伤害 | 源码未接 | `ExplosionDamageSession.cs:13-31`；唯一调用 `BlueprintStructureRegistry.cs:353-374`，现有脚本/场景/Prefab 中未找到运行时调用者 | UE 只有单体 `FDamageModel::ApplyDamage`（`DamageModel.h:88`），无半径/衰减 API | 先记录产品决定：默认不为爆炸启用邻近扣血；若启用，则半径/衰减与断边分开测试 |
 | C01-6 批次、连锁与驾驶舱爆炸 | 部分 | `DestroyManager.cs:110-180`；`ExplosionDamageSession.cs:78-132` | `BTBVehicle.cpp:415-453` 的驾驶舱“爆炸”只有 16 条线框和音效，不扣耐久、不断边、不施加冲量；无爆炸批次/连锁 | 驾驶舱按 1000/100/10/0.375 走同一爆炸链；同批次先断边后冲量，免伤期阻止即时连锁 |
 | C01-7 建筑断边与坍塌 | 缺实现 | `ExplosionPropagation.cs:53-81`；`BlueprintStructureRegistry.cs:324-374` | UE 没有运行时可破坏建筑实例（见 W01），因此没有建筑断边/坍塌对象 | 依赖 W01；建筑块断边后按支撑重算，失撑部分成为碎片 |

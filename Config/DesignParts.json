@@ -417,6 +417,63 @@
       "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
       "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 10, "standardWorkingPower": 20}
+    },
+    {
+      "partId": "3d944c8e93a84a940ac51e59dc20895e",
+      "resourcePath": "Assets/Resources/Blocks/MainThruster.prefab",
+      "role": "block",
+      "connection": {
+        "probeCenterCm": [0, 0, 0],
+        "connectors": [
+          {"positionCm": [0, 0, 50], "normal": [0, 0, 1]},
+          {"positionCm": [0, 0, -50], "normal": [0, 0, -1]},
+          {"positionCm": [50, 0, 0], "normal": [1, 0, 0]},
+          {"positionCm": [-50, 0, 0], "normal": [-1, 0, 0]},
+          {"positionCm": [0, -50, 0], "normal": [0, -1, 0]},
+          {"positionCm": [0, 50, 0], "normal": [0, 1, 0]}
+        ]
+      },
+      "gridSizeCells": [1, 1, 1],
+      "massKg": 1,
+      "durability": 100,
+      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
+      "thrust": {"kind": "main", "maxThrustN": 500, "maxThrustChangeRateNPerSec": 200},
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
+    },
+    {
+      "partId": "457ba6baf6b5e2e4ea924c714cb8737a",
+      "resourcePath": "Assets/Resources/Blocks/MainThrusterBig.prefab",
+      "role": "block",
+      "connection": {
+        "probeCenterCm": [0, 0, 0],
+        "autoOrient": true,
+        "connectors": [
+          {"positionCm": [-50, -50, 100], "normal": [0, 0, 1]},
+          {"positionCm": [50, -50, 100], "normal": [0, 0, 1]},
+          {"positionCm": [-50, 50, 100], "normal": [0, 0, 1]},
+          {"positionCm": [50, 50, 100], "normal": [0, 0, 1]},
+          {"positionCm": [-50, -50, -100], "normal": [0, 0, -1]},
+          {"positionCm": [50, -50, -100], "normal": [0, 0, -1]},
+          {"positionCm": [-50, 50, -100], "normal": [0, 0, -1]},
+          {"positionCm": [50, 50, -100], "normal": [0, 0, -1]},
+          {"positionCm": [-50, -100, -50], "normal": [0, -1, 0]},
+          {"positionCm": [50, -100, -50], "normal": [0, -1, 0]},
+          {"positionCm": [-50, -100, 50], "normal": [0, -1, 0]},
+          {"positionCm": [50, -100, 50], "normal": [0, -1, 0]},
+          {"positionCm": [-50, 100, -50], "normal": [0, 1, 0]},
+          {"positionCm": [50, 100, -50], "normal": [0, 1, 0]},
+          {"positionCm": [-50, 100, 50], "normal": [0, 1, 0]},
+          {"positionCm": [50, 100, 50], "normal": [0, 1, 0]}
+        ]
+      },
+      "gridSizeCells": [2, 2, 2],
+      "massKg": 8,
+      "durability": 400,
+      "collision": {"sizeCm": [190, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 800, "terrainEnergy": 80, "radiusCm": 800, "disconnectProbability": 0.375},
+      "thrust": {"kind": "main", "maxThrustN": 4000, "maxThrustChangeRateNPerSec": 1600},
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
     }
   ]
 }

@@ -11,6 +11,8 @@ public:
     // Compact indices follow the source design's part order. Rebuild after geometry or membership changes.
     static bool Build(const FDesignDocument& Design, const FDesignCatalog& Catalog, FBlockGraph& OutGraph, FString& OutError);
 
+    // Removes both directions of every edge touching a marked part; indices stay stable.
+    void DisconnectParts(const TBitArray<>& DisconnectedParts);
     TConstArrayView<int32> GetNeighbors(int32 PartIndex) const;
     int32 GetEdgeCount() const { return NeighborIndices.Num() / 2; }
     int32 GetPartCount() const { return FMath::Max(0, Offsets.Num() - 1); }

@@ -44,6 +44,7 @@ const powerScripts = new Map([
 ]);
 // The base Thruster subclass picks how the six-direction budget sees the part.
 const thrusterScripts = new Map([
+  ['57334dc6d946f994f8225fbf6ee3a5f1', 'main'],
   ['2046c8acffab30e439727a99f017b258', 'hover'],
   ['f543cb2ac4c31aa4a8e8ba0cc0963046', 'universal'],
 ]);

@@ -181,6 +181,7 @@ bool FWorldSession::SetCell(FIntVector WorldCell, uint8 Material)
     {
         return false;
     }
+    CellDamage.Remove(WorldCell);
     ++ColumnVersion;
     return true;
 }
@@ -196,6 +197,58 @@ uint8 FWorldSession::GetCell(FIntVector WorldCell) const
     const FIntVector Local(PositiveModulo(WorldCell.X, Settings.ChunkSize),
         PositiveModulo(WorldCell.Y, Settings.ChunkSize), WorldCell.Z);
     return Stored->Data.Get(Local);
+}
+
+TArray<FIntVector> FWorldSession::DamageSphere(const FVector& OriginCm, double RadiusCm, double Energy)
+{
+    TArray<FIntVector> Removed;
+    if (OriginCm.ContainsNaN() || !FMath::IsFinite(RadiusCm) || !FMath::IsFinite(Energy) ||
+        RadiusCm <= 0.0 || Energy <= 0.0)
+    {
+        return Removed;
+    }
+
+    const double CellSize = Settings.CellSizeCm;
+    const int32 HalfWidth = Settings.WorldRadiusInChunks * Settings.ChunkSize;
+    const FVector WorldMin(-HalfWidth, -HalfWidth, 0);
+    const FVector WorldMax(HalfWidth, HalfWidth, Settings.WorldHeight);
+    const FVector Min = ((OriginCm - FVector(RadiusCm)) / CellSize).ComponentMax(WorldMin);
+    const FVector Max = ((OriginCm + FVector(RadiusCm)) / CellSize).ComponentMin(WorldMax);
+    if (Min.X > Max.X || Min.Y > Max.Y || Min.Z > Max.Z)
+    {
+        return Removed;
+    }
+
+    // Sample cell centres in the fixed voxel grid. GetCell avoids generating terrain for an explosion.
+    for (int32 Z = FMath::FloorToInt(Min.Z); Z < Settings.WorldHeight && Z <= FMath::FloorToInt(Max.Z); ++Z)
+    {
+        for (int32 Y = FMath::FloorToInt(Min.Y); Y < HalfWidth && Y <= FMath::FloorToInt(Max.Y); ++Y)
+        {
+            for (int32 X = FMath::FloorToInt(Min.X); X < HalfWidth && X <= FMath::FloorToInt(Max.X); ++X)
+            {
+                const FIntVector Cell(X, Y, Z);
+                const EVoxelMaterial Material = static_cast<EVoxelMaterial>(GetCell(Cell));
+                if (Material == EVoxelMaterial::Air)
+                {
+                    continue;
+                }
+                const FVector Center = (FVector(Cell) + FVector(0.5)) * CellSize;
+                const double Distance = FVector::Distance(OriginCm, Center);
+                if (Distance > RadiusCm)
+                {
+                    continue;
+                }
+                const double Hardness = Material == EVoxelMaterial::Soil ? 20.0 :
+                    Material == EVoxelMaterial::Rock ? 60.0 : 100.0;
+                const double Accumulated = (CellDamage.FindOrAdd(Cell) += Energy * FMath::Max(0.15, 1.0 - Distance / RadiusCm));
+                if (Accumulated >= Hardness && SetCell(Cell, static_cast<uint8>(EVoxelMaterial::Air)))
+                {
+                    Removed.Add(Cell);
+                }
+            }
+        }
+    }
+    return Removed;
 }
 
 int32 FWorldSession::FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial) const

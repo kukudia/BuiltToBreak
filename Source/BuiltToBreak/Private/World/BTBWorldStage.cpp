@@ -413,7 +413,30 @@ int32 ABTBWorldStage::EditTerrainAt(const FVector& WorldLocation, int32 RadiusCe
         }
     }
 
-    // Rebuild the touched columns and their seams.
+    RebuildTerrainSeams(TouchedColumns);
+    return Changed;
+}
+
+int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy)
+{
+    if (!Session)
+    {
+        return 0;
+    }
+
+    const TArray<FIntVector> Removed = Session->DamageSphere(OriginCm, RadiusCm, Energy);
+    TSet<FIntVector> TouchedColumns;
+    for (const FIntVector& Cell : Removed)
+    {
+        const FVector CellCenter = (FVector(Cell) + FVector(0.5)) * Settings.CellSizeCm;
+        TouchedColumns.Add(Session->WorldToColumn(CellCenter));
+    }
+    RebuildTerrainSeams(TouchedColumns);
+    return Removed.Num();
+}
+
+void ABTBWorldStage::RebuildTerrainSeams(const TSet<FIntVector>& TouchedColumns)
+{
     TSet<FIntVector> Rebuild;
     for (const FIntVector& Column : TouchedColumns)
     {
@@ -427,7 +450,6 @@ int32 ABTBWorldStage::EditTerrainAt(const FVector& WorldLocation, int32 RadiusCe
     {
         RebuildColumn(Column);
     }
-    return Changed;
 }
 
 FIntVector ABTBWorldStage::LocationToCell(const FVector& WorldLocation) const

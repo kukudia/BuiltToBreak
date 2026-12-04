@@ -83,6 +83,11 @@ flowchart LR
     E["HandleHullHit → RecordContact"] --> F["ResolvePartAtWorldLocation"]
     D --> F
     F --> G["FDamageModel → FractureDestroyedParts"]
+    G --> H["radius disconnect → rebuild hulls and fragments"]
+    H --> I["WorldSession::DamageSphere → rebuild voxel seams"]
+    H --> J["OverlapMulti → nearest collision point → AddImpulseAtLocation"]
+    K["DesignParts: MainThruster / MainThrusterBig"] --> L["FThrustModel power-aware fixed axis"]
+    L --> M["Chaos force at authored mount"]
 ```
 
 [载具入口](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp) · [守卫战斗](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [本轮验收](Docs/Migration/Results/2026-12-05-flight-combat.md)

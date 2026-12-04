@@ -66,6 +66,8 @@ public:
 
     bool SetCell(FIntVector WorldCell, uint8 Material);
     uint8 GetCell(FIntVector WorldCell) const;
+    // Accumulates source blast energy on generated terrain and returns the removed cells.
+    TArray<FIntVector> DamageSphere(const FVector& OriginCm, double RadiusCm, double Energy);
     // Resolves the owning column once for a vertical scan, including retained unloaded terrain.
     int32 FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial) const;
     // Unedited terrain for the distant visual mesh. This query neither generates nor loads a column.
@@ -84,6 +86,7 @@ public:
 
 private:
     TMap<FIntVector, FWorldColumn> Columns;
+    TMap<FIntVector, double> CellDamage;
     FWorldGenerationSettings Settings;
     int32 Seed = 0;
     FTerrainNoise Noise;

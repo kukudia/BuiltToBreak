@@ -226,7 +226,7 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Only power parts carry a definition"), Catalog.FilterByPredicate([](const FDesignPartDefinition& Entry)
     {
         return Entry.Power.IsSet();
-    }).Num(), 13);
+    }).Num(), 15);
 
     const FDesignPartDefinition* Generator = FindPart(Catalog, TEXT("PowerGeneratingUnit.prefab"));
     const FDesignPartDefinition* Relay = FindPart(Catalog, TEXT("PowerTransmissionDevice.prefab"));
@@ -241,6 +241,15 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
         DoubleTurret->Power->StandardWorkingPower == 150.0f);
     TestTrue(TEXT("Parts without power components stay unset"),
         FindPart(Catalog, TEXT("1x1x1.prefab")) && !FindPart(Catalog, TEXT("1x1x1.prefab"))->Power.IsSet());
+
+    const FDesignPartDefinition* Main = FindPart(Catalog, TEXT("MainThruster.prefab"));
+    const FDesignPartDefinition* MainBig = FindPart(Catalog, TEXT("MainThrusterBig.prefab"));
+    TestTrue(TEXT("Small main thruster retains its pinned force and power load"), Main && Main->Thrust.IsSet() &&
+        Main->Thrust->Kind == BTB::Flight::EThrusterKind::Main && Main->Thrust->MaxThrustN == 500.0f &&
+        Main->Power.IsSet() && Main->Power->Role == EPowerRole::Load && Main->Power->MinWorkingPower == 50.0f);
+    TestTrue(TEXT("Large main thruster retains its pinned force and power load"), MainBig && MainBig->Thrust.IsSet() &&
+        MainBig->Thrust->Kind == BTB::Flight::EThrusterKind::Main && MainBig->Thrust->MaxThrustN == 4000.0f &&
+        MainBig->Power.IsSet() && MainBig->Power->Role == EPowerRole::Load);
 
     // Salvage modules are ordinary power loads exported from the same pinned prefabs.
     const FDesignPartDefinition* CargoHold = FindPart(Catalog, TEXT("CargoHold.prefab"));

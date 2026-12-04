@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/HUD.h"
 #include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "Components/StaticMeshComponent.h"
 #include "Gameplay/BTBPlayableHUD.h"
@@ -20,6 +21,7 @@
 #include "Misc/FileHelper.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
+#include "Sim/BTBFragment.h"
 #include "Tests/TrialSmoke.h"
 #include "UnrealClient.h"
 
@@ -583,11 +585,27 @@ bool ABTBPlayableGameMode::CanFire(const ABTBVehicle* Shooter, const ABTBVehicle
         return false;
     }
     const FVector Start = Shooter->GetCockpitLocation();
-    const FVector End = Target->GetCockpitLocation();
     FCollisionQueryParams Params(SCENE_QUERY_STAT(BTBTrialShot), false, Shooter);
-    return FVector::DistSquared(Start, End) <= FMath::Square(6500.0) &&
-        GetWorld()->LineTraceSingleByChannel(OutHit, Start, End, ECC_Visibility, Params) &&
-        OutHit.GetActor() == Target;
+    for (TActorIterator<ABTBFragment> It(GetWorld()); It; ++It)
+    {
+        Params.AddIgnoredActor(*It);
+    }
+    const auto TraceTarget = [&](const FVector& End)
+    {
+        return FVector::DistSquared(Start, End) <= FMath::Square(6500.0) &&
+            GetWorld()->LineTraceSingleByChannel(OutHit, Start, End, ECC_Visibility, Params) &&
+            OutHit.GetActor() == Target;
+    };
+    if (TraceTarget(Target->GetCockpitLocation()))
+    {
+        return true;
+    }
+
+    // A grounded hull may expose only its upper surface. Keep the fallback bounded for HUD polling.
+    const FBox Bounds = Target->GetHull()->Bounds.GetBox();
+    const FVector Center = Bounds.GetCenter();
+    const FVector Top(Center.X, Center.Y, Bounds.Max.Z);
+    return TraceTarget(Center) || TraceTarget(FMath::Lerp(Center, Top, 0.75));
 }
 
 void ABTBPlayableGameMode::FirePlayerShot()
@@ -605,16 +623,16 @@ void ABTBPlayableGameMode::FirePlayerShot()
     {
         Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, PlayerVehicle->GetCockpitLocation());
     }
-    // The lock trace gates range and cover; damage resolves to the cockpit as the slice's weak point.
-    TargetVehicle->ApplyWeaponHit(TargetVehicle->GetCockpitLocation(), 220.0f, GetWorld()->GetTimeSeconds());
+    TargetVehicle->ApplyWeaponHit(Hit.ImpactPoint, 220.0f, GetWorld()->GetTimeSeconds());
     if (UBTBAudioSubsystem* Audio = GetAudio())
     {
-        Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, TargetVehicle->GetCockpitLocation());
+        Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, Hit.ImpactPoint);
     }
     if (!TargetVehicle->IsCockpitDestroyed())
     {
         return;
     }
+    TargetVehicle->ReleaseDestroyedHull();
     TargetVehicle->Destroy();
     TargetVehicle = nullptr;
     ++TargetsDestroyed;
@@ -645,10 +663,10 @@ void ABTBPlayableGameMode::ApplyReturnFire()
     {
         Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, TargetVehicle->GetCockpitLocation());
     }
-    PlayerVehicle->ApplyWeaponHit(PlayerVehicle->GetCockpitLocation(), 160.0f, GetWorld()->GetTimeSeconds());
+    PlayerVehicle->ApplyWeaponHit(Hit.ImpactPoint, 160.0f, GetWorld()->GetTimeSeconds());
     if (UBTBAudioSubsystem* Audio = GetAudio())
     {
-        Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, PlayerVehicle->GetCockpitLocation());
+        Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, Hit.ImpactPoint);
     }
     if (PlayerVehicle->IsCockpitDestroyed())
     {
@@ -673,6 +691,7 @@ void ABTBPlayableGameMode::EndMissionLost()
     }
     if (IsValid(PlayerVehicle))
     {
+        PlayerVehicle->ReleaseDestroyedHull();
         PlayerVehicle->Destroy();
     }
     PlayerVehicle = nullptr;

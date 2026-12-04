@@ -50,6 +50,7 @@ public:
     int64 GetFarPatrolSteps() const;
 
     // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
+    int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
     int32 EditTerrainAt(const FVector& WorldLocation, int32 RadiusCells, int32 Delta);
     uint8 GetCellAt(const FVector& WorldLocation) const;
     int32 GetSurfaceZAt(int32 WorldX, int32 WorldY) const;
@@ -92,6 +93,7 @@ private:
     void SpawnColumnActor(const FIntVector& Coordinate);
     void RefreshColumnSeams(const FIntVector& Coordinate);
     void DestroyColumnActor(const FIntVector& Coordinate);
+    void RebuildTerrainSeams(const TSet<FIntVector>& TouchedColumns);
     void RebuildColumn(const FIntVector& Coordinate);
     FIntVector LocationToCell(const FVector& WorldLocation) const;
     void SpawnFarPatrol();

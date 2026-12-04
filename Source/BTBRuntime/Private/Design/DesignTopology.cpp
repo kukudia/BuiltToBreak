@@ -138,6 +138,30 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
     return true;
 }
 
+void FBlockGraph::DisconnectParts(const TBitArray<>& DisconnectedParts)
+{
+    check(DisconnectedParts.Num() == GetPartCount());
+    FBlockGraph Updated;
+    Updated.Offsets.Reserve(Offsets.Num());
+    Updated.NeighborIndices.Reserve(NeighborIndices.Num());
+    for (int32 Part = 0; Part < GetPartCount(); ++Part)
+    {
+        Updated.Offsets.Add(Updated.NeighborIndices.Num());
+        if (!DisconnectedParts[Part])
+        {
+            for (const int32 Neighbor : GetNeighbors(Part))
+            {
+                if (!DisconnectedParts[Neighbor])
+                {
+                    Updated.NeighborIndices.Add(Neighbor);
+                }
+            }
+        }
+    }
+    Updated.Offsets.Add(Updated.NeighborIndices.Num());
+    *this = MoveTemp(Updated);
+}
+
 TConstArrayView<int32> FBlockGraph::GetNeighbors(int32 PartIndex) const
 {
     if (PartIndex < 0 || PartIndex >= Offsets.Num() - 1)

@@ -240,6 +240,36 @@ bool FBTBWorldStreamingTest::RunTest(const FString& Parameters)
     return true;
 }
 
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBVoxelBlastTest, "BTB.World.VoxelBlast",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBVoxelBlastTest::RunTest(const FString& Parameters)
+{
+    const FWorldGenerationSettings Settings = MakeStreamingSettings();
+    FWorldSession Session(Settings, Settings.Seed);
+    const auto SetMaterial = [&Session](FIntVector Cell, EVoxelMaterial Material)
+    {
+        return Session.SetCell(Cell, static_cast<uint8>(Material));
+    };
+    const FIntVector Metal(0, 0, 15);
+    const FIntVector Rock(1, 0, 15);
+    const FIntVector Soil(-1, 0, 15);
+    const FIntVector Outside(0, 2, 15);
+    TestTrue(TEXT("Arrange materials across a column seam"),
+        SetMaterial(Metal, EVoxelMaterial::Metal) && SetMaterial(Rock, EVoxelMaterial::Rock) &&
+        SetMaterial(Soil, EVoxelMaterial::Soil) && SetMaterial(Outside, EVoxelMaterial::Soil));
+    const FVector Origin = (FVector(Metal) + FVector(0.5)) * Settings.CellSizeCm;
+    // Adjacent centres sit on the radius and receive the minimum falloff.
+    TestEqual(TEXT("The first pulse leaves all cells in place"), Session.DamageSphere(Origin, 200.0, 70.0).Num(), 0);
+    const auto Removed = Session.DamageSphere(Origin, 200.0, 70.0);
+    TestTrue(TEXT("The second pulse removes centre metal and the soil on the boundary"),
+        Removed.Num() == 2 && Removed.Contains(Metal) && Removed.Contains(Soil));
+    TestEqual(TEXT("Boundary rock keeps its higher hardness"), Session.GetCell(Rock), static_cast<uint8>(EVoxelMaterial::Rock));
+    TestEqual(TEXT("Outside soil is unaffected"), Session.GetCell(Outside), static_cast<uint8>(EVoxelMaterial::Soil));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBStreamingGuardTest, "BTB.World.StreamingGuard",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

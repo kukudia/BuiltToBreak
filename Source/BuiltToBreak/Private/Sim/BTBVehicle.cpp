@@ -9,6 +9,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
+#include "Gameplay/BTBWorldGameMode.h"
+#include "World/BTBWorldStage.h"
 #include "Flight/ThrustModel.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
@@ -297,11 +299,14 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
                 Thrust.MaxThrustChangeRateNPerSec * ForceUnitsPerNewton});
             HoverThrusterPartIndices.Add(PartIndex);
         }
-        else if (Thrust.Kind == BTB::Flight::EThrusterKind::Universal)
+        else if (Thrust.Kind == BTB::Flight::EThrusterKind::Universal ||
+            Thrust.Kind == BTB::Flight::EThrusterKind::Main)
         {
             FPropulsionMount& Mount = PropulsionMounts.AddDefaulted_GetRef();
             Mount.PowerNodeIndex = *Remapped;
             Mount.LocalPositionCm = MountCm;
+            Mount.LocalForward = Design.Parts[PartIndex].LocalTransform.GetUnitAxis(EAxis::X);
+            Mount.Kind = Thrust.Kind;
             Mount.MaxForceKgCmPerSec2 = Thrust.MaxThrustN * ForceUnitsPerNewton;
         }
     }
@@ -832,12 +837,43 @@ bool ABTBVehicle::FractureDestroyedParts()
         return false;
     }
 
+    // Roll against the still-owned parts before rebuilding hulls. Separation does not change durability.
+    TBitArray<> Disconnected(false, Body.Parts.Num());
+    bool bDisconnected = false;
+    for (const int32 SourceIndex : Destroyed)
+    {
+        const auto& Explosion = Body.Parts[SourceIndex].Explosion;
+        const FVector Origin = Design.Parts[SourceIndex].LocalTransform.GetLocation();
+        if (!Explosion.bEnabled || Explosion.RadiusCm <= 0.0f || Explosion.DisconnectProbability <= 0.0f)
+        {
+            continue;
+        }
+        for (TConstSetBitIterator<> Part(bPartAlive); Part; ++Part)
+        {
+            const int32 Index = Part.GetIndex();
+            if (!Disconnected[Index] && !Damage.IsDestroyed(Index) && !Graph.GetNeighbors(Index).IsEmpty() &&
+                FVector::DistSquared(Origin, Design.Parts[Index].LocalTransform.GetLocation()) <=
+                    FMath::Square(Explosion.RadiusCm) &&
+                (Explosion.DisconnectProbability >= 1.0f || FMath::FRand() < Explosion.DisconnectProbability))
+            {
+                Disconnected[Index] = true;
+                bDisconnected = true;
+            }
+        }
+    }
+    BTB::Design::FBlockGraph CutGraph;
+    if (bDisconnected)
+    {
+        CutGraph = Graph;
+        CutGraph.DisconnectParts(Disconnected);
+    }
+
     BTB::Assembly::FFracturePlan Plan;
     FString Error;
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FracturePlan);
-        if (!BTB::Assembly::FFracturePlan::Plan(Body, Graph, Destroyed, Plan, Error,
-            &bPartAlive, bOwnedPartsConnected))
+        if (!BTB::Assembly::FFracturePlan::Plan(Body, bDisconnected ? CutGraph : Graph, Destroyed, Plan, Error,
+            &bPartAlive, bOwnedPartsConnected && !bDisconnected))
         {
             UE_LOG(LogTemp, Error, TEXT("BTBVehicle fracture plan failed: %s"), *Error);
             return false;
@@ -854,6 +890,10 @@ bool ABTBVehicle::FractureDestroyedParts()
     {
         return false;
     }
+    if (bDisconnected)
+    {
+        Graph = MoveTemp(CutGraph);
+    }
     Damage.ClearNewlyDestroyed();
     bOwnedPartsConnected = true;
 
@@ -863,7 +903,118 @@ bool ABTBVehicle::FractureDestroyedParts()
         SpawnDetachedFragment(Fragment.PartIndices, SourcePose, LinearVelocity, AngularVelocity, WorldCenterOfMass);
     }
 
+    const ABTBWorldGameMode* WorldMode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+    ABTBWorldStage* Stage = WorldMode ? WorldMode->GetStage() : nullptr;
+    if (IsValid(Stage))
+    {
+        for (const int32 SourceIndex : Destroyed)
+        {
+            const auto& Explosion = Body.Parts[SourceIndex].Explosion;
+            if (Explosion.bEnabled)
+            {
+                const FVector Origin = SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation());
+                Stage->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+            }
+        }
+    }
+
+    // Resolve every terrain edit and register all split hulls before the impulse queries.
+    for (const int32 SourceIndex : Destroyed)
+    {
+        const auto& Explosion = Body.Parts[SourceIndex].Explosion;
+        if (Explosion.bEnabled)
+        {
+            ApplyPartExplosionImpulse(SourcePose.TransformPosition(
+                Design.Parts[SourceIndex].LocalTransform.GetLocation()), Explosion);
+        }
+    }
+
     return true;
+}
+
+void ABTBVehicle::ApplyPartExplosionImpulse(const FVector& Origin, const BTB::Design::FDesignExplosionDefinition& Explosion)
+{
+    if (Explosion.ImpulseNs <= 0.0f || Explosion.RadiusCm <= 0.0f)
+    {
+        return;
+    }
+
+    // Build.unity overrides the shared defaults. Convert N·s and m/s to Chaos units.
+    constexpr double ImpulseScale = 0.75 * ForceUnitsPerNewton;
+    constexpr double MaxSpeedChangeCmPerSec = 5000.0;
+    constexpr double CollisionProtectionSeconds = 1.0;
+    constexpr double UpwardBias = 1.2;
+    TArray<FOverlapResult> Overlaps;
+    GetWorld()->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity,
+        FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects),
+        FCollisionShape::MakeSphere(Explosion.RadiusCm));
+
+    TSet<UPrimitiveComponent*> Processed;
+    for (const FOverlapResult& Overlap : Overlaps)
+    {
+        UPrimitiveComponent* Component = Overlap.GetComponent();
+        if (!Component || !Component->IsSimulatingPhysics() || Processed.Contains(Component))
+        {
+            continue;
+        }
+        Processed.Add(Component);
+
+        const FVector CenterOfMass = Component->GetCenterOfMass();
+        FVector ForcePoint = CenterOfMass;
+        double DistanceSquared = FVector::DistSquared(Origin, ForcePoint);
+        if (const UBTBHullBody* TargetHull = Cast<UBTBHullBody>(Component))
+        {
+            // The compound hull can overlap even when its centre lies outside the sphere.
+            const FTransform& HullPose = TargetHull->GetComponentTransform();
+            const FVector LocalOrigin = HullPose.InverseTransformPosition(Origin);
+            for (const int32 Index : TargetHull->GetActivePartIndices())
+            {
+                const auto& Box = TargetHull->GetAssembly().Parts[Index].Box;
+                const FVector HalfExtent = Box.SizeCm * 0.5;
+                const FVector LocalPoint = Box.Rotation.UnrotateVector(LocalOrigin - Box.CenterCm);
+                const FVector Clamped = LocalPoint.BoundToBox(-HalfExtent, HalfExtent);
+                const FVector Candidate = HullPose.TransformPosition(Box.CenterCm + Box.Rotation.RotateVector(Clamped));
+                const double CandidateDistanceSquared = FVector::DistSquared(Origin, Candidate);
+                if (CandidateDistanceSquared < DistanceSquared)
+                {
+                    DistanceSquared = CandidateDistanceSquared;
+                    ForcePoint = Candidate;
+                }
+            }
+        }
+        else
+        {
+            FVector Candidate = Origin;
+            const float Distance = Component->GetClosestPointOnCollision(Origin, Candidate);
+            if (Distance >= 0.0f && FMath::Square(Distance) < DistanceSquared)
+            {
+                DistanceSquared = FMath::Square(Distance);
+                ForcePoint = Candidate;
+            }
+        }
+        const double Falloff = 1.0 - FMath::Sqrt(DistanceSquared) / Explosion.RadiusCm;
+        if (Falloff <= 0.0)
+        {
+            continue;
+        }
+
+        FVector Radial = (ForcePoint - Origin).GetSafeNormal();
+        if (Radial.IsNearlyZero())
+        {
+            Radial = (CenterOfMass - Origin).GetSafeNormal();
+        }
+        if (Radial.IsNearlyZero())
+        {
+            Radial = FVector::UpVector;
+        }
+        const double Magnitude = FMath::Min(Explosion.ImpulseNs * ImpulseScale * Falloff,
+            Component->GetMass() * MaxSpeedChangeCmPerSec);
+        if (ABTBVehicle* TargetVehicle = Cast<ABTBVehicle>(Component->GetOwner()))
+        {
+            TargetVehicle->Damage.ProtectFromExplosion(GetWorld()->GetTimeSeconds() + CollisionProtectionSeconds);
+        }
+        Component->AddImpulseAtLocation((Radial + FVector::UpVector * UpwardBias).GetSafeNormal() * Magnitude, ForcePoint);
+    }
 }
 
 void ABTBVehicle::SpawnDetachedFragment(TConstArrayView<int32> PartIndices, const FTransform& SourcePose,
@@ -968,14 +1119,14 @@ void ABTBVehicle::StepPropulsion()
     for (const FPropulsionMount& Mount : PropulsionMounts)
     {
         BTB::Flight::FThrustSource& Source = Sources.AddDefaulted_GetRef();
-        Source.Kind = BTB::Flight::EThrusterKind::Universal;
-        Source.ThrustAxis = Hull->GetForwardVector();
-        Source.NozzleAxis = Hull->GetForwardVector();
+        Source.Kind = Mount.Kind;
+        Source.ThrustAxis = Hull->GetComponentQuat().RotateVector(Mount.LocalForward);
+        Source.NozzleAxis = Source.ThrustAxis;
         Source.MaxThrust = Mount.MaxForceKgCmPerSec2;
         Source.PowerSupplyEfficiency = States.IsValidIndex(Mount.PowerNodeIndex)
             ? States[Mount.PowerNodeIndex].SupplyEfficiency
             : 0.0f;
-        Source.bAlignsToDirection = true;
+        Source.bAlignsToDirection = Mount.Kind == BTB::Flight::EThrusterKind::Universal;
     }
     PropulsionCommand = Propulsion.Evaluate(Hull->GetPhysicsLinearVelocity(), ReferenceVelocityCmPerSec,
         Hull->GetForwardVector(), bBrakeRequested, BrakingAccelerationCmPerSecSquared, ThrottleResponsePerSecond,
@@ -989,10 +1140,16 @@ void ABTBVehicle::StepPropulsion()
     {
         return;
     }
-    for (const FPropulsionMount& Mount : PropulsionMounts)
+    for (int32 Index = 0; Index < PropulsionMounts.Num(); ++Index)
     {
-        ApplyThrusterForce(PropulsionCommand.Direction * (PropulsionCommand.Throttle * Mount.MaxForceKgCmPerSec2),
-            Mount.LocalPositionCm);
+        const auto& Source = Sources[Index];
+        const bool bMain = Source.Kind == BTB::Flight::EThrusterKind::Main;
+        const FVector ForceAxis = bMain ? Source.ThrustAxis : PropulsionCommand.Direction;
+        // The fixed main thruster projects input once here; the budget projects its resulting force again.
+        const double Alignment = bMain ? FMath::Max(0.0, FVector::DotProduct(ForceAxis, PropulsionCommand.Direction)) : 1.0;
+        const double Force = PropulsionCommand.Throttle * Alignment * Source.MaxThrust *
+            FMath::Clamp(Source.PowerSupplyEfficiency, 0.0f, 1.0f);
+        ApplyThrusterForce(ForceAxis * Force, PropulsionMounts[Index].LocalPositionCm);
     }
 }
 
