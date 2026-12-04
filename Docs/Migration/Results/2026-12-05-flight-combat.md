@@ -4,14 +4,14 @@
 
 | 核对项 | 实测 |
 |---|---|
-| `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'` | Editor 构建、60 项自动化通过，含主推进器目录、爆炸断边拓扑、体素材料硬度及边界累积测试。日志 `Saved/Logs/CI-17ba3f56-9e20-4b64-8144-c95a20b758df.log`。 |
-| `./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -LiveCombat -Render` | DX12：42 次守卫命中、2 次驾驶舱爆裂、2 个残骸刚体及一次返航结算。日志 `Saved/Logs/P3Siege-89ae2be2-8726-4df1-a742-6e73c43c0816.log`。 |
+| `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'` | 本轮 Editor 构建和 `BTB` 自动化通过；涵盖推进控制、供电、碰撞伤害、断裂、体素球伤害。 |
+| `./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -LiveCombat -Render` | DX12 LiveCombat 通过：4 座机库、2 座可部署、部署 2 艘、生成并击毁 2 艘敌舰、返航结算 1 次、金币 2640、基地生命归零。日志 `Saved/Logs/P3Siege-eb6536fa-b35c-44b7-ba0d-4c33d74e3265.log`，报告和两张截图在 `Saved/BTBSiege/`。 |
 | `node Tools/Migration/export-design-parts.mjs D:/git_projects/Unity/HY-Sandbox --check` | 20 种部件与固定 Prefab 一致，装配测试核对驾驶舱 1000 N·s、100 地形能量、1000 cm、0.375 和主推进器 500/4000 N。 |
 
-| `./Tools/Migration/run-p2-trial-smoke.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'` | 真实游戏世界试炼 smoke 通过：实际命中点、胜利/失败、暂停和两种重开。日志 `Saved/Logs/P2Trial-5449c3ed-a10b-49a6-8022-3dd35eaf2a3a.log`。 |
-| `RunUAT BuildCookRun ... -archive Saved/FlightCombatPackage` | Win64 Development 包构建成功；包内含 `BuiltToBreak.exe`、IoStore 容器和五张地图的 UFS 清单。打包版 `-BTBMenuSmoke` 通过 Finch 菜单，探索/Outpost 流送/Meridian 往返与工坊 `-BTBBuildSmoke` 均通过。 |
+| `./Tools/Migration/run-p2-trial-smoke.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Rendered` | DX12 Editor 试炼通过：实际射线命中、胜利/失败、暂停和两种重开；日志记录 Fire、Hit、Explosion。`Saved/Logs/P2Trial-4d485617-1111-4473-99ff-d75e8053e00a.log`。旧脚本曾因随机流程未出现 Explosion 而误报失败，已改为只断言试炼稳定的 Fire/Hit，爆炸由 Meridian LiveCombat 验收。 |
+| `RunUAT BuildCookRun ... -archive Saved/FlightCombatPackage` | Win64 Development 全量 Cook/Stage/Pak 成功，输出 `Saved/FlightCombatPackage/Windows`，含 EXE、IoStore 容器和五张正式地图；随后从归档 EXE 以 DX12 启动 `-BTBTrialSmoke`，完成同样流程并记录 Explosion。日志 `Saved/Logs/PackagedTrial-f288d2b4-346d-4996-9fd9-fd6cd7867acd.log`。 |
 
-爆炸断边、冲量和体素地形链已由 BTB.World.VoxelBlast、BTB.Sim.Fracture 及正式攻城链覆盖；试炼射线现在以实际命中点归属部件。仍需 DX12 手工核对旋转大部件边缘命中与键鼠手感，建筑坍塌依赖 W01。
+本轮验证了固定步悬浮/升降、真实武器射线和实际命中点、断裂后刚体重建、DX12 试炼结果流、Meridian 炮火/驾驶舱爆炸/返航，以及打包版 DX12 试炼。`BTB.Sim.Fracture` 的普通断裂样本不等同于爆炸冲量样本；`BTB.World.VoxelBlast` 的材料/能量规则不等同于载具爆炸经过 `ABTBWorldStage` 的正式集成验证。C01-2 的概率抽样/半径边界、C01-3 的冲量幅值与 1 秒碰撞保护定量结果、C01-4 的正式探索地形破坏/支撑刷新仍未完成。键鼠真实手感、旋转大部件边缘命中及 Unity 运行时数值对照仍需人工/跨引擎验证。
 ## 地图资源核对
 
 正式地图包为 L_FinchPreview、L_Exploration、L_ExplorationOutpost、L_MeridianSiege、L_BuildWorkshop。DefaultEngine.ini 将 Finch 设为默认/编辑器入口，DefaultGame.ini 五张地图均在 MapsToCook；L_ExplorationOutpost 由探索 Host 流送，Meridian 同时支持正式探索流送和独立入口。

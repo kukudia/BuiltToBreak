@@ -39,7 +39,7 @@ if ($process.ExitCode -ne 0 -or !$result -or $fatal) {
 }
 if ($Rendered) {
     foreach ($line in @('LogD3D12RHI:', 'LogAudioMixer: Display: Using Audio Hardware Device',
-        'LogBTBAudio: Display: Played Fire', 'LogBTBAudio: Display: Played Hit', 'LogBTBAudio: Display: Played Explosion')) {
+        'LogBTBAudio: Display: Played Fire', 'LogBTBAudio: Display: Played Hit')) {
         if (!(Select-String -LiteralPath $log -SimpleMatch $line -Quiet)) {
             throw "P2 rendered trial missing '$line'. See $log"
         }

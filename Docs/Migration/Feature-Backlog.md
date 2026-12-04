@@ -12,17 +12,17 @@
   - 实现：固定 Unity Prefab → `export-design-parts.mjs` → 目录 → `FDesignExplosionDefinition` → `FPartPhysics`。爆炸参数归目录，构型存档格式保持不变。
   - 验收：Finch 95 部件与 Cockpit `1000/100/10/0.375` 回读一致；两种主推进器 `500/200`、`4000/1600 N` 实配一致；无字段旧档可加载。
 
-- [~] **C01-2 爆炸概率断边**（运行时已接入；采样实测待完成）
+- [~] **C01-2 爆炸概率断边**（运行时已接入；确定性抽样/边界验收待完成）
   - 实现：依赖 C01-1；沿现有 Connector 图断边并交给断裂流程，保留跨间隙等合法连接。
-  - 验收：注入确定的抽样结果时，两端得到相同的断边集、保留根和碎片分组；另核对半径边界及概率 0 / 1，不要求两引擎原生随机数逐次相同。
+  - 验收：注入确定的抽样结果时，两端得到相同的断边集、保留根和碎片分组；另核对半径边界及概率 0 / 1，不要求两引擎原生随机数逐次相同。当前 `BTB.Sim.Fracture` 验证普通毁件重组，DX12 Meridian 实战验证舰体毁坏和残骸，不证明随机爆炸断边分布或半径边界；详见 [本轮验收](Results/2026-12-05-flight-combat.md)。
 
-- [~] **C01-3 爆炸冲量**（运行时已接入；实战手感待核对；生产覆盖 scale 0.75/50 m/s/1 s）
+- [~] **C01-3 爆炸冲量**（运行时已接入；生产 DX12 实战触发，幅值/角速度和 1 s 保护定量验收待完成）
   - 实现：重组后重查 PhysicsScene 动态刚体，对复合体求最近盒点；`falloff=1-d/r`，`AddImpulseAtLocation((dir+Up*1.2).normalized*min(force*0.75*falloff,mass*5000 cm/s))`；同载具先开 `FDamageModel::ProtectFromExplosion(now+1s)`。
-  - 验收：碎片线/角速度与 Unity 同量级；50 m/s 上限；1 s 内碰撞不二次扣耐久。
+  - 验收：碎片线/角速度与 Unity 同量级；50 m/s 上限；1 s 内碰撞不二次扣耐久。DX12 实战已触发驾驶舱爆炸与残骸生成，但没有记录各刚体冲量/角速度或保护窗口内耐久变化，不能据此标为通过；详见 [本轮验收](Results/2026-12-05-flight-combat.md)。
 
-- [~] **C01-4 地形球形破坏**（运行时与体素测试已接入；支撑重算依赖 W01）
+- [~] **C01-4 地形球形破坏**（运行时与体素规则测试已接入；载具爆炸正式集成/支撑重算依赖 W01）
   - 实现：`FWorldSession::DamageSphere(center,radius,energy)` 用 `TMap<FIntVector,double>` 累积已生成格的能量，按土/岩/金属 20/60/100 删格并返回受影响列；`ABTBWorldStage::DamageTerrainSphere` 重建列及邻接缝；结构支撑重算依赖 W01。
-  - 验收：同半径/能量坑一致；无 per-cell actor；支撑刷新。
+  - 验收：同半径/能量坑一致；无 per-cell actor；支撑刷新。`BTB.World.VoxelBlast` 仅证明体素材料和能量规则，尚未证明部件爆炸经 `ABTBWorldStage::DamageTerrainSphere` 触发正式探索地形编辑与支撑刷新；详见 [本轮验收](Results/2026-12-05-flight-combat.md)。
 
 - [ ] **R01-3 探索返航结算与写盘**（缺实现；Unity `MainUIPanels.cs:294-300`/`CargoPersistence.cs:39-47`）
   - 实现：把 `FSalvageSession` 从 `ABTBSiegeStage` 抽成 `UActorComponent`；`SaveReturnCargo` 复用 `BTB::Salvage::SaveReturnCargo`，在探索 Exit/P/死亡/切攻城时调用；写 `.cargo.bak`，失败保留会话。
