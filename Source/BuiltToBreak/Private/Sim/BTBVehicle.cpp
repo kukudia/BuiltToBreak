@@ -3,6 +3,9 @@
 
 #include "Design/DesignTopology.h"
 #include "Camera/CameraComponent.h"
+#include "BTBAudioSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Components/LineBatchComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -145,6 +148,7 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
     Hull->OnComponentHit.AddDynamic(this, &ABTBVehicle::HandleHullHit);
     TargetHeightCm = Hull->GetComponentLocation().Z;
     Damage.Initialize(Body);
+    bCockpitBurstEmitted = false;
     ContactResolver.Reset();
     bPreviousHoverButton = bHoverRequested;
     bPreviousFireButton = false;
@@ -402,7 +406,50 @@ bool ABTBVehicle::ApplyWeaponHit(const FVector& WorldHit, float DamageAmount, do
         }
     }
 
-    return Damage.ApplyDamage(ClosestPart, DamageAmount, TimeSeconds);
+    const bool bApplied = Damage.ApplyDamage(ClosestPart, DamageAmount, TimeSeconds);
+    // A mode may remove the actor immediately after a weapon hit, before its next tick.
+    EmitCockpitBurstIfDestroyed();
+    return bApplied;
+}
+
+void ABTBVehicle::EmitCockpitBurstIfDestroyed()
+{
+    if (bCockpitBurstEmitted || !IsCockpitDestroyed())
+    {
+        return;
+    }
+
+    bCockpitBurstEmitted = true;
+    UWorld* World = GetWorld();
+    const FVector Center = GetCockpitLocation();
+    if (ULineBatchComponent* Lines = World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent))
+    {
+        constexpr int32 RayCount = 16;
+        constexpr double RadiusCm = 1000.0;
+        TArray<FBatchedLine, TInlineAllocator<2 * RayCount>> Burst;
+        for (int32 Ray = 0; Ray < RayCount; ++Ray)
+        {
+            const double Angle = 2.0 * UE_PI * Ray / RayCount;
+            const double NextAngle = 2.0 * UE_PI * (Ray + 1) / RayCount;
+            const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0);
+            const FVector Next(FMath::Cos(NextAngle), FMath::Sin(NextAngle), 0);
+            Burst.Emplace(Center + Direction * RadiusCm, Center + Next * RadiusCm,
+                FLinearColor(1.0f, 0.29f, 0.06f), 0.65f, 31.0f, SDPG_World);
+            const FVector Spark = Direction * (Ray % 2 == 0 ? 0.8 : 0.55) +
+                FVector(0, 0, (Ray % 3 + 1) * 0.22);
+            Burst.Emplace(Center + Spark * 120.0, Center + Spark * RadiusCm,
+                FLinearColor(1.0f, 0.74f, 0.31f), 0.45f, 24.0f, SDPG_World);
+        }
+        // World-owned, timed lines survive removal of the vehicle and expire automatically.
+        Lines->DrawLines(Burst);
+    }
+    if (UGameInstance* Instance = World->GetGameInstance())
+    {
+        if (auto* Audio = Instance->GetSubsystem<UBTBAudioSubsystem>())
+        {
+            Audio->PlaySfx(BTB::Audio::EBTBSfx::Explosion, Center);
+        }
+    }
 }
 
 bool ABTBVehicle::IsCockpitDestroyed() const
@@ -860,6 +907,7 @@ void ABTBVehicle::SpawnDetachedFragment(TConstArrayView<int32> PartIndices, cons
 
 void ABTBVehicle::ReleaseDestroyedHull()
 {
+    EmitCockpitBurstIfDestroyed();
     if (!bEnableFracture || !bInitialized || !Hull || !IsCockpitDestroyed())
     {
         return;
@@ -978,6 +1026,7 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         return;
     }
     FlushPendingContactDamage();
+    EmitCockpitBurstIfDestroyed();
     // Publish one batch before Chaos advances. Weapon lethals share the collision damage queue.
     if (bEnableFracture)
     {

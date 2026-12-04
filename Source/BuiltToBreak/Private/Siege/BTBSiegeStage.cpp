@@ -439,36 +439,10 @@ void ABTBSiegeStage::PlayShotFeedback(const FVector& Start, const FVector& End, 
 
 void ABTBSiegeStage::FinalizeDestroyedShip(ABTBVehicle& Vehicle)
 {
-    const FVector Center = Vehicle.GetCockpitLocation();
     const int32 FragmentsBefore = Vehicle.GetFragmentCount();
     Vehicle.ReleaseDestroyedHull();
     ReleasedWreckCount += Vehicle.GetFragmentCount() - FragmentsBefore;
-    ++CockpitBurstCount;
-
-    constexpr int32 RayCount = 12;
-    if (CombatLines->BatchedLines.Num() + 2 * RayCount <= MaxCombatLines)
-    {
-        // The Unity cockpit prefab authors a 10 m radius. Keep this burst local to the defeated ship.
-        constexpr double BurstRadiusCm = 1000.0;
-        TArray<FBatchedLine, TInlineAllocator<2 * RayCount>> Lines;
-        for (int32 Ray = 0; Ray < RayCount; ++Ray)
-        {
-            const double Angle = 2.0 * UE_PI * Ray / RayCount;
-            const double NextAngle = 2.0 * UE_PI * (Ray + 1) / RayCount;
-            const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0);
-            const FVector Next(FMath::Cos(NextAngle), FMath::Sin(NextAngle), 0);
-            Lines.Emplace(Center + Direction * BurstRadiusCm, Center + Next * BurstRadiusCm,
-                FLinearColor(1.0f, 0.29f, 0.06f), 0.55f, 31.0f, SDPG_World);
-            const FVector Spark = Direction * (Ray % 2 == 0 ? 0.72 : 0.55) + FVector(0, 0, (Ray % 3 - 1) * 0.35);
-            Lines.Emplace(Center + Spark * 260.0, Center + Spark * BurstRadiusCm,
-                FLinearColor(1.0f, 0.74f, 0.31f), 0.40f, 24.0f, SDPG_World);
-        }
-        CombatLines->DrawLines(Lines);
-    }
-    if (UBTBAudioSubsystem* Audio = FindCombatAudio(*GetWorld()))
-    {
-        Audio->PlaySfx(BTB::Audio::EBTBSfx::Explosion, Center);
-    }
+    CockpitBurstCount += Vehicle.HasEmittedCockpitBurst() ? 1 : 0;
 }
 
 void ABTBSiegeStage::InitializeSalvage(ABTBVehicle* Defender)

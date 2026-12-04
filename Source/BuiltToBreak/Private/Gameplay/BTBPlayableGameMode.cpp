@@ -615,10 +615,6 @@ void ABTBPlayableGameMode::FirePlayerShot()
     {
         return;
     }
-    if (UBTBAudioSubsystem* Audio = GetAudio())
-    {
-        Audio->PlaySfx(BTB::Audio::EBTBSfx::Explosion, TargetVehicle->GetCockpitLocation());
-    }
     TargetVehicle->Destroy();
     TargetVehicle = nullptr;
     ++TargetsDestroyed;
@@ -677,10 +673,6 @@ void ABTBPlayableGameMode::EndMissionLost()
     }
     if (IsValid(PlayerVehicle))
     {
-        if (UBTBAudioSubsystem* Audio = GetAudio())
-        {
-            Audio->PlaySfx(BTB::Audio::EBTBSfx::Explosion, PlayerVehicle->GetCockpitLocation());
-        }
         PlayerVehicle->Destroy();
     }
     PlayerVehicle = nullptr;

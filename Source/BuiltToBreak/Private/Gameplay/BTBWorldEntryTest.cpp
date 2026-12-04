@@ -7,6 +7,7 @@
 #include "Build/BuildWorkshop.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/ScrollBox.h"
+#include "Components/LineBatchComponent.h"
 #include "UI/BTBBuildEntryButton.h"
 #include "UI/BTBBuildWidget.h"
 #include "UI/BTBMenuDesignPreview.h"
@@ -410,6 +411,35 @@ bool FExitBTBSiegeWithCargo::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckBTBExplorationCockpitBurst, FAutomationTestBase*, Test);
+bool FCheckBTBExplorationCockpitBurst::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
+    auto* Lines = World ? World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent) : nullptr;
+    if (!Test->TestTrue(TEXT("Production exploration has a live cockpit and a world effect batch"),
+        Vehicle && !Vehicle->IsCockpitDestroyed() && Lines))
+    {
+        return true;
+    }
+    const FVector Cockpit = Vehicle->GetCockpitLocation();
+    const int32 Before = Lines->BatchedLines.Num();
+    Vehicle->ApplyWeaponHit(Cockpit, 1.0e6f, World->GetTimeSeconds());
+    const int32 After = Lines->BatchedLines.Num();
+    Test->TestTrue(TEXT("Lethal cockpit damage emits the production explosion"),
+        Vehicle->IsCockpitDestroyed() && Vehicle->HasEmittedCockpitBurst() && After > Before);
+    if (After > Before)
+    {
+        Test->TestTrue(TEXT("The world effect is timed and centered at the original cockpit"),
+            FMath::IsNearlyEqual(FVector::Dist(Lines->BatchedLines[Before].Start, Cockpit), 1000.0, 0.1) &&
+            Lines->BatchedLines[Before].RemainingLifeTime > 0.0f);
+    }
+    Vehicle->ApplyWeaponHit(Cockpit, 1.0f, World->GetTimeSeconds());
+    Test->TestEqual(TEXT("Repeated damage does not replay the cockpit effect"), Lines->BatchedLines.Num(), After);
+    return true;
+}
+
 DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCleanupBTBWorldEntry, FAutomationTestBase*, Test,
     FString, DesignFile);
 bool FCleanupBTBWorldEntry::Update()
@@ -478,6 +508,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 2, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FExitBTBSiegeWithCargo(this, DesignFile, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationCockpitBurst(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("SiegeButton"), DesignFile));

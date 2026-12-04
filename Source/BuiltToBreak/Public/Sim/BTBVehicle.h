@@ -98,6 +98,7 @@ public:
     bool SetPowerNodeEnabled(int32 NodeIndex, bool bEnabled);
     bool ApplyWeaponHit(const FVector& WorldHit, float Damage, double TimeSeconds);
     bool IsCockpitDestroyed() const;
+    bool HasEmittedCockpitBurst() const { return bCockpitBurstEmitted; }
     FVector GetCockpitLocation() const;
     void SetCameraYaw(float Degrees);
     void SetCameraOrbit(float YawDegrees, float PitchDegrees, float DistanceCm);
@@ -144,6 +145,8 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    void EmitCockpitBurstIfDestroyed();
+    bool bCockpitBurstEmitted = false;
     void SpawnDetachedFragment(TConstArrayView<int32> PartIndices, const FTransform& SourcePose,
         const FVector& LinearVelocity, const FVector& AngularVelocity, const FVector& WorldCenterOfMass);
     bool BuildAssemblies(const FString& DesignPath, const FString& CatalogPath, FString& OutError);

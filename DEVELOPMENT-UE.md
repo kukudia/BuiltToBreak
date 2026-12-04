@@ -433,7 +433,7 @@ flowchart TD
     G -.->|从菜单重新选择同一构型| A
 ```
 
-正式攻城通过 HUD 和键盘调用同一 Stage 接口。炮塔从可见目标提交供电请求，在固定步确认达到工作功率后开火。命中后画出光束和火花。驾驶舱失效后先处理回收，再由载具提交断裂，剩余船体作为 Chaos 刚体留在攻城场景。Stage 负责爆炸音效和 10 米光环，效果使用有容量上限的批次。[攻城 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
+正式攻城通过 HUD 和键盘调用同一 Stage 接口。炮塔从可见目标提交供电请求，在固定步确认达到工作功率后开火。命中后画出光束和火花。驾驶舱失效后先处理回收，再由载具提交断裂，剩余船体作为 Chaos 刚体留在攻城场景。ABTBVehicle 在武器命中或物理接触伤害提交时统一触发爆炸音效和 10 米光环，世界批次在载具移除后继续播放效果。[攻城 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
 ```mermaid
 flowchart LR
@@ -444,7 +444,7 @@ flowchart LR
     D -->|M| E
     E --> F["HUD 点击或键盘 → DeployDefender / BeginWave"]
     F --> H["UpdateDefenderAI → 可见目标 → 固定步供电 → ApplyWeaponHit"]
-    H --> I["驾驶舱失效 → 回收 → ReleaseDestroyedHull → 爆炸反馈"]
+    H --> I["驾驶舱失效 → 载具爆炸反馈 → 攻城回收与 ReleaseDestroyedHull"]
     F --> G["SettleSiegeCargo"]
     G -->|N| D
     G -->|Esc| A
