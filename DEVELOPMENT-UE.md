@@ -381,6 +381,20 @@ flowchart TD
 
 入口地图为 `L_FinchPreview`。UMG 主菜单提供构型库、画质预设、探索、Meridian 攻城、飞行试炼和建造工坊。飞行试炼保留 Esc 暂停、继续同一任务和 UMG 战斗 HUD。
 
+主菜单的 [HandleDesignChanged](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp) 把选中项的完整路径交给 [UBTBMenuDesignPreview::LoadDesign](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。预览按存档里的尺寸、位置和旋转绘制正交轮廓，不生成舰艇 Actor。读取失败时清除轮廓并禁用出击按钮。源码流程：
+
+```mermaid
+flowchart LR
+    A["工坊 RotateSelected → Autosave"] --> B["ReturnToWorkshopEntry"]
+    B --> C["SetDesignLibrary 扫描工坊文件"]
+    C --> D["HandleDesignChanged 解析选中路径"]
+    D --> E["LoadDesign → FDesignStore::Load"]
+    E -->|成功| F["NativePaint 绘制轮廓"]
+    E -->|失败| G["清除轮廓 / 禁用出击"]
+    F -->|点击探索| H["HandleLaunchClicked → OnLaunchRequested"]
+    H -.->|委托| I["玩家控制器 → 探索关卡 → 载具装配"]
+```
+
 探索使用菜单选中的构型。WASD 飞行，Q/E 升降，Z/X 挖填，M 进入 Meridian，Esc 回主菜单。探索会话内地形改动跨流送保留，离开探索后重建地形。天气按探索时钟触发，回到探索时重新启动时钟。
 
 Meridian 使用地图内的固定基地，菜单选中的 Design 用于部署守卫舰。HUD 显示价格、机库净空和占用状态，可点机库部署，也可用 D 自动选库或数字键指定库位。点 Start wave 或按 Space 开波，战败后 R 重试，N 进入探索，Esc 回主菜单。选 `SalvageFinch` 可用货舱和采集机，HUD 显示回收数量。工坊构型结算回原路径，随包构型复制到工坊构型库，副本名称带 `Siege`。写盘失败时显示操作原因并保持攻城会话。

@@ -1,0 +1,29 @@
+// Read-only main-menu schematic. It never spawns actors or holds a second selected design path.
+#pragma once
+
+#include "Blueprint/UserWidget.h"
+#include "BTBMenuDesignPreview.generated.h"
+
+UCLASS()
+class UBTBMenuDesignPreview : public UUserWidget
+{
+    GENERATED_BODY()
+
+public:
+    bool LoadDesign(const FString& Path);
+    void Clear();
+    int32 GetPartCount() const { return Parts.Num(); }
+
+protected:
+    int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
+        FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
+
+private:
+    struct FOutline
+    {
+        FVector2D Corners[8];
+        bool bTurret = false;
+    };
+    TArray<FOutline> Parts;
+    FBox2D Bounds{ForceInit};
+};

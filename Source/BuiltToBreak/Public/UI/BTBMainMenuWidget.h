@@ -9,6 +9,7 @@
 class UButton;
 class UCanvasPanel;
 class UComboBoxString;
+class UBTBMenuDesignPreview;
 class UTextBlock;
 class UVerticalBox;
 
@@ -93,7 +94,8 @@ private:
 
     TArray<FString> DesignPaths;
     TArray<FString> DesignLabels;
-    TArray<int32> DesignPartCounts;
+    UPROPERTY()
+    TObjectPtr<UBTBMenuDesignPreview> DesignPreview;
     FString SelectedDesignPath;
     bool bPaused = false;
 };

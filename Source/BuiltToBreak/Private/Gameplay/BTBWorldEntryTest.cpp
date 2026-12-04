@@ -2,6 +2,9 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Build/BuildLibrary.h"
+#include "Build/BTBBuildGameMode.h"
+#include "Build/BuildWorkshop.h"
+#include "UI/BTBMenuDesignPreview.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
 #include "Design/DesignStore.h"
@@ -60,8 +63,6 @@ bool FClickBTBWorldEntry::Update()
     }
     if (Test->TestNotNull(*FString::Printf(TEXT("Main menu exposes %s"), *ButtonName), Button))
     {
-        const FString Bundled = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json");
-        Menu->SetDesignLibrary({Bundled, DesignFile});
         UComboBoxString* Combo = Cast<UComboBoxString>(Menu->GetWidgetFromName(TEXT("DesignCombo")));
         if (!Test->TestNotNull(TEXT("Main menu exposes the Design selector"), Combo))
         {
@@ -72,7 +73,70 @@ bool FClickBTBWorldEntry::Update()
         Combo->SetSelectedOption(DesignName + TEXT("  [Workshop]"));
         Test->TestEqual(TEXT("Selecting the workshop item resolves its full path"), Menu->GetSelectedDesignPath(),
             DesignFile);
+        const auto* Preview = Cast<UBTBMenuDesignPreview>(Menu->GetWidgetFromName(TEXT("SelectedDesignPreview")));
+        Test->TestTrue(TEXT("The selected design is previewed and the requested mode can launch"),
+            Preview && Preview->GetPartCount() == 95 && Button->GetIsEnabled());
         Button->OnClicked.Broadcast();
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FEditBTBWorkshopDesign, FAutomationTestBase*, Test,
+    FString, DesignFile);
+bool FEditBTBWorkshopDesign::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBBuildGameMode>() : nullptr;
+    if ((!Mode || !Mode->IsReady()) && FPlatformTime::Seconds() - StartTime < 15.0)
+    {
+        return false;
+    }
+    if (!Test->TestTrue(TEXT("Entered the official Workshop"), Mode && Mode->IsReady()))
+    {
+        return true;
+    }
+    auto* Workshop = Mode->GetWorkshop();
+    FString Name = FPaths::GetCleanFilename(DesignFile);
+    Name.RemoveFromEnd(TEXT(".design.json"));
+    FString Error;
+    if (Test->TestTrue(TEXT("Open the isolated ship in the Workshop"),
+        Workshop->SwitchTarget(BTB::Build::EBuildTargetKind::PlayerDesign, Name, Error)))
+    {
+        const auto* Block = Workshop->GetSession().GetBlocks().FindByPredicate(
+            [](const BTB::Build::FPlacedBlock& Entry) { return Entry.DesignPartId == CoinHoldId; });
+        if (Test->TestNotNull(TEXT("The Workshop loaded the original hold ID"), Block))
+        {
+            Workshop->SetCameraLocation(Block->CenterCm);
+            Workshop->SelectBlock(Block->Id);
+            Test->TestTrue(TEXT("Rotate the symmetric hold and autosave the new pose"),
+                Workshop->RotateSelected(FVector::UpVector, 90.0f, Error));
+        }
+    }
+    Mode->ReturnToWorkshopEntry();
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckBTBEditedAssembly, FAutomationTestBase*, Test);
+bool FCheckBTBEditedAssembly::Update()
+{
+    UWorld* World = EntryTestWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    const auto* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
+    if ((!Vehicle || !Vehicle->HasInputFrame()) && FPlatformTime::Seconds() - StartTime < 15.0)
+    {
+        return false;
+    }
+    if (Test->TestNotNull(TEXT("Exploration spawned the edited design"), Vehicle))
+    {
+        const auto& Parts = Vehicle->GetDesign().Parts;
+        const int32 Index = Parts.IndexOfByPredicate(
+            [](const BTB::Design::FDesignPart& Entry) { return Entry.Id == CoinHoldId; });
+        Test->TestTrue(TEXT("The live design keeps the saved instance ID and quarter-turn"),
+            Parts.IsValidIndex(Index) &&
+            Parts[Index].LocalTransform.GetRotation().Equals(FQuat(FVector::UpVector, HALF_PI), 0.001));
+        Test->TestTrue(TEXT("The edited part is still connected in the assembled ship"),
+            Parts.IsValidIndex(Index) && Vehicle->GetGraph().GetNeighbors(Index).Num() > 0);
+        Test->TestTrue(TEXT("Production flight controller supplies input to the edited ship"), Vehicle->HasInputFrame());
     }
     return true;
 }
@@ -274,6 +338,12 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
         return false;
     }
     Part->Cargo = TArray<BTB::Salvage::FCargoItem>{{BTB::Salvage::ECargoKind::Coins, FString(), SavedCoins}};
+    // The legacy fixture sits half a cell off the Workshop grid in height. Align the copy as a
+    // whole so rotating the symmetric hold tests saving without changing the hull's topology.
+    for (auto& Entry : Design.Parts)
+    {
+        Entry.LocalTransform.AddToTranslation(FVector(0.0, 0.0, 50.0));
+    }
     if (!TestTrue(TEXT("Prepare an isolated workshop design with return cargo"),
         BTB::Design::FDesignStore::Save(DesignFile, Catalog, Design, Error)))
     {
@@ -281,7 +351,10 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     }
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("WorkshopButton"), DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FEditBTBWorkshopDesign(this, DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBEditedAssembly(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationFracture(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true));

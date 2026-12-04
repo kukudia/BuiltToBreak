@@ -11,6 +11,8 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ComboBoxString.h"
 #include "Components/TextBlock.h"
+#include "Components/SizeBox.h"
+#include "UI/BTBMenuDesignPreview.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "GameFramework/GameUserSettings.h"
@@ -95,7 +97,7 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
     Candidates.Sort();
     DesignPaths.Reset();
     DesignLabels.Reset();
-    DesignPartCounts.Reset();
+
     BTB::Design::FDesignCatalog Catalog;
     FString CatalogError;
     if (BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"),
@@ -121,7 +123,6 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
             }
             DesignPaths.Add(Path);
             DesignLabels.Add(MoveTemp(Label));
-            DesignPartCounts.Add(Document.Parts.Num());
         }
     }
 
@@ -167,11 +168,12 @@ void UBTBMainMenuWidget::RefreshDesignOptions()
     }
     const bool bHasDesign = !DesignPaths.IsEmpty();
     DesignCombo->SetIsEnabled(bHasDesign);
-    LaunchButton->SetIsEnabled(bHasDesign);
-    SiegeButton->SetIsEnabled(bHasDesign);
-    TrialButton->SetIsEnabled(bHasDesign);
     if (!bHasDesign)
     {
+        DesignPreview->Clear();
+        LaunchButton->SetIsEnabled(false);
+        SiegeButton->SetIsEnabled(false);
+        TrialButton->SetIsEnabled(false);
         StatusText->SetText(FText::FromString(TEXT("No readable Design. Open the Workshop to create or import one.")));
         return;
     }
@@ -204,11 +206,13 @@ void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::
     if (DesignPaths.IsValidIndex(Index))
     {
         SelectedDesignPath = DesignPaths[Index];
-        if (StatusText)
-        {
-            StatusText->SetText(FText::FromString(FString::Printf(TEXT("%d parts in selected Design"),
-                DesignPartCounts[Index])));
-        }
+        const bool bReadable = DesignPreview->LoadDesign(SelectedDesignPath);
+        LaunchButton->SetIsEnabled(bReadable);
+        SiegeButton->SetIsEnabled(bReadable);
+        TrialButton->SetIsEnabled(bReadable);
+        StatusText->SetText(FText::FromString(bReadable
+            ? FString::Printf(TEXT("%d parts in selected Design"), DesignPreview->GetPartCount())
+            : FString(TEXT("Could not preview this Design. Check the file and reopen the menu."))));
     }
 }
 
@@ -303,7 +307,14 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         DesignCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("DesignCombo"));
         DesignCombo->SetMaxListHeight(320.0f);
         DesignCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleDesignChanged);
-        AddMenuRow(Column, DesignCombo, 14.0f);
+        AddMenuRow(Column, DesignCombo, 6.0f);
+        USizeBox* PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("DesignPreviewBox"));
+        PreviewBox->SetHeightOverride(104.0f);
+        DesignPreview = WidgetTree->ConstructWidget<UBTBMenuDesignPreview>(
+            UBTBMenuDesignPreview::StaticClass(), TEXT("SelectedDesignPreview"));
+        DesignPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+        PreviewBox->SetContent(DesignPreview);
+        AddMenuRow(Column, PreviewBox, 10.0f);
 
         UTextBlock* QualityLabel = MakeMenuText(WidgetTree, TEXT("QualityLabel"), Style.BodyFontSize, Style.TextColor);
         QualityLabel->SetText(FText::FromString(TEXT("GRAPHICS PRESET")));

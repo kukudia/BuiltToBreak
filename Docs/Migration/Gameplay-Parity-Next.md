@@ -36,3 +36,11 @@ Unity 的 `BlueprintBlockFactory` 读取部件的 `cargo` 后调用 `CargoHold.R
 在当前 checkout 使用 UE 5.9 CL 60738873 运行 `Tools/CI/verify.ps1`，Editor 构建和 59 项自动化全部通过。新增 `BTB.Build.ConnectorEdit` 验证关闭/开启朝向、拖动候选与碰撞拒绝、一次撤销、按原 ID 重读以及装配图的一条连接边；原有 `BTB.Editor.WorkshopEntry` 覆盖主菜单和直接打开工坊的 PIE 入口。原始日志为 `Saved/Logs/CI-b6af7677-73b1-44f0-9309-db136f058b22.log`。目录导出 `--check` 与 Finch 源数据校验通过。
 
 仍需核对构型库预览、同一编辑样本从菜单出击后的飞行表现，以及两端鼠标手感和画面。本轮未重新打包。
+
+## 主菜单预览与工坊构型出击
+
+HY-Sandbox 的 MenuBlueprintPreview 在选择构型时更新独立正交相机中的静态模型。UE 主菜单从选中项的完整路径读取存档，按部件尺寸、位置和旋转绘制正交轮廓；探索、攻城和飞行试炼使用同一路径。读取失败会清空预览并禁用这三个入口。
+
+BTB.Editor.WorldEntry 从正式菜单进入工坊，打开与工坊网格对齐的隔离 SalvageFinch 副本，旋转金币货舱 90° 并自动保存。返回正式菜单后从真实下拉框选回同一文件，检查 95 个预览部件并启动探索；随后断言原部件 ID、保存的旋转、装配连接和生产飞控的输入帧。半格偏移应用于整个副本，保留相对位置，原样本保持只读。探索断裂、Meridian 货舱恢复与写回失败重试仍受同一测试覆盖。
+
+2026-12-04 在当前 checkout 执行 ./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'，UE 5.9 CL 60738873 Editor 构建成功，59/59 项自动化通过。原始日志：Saved/Logs/CI-a4b1e18e-9e8c-4a9e-b3df-2194c835d864.log。NullRHI PIE 验证了入口和数据。画面验收时，分别切换随包 Finch 和工坊副本，检查轮廓是否随选项变化且完整居中，然后启动探索。工坊库内预览、真人键鼠操作、两端飞行表现和打包仍待验收。
