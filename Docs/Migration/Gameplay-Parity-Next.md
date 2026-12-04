@@ -44,3 +44,13 @@ HY-Sandbox 的 MenuBlueprintPreview 在选择构型时更新独立正交相机�
 BTB.Editor.WorldEntry 从正式菜单进入工坊，打开与工坊网格对齐的隔离 SalvageFinch 副本，旋转金币货舱 90° 并自动保存。返回正式菜单后从真实下拉框选回同一文件，检查 95 个预览部件并启动探索；随后断言原部件 ID、保存的旋转、装配连接和生产飞控的输入帧。半格偏移应用于整个副本，保留相对位置，原样本保持只读。探索断裂、Meridian 货舱恢复与写回失败重试仍受同一测试覆盖。
 
 2026-12-04 在当前 checkout 执行 ./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'，UE 5.9 CL 60738873 Editor 构建成功，59/59 项自动化通过。原始日志：Saved/Logs/CI-a4b1e18e-9e8c-4a9e-b3df-2194c835d864.log。NullRHI PIE 验证了入口和数据。画面验收时，分别切换随包 Finch 和工坊副本，检查轮廓是否随选项变化且完整居中，然后启动探索。工坊库内预览、真人键鼠操作、两端飞行表现和打包仍待验收。
+
+## Meridian 连续波次回收与重读
+
+每波返航都写回该波货舱。断裂重建供电时，按原部件索引在当前载具查找节点。脱离船体的货舱不计入 HUD 和返航写盘。保存失败时，HUD 显示原因并保留会话，恢复文件后可按 N 或 Esc 重试离场。
+
+Unity 基线的 LootDrop Prefab 配置为 100 米吸附距离和 12 米/秒吸附速度，与本轮验证的 UE 金币吸附路径一致。Unity 的 CargoPersistence 按部件 ID 保存有有效驾驶舱的玩家货舱，MainUIPanels.PlayEnd 在保存失败时保留会话。
+
+复现从正式菜单选已编辑的 SalvageFinch 副本，进入探索后按 M 进入 Meridian，通过 HUD 部署并开启波次。初始货舱有 17 枚金币。PIE 测试把正常生成的敌舰移入回收距离并经武器伤害击毁，限制掉落数量并关闭特殊部件的随机掉落。入仓、归队与保存沿用生产流程。两波各新增金币，各归队结算一次。测试按原货舱 ID 重读两次，然后损坏隔离存档，验证离场受阻、修复后重试，再从主菜单部署检查货舱数量。重复写盘和重读保持最终数量。
+
+2026-12-04 在当前 checkout 使用 UE 5.9 CL 60738873 执行 ./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'。Editor 构建和 59 项自动化全部通过，包含 NullRHI PIE 的 BTB.Editor.WorldEntry。原始日志为 Saved/Logs/CI-bf18d36a-b49c-438f-b3b9-01a2c05efbbe.log。本轮未运行 Unity Play Mode、手动攻城或打包。自由飞行和据点回收、脱离船体的货舱向世界释放货物仍待对照。

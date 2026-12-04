@@ -210,8 +210,7 @@ private:
         FString PartId;
         TUniquePtr<BTB::Salvage::FCargoHold> Hold;
         FVector LocalOffset = FVector::ZeroVector;
-        int32 PowerNodeIndex = INDEX_NONE;
-        bool bLastPowerRequest = false;
+        int32 PartIndex = INDEX_NONE;
     };
 
     TArray<FSalvageHoldBinding> SalvageHolds;
@@ -222,7 +221,9 @@ private:
     FRandomStream SalvageRandom{14741};
     int32 SalvageDropSerial = 0;
     int32 SalvageDeliveries = 0;
-    int32 BotPowerNodeIndex = INDEX_NONE;
+    static int32 FindSalvagePowerNode(const ABTBVehicle& Vehicle, int32 PartIndex);
+    int32 CountRetainedCargo(BTB::Salvage::ECargoKind Kind) const;
+    int32 BotPartIndex = INDEX_NONE;
     bool bSalvageInitialized = false;
     bool bReturnCargoSaved = false;
     FString ReturnCargoFailure;

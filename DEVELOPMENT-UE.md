@@ -401,7 +401,7 @@ Meridian 使用地图内的固定基地，菜单选中的 Design 用于部署守
 
 ### 正式入口与构型货舱往返
 
-部署时，[ABTBSiegeStage::InitializeSalvage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 用构型部件 ID 建立货舱绑定，并用 [FCargoHold::Restore](Source/BTBRuntime/Private/Salvage/Cargo.cpp) 恢复已保存货物。恢复沿用类型与容量校验，供电门槛用于新货物入仓。离开 Meridian 时，[ABTBWorldGameMode::SettleSiegeCargo](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) 经 [SaveReturnCargo](Source/BTBRuntime/Private/Salvage/CargoPersistence.cpp) 写回选中构型。
+部署时，[ABTBSiegeStage::InitializeSalvage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 用构型部件 ID 建立货舱绑定，并用 [FCargoHold::Restore](Source/BTBRuntime/Private/Salvage/Cargo.cpp) 恢复已保存货物。新货物入仓需要供电，货舱用原部件索引查询断裂后重建的供电节点。每波归队和离开 Meridian 时，[SaveReturnCargo](Source/BTBRuntime/Private/Salvage/CargoPersistence.cpp) 按原 ID 覆盖仍在船上的货舱快照，脱离船体的货舱以空仓写回。
 
 以下流程按源码推导。 [下一轮玩法迁移](Docs/Migration/Gameplay-Parity-Next.md) 记录验收范围。
 
@@ -409,9 +409,14 @@ Meridian 使用地图内的固定基地，菜单选中的 Design 用于部署守
 flowchart TD
     A["Meridian HUD 部署"] --> B["ABTBSiegeStage::InitializeSalvage"]
     B --> C["FDesignStore::Load → FCargoHold::Restore"]
+    C --> I["BeginWave → DestroyAttackerAt → SpawnWreckLoot"]
+    I --> J["TickSalvage → 预留货位 → 供电后入仓"]
+    J --> K["Tick：归队 → CompleteReturn"]
+    K --> F
     D["N 返回探索或 Esc 返回菜单"] --> E["ABTBWorldGameMode::SettleSiegeCargo"]
     E --> F["ABTBSiegeStage::SaveReturnCargoNow → SaveReturnCargo"]
-    F -->|写入成功| G["切换模式或返回菜单"]
+    F -->|波次写入成功| I
+    F -->|离场写入成功| G["切换模式或返回菜单"]
     F -->|写入失败| H["显示原因并保留当前会话"]
     H -->|恢复存档后重试| D
     G -.->|从菜单重新选择同一构型| A

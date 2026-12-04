@@ -164,7 +164,9 @@ void ABTBSiegeHUD::DrawHUD()
         }
     }
     const FString& Status = Mode ? Mode->GetCommandStatus() : WorldMode->GetCommandStatus();
-    const FString Feedback = !Status.IsEmpty() ? Status : Stage ? Stage->GetStatus() : FString();
+    const FString Feedback = !Status.IsEmpty() ? Status
+        : Stage && !Stage->GetReturnCargoFailure().IsEmpty() ? Stage->GetReturnCargoFailure()
+        : Stage ? Stage->GetStatus() : FString();
     DrawText(Feedback,
         FLinearColor(1.0f, 0.80f, 0.45f), 42, Stage && Stage->IsStageReady() ? 236.0f : 65.0f,
         GEngine->GetSmallFont(), 1.15f);

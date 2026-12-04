@@ -215,8 +215,8 @@ bool FCheckBTBExplorationEntry::Update()
     return true;
 }
 
-DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBSiegeEntry, FAutomationTestBase*, Test,
-    FString, DesignFile, bool, bReturnToExploration);
+DEFINE_LATENT_AUTOMATION_COMMAND_FOUR_PARAMETER(FCheckBTBSiegeEntry, FAutomationTestBase*, Test,
+    FString, DesignFile, bool, bPlayWaves, TSharedRef<int32>, ExpectedCoins);
 bool FCheckBTBSiegeEntry::Update()
 {
     UWorld* World = EntryTestWorld();
@@ -240,6 +240,12 @@ bool FCheckBTBSiegeEntry::Update()
             HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
             Test->TestTrue(TEXT("Starting without a defender gives a command error"),
                 !Mode->GetCommandStatus().IsEmpty() && Stage->GetDeployedCount() == 0);
+            if (bPlayWaves)
+            {
+                Stage->bAutoAdvanceWaves = false;
+                Stage->SalvageSpecialPartChanceOverride = 0.0f;
+                Stage->SalvageMaximumDrops = 2;
+            }
             HUD->NotifyHitBoxClick(TEXT("SiegeAutoDeploy"));
             Test->TestEqual(TEXT("HUD deployment purchases one defender"), Stage->GetDeployedCount(), 1);
             Test->TestEqual(TEXT("The expected price is charged once"), Stage->GetMatch().GetCoins(),
@@ -247,50 +253,117 @@ bool FCheckBTBSiegeEntry::Update()
             Test->TestTrue(TEXT("The deployment has salvage holds and a collector"),
                 Stage->GetSalvageHoldCount() > 0 && Stage->GetSalvageBotCount() > 0);
             Test->TestEqual(TEXT("The deployed hold restores exactly the saved coins"),
-                Stage->GetSalvageStoredCoinCount(), SavedCoins);
-            HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
-            Test->TestTrue(TEXT("The deployed fleet can start the normal wave"),
-                Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle && Mode->GetCommandStatus().IsEmpty());
-        }
-        if (bReturnToExploration)
-        {
-            FString Original;
-            const FString Damaged = TEXT("{ damaged save");
-            if (Test->TestTrue(TEXT("Read the isolated save before simulating damage"),
-                FFileHelper::LoadFileToString(Original, *DesignFile)) &&
-                Test->TestTrue(TEXT("Damage only the isolated test save"),
-                    FFileHelper::SaveStringToFile(Damaged, *DesignFile)))
+                Stage->GetSalvageStoredCoinCount(), *ExpectedCoins);
+            if (bPlayWaves)
             {
-                Test->TestFalse(TEXT("A damaged save blocks return"), Mode->ExitSiege(Error));
-                Test->TestTrue(TEXT("Return failure keeps the stage and reports a retry reason"),
-                    Mode->GetSiegeStage() == Stage && Stage->IsStageReady() && Error.Contains(TEXT("damaged")));
-                FString AfterFailure;
-                Test->TestTrue(TEXT("A failed return leaves the damaged file available for recovery"),
-                    FFileHelper::LoadFileToString(AfterFailure, *DesignFile) && AfterFailure == Damaged);
-                Test->TestTrue(TEXT("Restore the isolated save for a retry"),
-                    FFileHelper::SaveStringToFile(Original, *DesignFile));
-            }
-            Test->TestTrue(TEXT("Return settles cargo and restores exploration"), Mode->ExitSiege(Error));
-            Test->TestTrue(TEXT("Settlement uses the selected workshop design"),
-                IFileManager::Get().FileExists(*(DesignFile + TEXT(".cargo.bak"))));
-            BTB::Design::FDesignCatalog Catalog;
-            BTB::Design::FDesignDocument Design;
-            if (Test->TestTrue(TEXT("Read the settled design from disk"),
-                BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"),
-                    Catalog, Error) && BTB::Design::FDesignStore::Load(DesignFile, Catalog, Design, Error)))
-            {
-                const auto* Part = Design.Parts.FindByPredicate(
-                    [](const BTB::Design::FDesignPart& Entry) { return Entry.Id == CoinHoldId; });
-                Test->TestTrue(TEXT("The original hold ID retains exactly its saved coins"),
-                    Part && Part->Cargo.IsSet() && Part->Cargo->Num() == 1 &&
-                    (*Part->Cargo)[0].Kind == BTB::Salvage::ECargoKind::Coins &&
-                    (*Part->Cargo)[0].Amount == SavedCoins);
+                HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
+                Test->TestTrue(TEXT("The deployed fleet can start the normal wave"),
+                    Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle && Mode->GetCommandStatus().IsEmpty());
             }
         }
-        else
+        if (!bPlayWaves)
         {
             Test->TestTrue(TEXT("Siege can return to the main menu"), Mode->ReturnToMenu());
         }
+    }
+    return true;
+}
+
+namespace
+{
+void CheckSavedCoins(FAutomationTestBase& Test, const FString& DesignFile, int32 ExpectedCoins)
+{
+    BTB::Design::FDesignCatalog Catalog;
+    BTB::Design::FDesignDocument Design;
+    FString Error;
+    if (!Test.TestTrue(TEXT("Read the settled design from disk"),
+        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+        BTB::Design::FDesignStore::Load(DesignFile, Catalog, Design, Error)))
+    {
+        return;
+    }
+    const auto* Part = Design.Parts.FindByPredicate(
+        [](const BTB::Design::FDesignPart& Entry) { return Entry.Id == CoinHoldId; });
+    Test.TestTrue(TEXT("The original hold ID records exactly the acquired and preloaded coins"),
+        Part && Part->Cargo.IsSet() && Part->Cargo->Num() == 1 &&
+        (*Part->Cargo)[0].Kind == BTB::Salvage::ECargoKind::Coins && (*Part->Cargo)[0].Amount == ExpectedCoins);
+}
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_FOUR_PARAMETER(FSettleBTBSiegeWave, FAutomationTestBase*, Test,
+    FString, DesignFile, int32, Wave, TSharedRef<int32>, ExpectedCoins);
+bool FSettleBTBSiegeWave::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
+    if (!Stage)
+    {
+        Test->AddError(TEXT("Siege stage must stay loaded during settlement."));
+        return true;
+    }
+    const auto Phase = Stage->GetMatch().GetPhase();
+    if (Stage->GetReturnSettlements() < Wave && Phase != BTB::Siege::EPhase::Defeat &&
+        FPlatformTime::Seconds() - StartTime < 45.0)
+    {
+        if (Stage->GetAliveAttackerCount() > 0)
+        {
+            // Keep combat deterministic, then let production fracture, loot, power and docking tick normally.
+            Stage->TeleportAttackersForSalvageTest(Stage->GetSalvageDefenderLocation(), 3500.0f, 700.0f);
+            Test->TestTrue(TEXT("Disable a live raider cockpit through weapon damage"), Stage->DestroyAttackers() > 0);
+        }
+        return false;
+    }
+    Test->TestEqual(TEXT("One settlement per completed wave"), Stage->GetReturnSettlements(), Wave);
+    Test->TestTrue(TEXT("Automatic wave return saved cargo"), Stage->WasReturnCargoSaved());
+    const int32 CollectedCoins = Stage->GetSalvageStoredCoinCount();
+    Test->TestTrue(TEXT("New wreck coins joined the preloaded cargo"), CollectedCoins > *ExpectedCoins);
+    *ExpectedCoins = CollectedCoins;
+    CheckSavedCoins(*Test, DesignFile, CollectedCoins);
+    if (Wave == 1)
+    {
+        auto* Controller = World->GetFirstPlayerController();
+        auto* HUD = Controller ? Cast<ABTBSiegeHUD>(Controller->GetHUD()) : nullptr;
+        if (Test->TestNotNull(TEXT("Siege HUD is still available after return"), HUD))
+        {
+            HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
+            Test->TestTrue(TEXT("Starting the second wave requires another settlement"),
+                Stage->GetMatch().GetWave() == 2 && !Stage->WasReturnCargoSaved());
+        }
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FExitBTBSiegeWithCargo, FAutomationTestBase*, Test,
+    FString, DesignFile, TSharedRef<int32>, ExpectedCoins);
+bool FExitBTBSiegeWithCargo::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
+    if (Test->TestNotNull(TEXT("Siege remains open after wave settlement"), Stage))
+    {
+        FString Error;
+        FString Original;
+        const FString Damaged = TEXT("{ damaged save");
+        if (Test->TestTrue(TEXT("Read the isolated save before simulating damage"),
+            FFileHelper::LoadFileToString(Original, *DesignFile)) &&
+            Test->TestTrue(TEXT("Damage only the isolated test save"),
+                FFileHelper::SaveStringToFile(Damaged, *DesignFile)))
+        {
+            Test->TestFalse(TEXT("A damaged save blocks return"), Mode->ExitSiege(Error));
+            Test->TestTrue(TEXT("Return failure keeps the stage and reports a retry reason"),
+                Mode->GetSiegeStage() == Stage && Stage->IsStageReady() && Error.Contains(TEXT("damaged")));
+            FString AfterFailure;
+            Test->TestTrue(TEXT("A failed return leaves the damaged file available for recovery"),
+                FFileHelper::LoadFileToString(AfterFailure, *DesignFile) && AfterFailure == Damaged);
+            Test->TestTrue(TEXT("Restore the isolated save for a retry"),
+                FFileHelper::SaveStringToFile(Original, *DesignFile));
+        }
+        Test->TestTrue(TEXT("Return settles cargo and restores exploration"), Mode->ExitSiege(Error));
+        Test->TestTrue(TEXT("Settlement uses the selected workshop design"),
+            IFileManager::Get().FileExists(*(DesignFile + TEXT(".cargo.bak"))));
+        CheckSavedCoins(*Test, DesignFile, *ExpectedCoins);
     }
     return true;
 }
@@ -357,12 +430,16 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBEditedAssembly(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationFracture(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
-    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true));
+    const auto ExpectedCoins = MakeShared<int32>(SavedCoins);
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true, ExpectedCoins));
+    ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 1, ExpectedCoins));
+    ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 2, ExpectedCoins));
+    ADD_LATENT_AUTOMATION_COMMAND(FExitBTBSiegeWithCargo(this, DesignFile, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("SiegeButton"), DesignFile));
-    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, false, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FCleanupBTBWorldEntry(this, DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_Exploration")));

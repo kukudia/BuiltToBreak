@@ -302,12 +302,20 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
         return false;
     }
 
+    if (!ReturnCargoFailure.IsEmpty())
+    {
+        OutError = ReturnCargoFailure;
+        return false;
+    }
+
     if (!Match.BeginNextWave())
     {
         OutError = TEXT("A wave can only start between waves.");
         return false;
     }
 
+    // A previous wave's snapshot cannot settle cargo picked up or lost in this wave.
+    bReturnCargoSaved = false;
     Waves.BeginWave(NowSeconds(), Match.GetWave());
     Clock.BeginBattle(WaveSpawnDelaySeconds);
     bReturning = false;
@@ -499,23 +507,6 @@ void ABTBSiegeStage::InitializeSalvage(ABTBVehicle* Defender)
         return;
     }
 
-    // Power nodes are registered in design order, so a part's node index is the count of earlier power parts.
-    TMap<int32, int32> PartToNode;
-    int32 NodeIndex = 0;
-    for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
-    {
-        const BTB::Design::FDesignPart& Part = Design.Parts[PartIndex];
-        const BTB::Design::FDesignPartDefinition* Definition = SalvageCatalog.FindByPredicate(
-            [&Part](const BTB::Design::FDesignPartDefinition& Entry)
-            {
-                return Entry.Id.Equals(Part.TypeId, ESearchCase::CaseSensitive);
-            });
-        if (Definition && Definition->Power.IsSet())
-        {
-            PartToNode.Add(PartIndex, NodeIndex++);
-        }
-    }
-
     BTB::Bots::FCollectionBotConfig BotConfig;
     BotConfig.TargetRangeCm = 6000.0f;
     BotConfig.FindTargetIntervalSeconds = 0.5f;
@@ -555,7 +546,7 @@ void ABTBSiegeStage::InitializeSalvage(ABTBVehicle* Defender)
             FSalvageHoldBinding& Binding = SalvageHolds.AddDefaulted_GetRef();
             Binding.PartId = Part.Id;
             Binding.LocalOffset = Part.LocalTransform.GetLocation();
-            Binding.PowerNodeIndex = PartToNode.FindRef(PartIndex);
+            Binding.PartIndex = PartIndex;
             Binding.Hold = MakeUnique<BTB::Salvage::FCargoHold>(Kind, Capacity, true);
             if (Part.Cargo.IsSet())
             {
@@ -580,9 +571,9 @@ void ABTBSiegeStage::InitializeSalvage(ABTBVehicle* Defender)
         {
             continue;
         }
-        if (BotPowerNodeIndex == INDEX_NONE)
+        if (BotPartIndex == INDEX_NONE)
         {
-            BotPowerNodeIndex = PartToNode.FindRef(PartIndex);
+            BotPartIndex = PartIndex;
         }
         Bot->Initialize(this, Defender, HomeOffset, BotConfig,
             FString::Printf(TEXT("bot-%d"), CollectionBots.Num()));
@@ -617,6 +608,15 @@ ABTBLootDrop* ABTBSiegeStage::FindLootDrop(const FString& DropId) const
     return nullptr;
 }
 
+int32 ABTBSiegeStage::FindSalvagePowerNode(const ABTBVehicle& Vehicle, int32 PartIndex)
+{
+    // Fracture compacts the live power array, while the design part indices stay stable.
+    return Vehicle.GetPowerNodes().IndexOfByPredicate([PartIndex](const BTB::Power::FPowerNode& Node)
+    {
+        return Node.PartIndex == PartIndex;
+    });
+}
+
 void ABTBSiegeStage::ApplySalvagePower()
 {
     ABTBVehicle* Defender = FindSalvageDefender();
@@ -630,22 +630,17 @@ void ABTBSiegeStage::ApplySalvagePower()
 
     for (FSalvageHoldBinding& Binding : SalvageHolds)
     {
-        bool bPowered = true;
-        if (States.IsValidIndex(Binding.PowerNodeIndex))
+        const bool bRetained = bAlive && Defender->IsPartAlive(Binding.PartIndex);
+        const int32 Node = bRetained ? FindSalvagePowerNode(*Defender, Binding.PartIndex) : INDEX_NONE;
+        Binding.Hold->SetOperational(States.IsValidIndex(Node) && States[Node].bWorking);
+        if (States.IsValidIndex(Node))
         {
-            bPowered = States[Binding.PowerNodeIndex].bWorking;
-        }
-        Binding.Hold->SetOperational(bAlive && bPowered);
-        const bool bRequested = bAlive && Binding.Hold->GetReservedCount() > 0;
-        if (Simulation && Defender && States.IsValidIndex(Binding.PowerNodeIndex) &&
-            Binding.bLastPowerRequest != bRequested)
-        {
-            Simulation->SetLoadRequested(Defender->GetUnit(), Binding.PowerNodeIndex, bRequested);
-            Binding.bLastPowerRequest = bRequested;
+            Simulation->SetLoadRequested(Defender->GetUnit(), Node, Binding.Hold->GetReservedCount() > 0);
         }
     }
 
-    if (Simulation && Defender && States.IsValidIndex(BotPowerNodeIndex))
+    const int32 BotNode = bAlive ? FindSalvagePowerNode(*Defender, BotPartIndex) : INDEX_NONE;
+    if (States.IsValidIndex(BotNode))
     {
         bool bAnyBotWorking = false;
         for (const ABTBCollectionBot* Bot : CollectionBots)
@@ -656,7 +651,7 @@ void ABTBSiegeStage::ApplySalvagePower()
                 break;
             }
         }
-        Simulation->SetLoadRequested(Defender->GetUnit(), BotPowerNodeIndex, bAlive && bAnyBotWorking);
+        Simulation->SetLoadRequested(Defender->GetUnit(), BotNode, bAnyBotWorking);
     }
 }
 
@@ -694,7 +689,7 @@ void ABTBSiegeStage::TickSalvage(float DeltaSeconds)
         float BestDistanceSquared = SalvageAttractRangeCm * SalvageAttractRangeCm;
         for (FSalvageHoldBinding& Binding : SalvageHolds)
         {
-            if (Binding.Hold->GetKind() != Drop->GetItem().Kind ||
+            if (!Defender->IsPartAlive(Binding.PartIndex) || Binding.Hold->GetKind() != Drop->GetItem().Kind ||
                 !Binding.Hold->CanReceive(Drop->GetItem(), Drop->GetDropId()))
             {
                 continue;
@@ -788,27 +783,26 @@ int32 ABTBSiegeStage::GetSalvageDropCount() const
 
 int32 ABTBSiegeStage::GetSalvageStoredSpecialCount() const
 {
-    int32 Count = 0;
-    for (const FSalvageHoldBinding& Binding : SalvageHolds)
-    {
-        if (Binding.Hold->GetKind() != BTB::Salvage::ECargoKind::SpecialPart)
-        {
-            continue;
-        }
-        for (const BTB::Salvage::FCargoItem& Item : Binding.Hold->GetContents())
-        {
-            Count += Item.Amount;
-        }
-    }
-    return Count;
+    return CountRetainedCargo(BTB::Salvage::ECargoKind::SpecialPart);
 }
 
 int32 ABTBSiegeStage::GetSalvageStoredCoinCount() const
 {
+    return CountRetainedCargo(BTB::Salvage::ECargoKind::Coins);
+}
+
+int32 ABTBSiegeStage::CountRetainedCargo(BTB::Salvage::ECargoKind Kind) const
+{
+    const ABTBVehicle* Defender = FindSalvageDefender();
+    if (!Defender || Defender->IsCockpitDestroyed())
+    {
+        return 0;
+    }
+
     int32 Count = 0;
     for (const FSalvageHoldBinding& Binding : SalvageHolds)
     {
-        if (Binding.Hold->GetKind() != BTB::Salvage::ECargoKind::Coins)
+        if (!Defender->IsPartAlive(Binding.PartIndex) || Binding.Hold->GetKind() != Kind)
         {
             continue;
         }
@@ -856,15 +850,13 @@ bool ABTBSiegeStage::IsBotPowered() const
         return false;
     }
     UBTBSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
-    if (Simulation && BotPowerNodeIndex != INDEX_NONE)
+    if (Simulation)
     {
+        const int32 Node = FindSalvagePowerNode(*Defender, BotPartIndex);
         const TConstArrayView<BTB::Power::FPowerNodeState> States = Simulation->GetPowerStates(Defender->GetUnit());
-        if (States.IsValidIndex(BotPowerNodeIndex))
-        {
-            return States[BotPowerNodeIndex].bWorking;
-        }
+        return States.IsValidIndex(Node) && States[Node].bWorking;
     }
-    return true;
+    return false;
 }
 
 bool ABTBSiegeStage::AreSalvageBotsIdle() const
@@ -1090,6 +1082,10 @@ bool ABTBSiegeStage::SaveReturnCargoNow(bool bSurvived)
     Records.Reserve(SalvageHolds.Num());
     for (const FSalvageHoldBinding& Binding : SalvageHolds)
     {
+        if (!bAlive || !Defender->IsPartAlive(Binding.PartIndex))
+        {
+            continue;
+        }
         BTB::Salvage::FCargoOwnerRecord& Record = Records.AddDefaulted_GetRef();
         Record.PartId = Binding.PartId;
         Record.OwnerId = GetSalvageOwnerId();
