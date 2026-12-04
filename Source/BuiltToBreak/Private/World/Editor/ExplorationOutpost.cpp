@@ -61,6 +61,7 @@ UMaterial* OutpostMaterial(const TCHAR* Name, FLinearColor Color, float Roughnes
     };
     Data->Roughness.Connect(0, AddConstant(Roughness));
     Data->Metallic.Connect(0, AddConstant(Metalness));
+    Material->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
     if (EmissiveStrength > 0.0f)
     {
         auto* Emission = NewObject<UMaterialExpressionMultiply>(Material);
@@ -248,5 +249,30 @@ bool BTB::Editor::AuthorExplorationOutpost(UWorld& World)
 
     AuthorAtmosphere(World);
     return true;
+}
+
+bool BTB::Editor::RefreshExplorationOutpostMaterials()
+{
+    static const TCHAR* Names[] = {
+        TEXT("M_OutpostTerrain"), TEXT("M_OutpostFrame"), TEXT("M_OutpostPanel"),
+        TEXT("M_OutpostSignal"), TEXT("M_OutpostHorizon")};
+    bool bSuccess = true;
+    for (const TCHAR* Name : Names)
+    {
+        const FString Path = FString(TEXT("/Game/BTB/World/Outpost/Materials/")) + Name;
+        UMaterial* Material = LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + Name));
+        if (!Material)
+        {
+            bSuccess = false;
+            continue;
+        }
+        Material->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
+        Material->PostEditChange();
+        FSavePackageArgs Args;
+        Args.TopLevelFlags = RF_Public | RF_Standalone;
+        bSuccess &= UPackage::SavePackage(Material->GetPackage(), Material,
+            *FPackageName::LongPackageNameToFilename(Path, FPackageName::GetAssetPackageExtension()), Args);
+    }
+    return bSuccess;
 }
 #endif

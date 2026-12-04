@@ -1,4 +1,4 @@
-// One detached hull fragment: a compound Chaos body plus instanced graybox parts.
+// One detached hull fragment: a compound Chaos body and an instanced visual batch.
 #pragma once
 
 #include "Assembly/ShipAssembly.h"
@@ -20,9 +20,11 @@ public:
     // Body is a renumbered standalone assembly. Velocity is sampled at the fragment's center of mass.
     bool InitializeFragment(const BTB::Assembly::FShipBody& Body, const FTransform& SourcePose,
         const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec,
-        const FVector& SourceCenterOfMass, FString& OutError);
+        const FVector& SourceCenterOfMass, const UInstancedStaticMeshComponent& SourceVisual,
+        TConstArrayView<int32> SourcePartIndices, TConstArrayView<FLinearColor> SourceColors, FString& OutError);
 
     UBTBHullBody* GetHull() const { return Hull; }
+    const UInstancedStaticMeshComponent* GetVisualParts() const { return VisualParts; }
     int32 GetPartCount() const { return Body.Parts.Num(); }
 
     UPROPERTY(EditAnywhere, Category = "Fragment")

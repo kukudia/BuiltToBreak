@@ -85,7 +85,7 @@ flowchart TD
 
 ## P2 可玩循环切片
 
-启动地图 `L_FinchPreview` 后，`ABTBPlayableGameMode` 会生成一艘 Finch 玩家舰和一艘目标舰。玩家控制器把 WASD、Q/E、Space、Shift 转成 `ABTBVehicle` 已有的巡航、升降、悬浮与制动命令；右键旋转跟随视角，左键在射程和无遮挡时攻击目标驾驶舱。击毁三艘目标舰获胜；目标每 4 秒尝试无遮挡回击玩家驾驶舱，玩家驾驶舱失效则失败。胜败后按 R 均可重新开始。玩家和目标以 Finch 部件盒生成实例化灰盒外观，关卡提供简易地面；HUD 显示耐久、目标距离/健康、悬浮状态、锁定提示与控制。
+启动地图 `L_FinchPreview` 后，`ABTBPlayableGameMode` 会生成一艘 Finch 玩家舰和一艘目标舰。玩家控制器把 WASD、Q/E、Space、Shift 转成 `ABTBVehicle` 已有的巡航、升降、悬浮与制动命令；右键旋转跟随视角，左键在射程和无遮挡时攻击目标驾驶舱。击毁三艘目标舰获胜；目标每 4 秒尝试无遮挡回击玩家驾驶舱，玩家驾驶舱失效则失败。胜败后按 R 均可重新开始。玩家和目标以 Finch 部件盒及共享实例材质生成可辨识的灰盒外观，关卡提供简易地面；HUD 显示耐久、目标距离/健康、悬浮状态、锁定提示与控制。
 
 ```text
 Source/BuiltToBreak/
@@ -123,6 +123,22 @@ flowchart TD
 ```
 
 玩法 smoke 在真实地图与 Chaos 游戏世界里自动执行三次目标击毁、胜利重开、驾驶舱失效和失败重开；它验证世界路径和状态转换，不验证渲染画面或键鼠手感。详细阶段差距见 [P2 状态](Docs/Migration/P2-Status.md)。
+
+### 载具表现与高性能批处理
+
+载具和断裂碎片共用 `Source/BuiltToBreak/Private/Sim/Presentation/VehicleVisuals.{h,cpp}`：每个完整载具或碎片只保留一个 `UInstancedStaticMeshComponent`，部件的局部盒变换批量提交，角色/推进器/炮塔/发电机颜色通过 3 个 Per Instance Custom Data 浮点传入共享材质 `/Game/BTB/Vehicles/Materials/M_HullFinish`。断裂只复制源实例的材质与颜色缓冲，不创建部件级 Actor 或材质实例，保持物理部件数与渲染实例数分离。
+
+```mermaid
+flowchart TD
+    A[ABTBVehicle::InitializeVehicle] --> B[FVehicleVisualBatch::Add]
+    B --> C[ISM transforms + RGB custom data]
+    C --> D[M_HullFinish]
+    E[ABTBVehicle::FractureDestroyedParts] --> F[ABTBFragment::InitializeFragment]
+    F --> G[SourceVisual material + PartColors]
+    G --> C
+```
+
+编辑器命令 `BTBBakeVehicleFinish` 负责生成可编辑材质资产；运行时不生成资源。`BTB.Sim.Vehicle` 断言 95 个 Finch 部件对应一个实例批次、RGB 数据和共享材质，`BTB.Sim.Fracture` 验证碎片继续继承视觉与物理生命周期。正式外部网格、贴图、清权与 cook/PSO 采样仍需单独验收。
 
 ```text
 Source/BuiltToBreak/
@@ -289,6 +305,9 @@ Source/BuiltToBreak/
 └── Private/Sim/
     ├── BTBHullBody.cpp
     ├── BTBVehicle.cpp
+    ├── Presentation/
+    │   ├── VehicleVisuals.{h,cpp}
+    │   └── Editor/BTBBakeVehicleFinishCommandlet.{h,cpp}
     └── Tests/VehicleTest.cpp
 ```
 

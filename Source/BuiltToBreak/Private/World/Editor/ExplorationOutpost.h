@@ -6,5 +6,6 @@ class UWorld;
 namespace BTB::Editor
 {
 bool AuthorExplorationOutpost(UWorld& World);
+bool RefreshExplorationOutpostMaterials();
 }
 #endif

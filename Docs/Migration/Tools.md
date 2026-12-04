@@ -169,6 +169,15 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 
 实测：初始 49 列；东移后生成 91 列、旧列卸载、新列 49 列；编辑 `1→0`；西移卸载、返回后编辑仍为 0、49 列重新装载，编辑列 generation serial 不变（回程流送可合法生成远列）。截图见 `Saved/BTBWorld/`（gitignored）。限制：地形是高度场，不支持洞穴/悬垂；建筑、敌人和正式材质未接；编辑只改表层一格。
 
+刷新 Outpost 批处理材质的 `InstancedStaticMeshes` usage flag 不会重建关卡或移动手工 Actor：
+
+```powershell
+& 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe' `
+  "$PWD/BuiltToBreak.uproject" -run=BTBBakeExploration -nullrhi -unattended
+```
+
+命令会保存五个 Outpost 材质，避免运行时回退默认材质及每次 Editor 启动重复编译。
+
 ## P3 天气冒烟
 
 ```powershell

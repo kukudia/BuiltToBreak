@@ -7,11 +7,12 @@
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Flight/ThrustModel.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
 #include "Power/PowerNetwork.h"
 #include "Sim/BTBFragment.h"
 #include "Sim/BTBHullBody.h"
-#include "Engine/StaticMesh.h"
+#include "Sim/Presentation/VehicleVisuals.h"
 #include "UObject/ConstructorHelpers.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
@@ -37,10 +38,10 @@ ABTBVehicle::ABTBVehicle()
     SetRootComponent(Hull);
     VisualParts = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("VisualParts"));
     VisualParts->SetupAttachment(Hull);
-    VisualParts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    VisualParts->SetCastShadow(true);
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-    VisualParts->SetStaticMesh(Cube.Object);
+    BTB::Presentation::ConfigureVehicleInstances(*VisualParts);
+    static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> HullFinish(
+        TEXT("/Game/BTB/Vehicles/Materials/M_HullFinish.M_HullFinish"));
+    VisualParts->SetMaterial(0, HullFinish.Get());
     CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
     CameraBoom->SetupAttachment(Hull);
     CameraBoom->TargetArmLength = 1800.0f;
@@ -114,13 +115,23 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
     {
         return false;
     }
-    VisualParts->ClearInstances();
+    TMap<FString, const BTB::Design::FDesignPartDefinition*> CatalogById;
+    CatalogById.Reserve(Catalog.Num());
+    for (const BTB::Design::FDesignPartDefinition& Definition : Catalog)
+    {
+        CatalogById.Add(Definition.Id, &Definition);
+    }
+    PartColors.SetNumUninitialized(Design.Parts.Num());
+    BTB::Presentation::FVehicleVisualBatch VisualBatch(Body.Parts.Num());
     for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
     {
-        const FVector Scale = Part.Box.SizeCm / 100.0;
-        const FTransform PartTransform(Part.Box.Rotation, Part.Box.CenterCm, Scale);
-        VisualParts->AddInstance(PartTransform, false);
+        const BTB::Design::FDesignPart& DesignPart = Design.Parts[Part.PartIndex];
+        const FLinearColor Tint = BTB::Presentation::PartTint(DesignPart,
+            CatalogById.FindRef(DesignPart.TypeId), bIsPlayerVehicle);
+        PartColors[Part.PartIndex] = Tint;
+        VisualBatch.Add(Part, Tint);
     }
+    VisualBatch.Submit(*VisualParts);
     SetActorTransform(SpawnPose);
     Hull->SetLinearDamping(GroupLinearDamping);
     Hull->SetAngularDamping(GroupAngularDamping);
@@ -637,20 +648,16 @@ void ABTBVehicle::FlushPendingContactDamage()
 void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureRetainedVisuals);
-    TArray<FTransform> Transforms;
-    Transforms.Reserve(PartIndices.Num());
+    BTB::Presentation::FVehicleVisualBatch VisualBatch(PartIndices.Num());
     for (const int32 PartIndex : PartIndices)
     {
         if (!Body.Parts.IsValidIndex(PartIndex))
         {
             continue;
         }
-        const BTB::Assembly::FPartPhysics& Part = Body.Parts[PartIndex];
-        const FTransform PartTransform(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
-        Transforms.Add(PartTransform);
+        VisualBatch.Add(Body.Parts[PartIndex], PartColors[PartIndex]);
     }
-    VisualParts->ClearInstances();
-    VisualParts->AddInstances(Transforms, false, false, false);
+    VisualBatch.Submit(*VisualParts);
 }
 
 void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
@@ -793,7 +800,7 @@ bool ABTBVehicle::FractureDestroyedParts()
             continue;
         }
         if (!Spawned->InitializeFragment(FragmentBody, SourcePose, LinearVelocity, AngularVelocity,
-            WorldCenterOfMass, Error))
+            WorldCenterOfMass, *VisualParts, Fragment.PartIndices, PartColors, Error))
         {
             UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment initialization failed: %s"), *Error);
             Spawned->Destroy();

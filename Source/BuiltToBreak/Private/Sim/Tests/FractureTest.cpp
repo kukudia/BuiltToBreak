@@ -139,6 +139,17 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
         return false;
     }
     TestTrue(TEXT("The fragment carries parts"), Fragment->GetPartCount() > 0);
+    const UInstancedStaticMeshComponent* FragmentVisuals = Fragment->GetVisualParts();
+    TestNotNull(TEXT("The fragment owns its visual batch"), FragmentVisuals);
+    if (FragmentVisuals)
+    {
+        TestEqual(TEXT("Fragment instances match detached parts"), FragmentVisuals->GetInstanceCount(),
+            Fragment->GetPartCount());
+        TestTrue(TEXT("Fragment reuses the hull finish"), FragmentVisuals->GetMaterial(0) != nullptr &&
+            FragmentVisuals->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));
+        TestEqual(TEXT("Fragment preserves per-part RGB data"), FragmentVisuals->PerInstanceSMCustomData.Num(),
+            Fragment->GetPartCount() * 3);
+    }
     TestTrue(TEXT("The fragment simulates physics"), Fragment->GetHull() && Fragment->GetHull()->IsSimulatingPhysics());
     TestTrue(TEXT("The fragment keeps the source pose"), Fragment->GetActorTransform().GetLocation().Equals(
         SourcePose.GetLocation(), 1.0));

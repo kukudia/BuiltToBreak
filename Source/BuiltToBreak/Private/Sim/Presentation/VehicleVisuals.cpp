@@ -1,0 +1,72 @@
+// Publishes one mesh batch per hull and ships RGB data in the same order as its transforms.
+#include "Sim/Presentation/VehicleVisuals.h"
+
+#include "Assembly/ShipAssembly.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Design/DesignStore.h"
+#include "Engine/StaticMesh.h"
+#include "Misc/Crc.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace BTB::Presentation
+{
+void ConfigureVehicleInstances(UInstancedStaticMeshComponent& Mesh)
+{
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    Mesh.SetStaticMesh(Cube.Object);
+    Mesh.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh.SetCastShadow(true);
+    Mesh.SetNumCustomDataFloats(3);
+}
+
+FLinearColor PartTint(const Design::FDesignPart& Part, const Design::FDesignPartDefinition* Definition, bool bPlayer)
+{
+    if (Definition)
+    {
+        if (Definition->bCockpit)
+        {
+            return {0.06f, 0.33f, 0.43f};
+        }
+        if (Definition->Thrust.IsSet())
+        {
+            return {0.44f, 0.19f, 0.034f};
+        }
+        if (Definition->bTurret)
+        {
+            return {0.11f, 0.14f, 0.16f};
+        }
+        if (Definition->Power.IsSet() && Definition->Power->Role == Power::EPowerRole::Generator)
+        {
+            return {0.32f, 0.43f, 0.23f};
+        }
+    }
+    // Stable preferences follow the saved identity after instance slots are rebuilt by a fracture.
+    const uint32 PaintVariant = FCrc::StrCrc32(*Part.Id) % 7u;
+    const FLinearColor Shell = bPlayer ? FLinearColor(0.32f, 0.46f, 0.48f) : FLinearColor(0.33f, 0.31f, 0.29f);
+    return Shell * (0.74f + 0.07f * PaintVariant);
+}
+
+FVehicleVisualBatch::FVehicleVisualBatch(int32 PartCount)
+{
+    Transforms.Reserve(PartCount);
+    InstanceColors.Reserve(3 * PartCount);
+}
+
+void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor Tint)
+{
+    Transforms.Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
+    InstanceColors.Add(Tint.R);
+    InstanceColors.Add(Tint.G);
+    InstanceColors.Add(Tint.B);
+}
+
+void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh) const
+{
+    Mesh.ClearInstances();
+    if (!Transforms.IsEmpty())
+    {
+        Mesh.AddInstances(Transforms, false, false, false);
+        Mesh.SetCustomData(0, Transforms.Num() - 1, InstanceColors);
+    }
+}
+}

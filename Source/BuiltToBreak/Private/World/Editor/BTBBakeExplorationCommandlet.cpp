@@ -56,6 +56,11 @@ int32 UBTBBakeExplorationCommandlet::Main(const FString& Params)
             return 1;
         }
     }
+    if (!BTB::Editor::RefreshExplorationOutpostMaterials())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Could not refresh exploration outpost material usage flags."));
+        return 1;
+    }
     UE_LOG(LogTemp, Display, TEXT("BTBBakeExploration: %s and %s are available."), *HostPath, *ScenePath);
     return 0;
 #else

@@ -83,6 +83,7 @@ public:
     const BTB::Design::FBlockGraph& GetGraph() const { return Graph; }
     const BTB::Design::FDesignDocument& GetDesign() const { return Design; }
     const BTB::Design::FDesignCatalog& GetCatalog() const { return Catalog; }
+    const UInstancedStaticMeshComponent* GetVisualParts() const { return VisualParts; }
     // World pose of one design part, using the authored local transform. INDEX_NONE returns the actor transform.
     FTransform GetPartWorldTransform(int32 PartIndex) const;
     UBTBHullBody* GetHull() const { return Hull; }
@@ -172,6 +173,7 @@ private:
     BTB::Design::FDesignDocument Design;
     BTB::Design::FBlockGraph Graph;
     BTB::Assembly::FShipBody Body;
+    TArray<FLinearColor> PartColors;
     BTB::Combat::FDamageModel Damage;
     BTB::Combat::FContactDamageResolver ContactResolver;
     BTB::Flight::FPropulsionControl Propulsion;

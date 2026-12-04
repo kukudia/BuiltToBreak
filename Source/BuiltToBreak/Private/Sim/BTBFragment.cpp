@@ -1,10 +1,8 @@
 // Creates a detached rigid body and transfers motion from the original hull's center of mass.
 #include "Sim/BTBFragment.h"
 
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
 #include "Sim/BTBHullBody.h"
-#include "UObject/ConstructorHelpers.h"
+#include "Sim/Presentation/VehicleVisuals.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 ABTBFragment::ABTBFragment()
@@ -14,20 +12,31 @@ ABTBFragment::ABTBFragment()
     SetRootComponent(Hull);
     VisualParts = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("VisualParts"));
     VisualParts->SetupAttachment(Hull);
-    VisualParts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    VisualParts->SetCastShadow(true);
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-    VisualParts->SetStaticMesh(Cube.Object);
+    BTB::Presentation::ConfigureVehicleInstances(*VisualParts);
 }
 
 bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, const FTransform& SourcePose,
     const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec,
-    const FVector& SourceCenterOfMass, FString& OutError)
+    const FVector& SourceCenterOfMass, const UInstancedStaticMeshComponent& SourceVisual,
+    TConstArrayView<int32> SourcePartIndices, TConstArrayView<FLinearColor> SourceColors, FString& OutError)
 {
     if (InBody.Parts.IsEmpty() || InBody.MassKg <= 0.0f)
     {
         OutError = TEXT("A fragment needs a non-empty, positive-mass body");
         return false;
+    }
+    if (SourcePartIndices.Num() != InBody.Parts.Num())
+    {
+        OutError = TEXT("Fragment visual identity must match its source parts");
+        return false;
+    }
+    for (const int32 SourcePartIndex : SourcePartIndices)
+    {
+        if (!SourceColors.IsValidIndex(SourcePartIndex))
+        {
+            OutError = TEXT("Fragment visual identity references a missing source color");
+            return false;
+        }
     }
     Body = InBody;
     SetActorTransform(SourcePose);
@@ -51,13 +60,13 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
 
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureFragmentVisuals);
-        TArray<FTransform> Transforms;
-        Transforms.Reserve(Body.Parts.Num());
-        for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
+        VisualParts->SetMaterial(0, SourceVisual.GetMaterial(0));
+        BTB::Presentation::FVehicleVisualBatch VisualBatch(Body.Parts.Num());
+        for (int32 Index = 0; Index < Body.Parts.Num(); ++Index)
         {
-            Transforms.Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
+            VisualBatch.Add(Body.Parts[Index], SourceColors[SourcePartIndices[Index]]);
         }
-        VisualParts->AddInstances(Transforms, false, false, false);
+        VisualBatch.Submit(*VisualParts);
     }
     return true;
 }
