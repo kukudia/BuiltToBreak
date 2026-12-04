@@ -2,6 +2,7 @@
 #include "World/BTBWorldColumnActor.h"
 
 #include "Materials/MaterialInterface.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ProceduralMeshComponent.h"
 #include "World/WorldStreaming.h"
 
@@ -40,152 +41,173 @@ void ABTBWorldColumnActor::SetTerrainMaterial(UMaterialInterface* Material)
     Mesh->SetMaterial(0, Material);
 }
 
-void ABTBWorldColumnActor::BuildMesh(BTB::World::FWorldSession& Session,
+void ABTBWorldColumnActor::BuildMesh(const BTB::World::FWorldSession& Session,
     const BTB::World::FWorldGenerationSettings& Settings)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_BuildTerrainColumn);
     const int32 Chunk = Settings.ChunkSize;
     const float Cell = Settings.CellSizeCm;
-    const int32 Dim = Chunk + 2;
+    const int32 WidthWithBorder = Chunk + 2;
 
-    // Cache surface heights and materials for the column plus a one-cell border so seams line up.
-    TArray<int32> Heights;
-    TArray<uint8> SurfaceMaterials;
-    Heights.SetNumZeroed(Dim * Dim);
-    SurfaceMaterials.SetNumZeroed(Dim * Dim);
-    for (int32 BorderY = -1; BorderY <= Chunk; ++BorderY)
+    struct FSurface
     {
-        for (int32 BorderX = -1; BorderX <= Chunk; ++BorderX)
+        int32 Height = INDEX_NONE;
+        uint8 Material = 0;
+
+        bool operator==(const FSurface& Other) const = default;
+    };
+
+    // Load the halo from the same session used by collision and edits, including retained unloaded columns.
+    TArray<FSurface> Surfaces;
+    Surfaces.SetNumUninitialized(WidthWithBorder * WidthWithBorder);
+    auto SurfaceAt = [&](int32 X, int32 Y) -> FSurface&
+    {
+        return Surfaces[(Y + 1) * WidthWithBorder + X + 1];
+    };
+    for (int32 Y = -1; Y <= Chunk; ++Y)
+    {
+        for (int32 X = -1; X <= Chunk; ++X)
         {
-            const FIntVector WorldCell = Session.ColumnToWorldCell(Coordinate, FIntVector(BorderX, BorderY, 0));
-            const int32 Index = (BorderY + 1) * Dim + (BorderX + 1);
-            Heights[Index] = Session.FindSurface(WorldCell.X, WorldCell.Y, SurfaceMaterials[Index]);
+            const FIntVector WorldCell = Session.ColumnToWorldCell(Coordinate, FIntVector(X, Y, 0));
+            FSurface& Surface = SurfaceAt(X, Y);
+            Surface.Height = Session.FindSurface(WorldCell.X, WorldCell.Y, Surface.Material);
         }
     }
 
     TArray<FVector> Vertices;
-    TArray<int32> Triangles;
+    TArray<int32> Indices;
     TArray<FVector> Normals;
     TArray<FVector2D> UVs;
     TArray<FLinearColor> Colors;
     TArray<FProcMeshTangent> Tangents;
-    Vertices.Reserve(Chunk * Chunk * 20);
-    Triangles.Reserve(Chunk * Chunk * 30);
+    Vertices.Reserve(Chunk * Chunk * 4);
+    Indices.Reserve(Chunk * Chunk * 6);
+    int32 UnmergedQuads = 0;
 
     auto AddQuad = [&](const FVector& A, const FVector& B, const FVector& C, const FVector& D,
-        const FVector& Normal, const FLinearColor& Color, const FVector2D& UA, const FVector2D& UB,
-        const FVector2D& UC, const FVector2D& UD)
+        FVector Normal, FLinearColor Color)
     {
         const int32 Base = Vertices.Num();
-        Vertices.Add(A);
-        Vertices.Add(B);
-        Vertices.Add(C);
-        Vertices.Add(D);
-        Normals.Add(Normal);
-        Normals.Add(Normal);
-        Normals.Add(Normal);
-        Normals.Add(Normal);
-        UVs.Add(UA);
-        UVs.Add(UB);
-        UVs.Add(UC);
-        UVs.Add(UD);
-        Colors.Add(Color);
-        Colors.Add(Color);
-        Colors.Add(Color);
-        Colors.Add(Color);
-        Tangents.Add(FProcMeshTangent(1.0f, 0.0f, 0.0f));
-        Tangents.Add(FProcMeshTangent(1.0f, 0.0f, 0.0f));
-        Tangents.Add(FProcMeshTangent(1.0f, 0.0f, 0.0f));
-        Tangents.Add(FProcMeshTangent(1.0f, 0.0f, 0.0f));
-        Triangles.Add(Base + 0);
-        Triangles.Add(Base + 1);
-        Triangles.Add(Base + 2);
-        Triangles.Add(Base + 0);
-        Triangles.Add(Base + 2);
-        Triangles.Add(Base + 3);
+        const FVector Tangent = FMath::Abs(Normal.X) > 0.5 ? FVector::RightVector : FVector::ForwardVector;
+        const FVector Bitangent = FVector::CrossProduct(Normal, Tangent);
+        for (const FVector& Position : {A, B, C, D})
+        {
+            Vertices.Add(Position);
+            Normals.Add(Normal);
+            Colors.Add(Color);
+            Tangents.Emplace(Tangent, false);
+            UVs.Emplace(FVector::DotProduct(Position, Tangent) / Cell, FVector::DotProduct(Position, Bitangent) / Cell);
+        }
+        for (int32 Corner : {0, 1, 2, 0, 2, 3})
+        {
+            Indices.Add(Base + Corner);
+        }
     };
 
-    auto AddSide = [&](const FVector& A, const FVector& B, const FVector& C, const FVector& D,
-        const FVector& Normal, const FLinearColor& Color)
+    // Coalesce top rectangles without crossing a height or material boundary.
+    TBitArray<> Covered(false, Chunk * Chunk);
+    auto Available = [&](int32 X, int32 Y, FSurface Surface)
     {
-        // Voxel side faces can meet the camera from either side; emit both windings so backface culling never
-        // reveals the sky through a wall. The visible copy still carries the authored outward normal.
-        const FLinearColor FaceColor = Color * 0.72f;
-        AddQuad(A, B, C, D, Normal, FaceColor, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
-            FVector2D(1.0f, 1.0f), FVector2D(1.0f, 0.0f));
-        AddQuad(A, D, C, B, Normal, FaceColor, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
-            FVector2D(1.0f, 1.0f), FVector2D(1.0f, 0.0f));
+        return !Covered[Y * Chunk + X] && SurfaceAt(X, Y) == Surface;
     };
-
-    auto HeightAt = [&](int32 BorderX, int32 BorderY)
-    {
-        return Heights[(BorderY + 1) * Dim + (BorderX + 1)];
-    };
-    auto MaterialAt = [&](int32 BorderX, int32 BorderY)
-    {
-        return SurfaceMaterials[(BorderY + 1) * Dim + (BorderX + 1)];
-    };
-
     for (int32 Y = 0; Y < Chunk; ++Y)
     {
         for (int32 X = 0; X < Chunk; ++X)
         {
-            const int32 Top = HeightAt(X, Y);
-            if (Top < 0)
+            const FSurface Surface = SurfaceAt(X, Y);
+            if (Surface.Height < 0 || Covered[Y * Chunk + X])
             {
                 continue;
             }
-
-            const float X0 = X * Cell;
-            const float X1 = (X + 1) * Cell;
-            const float Y0 = Y * Cell;
-            const float Y1 = (Y + 1) * Cell;
-            const float ZTop = (Top + 1) * Cell;
-            const FIntVector CellPosition = Session.ColumnToWorldCell(Coordinate, FIntVector(X, Y, 0));
-            const uint32 Variation = GetTypeHash(CellPosition) & 7u;
-            const FLinearColor Color = MaterialColor(MaterialAt(X, Y)) * (0.93f + 0.02f * Variation);
-
-            AddQuad(FVector(X0, Y0, ZTop), FVector(X0, Y1, ZTop), FVector(X1, Y1, ZTop), FVector(X1, Y0, ZTop),
-                FVector(0.0f, 0.0f, 1.0f), Color, FVector2D(0.0f, 0.0f), FVector2D(0.0f, 1.0f),
-                FVector2D(1.0f, 1.0f), FVector2D(1.0f, 0.0f));
-
-            const float NeighborTopX0 = HeightAt(X - 1, Y);
-            if (NeighborTopX0 < Top)
+            int32 EndX = X + 1;
+            while (EndX < Chunk && Available(EndX, Y, Surface))
             {
-                const float Bottom = (FMath::Max(0, NeighborTopX0) + 1) * Cell;
-                AddSide(FVector(X0, Y0, ZTop), FVector(X0, Y0, Bottom), FVector(X0, Y1, Bottom),
-                    FVector(X0, Y1, ZTop), FVector(-1.0f, 0.0f, 0.0f), Color);
+                ++EndX;
             }
-            const float NeighborTopX1 = HeightAt(X + 1, Y);
-            if (NeighborTopX1 < Top)
+
+            int32 EndY = Y + 1;
+            for (; EndY < Chunk; ++EndY)
             {
-                const float Bottom = (FMath::Max(0, NeighborTopX1) + 1) * Cell;
-                AddSide(FVector(X1, Y0, ZTop), FVector(X1, Y1, ZTop), FVector(X1, Y1, Bottom),
-                    FVector(X1, Y0, Bottom), FVector(1.0f, 0.0f, 0.0f), Color);
+                int32 TestX = X;
+                while (TestX < EndX && Available(TestX, EndY, Surface))
+                {
+                    ++TestX;
+                }
+                if (TestX < EndX)
+                {
+                    break;
+                }
             }
-            const float NeighborTopY0 = HeightAt(X, Y - 1);
-            if (NeighborTopY0 < Top)
+            for (int32 Row = Y; Row < EndY; ++Row)
             {
-                const float Bottom = (FMath::Max(0, NeighborTopY0) + 1) * Cell;
-                AddSide(FVector(X0, Y0, ZTop), FVector(X0, Y0, Bottom), FVector(X1, Y0, Bottom),
-                    FVector(X1, Y0, ZTop), FVector(0.0f, -1.0f, 0.0f), Color);
+                Covered.SetRange(Row * Chunk + X, EndX - X, true);
             }
-            const float NeighborTopY1 = HeightAt(X, Y + 1);
-            if (NeighborTopY1 < Top)
+            const double Z = (Surface.Height + 1) * Cell;
+            AddQuad({X * Cell, Y * Cell, Z}, {X * Cell, EndY * Cell, Z},
+                {EndX * Cell, EndY * Cell, Z}, {EndX * Cell, Y * Cell, Z},
+                FVector::UpVector, MaterialColor(Surface.Material));
+            UnmergedQuads += (EndX - X) * (EndY - Y);
+        }
+    }
+
+    for (const FIntPoint Normal : {FIntPoint(-1, 0), FIntPoint(1, 0), FIntPoint(0, -1), FIntPoint(0, 1)})
+    {
+        const bool bFixedX = Normal.X != 0;
+        const FIntPoint Edge(FMath::Max(0, Normal.X), FMath::Max(0, Normal.Y));
+        const FIntPoint Along(FMath::Abs(Normal.Y), FMath::Abs(Normal.X));
+        const FVector FaceNormal(Normal.X, Normal.Y, 0.0);
+        for (int32 Slice = 0; Slice < Chunk; ++Slice)
+        {
+            const FIntPoint Start = bFixedX ? FIntPoint(Slice, 0) : FIntPoint(0, Slice);
+            for (int32 Slot = 0; Slot < Chunk;)
             {
-                const float Bottom = (FMath::Max(0, NeighborTopY1) + 1) * Cell;
-                AddSide(FVector(X0, Y1, ZTop), FVector(X1, Y1, ZTop), FVector(X1, Y1, Bottom),
-                    FVector(X0, Y1, Bottom), FVector(0.0f, 1.0f, 0.0f), Color);
+                const FIntPoint Point = Start + Along * Slot;
+                const FSurface Surface = SurfaceAt(Point.X, Point.Y);
+                const int32 Neighbor = SurfaceAt(Point.X + Normal.X, Point.Y + Normal.Y).Height;
+                const int32 Bottom = FMath::Max(0, Neighbor);
+                if (Surface.Height <= Bottom)
+                {
+                    ++Slot;
+                    continue;
+                }
+
+                // Match the actual lower wall edge. An absent neighbor closes the face down to the first layer.
+                int32 EndSlot = Slot + 1;
+                for (; EndSlot < Chunk; ++EndSlot)
+                {
+                    const FIntPoint Next = Start + Along * EndSlot;
+                    const int32 NextNeighbor = SurfaceAt(Next.X + Normal.X, Next.Y + Normal.Y).Height;
+                    if (SurfaceAt(Next.X, Next.Y) != Surface || FMath::Max(0, NextNeighbor) != Bottom)
+                    {
+                        break;
+                    }
+                }
+
+                const FIntPoint A = Point + Edge;
+                const FIntPoint B = Start + Along * EndSlot + Edge;
+                const double HighZ = (Surface.Height + 1) * Cell;
+                const double LowZ = (Bottom + 1) * Cell;
+                const FVector StartTop(A.X * Cell, A.Y * Cell, HighZ);
+                const FVector EndTop(B.X * Cell, B.Y * Cell, HighZ);
+                const FVector StartBottom(A.X * Cell, A.Y * Cell, LowZ);
+                const FVector EndBottom(B.X * Cell, B.Y * Cell, LowZ);
+                const FLinearColor Color = MaterialColor(Surface.Material) * 0.72f;
+                AddQuad(StartTop, StartBottom, EndBottom, EndTop, FaceNormal, Color);
+                AddQuad(StartTop, EndTop, EndBottom, StartBottom, FaceNormal, Color);
+                UnmergedQuads += 2 * (EndSlot - Slot);
+                Slot = EndSlot;
             }
         }
     }
 
-    if (Vertices.Num() > 0)
-    {
-        Mesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, true);
-    }
-    else
+    MeshTriangleCount = Indices.Num() / 3;
+    CellTriangleCount = UnmergedQuads * 2;
+    if (Vertices.IsEmpty())
     {
         Mesh->ClearMeshSection(0);
     }
-
+    else
+    {
+        Mesh->CreateMeshSection_LinearColor(0, Vertices, Indices, Normals, UVs, Colors, Tangents, true);
+    }
 }

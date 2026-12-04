@@ -25,11 +25,15 @@ public:
     void SetTerrainMaterial(UMaterialInterface* Material);
     const FIntVector& GetCoordinate() const { return Coordinate; }
     // Rebuilds the surface mesh from the session's current cells, including one-cell seams with neighbors.
-    void BuildMesh(BTB::World::FWorldSession& Session, const BTB::World::FWorldGenerationSettings& Settings);
+    void BuildMesh(const BTB::World::FWorldSession& Session, const BTB::World::FWorldGenerationSettings& Settings);
+    int32 GetMeshTriangleCount() const { return MeshTriangleCount; }
+    int32 GetCellTriangleCount() const { return CellTriangleCount; }
 
 private:
     UPROPERTY(VisibleAnywhere, Category = "World")
     TObjectPtr<UProceduralMeshComponent> Mesh;
 
     FIntVector Coordinate = FIntVector::ZeroValue;
+    int32 MeshTriangleCount = 0;
+    int32 CellTriangleCount = 0;
 };

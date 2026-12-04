@@ -66,8 +66,16 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     {
         SpawnColumnActor(Coordinate);
     }
-    UE_LOG(LogTemp, Display, TEXT("BTB exploration opening ring: %d meshes in %.2f ms"),
-        ColumnActors.Num(), 1000.0 * (FPlatformTime::Seconds() - RingStartedAt));
+    const double RingBuildMs = 1000.0 * (FPlatformTime::Seconds() - RingStartedAt);
+    int32 MeshTriangles = 0;
+    int32 CellTriangles = 0;
+    for (const auto& Pair : ColumnActors)
+    {
+        MeshTriangles += Pair.Value->GetMeshTriangleCount();
+        CellTriangles += Pair.Value->GetCellTriangleCount();
+    }
+    UE_LOG(LogTemp, Display, TEXT("BTB exploration opening ring: %d meshes in %.2f ms, %d triangles (%d cell-wise)"),
+        ColumnActors.Num(), RingBuildMs, MeshTriangles, CellTriangles);
 
     bReady = true;
     StartedAt = GetWorld() ? static_cast<double>(GetWorld()->GetTimeSeconds()) : 0.0;

@@ -40,6 +40,7 @@ flowchart TD
     Visible --> Init["FinishExplorationLoad · 找到场景 Stage"]
     Init --> Ring["InitializeWorld · 先生成全部开局体素列，再创建网格与碰撞"]
     Ring --> Surface["BuildMesh · 通过 FWorldSession::FindSurface 读取表面和边界"]
+    Surface --> Merge["合并同高同材质顶面与同范围侧壁 · 提交 Chaos 碰撞"]
     Ring --> Player["SpawnPlayer · 激活输入、镜头和流送保护"]
     Player --> Exit["EnterSiege · 销毁载具与 Stage，卸载探索关卡"]
     Exit -.-> Siege["Tick · 卸载完成后开始流送 Meridian"]
@@ -59,4 +60,5 @@ flowchart TD
 
 - UE 5.9 CL 60738873 的当前工作区完成 Editor 构建和 58 项自动化。WorldEntry 从实际菜单按钮进入探索，检查场景及材质，切换到 Meridian 后确认探索背景卸载，返回探索时重新载入。另覆盖直接打开探索地图 PIE。
 - `run-p3-world.ps1 -Render` 在 DX12 1280×720 实际输出开局和编辑区截图，验证 49 列开局碰撞、跨区卸载、体素挖掘及重载回访。该轮开局环生成与网格创建耗时 20.19 ms。两张截图与引擎日志保存在本机 `Saved`。
+- 合并面后，同一开局网格从逐格 11,244 三角形减为 4,110，减少 63.4%。一次相同 DX12 脚本记录开局环 11.68 ms。该计时只包含开局地形生成与网格提交。增强后的脚本在挖掘前后实测跨列两侧的碰撞高度，并在卸载重载后检查碰撞和体素数据。
 - `run-p3-mode.ps1` 在 NullRHI 验证探索、攻城往返及旧载具和 Stage 清理。实际鼠标操作手感与打包运行未在本轮覆盖。

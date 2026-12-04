@@ -26,6 +26,7 @@
 #include "UnrealClient.h"
 #include "Weather/BTBMeteor.h"
 #include "Weather/BTBTornado.h"
+#include "World/BTBWorldColumnActor.h"
 #include "World/BTBWorldStage.h"
 
 namespace
@@ -40,6 +41,16 @@ void RequestModeLevelUnload(ULevelStreamingDynamic* Level)
         Level->SetShouldBeVisible(false);
         Level->SetShouldBeLoaded(false);
     }
+}
+
+bool TerrainCollisionAt(UWorld& World, const ABTBVehicle& Vehicle, FVector Point, double ExpectedZ)
+{
+    FHitResult Hit;
+    const FVector Above = Point + FVector(0.0, 0.0, 2000.0);
+    const FVector Below = Point - FVector(0.0, 0.0, 4000.0);
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(BTBWorldEditSmoke), false, &Vehicle);
+    return World.LineTraceSingleByChannel(Hit, Above, Below, ECC_Visibility, Params) &&
+        Cast<ABTBWorldColumnActor>(Hit.GetActor()) != nullptr && FMath::IsNearlyEqual(Hit.ImpactPoint.Z, ExpectedZ, 1.0);
 }
 
 FString ModeStateName(BTB::Sim::EGameModeState State)
@@ -1162,9 +1173,9 @@ void ABTBWorldGameMode::RunSmoke()
     }
     case 2:
     {
-        // Edit one surface cell near the player, then move eight columns away to unload its column.
+        // Center the brush on the first cell across a seam so both neighboring collision meshes must update.
         const FVector Origin = PlayerVehicle->GetActorLocation();
-        const FIntVector EditCell(FMath::FloorToInt((Origin.X + 1000.0f) / Settings.CellSizeCm),
+        const FIntVector EditCell((NewColumn.X + 1) * Settings.ChunkSize,
             FMath::FloorToInt((Origin.Y + 1000.0f) / Settings.CellSizeCm), 0);
         const int32 Surface = Stage->GetSurfaceZAt(EditCell.X, EditCell.Y);
         if (Surface < 0)
@@ -1174,6 +1185,15 @@ void ABTBWorldGameMode::RunSmoke()
         }
         EditPoint = FVector((EditCell.X + 0.5f) * Settings.CellSizeCm, (EditCell.Y + 0.5f) * Settings.CellSizeCm,
             (Surface + 0.5f) * Settings.CellSizeCm);
+        const int32 NeighborSurface = Stage->GetSurfaceZAt(EditCell.X - 1, EditCell.Y);
+        const FVector NeighborPoint = EditPoint - FVector(Settings.CellSizeCm, 0.0, 0.0);
+        if (NeighborSurface < 1 || Surface < 1 ||
+            !TerrainCollisionAt(*GetWorld(), *PlayerVehicle, EditPoint, (Surface + 1) * Settings.CellSizeCm) ||
+            !TerrainCollisionAt(*GetWorld(), *PlayerVehicle, NeighborPoint, (NeighborSurface + 1) * Settings.CellSizeCm))
+        {
+            FinishSmoke(false, TEXT("The seam probe did not hit the original terrain surfaces."));
+            return;
+        }
         EditBefore = Stage->GetCellAt(EditPoint);
         if (Stage->EditTerrainAt(EditPoint, 1, -1) <= 0)
         {
@@ -1184,6 +1204,12 @@ void ABTBWorldGameMode::RunSmoke()
         if (EditAfter == EditBefore)
         {
             FinishSmoke(false, TEXT("Terrain edit did not change the sampled cell."));
+            return;
+        }
+        if (!TerrainCollisionAt(*GetWorld(), *PlayerVehicle, EditPoint, Surface * Settings.CellSizeCm) ||
+            !TerrainCollisionAt(*GetWorld(), *PlayerVehicle, NeighborPoint, NeighborSurface * Settings.CellSizeCm))
+        {
+            FinishSmoke(false, TEXT("A seam collision surface did not update after digging."));
             return;
         }
         EditedColumn = FIntVector(FMath::FloorToInt(static_cast<float>(EditCell.X) / Settings.ChunkSize),
@@ -1236,6 +1262,11 @@ void ABTBWorldGameMode::RunSmoke()
             {
                 FinishSmoke(false, FString::Printf(TEXT("Reload regenerated the edited column (serial %d then %d)."),
                     EditedColumnGeneration, Stage->GetColumnGenerationSerial(EditedColumn)));
+                return;
+            }
+            if (!TerrainCollisionAt(*GetWorld(), *PlayerVehicle, EditPoint, EditPoint.Z - Settings.CellSizeCm * 0.5))
+            {
+                FinishSmoke(false, TEXT("The reloaded collision did not retain the excavated surface."));
                 return;
             }
             FinishSmoke(true, FString());
