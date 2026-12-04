@@ -33,7 +33,7 @@ public:
     ABTBSiegeStage* GetSiegeStage() const { return SiegeStage.Get(); }
     const BTB::Sim::FGameModeFlow& GetModeFlow() const { return ModeFlow; }
     const FString& GetCommandStatus() const { return CommandStatus; }
-    FString GetWeatherWarning() const;
+    const FString& GetWeatherBanner() const { return WeatherBanner; }
     void SetCommandStatus(const FString& Status) { CommandStatus = Status; }
     bool EditTerrainAtVehicle(bool bBuild);
     // Exploration -> build -> Siege additive level, releasing the exploration actors first.
@@ -109,6 +109,7 @@ private:
     int32 MeteorSpawnTotal = 0;
     int32 MeteorPeak = 0;
     int32 LastWarningSeconds = INDEX_NONE;
+    FString WeatherBanner;
     bool bWarningObserved = false;
     bool bTornadoSpawned = false;
     double StepStartedAt = 0.0;

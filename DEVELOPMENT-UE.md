@@ -386,6 +386,18 @@ flowchart TD
     J --> K["返航指引与场景失败处理（P3）"]
 ```
 
+正式探索由菜单进入 `L_Exploration`。天气横幅和操作反馈各有一行；攻城天气由 T01-1 跟进。
+
+```mermaid
+flowchart LR
+    A["ABTBWorldGameMode::TickWeather"] --> B["FWeatherDirector::TickExploration"]
+    B --> C["ProcessWeatherFrame：按秒或阶段更新横幅"]
+    C --> D["ABTBSiegeHUD::DrawHUD：探索分支"]
+    E["ReleaseExplorationWorld：清除横幅"] --> D
+```
+
+[探索天气入口](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) · [正式 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [探索天气横幅验收](Docs/Migration/Results/2026-12-05-weather-banner.md)
+
 [天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)
 
 ## P2 垂直切片验收轮

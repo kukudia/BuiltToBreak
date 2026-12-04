@@ -23,7 +23,7 @@ $map = '/Game/BTB/Maps/L_Exploration'
 $arguments = @(
     ('"{0}"' -f $project),
     ('"{0}"' -f $map),
-    '-game', '-unattended', '-nosplash', '-nosound', '-BTBWeatherSmoke',
+    '-game', '-unattended', '-nosplash', '-nosound', '-culture=en', '-BTBWeatherSmoke',
     ('-WeatherReport="{0}"' -f $report), ('-abslog="{0}"' -f $log)
 )
 if ($Render) {

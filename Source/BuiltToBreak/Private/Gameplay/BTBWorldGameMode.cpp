@@ -29,6 +29,8 @@
 #include "World/BTBWorldColumnActor.h"
 #include "World/BTBWorldStage.h"
 
+#define LOCTEXT_NAMESPACE "BTBExplorationWeather"
+
 namespace
 {
 const TCHAR* ExplorationMap = TEXT("/Game/BTB/Maps/L_Exploration");
@@ -273,6 +275,7 @@ void ABTBWorldGameMode::ReleaseExplorationWorld()
     MeteorSpawnTotal = 0;
     MeteorPeak = 0;
     LastWarningSeconds = INDEX_NONE;
+    WeatherBanner.Reset();
     bWarningObserved = false;
     bTornadoSpawned = false;
     if (IsValid(Tornado))
@@ -338,19 +341,30 @@ void ABTBWorldGameMode::ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& F
         }
     }
 
-    if (Frame.WarningSeconds != INDEX_NONE)
+    // Keep the Canvas draw path allocation-free: the banner changes only at second or phase boundaries.
+    if (Frame.WarningSeconds != LastWarningSeconds)
     {
         LastWarningSeconds = Frame.WarningSeconds;
-        if (Frame.WarningSeconds > 0)
+        if (LastWarningSeconds == INDEX_NONE)
         {
-            bWarningObserved = true;
+            WeatherBanner.Reset();
         }
-        if (bSmoke && Frame.WarningSeconds > 0 && GEngine)
+        else
         {
-            const TCHAR* Name = Weather.GetCurrentEvent() == BTB::Weather::EWeatherEvent::Tornado
-                ? TEXT("Tornado") : TEXT("Meteor shower");
-            GEngine->AddOnScreenDebugMessage(77, 1.0f, FColor::Orange,
-                FString::Printf(TEXT("%s in %d s"), Name, Frame.WarningSeconds));
+            const FText Name = Weather.GetCurrentEvent() == BTB::Weather::EWeatherEvent::Tornado
+                ? LOCTEXT("Tornado", "TORNADO") : LOCTEXT("MeteorShower", "METEOR SHOWER");
+            if (LastWarningSeconds > 0)
+            {
+                FNumberFormattingOptions Options;
+                Options.MinimumIntegralDigits = 2;
+                WeatherBanner = FText::Format(LOCTEXT("Countdown", "{0}  /  IN {1}s"), Name,
+                    FText::AsNumber(LastWarningSeconds, &Options)).ToString();
+                bWarningObserved = true;
+            }
+            else
+            {
+                WeatherBanner = FText::Format(LOCTEXT("Active", "{0}  /  ACTIVE"), Name).ToString();
+            }
         }
     }
 
@@ -425,8 +439,18 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     case 1:
     {
         ProcessWeatherFrame(Weather.Tick(Now, Focus));
+        if (Now < Weather.GetStartsAt() && GetWeatherBanner() != TEXT("METEOR SHOWER  /  IN 01s"))
+        {
+            FinishSmoke(false, TEXT("The exploration HUD missed the meteor countdown."));
+            return;
+        }
         if (Now >= Weather.GetStartsAt() + 0.2)
         {
+            if (GetWeatherBanner() != TEXT("METEOR SHOWER  /  ACTIVE"))
+            {
+                FinishSmoke(false, TEXT("The exploration HUD missed the active meteor event."));
+                return;
+            }
             if (GetMeteorCount() <= 0)
             {
                 FinishSmoke(false, TEXT("The meteor shower spawned no meteors."));
@@ -442,6 +466,11 @@ void ABTBWorldGameMode::RunWeatherSmoke()
         ProcessWeatherFrame(Weather.Tick(Now, Focus));
         if (!Weather.HasEvent())
         {
+            if (!GetWeatherBanner().IsEmpty())
+            {
+                FinishSmoke(false, TEXT("The exploration HUD retained the finished meteor banner."));
+                return;
+            }
             if (GetMeteorCount() > 0)
             {
                 break;
@@ -465,7 +494,16 @@ void ABTBWorldGameMode::RunWeatherSmoke()
         ProcessWeatherFrame(Weather.Tick(Now, Focus));
         if (Now < Weather.GetStartsAt())
         {
+            if (GetWeatherBanner() != TEXT("TORNADO  /  IN 01s"))
+            {
+                FinishSmoke(false, TEXT("The exploration HUD missed the tornado countdown."));
+            }
             break;
+        }
+        if (GetWeatherBanner() != TEXT("TORNADO  /  ACTIVE"))
+        {
+            FinishSmoke(false, TEXT("The exploration HUD missed the active tornado event."));
+            return;
         }
         if (!IsValid(Tornado))
         {
@@ -485,7 +523,9 @@ void ABTBWorldGameMode::RunWeatherSmoke()
         ProcessWeatherFrame(Weather.Tick(Now, Focus));
         if (!Weather.HasEvent() && !IsValid(Tornado))
         {
-            FinishSmoke(true, FString());
+            const bool bBannerCleared = GetWeatherBanner().IsEmpty();
+            FinishSmoke(bBannerCleared, bBannerCleared ? FString()
+                : TEXT("The exploration HUD retained the finished tornado banner."));
         }
         else if (Now - StepStartedAt > 8.0)
         {
@@ -588,17 +628,7 @@ void ABTBWorldGameMode::RestartSiege()
     }
 }
 
-FString ABTBWorldGameMode::GetWeatherWarning() const
-{
-    if (!Weather.HasEvent() || LastWarningSeconds <= 0 || GetWorld()->GetTimeSeconds() >= Weather.GetStartsAt())
-    {
-        return FString();
-    }
-    const TCHAR* Name = Weather.GetCurrentEvent() == BTB::Weather::EWeatherEvent::Tornado
-        ? TEXT("Tornado") : TEXT("Meteor shower");
-    return FString::Printf(TEXT("%s in %d s"), Name, LastWarningSeconds);
-}
-
+#undef LOCTEXT_NAMESPACE
 void ABTBWorldGameMode::StartSiegeLoad()
 {
     FString Error;

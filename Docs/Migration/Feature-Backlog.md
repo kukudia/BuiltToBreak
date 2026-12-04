@@ -2,19 +2,19 @@
 
 范围：固定基线 `a07efb538dd96963cad2bf084ca840326cdeeade` 的正式玩家流程，以及依赖的场景、部件、工具和兼容数据。核对依据为 Unity 正式场景/Prefab 序列化/`Assets/Scripts`，以及 UE 正式菜单、地图、GameMode 与 `Source`。**证据与现状**见文末逐组明细；本表是开发与验收用的 todo。
 
-状态：`[ ]` 未开始；`[~]` 部分完成/待接；`[x]` 已验收。`实现` 是预期技术方案，实施前用 P0 样本校准；`验收` 是可执行的完成判据。
+状态：`[ ]` 未实现；`[~]` 部分实现或待正式验收；`[x]` 达到条目验收条件。`实现` 是候选方案，`验收` 是可观察结果。以下分组用于排期；迁移阶段与缺陷级别分别见 [ParityMatrix](ParityMatrix.csv) 和 [协作手册](../BuiltToBreak-Collaboration-Standards.md#8-缺陷分级与复现)。
 
-进度：55 条展开项（14 条部分完成）+ 16 个待逐代码展开组。建议顺序：先做 P0 的数据/拓扑/HUD 底座，再打通 R01→W01→S01 的探索闭环，随后 T01 与 C01 的战斗表现，最后 U01 表现收敛和两端对照。
+下一条主链是探索回收：先让探索掉落和货舱能收、存、重读（R01-1～3），再接返航、死亡恢复和切攻城交接（R01-4～6）。据点回收（R01-7）等 W01 的建筑实例与货舱；自选基地沿 S01-2 → S01-3 → S01-1 接入菜单。已有正式入口的小缺口可独立完成。进度以条目状态和链接的运行证据为准。
 
-## P0 阻塞项
+## 前置依赖
 
 - [ ] **C01-1 爆炸字段与 `canExplode`**（缺实现；Unity `Block.cs:30-36`，UE `DesignParts.json` 无字段）
   - 实现：`FDesignPartDefinition` 增 `FExplosionDefinition`（`canExplode`、`force`、`damage`、`radius`、`disconnectProbability`）；`DesignStore.cpp` 解析/写出；`FPartPhysics` 复制；`Tools/Migration/export-design-parts.mjs` 从 Prefab/Blocks.csv 导出；旧档缺字段按 Prefab 默认值。
   - 验收：Finch 95 部件与 Cockpit `1000/100/10/0.375` 回读一致；无字段旧档可加载。
 
-- [~] **C01-2 断裂连通性改为面单位**（部分/优化；Unity Connector BFS，UE `FBlockGraph`/`FFracturePlan` 仍是 Connector 图）
-  - 实现：保留 `FBlockGraph` 作为存档/装配权威；在 `FShipBody::Build` 为每个 `FPartBox` 生成 6 个局部面 key（量化平面+2D cell），建 `TArray<uint8> FaceMask` 与面邻接 CSR。面桶先用于缩小 `FBlockGraph::Build` 的候选对，精确边仍用 Connector 判据；仅当某设计的 Connector 边集与面 mask 逐边等价时，断裂 BFS 才只遍历 face bit，否则回退 CSR。爆炸断边清该部件全部 face bit 并同步邻接。叠加局部多源 BFS：只从被毁部件边界扩散，命中驾驶舱组即保留，否则只对受影响区域做 DSU，避免每次全图 BFS。
-  - 验收：Finch/40 舰样本（含跨 25 cm 间隙连接样本）上面 mask 与 Connector BFS 的组件/保留根一致；`BTB.FractureBurst` 当帧重建和图构建耗时不高于当前，3,800 部件明显下降。
+- [ ] **C01-2 爆炸概率断边**（缺实现；区别于已支持的部件毁坏断裂）
+  - 实现：依赖 C01-1；沿现有 Connector 图断边并交给断裂流程，保留跨间隙等合法连接。
+  - 验收：注入确定的抽样结果时，两端得到相同的断边集、保留根和碎片分组；另核对半径边界及概率 0 / 1，不要求两引擎原生随机数逐次相同。
 
 - [ ] **C01-3 爆炸冲量**（缺实现；Unity `ExplosionPropagation.cs:86-180`，生产覆盖 scale 0.75/50 m/s/1 s）
   - 实现：新增 `FExplosionResolver::ApplyImpulse`；`OverlapMultiByObjectType(ECC_PhysicsBody)` 取半径内 `ABTBVehicle`/`ABTBFragment`；对每个 `FPartBox` 求最近点，`falloff=1-d/r`，`Impulse=(dir+Up*1.2).normalized*min(force*falloff*scale,mass*50m/s)`；`Hull->AddImpulseAtLocation`；先 `FDamageModel::ProtectFromExplosion(now+1s)`，在整批断边/重组后统一施加。
@@ -28,7 +28,7 @@
   - 实现：把 `FSalvageSession` 从 `ABTBSiegeStage` 抽成 `UActorComponent`；`SaveReturnCargo` 复用 `BTB::Salvage::SaveReturnCargo`，在探索 Exit/P/死亡/切攻城时调用；写 `.cargo.bak`，失败保留会话。
   - 验收：P 返航写盘并回读；坏档提示；重复写不翻倍。
 
-- [ ] **R01-6 M 进攻城的货物交接**（缺实现；UE `EnterSiege` 不结算）
+- [ ] **R01-6 M 进攻城的货物交接**（UE 专有转换；依赖 R01-3）
   - 实现：`ABTBWorldGameMode::EnterSiege` 在 `ReleaseExplorationWorld` 前调用 `Salvage->SaveReturnCargo(DesignPath, true)`；失败阻止切换并显示原因；攻城 `DefenderDesignFile` 使用该文件。
   - 验收：探索拾取→M→攻城货舱初值一致；失败不丢。
 
@@ -52,7 +52,7 @@
   - 实现：新增 `ABTBStructureActor`（部件/碰撞/耐久/货舱），`ABTBSiegeStage::DeployBase(const FDesignDocument&)` 按设计生成基地与核心；机库部件生成本地 `ABTBSiegeHangar`/`FHangarBay`；复用地基支撑校验。
   - 验收：换设计后基地布局/核心/机库/泊位一致；核心被毁判负。
 
-- [ ] **U01-1 正式 HUD 容器与图层**（缺实现；UE 探索/攻城是 Canvas 文本，UMG 只在试炼）
+- [ ] **U01-1 正式 HUD 容器与图层**（战报/名牌/抽屉的共用依赖；现有正式 Canvas 可独立补齐天气等简单反馈）
   - 实现：新增 `UBTBProductionHudWidget`（UUserWidget）或 `ABTBHudLayer`，在探索/攻城控制器创建；`UOverlay` 分区（状态/战报/名牌/抽屉）；数据走扩展 `FBTBHudSnapshot`；试炼 UMG 不直接当生产 HUD。
   - 验收：探索和攻城都有命名区域；试炼仍可用；输入不冲突。
 
@@ -60,7 +60,7 @@
   - 实现：`ABTBVehicle` 增 `TArray<FThrusterRuntimeState>`（Kind/Name/MaxN/CurrentN/Efficiency/Mount/PartIndex），在 `RebuildBindings` 填 Hover/Universal/Main，`StepPropulsion`/`StepHover` 每帧更新；提供 const getter；Main 推进器登记到 `PropulsionMounts` 或独立列表。
   - 验收：三页签数据完整；0.1 s 刷新；失电效率 0；Main 样本可列。
 
-## P1 玩法闭环
+## 玩法闭环
 
 - [~] **C01-6 爆炸批次、连锁与驾驶舱**（部分；UE 驾驶舱只有线框+音效）
   - 实现：`FExplosionBatch` 队列，流程拆为 Collect→CutFaces→Regroup→Terrain→Impulse→Protect；驾驶舱用 `1000/100/10/0.375` 入同一批；免伤期阻止即时连锁。
@@ -182,19 +182,19 @@
   - 实现：`ABTBLootDrop` 加 `UWidgetComponent`（Screen 或 World）标签 + Niagara beacon/burst；散落/悬浮/自转；100 m 吸附。
   - 验收：标签/信标/爆闪/遮挡/吸附。
 
-## P2 表现与对照
+## 表现、对照与产品待定
 
 - [ ] **C01-5 径向耐久伤害（产品待定）**（源码未接；Unity `ApplyTargets` 仅编辑器调用）
   - 实现：若确认启用，`FDamageModel::ApplyRadialDamage(center, parts, radius, base, falloff)`，可选 `LineTrace` 遮挡；默认关闭，保持正式爆炸不扣邻近耐久。
   - 验收：记录产品决定；启用时半径/衰减/遮挡单独测试。
 
 - [~] **T01-4 事件结束清理**（部分；UE 只清龙卷）
-  - 实现：`FWeatherDirector::Finish` 返回结束事件；`UBTBWorldGameMode`/`ABTBSiegeStage` 清空 `Meteors` 数组；下一波从干净状态开始。
+  - 实现：`FWeatherDirector::Finish` 返回结束事件；`ABTBWorldGameMode`/`ABTBSiegeStage` 清空 `Meteors` 数组；下一波从干净状态开始。
   - 验收：事件结束流星/龙卷立即消失。
 
-- [~] **T01-5 预警与 ACTIVE 横幅**（部分；UE 只在倒计时 >0 显示）
-  - 实现：`FWeatherFrame` 增 `bActive`；UMG 横幅显示 `Meteor shower / Tornado` + `IN Ns` 或 `ACTIVE`；结束清除。
-  - 验收：预警/ACTIVE/结束三态正确。
+- [x] **T01-5 探索预警与 ACTIVE 横幅**（UE 已验收；[运行证据](Results/2026-12-05-weather-banner.md)）
+  - 实现：复用探索正式 HUD 和已有天气三态；独立显示 `METEOR SHOWER` / `TORNADO` 的倒计时或 `ACTIVE`，不覆盖操作反馈。
+  - 验收：正式探索中两类事件均从倒计时切到 `ACTIVE`，结束或退出探索后清除；攻城接入随 T01-1。
 
 - [~] **T01-6 种子与配置资产化**（部分/范围另议；UE 固定 14721 + `FRandomStream`）
   - 实现：`UWeatherSettingsDataAsset` 承载全部参数；种子从 `FWorldSession`/stage 传入；若需同序列，实现 `FUnityRandom`（System.Random 算法）适配层，否则记录差异。
@@ -269,16 +269,18 @@
 - [ ] **V01 内容/工具**：全量旧档、示例舰/基地/敌舰、数据表、跨引擎工具清点。
   - 初稿实现：`AssetManifest.csv` 扩展为资源清单；导入/校验工具复用 `Tools/Migration`；逐件注明引擎归属和证据。
 
-## 技术专题：断裂连通性（C01-2）
+## 性能研究 PERF-01：断裂连通性
+
+用正式负载或 `BTB.FractureBurst` 的采样确认图构建或重组越过预算后再排期。连接器是连通性依据，优化须逐边对照。下列是待验证方案，不是 C01-2 的前置工作。
 
 UE 当前 `FBlockGraph::Build` 用 Connector 探针建静态邻接：每个源部件扫描全部目标包围盒，再逐 Connector 找最近匹配，最坏 O(P²)；`FFracturePlan` 已有 `SurvivingBoundaryIsConnected` 边界快速路径，只有边界不连通时才 `FindAliveComponents` 做全图 BFS。因此优化不能只把 BFS 换成面 BFS，重点是**图构建**和**断边后的局部连通**。
 
-### 方案 A：面邻接 mask（推荐先做，保持行为等价）
+### 方案 A：连接器宽相与面邻接压缩
 
 1. 每个 `FPartBox` 有 6 个局部面；用世界空间面法线 + 平面偏移 + 面内 2D 基把面量化成 `FFaceKey`。旋转件用局部轴变换，非轴对齐面按法线聚类后量化，避免浮点误差。
 2. 用 `TMap<FFaceKey, TArray<int32>>` 做面桶：同一 key 的部件互为面邻接，按 `(PartIndex, FaceIndex)` 生成 6 bit/部件的 `FaceMask` 和 CSR。
-3. 面邻接与 Connector 边**不是包含关系**：Connector 允许 25 cm 内的非贴合连接，面邻接只覆盖贴面；反过来，贴面但无 Connector 的两件在 Unity 不连通。因此面桶只用于缩小 `FBlockGraph::Build` 的候选对，精确边仍用原 Connector 判据。只有对某设计验证 `Connector 边集 == 面邻接`（双向、逐边）后，才把 Connector 边压缩成 6 bit 面 mask 供 BFS 使用；否则回退 CSR。
-4. 断边时清该部件全部 face bit 并同步对端，等价于 Unity 的 `DisConnectAllConnectors`；BFS 只检查 face bit，不再遍历 Connector 数组。跨间隙连接必须保留在 CSR 路径，不能被面 mask 丢掉。
+3. Connector 可跨 25 cm 间隙，贴面却没有 Connector 的两件也可以不连通。宽相按真实连接容差建立候选超集，再用原 Connector 判据精筛；单靠贴面桶会漏边。6 bit 只能表示每个面是否连接，不能标明多邻居；只有能无损恢复每条边及其独立断开状态的构型才考虑压缩，其余沿用 CSR。
+4. 断边须同步对端，保留同一面上未断开的边。验证应覆盖一面接多个小部件、旋转以及跨间隙连接。
 
 ### 方案 B：局部多源 BFS + DSU（配合 A）
 
@@ -290,12 +292,12 @@ UE 当前 `FBlockGraph::Build` 用 Connector 探针建静态邻接：每个源�
 ### 兼容与验收
 
 - 以 Connector 图为权威，面 mask 只做加速；先在 Finch 95 部件和 40 舰 L1 样本上逐边比对。
-- 验收：同输入下组件划分、保留根、碎片件数、位姿/速度一致；`BTB.FractureBurst` 当帧重建不高于当前，`FBlockGraph::Build` 在 3,800 部件明显下降；旋转/多格/跨 25 cm 间隙连接不误连、不漏连。
+- 验收：同输入下组件划分、保留根、碎片件数、位姿/速度一致；在相同构建、硬件和夹具下记录改动前后的 95 / 3,800 部件建图及 `BTB.FractureBurst` 重组耗时；开工前按实测瓶颈设定目标，且另一路径不得超出现有预算；旋转/多格/跨 25 cm 间隙连接不误连、不漏连。
 - 若产品接受“面贴即连通”的简化，可跳过 Connector 校验直接使用面图；这会改变少数无 Connector 贴面件的断裂行为，必须作为显式产品决定记录。
 
 ## 证据与现状（逐代码核对明细）
 
-核对方法：Unity 取固定基线 `a07efb538dd96963cad2bf084ca840326cdeeade` 的正式场景、Prefab 序列化、`Assets/Scripts/Features`、`Assets/Resources` 与编辑器验证代码；UE 取当前工作区 `2148d68` 的正式菜单、`L_FinchPreview`/`L_Exploration`/`L_MeridianSiege` 入口、`Source/BuiltToBreak` 与 `Source/BTBRuntime`。未启动 Unity Play Mode，也未运行 UE PIE；涉及实际碰撞、手感、随机序列和资产层表现的结论列在各节“待运行确认”。烟测、编辑器基准和测试夹具不算正式入口。
+核对方法（以下未注明后续证据的条目为盘点快照）：Unity 取固定基线 `a07efb538dd96963cad2bf084ca840326cdeeade` 的正式场景、Prefab 序列化、`Assets/Scripts/Features`、`Assets/Resources` 与编辑器验证代码；UE 取当前工作区 `2148d68` 的正式菜单、`L_FinchPreview`/`L_Exploration`/`L_MeridianSiege` 入口、`Source/BuiltToBreak` 与 `Source/BTBRuntime`。未启动 Unity Play Mode，也未运行 UE PIE；涉及实际碰撞、手感、随机序列和资产层表现的结论列在各节“待运行确认”。烟测、编辑器基准和测试夹具不算正式入口。
 
 ### C01 爆炸：范围伤害、连接断开、冲量
 
@@ -309,7 +311,7 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
 | C01-1 爆炸四字段与 `canExplode` | 缺实现 | `Block.cs:30-36`；Cockpit/CargoHold/推进器/炮塔/发电机 Prefab 实配 | `Config/DesignParts.json` 部件行无这些字段；`DesignStore.h:86-91` 与 `ShipAssembly.h:18-28` 的结构体也没有；UE 无法知道哪个部件会爆 | 目录可导出/回读 `canExplode`、`explosionForce`、`explosionDamage`、`explosionRadius`、`explosionDisconnectProbability`；Finch 95 部件与 Cockpit 样本逐值一致 |
-| C01-2 半径概率断边 | 缺实现 | `ExplosionPropagation.cs:26-84` | `BTBVehicle.cpp:820-877` 只按“已毁部件”重算断裂，没有按半径抽断连接；`DamageModel` 也不持有连接图 | 同一爆炸源在两端得到相同断边集、保留根和碎片分组；断边不扣耐久 |
+| C01-2 半径概率断边 | 缺实现 | `ExplosionPropagation.cs:26-84` | `BTBVehicle.cpp:820-877` 只按“已毁部件”重算断裂，没有按半径抽断连接；`DamageModel` 也不持有连接图 | 给定同一抽样结果时，两端得到相同断边集、保留根和碎片分组；断边不扣耐久 |
 | C01-3 冲量与碰撞免伤 | 缺实现 | `ExplosionPropagation.cs:86-180`；`Build.unity:33893-33896` | 全源码无 `AddImpulse`/径向冲量；碎片只继承质心线速度与角速度（`BTBVehicle.cpp:879-906`；`BTBFragment.cpp:57-59`）；`ProtectFromExplosion` 仅测试可达 | 碎片线速度、角速度和最近点偏心与 Unity 同量级；单次 Δv 上限与 1 s 免伤生效 |
 | C01-4 地形球形破坏 | 缺实现 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | `BTBWorldStage.cpp:382-431` 的 `EditTerrainAt` 只服务 Z/X 建造输入，没有球形累积伤害、材料硬度或支撑通知 | 同半径/能量产生相同体素坑；土/岩/金属阈值与结构支撑刷新一致 |
 | C01-5 径向耐久伤害 | 源码未接 | `ExplosionDamageSession.cs:13-31`；唯一调用 `BlueprintStructureRegistry.cs:353-374`，现有脚本/场景/Prefab 中未找到运行时调用者 | UE 只有单体 `FDamageModel::ApplyDamage`（`DamageModel.h:88`），无半径/衰减 API | 先记录产品决定：默认不为爆炸启用邻近扣血；若启用，则半径/衰减与断边分开测试 |
@@ -333,7 +335,7 @@ Unity 的 `WeatherEventDirector` 同时存在于 `Exploration` 与 `SiegeGamepla
 | T01-2 流星重力、命中与残留 | 部分 | `WeatherEventDirector.cs:118-147`；`Meteor.cs:26-68`；`WeatherEventAuthoring.cs:76-80` | `BTBMeteor.cpp:36-52` 未关闭重力，命中 0.1 s 销毁；无拖尾/灯光/撞击 VFX/镜头震动/5 s 残留 | 1.7 s 跨越、50 m/s 下落、无重力；命中表现和 5 s 物理残留与源一致 |
 | T01-3 龙卷路径、范围与力 | 部分 | `WeatherTornado.cs:10-24,31-91` | `BTBTornado.h:24-32` 半径 40 m；`BTBTornado.cpp:39-73` 静止在焦点上方、只作用于玩家 Hull、无向内拉力/高度判定；`AddForce(..., true)` 把 650000/260000 cm/s² 当加速度，约 6500/2600 m/s²，对比源 18/24/11，疑似量级错误 | 45 m/70 m 内所有非 kinematic 刚体；起点焦点后方 72 m、5 m/s 扫过；切向/向内/向上加速度与源同量级 |
 | T01-4 事件结束清理 | 部分 | `WeatherEventDirector.cs:174-198` | `BTBWorldGameMode.cpp:355-370` 只销毁龙卷，流星继续落直到 7 s 寿命 | 事件结束立即清空流星与龙卷，下一波从干净状态开始 |
-| T01-5 预警与 ACTIVE 横幅 | 部分 | `WeatherEventDirector.cs:154-165` | `GetWeatherWarning` 只在倒计时 >0 时返回文本（`BTBWorldGameMode.cpp:591-600`），事件进行中没有 “ACTIVE” 横幅 | 预警倒计时与事件进行中的横幅分别显示，结束即清 |
+| T01-5 探索预警与 ACTIVE 横幅 | UE 已验收 | `WeatherEventDirector.cs:154-181`；探索场景引用 `Weather Events.prefab` | `ProcessWeatherFrame` 根据已有三态更新横幅；正式 Canvas HUD 将天气与操作反馈分行。攻城由 T01-1 接入 | [DX12 运行与正式入口证据](Results/2026-12-05-weather-banner.md) |
 | T01-6 种子与配置资产化 | 部分 / 范围另议 | 探索用 `SessionSeed` 与 `System.Random`；Prefab 可调 | 当前 Stage 默认 `Seed=14721`（可在关卡覆盖），用 `FRandomStream`；参数在 `WeatherDirector.h:16-32` 编译期常量，仅冒烟覆写 | 记录“同种子不同序列”的差异或对齐随机流；正式参数可从资产/配置调整 |
 
 待运行确认：探索/攻城附加场景是否借常驻 `VisualEffectsManager` 播放流星撞击；流星在实际地形/舰体高度是否命中；龙卷是否把玩家卷进建筑；UE 全局重力缩放与悬浮补偿能否抵消当前切向加速度；Unity 同种子完整事件序列需运行验证。
