@@ -31,6 +31,10 @@ if ($Render) {
     $screenshot = [IO.Path]::ChangeExtension($report, '.png')
     $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',
         ('-SiegeScreenshot="{0}"' -f $screenshot))
+    if ($LiveCombat) {
+        $combatScreenshot = [IO.Path]::ChangeExtension($report, '.burst.png')
+        $arguments += ('-SiegeCombatScreenshot="{0}"' -f $combatScreenshot)
+    }
 } else {
     $arguments += '-nullrhi'
 }
@@ -57,4 +61,8 @@ Write-Output "log: $log"
 if ($Render) {
     if (!(Test-Path -LiteralPath $screenshot -PathType Leaf)) { throw "No screenshot was saved. See $log" }
     Write-Output "screenshot: $screenshot"
+    if ($LiveCombat) {
+        if (!(Test-Path -LiteralPath $combatScreenshot -PathType Leaf)) { throw "No combat screenshot was saved. See $log" }
+        Write-Output "combat screenshot: $combatScreenshot"
+    }
 }

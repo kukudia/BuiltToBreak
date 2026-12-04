@@ -11,4 +11,9 @@ class ABTBSiegeHUD : public AHUD
 
 public:
     virtual void DrawHUD() override;
+    virtual void NotifyHitBoxClick(FName BoxName) override;
+
+private:
+    void DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
+        bool bEnabled, const FString& Detail = FString());
 };

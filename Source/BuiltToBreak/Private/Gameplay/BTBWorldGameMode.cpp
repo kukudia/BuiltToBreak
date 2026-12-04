@@ -237,6 +237,9 @@ bool ABTBWorldGameMode::CreateExplorationWorld(FString& OutError)
 
     if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
     {
+        Controller->bShowMouseCursor = false;
+        Controller->bEnableClickEvents = false;
+        Controller->SetInputMode(FInputModeGameOnly());
         Controller->SetViewTarget(PlayerVehicle);
     }
     Stage->SetFocus(PlayerVehicle->GetActorLocation());
@@ -658,6 +661,9 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
     if (!bSmoke)
     {
         Found->DefenderDesignFile.FilePath = SiegeDesignPath;
+        FString DesignName = FPaths::GetCleanFilename(DesignPath);
+        DesignName.RemoveFromEnd(TEXT(".design.json"));
+        Found->SetDefenderDisplayName(MoveTemp(DesignName));
         Found->SetSalvageEnabled(true);
         Found->SetReturnDesignPath(SiegeDesignPath);
     }
@@ -676,6 +682,11 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
     }
     if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
     {
+        Controller->bShowMouseCursor = true;
+        Controller->bEnableClickEvents = true;
+        FInputModeGameAndUI InputMode;
+        InputMode.SetHideCursorDuringCapture(false);
+        Controller->SetInputMode(InputMode);
         bool bCameraBound = false;
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
         {

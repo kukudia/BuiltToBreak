@@ -16,8 +16,9 @@ public:
     ABTBSiegeGameMode();
     virtual void StartPlay() override;
     virtual void Tick(float DeltaSeconds) override;
-    const ABTBSiegeStage* GetStage() const { return Stage; }
+    ABTBSiegeStage* GetStage() const { return Stage; }
     const FString& GetCommandStatus() const { return CommandStatus; }
+    void SetCommandStatus(const FString& Status) { CommandStatus = Status; }
 
 private:
     void ReadPlayerCommands();
@@ -35,6 +36,7 @@ private:
     int32 Step = 0;
     double StepStartedAt = 0.0;
     double SmokeStartedAt = 0.0;
+    double CombatScreenshotAt = -1.0;
     int64 CoinsAfterDeploy = 0;
     int32 DestroyedAttackers = 0;
     int32 SpawnedBeforeKill = 0;
@@ -43,6 +45,7 @@ private:
     FVector SalvageDropOrigin = FVector::ZeroVector;
     FString OutputPath;
     FString ScreenshotPath;
+    FString CombatScreenshotPath;
     FString ReturnDesignPath;
     FString CommandStatus;
 };

@@ -73,6 +73,11 @@ void ABTBSiegeGameMode::StartPlay()
     }
     if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
     {
+        Controller->bShowMouseCursor = true;
+        Controller->bEnableClickEvents = true;
+        FInputModeGameAndUI InputMode;
+        InputMode.SetHideCursorDuringCapture(false);
+        Controller->SetInputMode(InputMode);
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
         {
             if (It->ActorHasTag(TEXT("SiegeOverview")))
@@ -95,6 +100,7 @@ void ABTBSiegeGameMode::StartPlay()
             OutputPath = FPaths::ConvertRelativePathToFull(Override);
         }
         FParse::Value(FCommandLine::Get(), TEXT("SiegeScreenshot="), ScreenshotPath);
+        FParse::Value(FCommandLine::Get(), TEXT("SiegeCombatScreenshot="), CombatScreenshotPath);
     }
 
     if (!Stage)
@@ -189,6 +195,19 @@ void ABTBSiegeGameMode::RunSmoke()
 
     const BTB::Siege::FSiegeMatch& Match = Stage->GetMatch();
     FString Error;
+    if (!CombatScreenshotPath.IsEmpty() && Stage->GetCockpitBurstCount() > 0)
+    {
+        if (CombatScreenshotAt < 0.0)
+        {
+            // Allow the line batch to reach the render thread before capturing the burst.
+            CombatScreenshotAt = Now + 0.10;
+        }
+        if (Now >= CombatScreenshotAt)
+        {
+            FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(CombatScreenshotPath), true, false);
+            CombatScreenshotPath.Reset();
+        }
+    }
     switch (Step)
     {
     case 0:
@@ -269,6 +288,12 @@ void ABTBSiegeGameMode::RunSmoke()
             if (Stage->GetSpawnedAttackerTotal() == 2 && Stage->GetLaunchedCount() == 2 &&
                 Match.GetPhase() == BTB::Siege::EPhase::Returning)
             {
+                if (Stage->GetDefenderHitCount() <= 0 || Stage->GetCockpitBurstCount() != 2 ||
+                    Stage->GetReleasedWreckCount() < 2)
+                {
+                    FinishSmoke(false, TEXT("Live combat did not produce weapon hits, cockpit bursts and wreck bodies."));
+                    return;
+                }
                 SpawnedBeforeKill = 2;
                 DestroyedAttackers = 2;
                 Step = 2;
@@ -615,6 +640,9 @@ void ABTBSiegeGameMode::FinishSmoke(bool bPassed, const FString& Error)
         Report->SetNumberField(TEXT("docked"), Stage->GetDockedCount());
         Report->SetNumberField(TEXT("spawnedAttackers"), Stage->GetSpawnedAttackerTotal());
         Report->SetNumberField(TEXT("destroyedAttackers"), DestroyedAttackers);
+        Report->SetNumberField(TEXT("defenderHits"), Stage->GetDefenderHitCount());
+        Report->SetNumberField(TEXT("cockpitBursts"), Stage->GetCockpitBurstCount());
+        Report->SetNumberField(TEXT("releasedWreckBodies"), Stage->GetReleasedWreckCount());
         Report->SetNumberField(TEXT("spawnedBeforeKill"), SpawnedBeforeKill);
         Report->SetNumberField(TEXT("wave"), Match.GetWave());
         Report->SetNumberField(TEXT("coins"), static_cast<double>(Match.GetCoins()));

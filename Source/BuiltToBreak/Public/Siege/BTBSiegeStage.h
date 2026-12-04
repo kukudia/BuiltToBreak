@@ -17,6 +17,7 @@ class ABTBCollectionBot;
 class ABTBLootDrop;
 class ABTBVehicle;
 class ABTBSiegeHangar;
+class ULineBatchComponent;
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBSiegeStage : public AActor
@@ -43,6 +44,14 @@ public:
     const BTB::Siege::FSiegeMatch& GetMatch() const { return Match; }
     const BTB::Siege::FWaveDirector& GetWaveDirector() const { return Waves; }
     int32 GetHangarCount() const { return Bays.Num(); }
+    FString GetHangarLabel(int32 Slot) const;
+    FString GetHangarStatus(int32 Slot) const;
+    const FString& GetDefenderDisplayName() const { return DefenderDisplayName; }
+    void SetDefenderDisplayName(FString Name) { DefenderDisplayName = MoveTemp(Name); }
+    int32 GetDefenderPrice() const;
+    int32 GetDefenderHitCount() const { return DefenderHitCount; }
+    int32 GetCockpitBurstCount() const { return CockpitBurstCount; }
+    int32 GetReleasedWreckCount() const { return ReleasedWreckCount; }
     int32 GetUsableHangarCount() const;
     int32 GetDeployedCount() const;
     int32 GetLaunchedCount() const;
@@ -188,10 +197,11 @@ private:
         FString& OutError);
     bool SpawnAttacker(const BTB::Siege::FAttackerSpawnRequest& Request);
     void DestroyAttackerAt(int32 Index);
+    void FinalizeDestroyedShip(ABTBVehicle& Vehicle);
+    void PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed);
     void ResolveDefeat();
     void MarkMilestone(const FString& Text);
     double NowSeconds() const;
-    int32 GetDefenderPrice() const;
 
     TWeakObjectPtr<AActor> CoreActor;
 
@@ -226,6 +236,12 @@ private:
     TArray<FSiegeAttacker> Attackers;
     BTB::Assembly::FShipBody DefenderBody;
     FBox DefenderBounds = FBox(ForceInit);
+    FString DefenderDisplayName;
+    UPROPERTY(Transient)
+    TObjectPtr<ULineBatchComponent> CombatLines;
+    int32 DefenderHitCount = 0;
+    int32 CockpitBurstCount = 0;
+    int32 ReleasedWreckCount = 0;
     FString Status;
     TArray<FString> Milestones;
     float CoreHealth = 0.0f;

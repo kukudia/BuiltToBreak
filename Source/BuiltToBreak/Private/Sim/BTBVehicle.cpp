@@ -786,31 +786,62 @@ bool ABTBVehicle::FractureDestroyedParts()
     TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureSpawnFragments);
     for (const BTB::Assembly::FFragmentPlan& Fragment : Plan.Fragments)
     {
-        BTB::Assembly::FShipBody FragmentBody;
-        if (!BTB::Assembly::FShipBody::Subset(Body, Fragment.PartIndices, FragmentBody, Error))
-        {
-            UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment body failed: %s"), *Error);
-            continue;
-        }
-        FActorSpawnParameters Params;
-        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        ABTBFragment* Spawned = GetWorld()->SpawnActor<ABTBFragment>(ABTBFragment::StaticClass(), SourcePose, Params);
-        if (!Spawned)
-        {
-            continue;
-        }
-        if (!Spawned->InitializeFragment(FragmentBody, SourcePose, LinearVelocity, AngularVelocity,
-            WorldCenterOfMass, *VisualParts, Fragment.PartIndices, PartColors, Error))
-        {
-            UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment initialization failed: %s"), *Error);
-            Spawned->Destroy();
-            continue;
-        }
-        Spawned->SetLifeSpan(FragmentLifeSeconds);
-        SpawnedFragments.Add(Spawned);
+        SpawnDetachedFragment(Fragment.PartIndices, SourcePose, LinearVelocity, AngularVelocity, WorldCenterOfMass);
     }
 
     return true;
+}
+
+void ABTBVehicle::SpawnDetachedFragment(TConstArrayView<int32> PartIndices, const FTransform& SourcePose,
+    const FVector& LinearVelocity, const FVector& AngularVelocity, const FVector& WorldCenterOfMass)
+{
+    FString Error;
+    BTB::Assembly::FShipBody FragmentBody;
+    if (!BTB::Assembly::FShipBody::Subset(Body, PartIndices, FragmentBody, Error))
+    {
+        UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment body failed: %s"), *Error);
+        return;
+    }
+    FActorSpawnParameters Params;
+    Params.OverrideLevel = GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    ABTBFragment* Spawned = GetWorld()->SpawnActor<ABTBFragment>(ABTBFragment::StaticClass(), SourcePose, Params);
+    if (!Spawned)
+    {
+        return;
+    }
+    if (!Spawned->InitializeFragment(FragmentBody, SourcePose, LinearVelocity, AngularVelocity,
+        WorldCenterOfMass, *VisualParts, PartIndices, PartColors, Error))
+    {
+        UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment initialization failed: %s"), *Error);
+        Spawned->Destroy();
+        return;
+    }
+    Spawned->SetLifeSpan(FragmentLifeSeconds);
+    SpawnedFragments.Add(Spawned);
+}
+
+void ABTBVehicle::ReleaseDestroyedHull()
+{
+    if (!bEnableFracture || !bInitialized || !Hull || !IsCockpitDestroyed())
+    {
+        return;
+    }
+
+    // Match resolution may precede this vehicle's pre-physics tick. Commit lethal damage before removing it.
+    FractureDestroyedParts();
+    TArray<int32, TInlineAllocator<128>> WreckParts;
+    for (TConstSetBitIterator<> Part(bPartAlive); Part; ++Part)
+    {
+        WreckParts.Add(Part.GetIndex());
+    }
+    if (!WreckParts.IsEmpty())
+    {
+        const bool bSimulating = Hull->IsSimulatingPhysics();
+        SpawnDetachedFragment(WreckParts, GetActorTransform(),
+            bSimulating ? Hull->GetPhysicsLinearVelocity() : FVector::ZeroVector,
+            bSimulating ? Hull->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector, Hull->GetCenterOfMass());
+    }
 }
 
 void ABTBVehicle::SetCameraYaw(float Degrees)

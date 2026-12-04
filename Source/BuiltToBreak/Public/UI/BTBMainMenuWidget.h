@@ -77,6 +77,12 @@ private:
     TObjectPtr<UButton> LaunchButton;
 
     UPROPERTY()
+    TObjectPtr<UButton> SiegeButton;
+
+    UPROPERTY()
+    TObjectPtr<UButton> TrialButton;
+
+    UPROPERTY()
     TObjectPtr<UButton> ResumeButton;
 
     UPROPERTY()
@@ -86,6 +92,8 @@ private:
     TObjectPtr<UTextBlock> ModeText;
 
     TArray<FString> DesignPaths;
+    TArray<FString> DesignLabels;
+    TArray<int32> DesignPartCounts;
     FString SelectedDesignPath;
     bool bPaused = false;
 };

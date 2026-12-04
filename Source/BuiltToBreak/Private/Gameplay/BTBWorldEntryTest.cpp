@@ -3,6 +3,7 @@
 
 #include "Build/BuildLibrary.h"
 #include "Components/Button.h"
+#include "Components/ComboBoxString.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -13,6 +14,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
@@ -53,7 +55,18 @@ bool FClickBTBWorldEntry::Update()
     }
     if (Test->TestNotNull(*FString::Printf(TEXT("Main menu exposes %s"), *ButtonName), Button))
     {
-        Menu->SetDesignLibrary({DesignFile});
+        const FString Bundled = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json");
+        Menu->SetDesignLibrary({Bundled, DesignFile});
+        UComboBoxString* Combo = Cast<UComboBoxString>(Menu->GetWidgetFromName(TEXT("DesignCombo")));
+        if (!Test->TestNotNull(TEXT("Main menu exposes the Design selector"), Combo))
+        {
+            return true;
+        }
+        FString DesignName = FPaths::GetCleanFilename(DesignFile);
+        DesignName.RemoveFromEnd(TEXT(".design.json"));
+        Combo->SetSelectedOption(DesignName + TEXT("  [Workshop]"));
+        Test->TestEqual(TEXT("Selecting the workshop item resolves its full path"), Menu->GetSelectedDesignPath(),
+            DesignFile);
         Button->OnClicked.Broadcast();
     }
     return true;
@@ -150,11 +163,23 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestFalse(TEXT("The exploration backdrop is absent during siege"), HasExplorationBackdrop(*World));
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
         FString Error;
-        if (Test->TestTrue(TEXT("The selected ship can deploy"), Stage->DeployDefender(INDEX_NONE, Error)))
+        auto* Controller = World->GetFirstPlayerController();
+        auto* HUD = Controller ? Cast<ABTBSiegeHUD>(Controller->GetHUD()) : nullptr;
+        if (Test->TestNotNull(TEXT("Meridian exposes the playable siege HUD"), HUD))
         {
+            const int64 InitialCoins = Stage->GetMatch().GetCoins();
+            HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
+            Test->TestTrue(TEXT("Starting without a defender gives a command error"),
+                !Mode->GetCommandStatus().IsEmpty() && Stage->GetDeployedCount() == 0);
+            HUD->NotifyHitBoxClick(TEXT("SiegeAutoDeploy"));
+            Test->TestEqual(TEXT("HUD deployment purchases one defender"), Stage->GetDeployedCount(), 1);
+            Test->TestEqual(TEXT("The expected price is charged once"), Stage->GetMatch().GetCoins(),
+                InitialCoins - Stage->GetDefenderPrice());
             Test->TestTrue(TEXT("The deployment has salvage holds and a collector"),
                 Stage->GetSalvageHoldCount() > 0 && Stage->GetSalvageBotCount() > 0);
-            Test->TestTrue(TEXT("The deployed fleet can start the normal wave"), Stage->BeginWave(Error));
+            HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
+            Test->TestTrue(TEXT("The deployed fleet can start the normal wave"),
+                Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle && Mode->GetCommandStatus().IsEmpty());
         }
         if (bReturnToExploration)
         {

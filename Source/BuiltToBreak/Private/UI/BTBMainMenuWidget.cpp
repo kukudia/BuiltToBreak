@@ -1,3 +1,4 @@
+// Builds the main menu and maps each visible Design choice to its validated file.
 #include "UI/BTBMainMenuWidget.h"
 #include "Build/BuildLibrary.h"
 
@@ -81,42 +82,54 @@ void PlayUiClick(const UUserWidget* Widget)
 
 void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
 {
-    DesignPaths = InDesignPaths;
-    if (DesignPaths.IsEmpty())
+    TArray<FString> Candidates = InDesignPaths;
+    const BTB::Build::FBuildLibrary WorkshopLibrary;
+    const FString WorkshopDir = WorkshopLibrary.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign);
+    const FString SamplesDir = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures");
+    if (Candidates.IsEmpty())
     {
-        ScanDesigns(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures"), DesignPaths);
-        const BTB::Build::FBuildLibrary WorkshopLibrary;
-        ScanDesigns(WorkshopLibrary.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign), DesignPaths);
+        ScanDesigns(SamplesDir, Candidates);
+        ScanDesigns(WorkshopDir, Candidates);
     }
 
-    // Only list designs the current catalog can actually assemble. This keeps stale or
-    // cross-project fixtures (for example a Catamaran without its catalog types) out of the menu.
+    Candidates.Sort();
+    DesignPaths.Reset();
+    DesignLabels.Reset();
+    DesignPartCounts.Reset();
     BTB::Design::FDesignCatalog Catalog;
     FString CatalogError;
     if (BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"),
         Catalog, CatalogError))
     {
-        TArray<FString> ValidDesigns;
-        for (const FString& Path : DesignPaths)
+        for (const FString& Path : Candidates)
         {
             BTB::Design::FDesignDocument Document;
             FString LoadError;
-            if (BTB::Design::FDesignStore::Load(Path, Catalog, Document, LoadError))
+            if (DesignPaths.Contains(Path) || !BTB::Design::FDesignStore::Load(Path, Catalog, Document, LoadError))
             {
-                ValidDesigns.Add(Path);
+                continue;
             }
-        }
-        if (!ValidDesigns.IsEmpty())
-        {
-            DesignPaths = MoveTemp(ValidDesigns);
+            FString Name = FPaths::GetCleanFilename(Path);
+            Name.RemoveFromEnd(TEXT(".design.json"));
+            const TCHAR* Origin = FPaths::IsUnderDirectory(Path, WorkshopDir) ? TEXT("Workshop")
+                : FPaths::IsUnderDirectory(Path, SamplesDir) ? TEXT("Sample") : TEXT("Imported");
+            const FString BaseLabel = FString::Printf(TEXT("%s  [%s]"), *Name, Origin);
+            FString Label = BaseLabel;
+            for (int32 Suffix = 2; DesignLabels.Contains(Label); ++Suffix)
+            {
+                Label = FString::Printf(TEXT("%s  (%d)"), *BaseLabel, Suffix);
+            }
+            DesignPaths.Add(Path);
+            DesignLabels.Add(MoveTemp(Label));
+            DesignPartCounts.Add(Document.Parts.Num());
         }
     }
 
     if (!DesignPaths.Contains(SelectedDesignPath))
     {
-        SelectedDesignPath = DesignPaths.IsEmpty()
-            ? FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json")
-            : DesignPaths[0];
+        const FString DefaultPath = FPaths::ConvertRelativePathToFull(SamplesDir / TEXT("Finch.design.json"));
+        SelectedDesignPath = DesignPaths.Contains(DefaultPath) ? DefaultPath
+            : DesignPaths.IsEmpty() ? FString() : DesignPaths[0];
     }
     RefreshDesignOptions();
 }
@@ -148,17 +161,23 @@ void UBTBMainMenuWidget::RefreshDesignOptions()
         return;
     }
     DesignCombo->ClearOptions();
-    for (const FString& Path : DesignPaths)
+    for (const FString& Label : DesignLabels)
     {
-        DesignCombo->AddOption(FPaths::GetBaseFilename(Path));
+        DesignCombo->AddOption(Label);
     }
-    if (DesignPaths.IsEmpty())
+    const bool bHasDesign = !DesignPaths.IsEmpty();
+    DesignCombo->SetIsEnabled(bHasDesign);
+    LaunchButton->SetIsEnabled(bHasDesign);
+    SiegeButton->SetIsEnabled(bHasDesign);
+    TrialButton->SetIsEnabled(bHasDesign);
+    if (!bHasDesign)
     {
+        StatusText->SetText(FText::FromString(TEXT("No readable Design. Open the Workshop to create or import one.")));
         return;
     }
     const int32 Index = FMath::Max(0, DesignPaths.IndexOfByKey(SelectedDesignPath));
     DesignCombo->SetSelectedIndex(Index);
-    SelectedDesignPath = DesignPaths[Index];
+    HandleDesignChanged(DesignLabels[Index], ESelectInfo::Direct);
 }
 
 void UBTBMainMenuWidget::ApplyQuality(int32 Level)
@@ -177,14 +196,18 @@ void UBTBMainMenuWidget::ApplyQuality(int32 Level)
 
 void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
 {
-    PlayUiClick(this);
+    if (SelectionType != ESelectInfo::Direct)
+    {
+        PlayUiClick(this);
+    }
     const int32 Index = DesignCombo ? DesignCombo->FindOptionIndex(SelectedItem) : INDEX_NONE;
     if (DesignPaths.IsValidIndex(Index))
     {
         SelectedDesignPath = DesignPaths[Index];
         if (StatusText)
         {
-            StatusText->SetText(FText::FromString(FString::Printf(TEXT("Selected %s"), *FPaths::GetBaseFilename(SelectedDesignPath))));
+            StatusText->SetText(FText::FromString(FString::Printf(TEXT("%d parts in selected Design"),
+                DesignPartCounts[Index])));
         }
     }
 }
@@ -306,12 +329,12 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
         AddMenuRow(Column, LaunchButton, 10.0f);
 
-        UButton* SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), TEXT("ENTER MERIDIAN SIEGE"),
+        SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), TEXT("ENTER MERIDIAN SIEGE"),
             Style.AccentColor, Style.BodyFontSize);
         SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
         AddMenuRow(Column, SiegeButton, 10.0f);
 
-        UButton* TrialButton = MakeMenuButton(WidgetTree, TEXT("TrialButton"), TEXT("FLIGHT TRIAL"),
+        TrialButton = MakeMenuButton(WidgetTree, TEXT("TrialButton"), TEXT("FLIGHT TRIAL"),
             Style.MutedColor, Style.BodyFontSize);
         TrialButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleTrialClicked);
         AddMenuRow(Column, TrialButton, 10.0f);

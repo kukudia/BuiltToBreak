@@ -62,6 +62,8 @@ public:
     // Runtime fracture: removes destroyed parts, spawns detached fragments and re-registers the retained
     // unit's power and hover bindings. Returns true when the hull topology changed.
     bool FractureDestroyedParts();
+    // Converts the surviving body to debris before the match removes a destroyed cockpit's unit.
+    void ReleaseDestroyedHull();
     bool IsPartAlive(int32 PartIndex) const;
     int32 GetRetainedPartCount() const;
     int32 GetFragmentCount() const { return SpawnedFragments.Num(); }
@@ -140,6 +142,8 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    void SpawnDetachedFragment(TConstArrayView<int32> PartIndices, const FTransform& SourcePose,
+        const FVector& LinearVelocity, const FVector& AngularVelocity, const FVector& WorldCenterOfMass);
     bool BuildAssemblies(const FString& DesignPath, const FString& CatalogPath, FString& OutError);
     bool RegisterSimulationUnit(FString& OutError, bool bAllowNoHover = false);
     void SubmitSimulationInput();

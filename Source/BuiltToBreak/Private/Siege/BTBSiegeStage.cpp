@@ -1,6 +1,8 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
 
+#include "BTBAudioSubsystem.h"
+#include "Components/LineBatchComponent.h"
 #include "Components/SceneComponent.h"
 #include "EngineUtils.h"
 #include "Bots/BTBCollectionBot.h"
@@ -17,6 +19,14 @@
 
 namespace
 {
+constexpr int32 MaxCombatLines = 384;
+
+UBTBAudioSubsystem* FindCombatAudio(const UWorld& World)
+{
+    UGameInstance* GameInstance = World.GetGameInstance();
+    return GameInstance ? GameInstance->GetSubsystem<UBTBAudioSubsystem>() : nullptr;
+}
+
 FString ResolveSiegeProjectPath(const FString& Path)
 {
     return FPaths::IsRelative(Path) ? FPaths::ProjectDir() / Path : Path;
@@ -31,6 +41,9 @@ ABTBSiegeStage::ABTBSiegeStage()
 
     USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
     SetRootComponent(Root);
+    CombatLines = CreateDefaultSubobject<ULineBatchComponent>(TEXT("CombatLines"));
+    CombatLines->SetupAttachment(Root);
+    CombatLines->bUseEditorCompositing = false;
 
     DefenderDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
     AttackerDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
@@ -125,6 +138,11 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     }
     StartedAt = NowSeconds();
     bInitializedOk = true;
+    if (DefenderDisplayName.IsEmpty())
+    {
+        DefenderDisplayName = FPaths::GetCleanFilename(DefenderDesignFile.FilePath);
+        DefenderDisplayName.RemoveFromEnd(TEXT(".design.json"));
+    }
     Status = TEXT("Siege stage ready.");
     MarkMilestone(FString::Printf(TEXT("Loaded authored base and %d hangars"), Bays.Num()));
     return true;
@@ -258,7 +276,8 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
     {
         InitializeSalvage(Vehicle);
     }
-    MarkMilestone(FString::Printf(TEXT("Deployed defender in %s for %lld coins"), *Bays[Slot].Placement.Id, Price));
+    Status = FString::Printf(TEXT("Deployed defender in %s for %lld coins"), *Bays[Slot].Placement.Id, Price);
+    MarkMilestone(Status);
     OutError.Reset();
     return true;
 }
@@ -307,6 +326,7 @@ ABTBVehicle* ABTBSiegeStage::SpawnShip(const FString& DesignPath, const FVector&
     const FRotator& Rotation, FString& OutError)
 {
     FActorSpawnParameters Params;
+    Params.OverrideLevel = GetLevel();
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     ABTBVehicle* Vehicle = GetWorld()->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), Location, Rotation, Params);
     if (!Vehicle)
@@ -374,9 +394,73 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
         {
             SpawnWreckLoot(Attackers[Index].Vehicle);
         }
+        if (Attackers[Index].Vehicle->IsCockpitDestroyed())
+        {
+            FinalizeDestroyedShip(*Attackers[Index].Vehicle);
+        }
         Attackers[Index].Vehicle->Destroy();
     }
     Attackers.RemoveAt(Index);
+}
+
+void ABTBSiegeStage::PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed)
+{
+    if (CombatLines->BatchedLines.Num() + 4 > MaxCombatLines)
+    {
+        return;
+    }
+
+    const FLinearColor Color = bDefender ? FLinearColor(0.29f, 0.87f, 1.0f) : FLinearColor(1.0f, 0.32f, 0.10f);
+    const FVector Beam = (End - Start).GetSafeNormal();
+    FVector Right, Up;
+    Beam.FindBestAxisVectors(Right, Up);
+    const float SparkRadius = bPartDestroyed ? 230.0f : 110.0f;
+    FBatchedLine Lines[] = {
+        {Start, End, Color, 0.14f, 21.0f, SDPG_World},
+        {End - Right * SparkRadius, End + Right * SparkRadius, Color, 0.20f, 18.0f, SDPG_World},
+        {End - Up * SparkRadius, End + Up * SparkRadius, FLinearColor::White, 0.20f, 14.0f, SDPG_World},
+        {End, End - Beam * SparkRadius, FLinearColor::White, 0.20f, 18.0f, SDPG_World}
+    };
+    CombatLines->DrawLines(Lines);
+    if (UBTBAudioSubsystem* Audio = FindCombatAudio(*GetWorld()))
+    {
+        Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, Start);
+        Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, End);
+    }
+}
+
+void ABTBSiegeStage::FinalizeDestroyedShip(ABTBVehicle& Vehicle)
+{
+    const FVector Center = Vehicle.GetCockpitLocation();
+    const int32 FragmentsBefore = Vehicle.GetFragmentCount();
+    Vehicle.ReleaseDestroyedHull();
+    ReleasedWreckCount += Vehicle.GetFragmentCount() - FragmentsBefore;
+    ++CockpitBurstCount;
+
+    constexpr int32 RayCount = 12;
+    if (CombatLines->BatchedLines.Num() + 2 * RayCount <= MaxCombatLines)
+    {
+        // The Unity cockpit prefab authors a 10 m radius. Keep this burst local to the defeated ship.
+        constexpr double BurstRadiusCm = 1000.0;
+        TArray<FBatchedLine, TInlineAllocator<2 * RayCount>> Lines;
+        for (int32 Ray = 0; Ray < RayCount; ++Ray)
+        {
+            const double Angle = 2.0 * UE_PI * Ray / RayCount;
+            const double NextAngle = 2.0 * UE_PI * (Ray + 1) / RayCount;
+            const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0);
+            const FVector Next(FMath::Cos(NextAngle), FMath::Sin(NextAngle), 0);
+            Lines.Emplace(Center + Direction * BurstRadiusCm, Center + Next * BurstRadiusCm,
+                FLinearColor(1.0f, 0.29f, 0.06f), 0.55f, 31.0f, SDPG_World);
+            const FVector Spark = Direction * (Ray % 2 == 0 ? 0.72 : 0.55) + FVector(0, 0, (Ray % 3 - 1) * 0.35);
+            Lines.Emplace(Center + Spark * 260.0, Center + Spark * BurstRadiusCm,
+                FLinearColor(1.0f, 0.74f, 0.31f), 0.40f, 24.0f, SDPG_World);
+        }
+        CombatLines->DrawLines(Lines);
+    }
+    if (UBTBAudioSubsystem* Audio = FindCombatAudio(*GetWorld()))
+    {
+        Audio->PlaySfx(BTB::Audio::EBTBSfx::Explosion, Center);
+    }
 }
 
 void ABTBSiegeStage::InitializeSalvage(ABTBVehicle* Defender)
@@ -1074,6 +1158,26 @@ int32 ABTBSiegeStage::GetUsableHangarCount() const
     return Count;
 }
 
+FString ABTBSiegeStage::GetHangarLabel(int32 Slot) const
+{
+    return Bays.IsValidIndex(Slot) ? Bays[Slot].Placement.Id : FString();
+}
+
+FString ABTBSiegeStage::GetHangarStatus(int32 Slot) const
+{
+    if (!Bays.IsValidIndex(Slot) || !Bays[Slot].Hangar.IsValid())
+    {
+        return TEXT("Unavailable");
+    }
+    const FHangarBay& Bay = Bays[Slot];
+    if (Bay.Defender.IsValid())
+    {
+        return Bay.RouteLeg == 0 ? TEXT("Docked") : TEXT("In service");
+    }
+    return BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, DefenderBounds.GetSize())
+        ? TEXT("Clear") : TEXT("Does not fit");
+}
+
 int32 ABTBSiegeStage::GetAliveAttackerCount() const
 {
     int32 Count = 0;
@@ -1140,7 +1244,13 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
                 if (GetWorld()->LineTraceSingleByChannel(Hit, Mount, Aim, ECC_Visibility, Query)
                     && Hit.GetActor() == Target)
                 {
-                    Target->ApplyWeaponHit(Hit.ImpactPoint, 24.0f, Now);
+                    const int32 DestroyedBefore = Target->GetDamageModel().GetNewlyDestroyed().Num();
+                    if (Target->ApplyWeaponHit(Hit.ImpactPoint, 24.0f, Now))
+                    {
+                        ++DefenderHitCount;
+                        PlayShotFeedback(Mount, Hit.ImpactPoint, true,
+                            Target->GetDamageModel().GetNewlyDestroyed().Num() > DestroyedBefore);
+                    }
                     break;
                 }
             }
@@ -1157,6 +1267,10 @@ bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBas
         ABTBSiegeHangar* Hangar = Bay.Hangar.Get();
         if (Vehicle && (!Hangar || Vehicle->IsCockpitDestroyed()))
         {
+            if (Vehicle->IsCockpitDestroyed())
+            {
+                FinalizeDestroyedShip(*Vehicle);
+            }
             Vehicle->Destroy();
             Bay.Defender.Reset();
             Bay.RouteLeg = 0;
@@ -1246,6 +1360,7 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
         if (Now >= Attacker.NextShotAt && DistanceCm < AttackerFireRangeCm)
         {
             ApplyBaseDamage(BaseWeaponDamage);
+            PlayShotFeedback(Vehicle->GetCockpitLocation(), Target, false, false);
             Attacker.NextShotAt = Now + FMath::Max(0.2f, BaseWeaponIntervalSeconds);
         }
     }

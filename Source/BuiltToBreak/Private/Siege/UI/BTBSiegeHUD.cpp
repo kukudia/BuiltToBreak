@@ -8,6 +8,92 @@
 #include "Siege/BTBSiegeStage.h"
 #include "Sim/BTBVehicle.h"
 
+namespace
+{
+const FName AutoDeployBox(TEXT("SiegeAutoDeploy"));
+const FName StartWaveBox(TEXT("SiegeStartWave"));
+
+FName BayBox(int32 Slot)
+{
+    return FName(TEXT("SiegeBay"), Slot + 1);
+}
+
+const TCHAR* PhaseLabel(BTB::Siege::EPhase Phase)
+{
+    switch (Phase)
+    {
+    case BTB::Siege::EPhase::Deployment: return TEXT("Deployment");
+    case BTB::Siege::EPhase::Battle: return TEXT("Battle");
+    case BTB::Siege::EPhase::Returning: return TEXT("Returning");
+    case BTB::Siege::EPhase::Intermission: return TEXT("Refit");
+    case BTB::Siege::EPhase::Defeat: return TEXT("Defeat");
+    }
+    return TEXT("");
+}
+}
+
+void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
+    bool bEnabled, const FString& Detail)
+{
+    const float Height = Detail.IsEmpty() ? 26.0f : 41.0f;
+    DrawRect(bEnabled ? FLinearColor(0.055f, 0.24f, 0.33f, 0.98f) : FLinearColor(0.04f, 0.08f, 0.11f, 0.94f),
+        Position.X, Position.Y, Width, Height);
+    DrawText(Label, bEnabled ? FLinearColor::White : FLinearColor(0.55f, 0.66f, 0.72f),
+        Position.X + 8.0f, Position.Y + 5.0f, GEngine->GetSmallFont(), 1.1f);
+    if (!Detail.IsEmpty())
+    {
+        DrawText(Detail, FLinearColor(0.62f, 0.79f, 0.87f), Position.X + 8.0f, Position.Y + 21.0f,
+            GEngine->GetSmallFont(), 1.0f);
+    }
+    if (bEnabled)
+    {
+        AddHitBox(Position, FVector2D(Width, Height), Name, true);
+    }
+}
+
+void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
+{
+    Super::NotifyHitBoxClick(BoxName);
+    auto* Mode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>();
+    auto* WorldMode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+    ABTBSiegeStage* Stage = Mode ? Mode->GetStage() : WorldMode ? WorldMode->GetSiegeStage() : nullptr;
+    if (!IsValid(Stage) || !Stage->IsStageReady())
+    {
+        return;
+    }
+
+    FString Status;
+    if (BoxName == AutoDeployBox)
+    {
+        Stage->DeployDefender(INDEX_NONE, Status);
+    }
+    else if (BoxName == StartWaveBox)
+    {
+        Stage->BeginWave(Status);
+    }
+    else
+    {
+        int32 Slot = 0;
+        while (Slot < Stage->GetHangarCount() && BoxName != BayBox(Slot))
+        {
+            ++Slot;
+        }
+        if (Slot == Stage->GetHangarCount())
+        {
+            return;
+        }
+        Stage->DeployDefender(Slot, Status);
+    }
+    if (Mode)
+    {
+        Mode->SetCommandStatus(Status);
+    }
+    else
+    {
+        WorldMode->SetCommandStatus(Status);
+    }
+}
+
 void ABTBSiegeHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -39,32 +125,54 @@ void ABTBSiegeHUD::DrawHUD()
         DrawText(Status, FLinearColor(1.0f, 0.80f, 0.45f), 42, bExploring ? 117 : 91, GEngine->GetSmallFont(), 1.2f);
         return;
     }
-    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 640, 126);
+    constexpr float CommandPanelWidth = 520.0f;
+    const float PanelBottom = Stage && Stage->IsStageReady() ? (WorldMode ? 310.f : 269.f) : 105.f;
+    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, CommandPanelWidth, PanelBottom - 24.0f);
     DrawText(TEXT("MERIDIAN AIRWORKS"), FLinearColor(0.48f, 0.86f, 1.0f), 42, 36, GEngine->GetMediumFont());
     if (Stage && Stage->IsStageReady())
     {
         const auto& Match = Stage->GetMatch();
-        const FString Counters = FString::Printf(TEXT("Wave %d   |   %lld coins   |   Core %.0f%%   |   Ships %d"),
-            Match.GetWave(), Match.GetCoins(), 100.0 * Stage->GetBaseHealth() / FMath::Max(1.0f, Stage->GetBaseMaxHealth()),
+        const FString Counters = FString::Printf(TEXT("%s  |  Wave %d  |  %lld coins  |  Core %.0f%%  |  Ships %d"),
+            PhaseLabel(Match.GetPhase()), Match.GetWave(), Match.GetCoins(),
+            100.0 * Stage->GetBaseHealth() / FMath::Max(1.0f, Stage->GetBaseMaxHealth()),
             Stage->GetDeployedCount());
         DrawText(Counters, FLinearColor::White, 42, 63, GEngine->GetSmallFont(), 1.25f);
-        const FString Controls = Match.GetPhase() == BTB::Siege::EPhase::Defeat
-            ? TEXT("R  Restart siege")
-            : FString::Printf(TEXT("1-%d  Deploy at bay     D  Auto-deploy     Space  Start wave"),
-                Stage->GetHangarCount());
-        DrawText(Controls,
-            FLinearColor(0.72f, 0.82f, 0.9f), 42, 91, GEngine->GetSmallFont(), 1.15f);
+        DrawText(FString::Printf(TEXT("Design   %s    |    %d coins per ship"), *Stage->GetDefenderDisplayName(),
+            Stage->GetDefenderPrice()), FLinearColor::White, 42, 87, GEngine->GetSmallFont(), 1.15f);
+        const bool bCanRefit = Match.CanRefit();
+        for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
+        {
+            DrawCommandButton(BayBox(Slot),
+                FString::Printf(TEXT("%d  %s"), Slot + 1, *Stage->GetHangarLabel(Slot)),
+                FVector2D(42.0f + (Slot % 3) * 162.0f, 111.0f + (Slot / 3) * 45.0f), 154.0f, bCanRefit,
+                Stage->GetHangarStatus(Slot));
+        }
+        if (Match.GetPhase() == BTB::Siege::EPhase::Defeat)
+        {
+            DrawText(TEXT("R  Restart siege"), FLinearColor::White, 42, 204, GEngine->GetSmallFont(), 1.15f);
+        }
+        else if (bCanRefit)
+        {
+            DrawCommandButton(AutoDeployBox, TEXT("D  Auto-deploy"), FVector2D(42, 201), 154.0f, true);
+            DrawCommandButton(StartWaveBox, TEXT("Space  Start wave"), FVector2D(204, 201), 154.0f, true);
+        }
+        else
+        {
+            DrawText(FString::Printf(TEXT("Defender hits %d    |    Cockpits destroyed %d"),
+                Stage->GetDefenderHitCount(), Stage->GetCockpitBurstCount()),
+                FLinearColor(0.62f, 0.79f, 0.87f), 42, 206, GEngine->GetSmallFont(), 1.15f);
+        }
     }
     const FString& Status = Mode ? Mode->GetCommandStatus() : WorldMode->GetCommandStatus();
     const FString Feedback = !Status.IsEmpty() ? Status : Stage ? Stage->GetStatus() : FString();
     DrawText(Feedback,
-        FLinearColor(1.0f, 0.80f, 0.45f), 42, 117, GEngine->GetSmallFont(), 1.15f);
-    if (WorldMode && Stage)
+        FLinearColor(1.0f, 0.80f, 0.45f), 42, Stage && Stage->IsStageReady() ? 236.0f : 65.0f,
+        GEngine->GetSmallFont(), 1.15f);
+    if (WorldMode && Stage && Stage->IsStageReady())
     {
-        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 150, 640, 60);
         DrawText(FString::Printf(TEXT("Salvage held   Parts %d   |   Coins %d   |   Collectors %d"),
             Stage->GetSalvageStoredSpecialCount(), Stage->GetSalvageStoredCoinCount(), Stage->GetSalvageBotCount()),
-            FLinearColor::White, 42, 153, GEngine->GetSmallFont(), 1.15f);
-        DrawText(TEXT("N  Explore     Esc  Main menu"), FLinearColor::White, 42, 179, GEngine->GetSmallFont(), 1.15f);
+            FLinearColor::White, 42, 263, GEngine->GetSmallFont(), 1.15f);
+        DrawText(TEXT("N  Explore     Esc  Main menu"), FLinearColor::White, 42, 285, GEngine->GetSmallFont(), 1.15f);
     }
 }
