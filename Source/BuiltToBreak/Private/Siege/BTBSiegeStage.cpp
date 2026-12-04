@@ -1224,9 +1224,15 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
             continue;
         }
         Bay.NextShotAt = Now + 0.55;
-        const TArray<FVector> Mounts = Defender->GetAliveTurretWorldLocations();
-        for (const FVector& Mount : Mounts)
+        for (int32 MountIndex = 0; MountIndex < Defender->GetTurretMountsLocal().Num(); ++MountIndex)
         {
+            FVector Mount;
+            if (!Defender->TryGetTurretWorldLocation(MountIndex, Mount))
+            {
+                Defender->SetTurretTargetAvailable(MountIndex, false);
+                continue;
+            }
+            bool bHasTarget = false;
             for (const FSiegeAttacker& Attacker : Attackers)
             {
                 ABTBVehicle* Target = Attacker.Vehicle;
@@ -1244,6 +1250,11 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
                 if (GetWorld()->LineTraceSingleByChannel(Hit, Mount, Aim, ECC_Visibility, Query)
                     && Hit.GetActor() == Target)
                 {
+                    bHasTarget = true;
+                    if (!Defender->SetTurretTargetAvailable(MountIndex, true))
+                    {
+                        break;
+                    }
                     const int32 DestroyedBefore = Target->GetDamageModel().GetNewlyDestroyed().Num();
                     if (Target->ApplyWeaponHit(Hit.ImpactPoint, 24.0f, Now))
                     {
@@ -1253,6 +1264,10 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
                     }
                     break;
                 }
+            }
+            if (!bHasTarget)
+            {
+                Defender->SetTurretTargetAvailable(MountIndex, false);
             }
         }
     }
@@ -1493,6 +1508,16 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         {
             bReturning = true;
             ReturningStartedAt = Now;
+            for (const FHangarBay& Bay : Bays)
+            {
+                if (ABTBVehicle* Defender = Bay.Defender.Get())
+                {
+                    for (int32 Mount = 0; Mount < Defender->GetTurretMountsLocal().Num(); ++Mount)
+                    {
+                        Defender->SetTurretTargetAvailable(Mount, false);
+                    }
+                }
+            }
             Status = TEXT("Wave cleared; ships returning to their bays.");
             MarkMilestone(TEXT("Wave cleared: returning"));
         }

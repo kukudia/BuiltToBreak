@@ -93,7 +93,24 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     AddInfo(FString::Printf(TEXT("Hover output: powered=%d thrusters=%d target=%.0f cm"),
         Vehicle->IsHoverPowered() ? 1 : 0, Vehicle->GetHull()->GetThrustApplications(), Vehicle->GetTargetHeightCm()));
 
-    // Power loss: removing both generators must stop lift without changing the request.
+    // A live target requests power using the same mount binding as the siege Stage.
+    auto CountPoweredTurrets = [Vehicle]()
+    {
+        int32 Count = 0;
+        for (int32 Mount = 0; Mount < Vehicle->GetTurretMountsLocal().Num(); ++Mount)
+        {
+            if (Vehicle->SetTurretTargetAvailable(Mount, true))
+            {
+                ++Count;
+            }
+        }
+        return Count;
+    };
+    TestEqual(TEXT("New targets wait for the fixed power step"), CountPoweredTurrets(), 0);
+    AdvanceFrame();
+    TestEqual(TEXT("Power is available to all four Finch turrets"), CountPoweredTurrets(), 4);
+
+    // Power loss: removing both generators must stop lift and firing without changing requests.
     int32 GeneratorsDisabled = 0;
     for (int32 NodeIndex = 0; NodeIndex < Vehicle->GetPowerNodes().Num(); ++NodeIndex)
     {
@@ -108,6 +125,7 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     AdvanceFrame();
     AdvanceFrame();
     TestFalse(TEXT("Loss of all generators stops hover"), Vehicle->IsHoverPowered());
+    TestEqual(TEXT("A target cannot fire any turret without generation"), CountPoweredTurrets(), 0);
     TestEqual(TEXT("No thrust is applied after the power loss"), Vehicle->GetHull()->GetThrustApplications(),
         ApplicationsBeforeLoss);
     for (int32 NodeIndex = 0; NodeIndex < Vehicle->GetPowerNodes().Num(); ++NodeIndex)
@@ -119,6 +137,11 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     }
     AdvanceFrame();
     TestTrue(TEXT("Restoring generation resumes hover"), Vehicle->IsHoverPowered());
+    TestEqual(TEXT("Restoring generation resumes all four turret loads"), CountPoweredTurrets(), 4);
+    for (int32 Mount = 0; Mount < Vehicle->GetTurretMountsLocal().Num(); ++Mount)
+    {
+        Vehicle->SetTurretTargetAvailable(Mount, false);
+    }
 
     // Height command and release follow the source Q/E behaviour.
     Vehicle->AdjustTargetHeightCm(200.0f);

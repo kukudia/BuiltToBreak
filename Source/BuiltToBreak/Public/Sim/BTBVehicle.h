@@ -93,6 +93,8 @@ public:
     const TArray<BTB::Power::FPowerNode>& GetPowerNodes() const { return PowerNodes; }
     const TArray<FVector>& GetTurretMountsLocal() const { return TurretMountsLocal; }
     TArray<FVector> GetAliveTurretWorldLocations() const;
+    bool TryGetTurretWorldLocation(int32 MountIndex, FVector& OutLocation) const;
+    bool SetTurretTargetAvailable(int32 MountIndex, bool bAvailable);
     bool SetPowerNodeEnabled(int32 NodeIndex, bool bEnabled);
     bool ApplyWeaponHit(const FVector& WorldHit, float Damage, double TimeSeconds);
     bool IsCockpitDestroyed() const;
@@ -200,6 +202,7 @@ private:
     // Powers nodes and thruster mounts stay fixed for this registration, mirroring the subsystem contract.
     TArray<BTB::Power::FPowerNode> PowerNodes;
     TArray<FVector> TurretMountsLocal;
+    TArray<int32> TurretPowerNodes;
     TArray<int32> TurretPartIndices;
     TArray<BTB::Sim::FHoverThrusterBinding> HoverThrusters;
     TArray<int32> HoverThrusterPartIndices;

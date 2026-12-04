@@ -190,6 +190,16 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
         PowerNodes.Add(AllNodes[OldIndex]);
     }
 
+    // The power subsystem compacts nodes after every fracture. Rebind each mount to its new index.
+    TurretPowerNodes.Reset(TurretPartIndices.Num());
+    for (const int32 PartIndex : TurretPartIndices)
+    {
+        TurretPowerNodes.Add(PowerNodes.IndexOfByPredicate([PartIndex](const BTB::Power::FPowerNode& Node)
+        {
+            return Node.PartIndex == PartIndex && Node.Role == BTB::Power::EPowerRole::Load;
+        }));
+    }
+
     const bool bHasHoverController = Body.HoverControllerPartIndex != INDEX_NONE &&
         bPartAlive.IsValidIndex(Body.HoverControllerPartIndex) && bPartAlive[Body.HoverControllerPartIndex];
     if (!bHasHoverController && !bAllowNoHover)
@@ -476,16 +486,43 @@ int32 ABTBVehicle::GetRetainedPartCount() const
 TArray<FVector> ABTBVehicle::GetAliveTurretWorldLocations() const
 {
     TArray<FVector> Locations;
-    const FTransform Pose = GetActorTransform();
     for (int32 Index = 0; Index < TurretMountsLocal.Num(); ++Index)
     {
-        if (!IsPartAlive(TurretPartIndices[Index]))
+        FVector Location;
+        if (TryGetTurretWorldLocation(Index, Location))
         {
-            continue;
+            Locations.Add(Location);
         }
-        Locations.Add(Pose.TransformPosition(TurretMountsLocal[Index]));
     }
     return Locations;
+}
+
+bool ABTBVehicle::TryGetTurretWorldLocation(int32 MountIndex, FVector& OutLocation) const
+{
+    if (!TurretPartIndices.IsValidIndex(MountIndex) || !IsPartAlive(TurretPartIndices[MountIndex]) ||
+        Damage.IsDestroyed(TurretPartIndices[MountIndex]))
+    {
+        return false;
+    }
+    OutLocation = GetActorTransform().TransformPosition(TurretMountsLocal[MountIndex]);
+    return true;
+}
+
+bool ABTBVehicle::SetTurretTargetAvailable(int32 MountIndex, bool bAvailable)
+{
+    if (!TurretPowerNodes.IsValidIndex(MountIndex))
+    {
+        return false;
+    }
+    const int32 Node = TurretPowerNodes[MountIndex];
+    UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
+    if (Node == INDEX_NONE || !Sim || !Sim->SetLoadRequested(Unit, Node, bAvailable) || !bAvailable)
+    {
+        return false;
+    }
+    // A new request becomes eligible only after the fixed step has validated minimum supply.
+    const auto States = Sim->GetPowerStates(Unit);
+    return States.IsValidIndex(Node) && States[Node].bWorking;
 }
 
 int32 ABTBVehicle::ResolvePartAtWorldLocation(const FVector& WorldLocation) const

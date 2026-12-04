@@ -377,7 +377,7 @@ flowchart TD
 
 Meridian 使用地图内的固定基地，菜单选中的 Design 用于部署守卫舰。HUD 显示价格、机库净空和占用状态，可点机库部署，也可用 D 自动选库或数字键指定库位。点 Start wave 或按 Space 开波，战败后 R 重试，N 进入探索，Esc 回主菜单。选 `SalvageFinch` 可用货舱和采集机，HUD 显示回收数量。工坊构型结算回原路径，随包构型复制到工坊构型库，副本名称带 `Siege`。写盘失败时显示操作原因并保持攻城会话。
 
-正式攻城以[攻城 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp)和键盘接收指令，两者调用[同一 Stage 接口](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)。命中后画出光束与火花。驾驶舱失效后先处理回收，再由[载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)完成断裂，剩余船体作为 Chaos 刚体留在攻城场景。Stage 负责爆炸音效和 10 米光环，效果使用有容量上限的批次。
+正式攻城通过 HUD 和键盘调用同一 Stage 接口。炮塔从可见目标提交供电请求，在固定步确认达到工作功率后开火。命中后画出光束和火花。驾驶舱失效后先处理回收，再由载具提交断裂，剩余船体作为 Chaos 刚体留在攻城场景。Stage 负责爆炸音效和 10 米光环，效果使用有容量上限的批次。[攻城 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
 ```mermaid
 flowchart LR
@@ -387,7 +387,7 @@ flowchart LR
     C -->|攻城| E["StartSiegeLoad / HandleSiegeLevelLoaded"]
     D -->|M| E
     E --> F["HUD 点击或键盘 → DeployDefender / BeginWave"]
-    F --> H["UpdateDefenderAI → ApplyWeaponHit → 炮火与命中反馈"]
+    F --> H["UpdateDefenderAI → 可见目标 → 固定步供电 → ApplyWeaponHit"]
     H --> I["驾驶舱失效 → 回收 → ReleaseDestroyedHull → 爆炸反馈"]
     F --> G["SettleSiegeCargo"]
     G -->|N| D
