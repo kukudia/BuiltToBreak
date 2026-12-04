@@ -11,6 +11,10 @@ const threshold = Number(thresholdArg ?? 10);
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const baseline = read(baselinePath);
 const current = read(currentPath);
+if (current.passed === false || current.results.some(run => run.passed === false)) {
+  console.error('Current L1 summary contains a failed run.');
+  process.exit(2);
+}
 
 const average = values => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
 const metrics = {

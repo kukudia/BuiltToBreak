@@ -62,6 +62,9 @@ struct FFleetEngagementRun
 
 namespace
 {
+// A reserve estimate keeps ordinary runs allocation-free while retaining every frame above it.
+constexpr int32 SampleReserveRateHz = 480;
+
 TSharedRef<FJsonObject> SummarizeSamples(TArray<double>& Values)
 {
     Values.Sort();
@@ -249,8 +252,15 @@ void ABTBFleetEngagementGameMode::StartPlay()
     Run->Report->SetNumberField(TEXT("warmupSeconds"), Run->Warmup);
     Run->Report->SetNumberField(TEXT("requestedSeconds"), Run->Duration);
     Run->Report->SetStringField(TEXT("note"),
-        TEXT("Fixed 60 Hz virtual display pins Present intervals; frame P95 is reported as measured and game-thread work separately."));
+        TEXT("Frame intervals measure wall time between PostPhysics game-mode ticks. GPU and game-thread phase timings are reported separately."));
     Run->Gpu.Initialize(*Run->Report);
+
+    const int32 ReservedSamples = FMath::CeilToInt(Run->Duration * SampleReserveRateHz);
+    Run->Gpu.ReserveFrameSamples(ReservedSamples);
+    Run->TickMs.Reserve(ReservedSamples);
+    Run->PilotMs.Reserve(ReservedSamples);
+    Run->TurretMs.Reserve(ReservedSamples);
+    Run->Report->SetNumberField(TEXT("reservedSamplesPerSeries"), ReservedSamples);
 
     // The L1 tail gate is sensitive to a single GC or background purge inside the sample window. Trim once
     // after the fixture is assembled and keep automatic purges out of the measured window.

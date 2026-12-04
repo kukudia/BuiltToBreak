@@ -70,9 +70,16 @@ void FBenchGpu::Sample(double Now, bool bInWindow)
 	}
 }
 
+void FBenchGpu::ReserveFrameSamples(int32 Capacity)
+{
+	ReservedFrameSamples = FMath::Max(0, Capacity);
+	FrameMs.Reserve(ReservedFrameSamples);
+}
+
 void FBenchGpu::WriteReport(FJsonObject& Report)
 {
 	Report.SetNumberField(TEXT("gpuFrameSamples"), FrameMs.Num());
+	Report.SetNumberField(TEXT("gpuFrameReserve"), ReservedFrameSamples);
 	Report.SetNumberField(TEXT("gpuTimingDiscontinuities"), Discontinuities);
 	Report.SetNumberField(TEXT("vramSamples"), MemorySamples);
 	if (!FrameMs.IsEmpty())

@@ -13,6 +13,8 @@ jobs:
     name: L1 40-ship and soak trend
     runs-on: [self-hosted, Windows, X64, ue-5.9-cl60738873]
     timeout-minutes: 120
+    env:
+      L1_OUTPUT: Saved/BTBBench/ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,10 +27,10 @@ jobs:
           UE_ENGINE: ${{ vars.UE_ENGINE }}
         run: |
           if (!$env:UE_ENGINE) { throw 'Set repository variable UE_ENGINE to the pinned Engine directory on the benchmark runner.' }
-          ./Tools/Migration/run-p3-l1.ps1 -Engine $env:UE_ENGINE -Runs 3
+          ./Tools/Migration/run-p3-l1.ps1 -Engine $env:UE_ENGINE -Runs 3 -OutputDirectory $env:L1_OUTPUT
       - name: Compare L1 against the committed baseline
         shell: pwsh
-        run: node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-summary.json Saved/BTBBench/L1-40-summary.json 10
+        run: node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-summary.json "$env:L1_OUTPUT/L1-40-summary.json" 10
       - name: Run fracture burst
         shell: powershell
         env:
@@ -50,13 +52,11 @@ jobs:
         with:
           name: ue-performance
           path: |
-            Saved/BTBBench/L1-40-summary.json
-            Saved/BTBBench/L1-40-r*.json
+            ${{ env.L1_OUTPUT }}/
             Saved/BTBFracture/fracture-burst-*.json
             Saved/BTBM9/m9-world-*.json
             Saved/BTBBench/soak.json
             Saved/BTBBench/soak-mem.csv
-            Saved/Logs/P3L1-*.log
             Saved/Logs/P3Fracture-*.log
             Saved/Logs/P3M9-*.log
             Saved/Logs/P3Soak-*.log

@@ -500,3 +500,6 @@ Unity `BuildManager` / `SaveManager` 的建造流程原本依赖 Main 场景的�
 | 边界 | 鼠标轴拖拽、连接器配对/自动朝向、foundation/outpost 持久化、正式美术与 Unity 运行时对照未做 |
 
 验证：`Automation RunTests BTB` 55/55 Success；`./Tools/Migration/run-build-workshop.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -Render` passed。证据见 [建造工坊归档](Results/2026-12-04-build-workshop/index.md)。
+## D-33 L1 证据目录与尾部峰值记录（2026-12-04）
+
+L1 脚本改为每次运行使用独立输出目录，并在汇总中记录 checkout revision、Editor 退出码、样本完整性和门槛结果；采样数组按 480 Hz 预留容量，减少验收器自身扩容对帧间隔的干扰。2026-12-04 当前 checkout 的三轮复测 P95 为 10.127–13.209 ms、显存 559–564 MB、开火/命中有效，但 33 ms 尾部门槛出现 34.376–36.078 ms 偶发峰值，故该轮不能宣称 L1 通过。补充单轮复测仍出现 60.449 ms 峰值、0.976% 尾部帧，进一步说明当前机器/编辑器环境不能作为稳定 L1 门禁证据。该问题连续两条独立路线（禁用光追、预留采样数组）均未消除，保留原始 JSON/日志供后续在打包或固定性能环境定位，不调整性能预算。
