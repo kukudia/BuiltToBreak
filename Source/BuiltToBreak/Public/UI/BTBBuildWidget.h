@@ -16,6 +16,7 @@ class UEditableTextBox;
 class UScrollBox;
 class UTextBlock;
 class UBTBBuildEntryButton;
+class UBTBMenuDesignPreview;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FBTBBuildWidgetIntent, FName, Intent, FString, Value, int32, Index);
 
@@ -53,6 +54,7 @@ protected:
 private:
     void BuildLayout();
     void RebuildDesignList();
+    void SelectLibraryDesign(const FString& Name);
     void RebuildPartPalette();
     void RefreshToolButtons();
     void HandleWorkshopChanged();
@@ -136,6 +138,15 @@ private:
     TObjectPtr<UScrollBox> DesignList;
 
     UPROPERTY()
+    TObjectPtr<UBTBMenuDesignPreview> LibraryPreview;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> LibraryPreviewStatus;
+
+    UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> OpenDesignButton;
+
+    UPROPERTY()
     TObjectPtr<UScrollBox> PartList;
 
     UPROPERTY()
@@ -149,6 +160,8 @@ private:
     int32 EntrySerial = 0;
     FString PendingDeleteName;
     FString DisplayedTargetName;
+    FString PreviewedDesign;
+    TOptional<BTB::Build::EBuildTargetKind> PreviewedKind;
     TArray<FString> HotbarParts;
     bool bUpdatingDebugCheck = false;
 };

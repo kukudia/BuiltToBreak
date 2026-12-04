@@ -3,7 +3,12 @@
 
 #include "Build/BuildLibrary.h"
 #include "Build/BTBBuildGameMode.h"
+#include "Build/BTBBuildPlayerController.h"
 #include "Build/BuildWorkshop.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/ScrollBox.h"
+#include "UI/BTBBuildEntryButton.h"
+#include "UI/BTBBuildWidget.h"
 #include "UI/BTBMenuDesignPreview.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
@@ -99,8 +104,45 @@ bool FEditBTBWorkshopDesign::Update()
     FString Name = FPaths::GetCleanFilename(DesignFile);
     Name.RemoveFromEnd(TEXT(".design.json"));
     FString Error;
-    if (Test->TestTrue(TEXT("Open the isolated ship in the Workshop"),
-        Workshop->SwitchTarget(BTB::Build::EBuildTargetKind::PlayerDesign, Name, Error)))
+    const auto Kind = BTB::Build::EBuildTargetKind::PlayerDesign;
+    auto* Controller = Cast<ABTBBuildPlayerController>(World->GetFirstPlayerController());
+    auto* Widget = Controller ? Controller->GetBuildWidget() : nullptr;
+    if (!Test->TestTrue(TEXT("Open the player design library in the official Workshop"),
+        Widget && Mode->SwitchTargetKind(Kind, Error)))
+    {
+        Mode->ReturnToWorkshopEntry();
+        return true;
+    }
+    UBTBBuildEntryButton* LibraryButton = nullptr;
+    Widget->WidgetTree->ForEachWidget([&LibraryButton](UWidget* Child)
+    {
+        if (Child->GetName().StartsWith(TEXT("TopSave")))
+        {
+            LibraryButton = Cast<UBTBBuildEntryButton>(Child);
+        }
+    });
+    if (!Test->TestNotNull(TEXT("The Workshop exposes its library button"), LibraryButton))
+    {
+        Mode->ReturnToWorkshopEntry();
+        return true;
+    }
+    LibraryButton->OnEntryClicked.Broadcast(TEXT("Library"));
+    const FString PreviousName = Workshop->GetCurrentName();
+    const auto* DesignList = Cast<UScrollBox>(Widget->GetWidgetFromName(TEXT("BuildDesignList")));
+    const int32 RowIndex = Workshop->ListTargets(Kind).IndexOfByKey(Name);
+    auto* Row = DesignList && RowIndex >= 0 ? Cast<UBTBBuildEntryButton>(DesignList->GetChildAt(RowIndex)) : nullptr;
+    auto* Open = Cast<UBTBBuildEntryButton>(Widget->GetWidgetFromName(TEXT("OpenLibraryDesign")));
+    if (Test->TestTrue(TEXT("The library exposes the isolated row and explicit Open button"), Row && Open))
+    {
+        Row->OnEntryClicked.Broadcast(Name);
+        const auto* Preview = Cast<UBTBMenuDesignPreview>(Widget->GetWidgetFromName(TEXT("BuildLibraryPreview")));
+        Test->TestTrue(TEXT("Selecting a saved design shows its 95 parts and enables opening"),
+            Preview && Preview->GetPartCount() == 95 && Open->GetIsEnabled());
+        Test->TestEqual(TEXT("Previewing leaves the current Workshop target unchanged"),
+            Workshop->GetCurrentName(), PreviousName);
+        Open->OnEntryClicked.Broadcast(TEXT("OpenLibraryDesign"));
+    }
+    if (Test->TestEqual(TEXT("Open selects the previewed Workshop design"), Workshop->GetCurrentName(), Name))
     {
         const auto* Block = Workshop->GetSession().GetBlocks().FindByPredicate(
             [](const BTB::Build::FPlacedBlock& Entry) { return Entry.DesignPartId == CoinHoldId; });

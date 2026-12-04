@@ -1,8 +1,10 @@
-// Read-only main-menu schematic. It never spawns actors or holds a second selected design path.
+// Read-only Design schematic shared by the main menu and Workshop library.
 #pragma once
 
 #include "Blueprint/UserWidget.h"
 #include "BTBMenuDesignPreview.generated.h"
+
+namespace BTB::Design { struct FDesignDocument; }
 
 UCLASS()
 class UBTBMenuDesignPreview : public UUserWidget
@@ -11,6 +13,7 @@ class UBTBMenuDesignPreview : public UUserWidget
 
 public:
     bool LoadDesign(const FString& Path);
+    void SetDesign(const BTB::Design::FDesignDocument& Design);
     void Clear();
     int32 GetPartCount() const { return Parts.Num(); }
 

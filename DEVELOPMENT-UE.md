@@ -61,6 +61,17 @@ flowchart TD
 
 主要文件位于 [输入控制器](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)、[工坊 HUD](Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)、[构型会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) 和 [构型库](Source/BTBRuntime/Private/Build/BuildLibrary.cpp)。验证范围与 Unity 对照见 [验收记录](Docs/Migration/Results/2026-12-04-build-workshop/acceptance.md)。
 
+库内点选只读档并预览，按 **OPEN SELECTED** 才交给控制器切换构型。Esc 可直接取消这次浏览。绘制复用[主菜单轮廓组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
+
+```mermaid
+flowchart LR
+    A["工坊 HUD · SelectLibraryDesign"] --> B["FBuildLibrary::Load"]
+    B -->|可读| C["SetDesign · 绘制轮廓"]
+    B -->|失败| D["清除轮廓并禁用打开"]
+    C -.->|点击 OPEN SELECTED| E["控制器 · LoadDesign"]
+    E --> F["FBuildWorkshop::SwitchTarget"]
+```
+
 ## P3 Meridian 攻城
 
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。

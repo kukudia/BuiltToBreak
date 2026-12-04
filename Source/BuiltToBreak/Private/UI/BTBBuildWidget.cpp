@@ -22,6 +22,7 @@
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateColor.h"
 #include "UI/BTBBuildEntryButton.h"
+#include "UI/BTBMenuDesignPreview.h"
 #include "UI/BTBUIStyle.h"
 
 namespace
@@ -190,6 +191,24 @@ void UBTBBuildWidget::BuildLayout()
         Style.PanelColor, 12);
     ImportButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(LeftColumn, ImportButton);
+
+    USizeBox* PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
+        TEXT("BuildLibraryPreviewBox"));
+    PreviewBox->SetHeightOverride(104.0f);
+    LibraryPreview = WidgetTree->ConstructWidget<UBTBMenuDesignPreview>(
+        UBTBMenuDesignPreview::StaticClass(), TEXT("BuildLibraryPreview"));
+    LibraryPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+    PreviewBox->SetContent(LibraryPreview);
+    AddBuildColumnRow(LeftColumn, PreviewBox, 4.0f);
+    LibraryPreviewStatus = MakeBuildText(WidgetTree, TEXT("BuildLibraryPreviewStatus"), 12, Style.MutedColor);
+    LibraryPreviewStatus->SetAutoWrapText(true);
+    AddBuildColumnRow(LeftColumn, LibraryPreviewStatus, 4.0f);
+    OpenDesignButton = WidgetTree->ConstructWidget<UBTBBuildEntryButton>(UBTBBuildEntryButton::StaticClass(),
+        TEXT("OpenLibraryDesign"));
+    OpenDesignButton->Configure(TEXT("OpenLibraryDesign"), TEXT("OPEN SELECTED"), Style.PanelColor, 12);
+    OpenDesignButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    OpenDesignButton->SetIsEnabled(false);
+    AddBuildColumnRow(LeftColumn, OpenDesignButton);
 
     UTextBlock* ListLabel = MakeBuildText(WidgetTree, TEXT("LibraryListLabel"), 13, Style.MutedColor);
     ListLabel->SetText(FText::FromString(TEXT("SAVED TARGETS")));
@@ -373,10 +392,16 @@ void UBTBBuildWidget::RebuildDesignList()
         return;
     }
     DesignList->ClearChildren();
-    const TArray<FString> Names = Workshop->ListTargets(Workshop->GetTargetKind());
+    const auto Kind = Workshop->GetTargetKind();
+    const TArray<FString> Names = Workshop->ListTargets(Kind);
+    if (!PreviewedKind.IsSet() || PreviewedKind.GetValue() != Kind || !Names.Contains(PreviewedDesign))
+    {
+        const FString& Current = Workshop->GetCurrentName();
+        SelectLibraryDesign(Names.Contains(Current) ? Current : FString());
+    }
     for (const FString& Name : Names)
     {
-        const bool bActive = Name.Equals(Workshop->GetCurrentName(), ESearchCase::CaseSensitive);
+        const bool bActive = Name.Equals(PreviewedDesign, ESearchCase::CaseSensitive);
         const FString Label = FString::Printf(TEXT("%s\n%s"), *Name,
             *BTB::Build::FBuildLibrary::FormatSize(Workshop->GetLibrary().GetSizeBytes(Workshop->GetTargetKind(),
                 Name)));
@@ -488,7 +513,31 @@ void UBTBBuildWidget::EmitIntent(FName Intent, const FString& Value, int32 Index
 void UBTBBuildWidget::HandleDesignEntryClicked(FString Payload)
 {
     PendingDeleteName.Reset();
-    EmitIntent(TEXT("LoadDesign"), Payload);
+    SelectLibraryDesign(Payload);
+    RebuildDesignList();
+}
+
+void UBTBBuildWidget::SelectLibraryDesign(const FString& Name)
+{
+    PreviewedDesign = Name;
+    PreviewedKind = Workshop->GetTargetKind();
+    BTB::Design::FDesignDocument Design;
+    FString Error;
+    const bool bReadable = !Name.IsEmpty() && Workshop->GetLibrary().Load(PreviewedKind.GetValue(),
+        Name, Workshop->GetCatalog(), Design, Error);
+    OpenDesignButton->SetIsEnabled(bReadable);
+    if (bReadable)
+    {
+        LibraryPreview->SetDesign(Design);
+        LibraryPreviewStatus->SetText(FText::FromString(FString::Printf(TEXT("%s  |  %d parts"),
+            *Name, Design.Parts.Num())));
+    }
+    else
+    {
+        LibraryPreview->Clear();
+        LibraryPreviewStatus->SetText(FText::FromString(Name.IsEmpty() ? TEXT("Select a saved target.")
+            : FString::Printf(TEXT("%s  |  %s"), *Name, *Error)));
+    }
 }
 
 void UBTBBuildWidget::HandlePartEntryClicked(FString Payload)
@@ -509,6 +558,16 @@ void UBTBBuildWidget::HandleToolEntryClicked(FString Payload)
 
 void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
 {
+    if (Payload == TEXT("OpenLibraryDesign"))
+    {
+        if (OpenDesignButton->GetIsEnabled() && Workshop && PreviewedKind.IsSet() &&
+            PreviewedKind.GetValue() == Workshop->GetTargetKind())
+        {
+            // Opening still uses the controller's validated load and error path.
+            EmitIntent(TEXT("LoadDesign"), PreviewedDesign);
+        }
+        return;
+    }
     if (Payload == TEXT("Library"))
     {
         SetLibraryOpen(!LibraryPanel->IsVisible());
@@ -576,6 +635,7 @@ void UBTBBuildWidget::SetLibraryOpen(bool bOpen)
     }
     else
     {
+        PreviewedKind.Reset();
         ClearToast();
     }
 }

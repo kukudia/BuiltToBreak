@@ -15,16 +15,22 @@ void UBTBMenuDesignPreview::Clear()
 bool UBTBMenuDesignPreview::LoadDesign(const FString& Path)
 {
     using namespace BTB::Design;
-    Clear();
     FDesignCatalog Catalog;
     FDesignDocument Design;
     FString Error;
     if (!FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error) ||
         !FDesignStore::Load(Path, Catalog, Design, Error))
     {
+        Clear();
         return false;
     }
+    SetDesign(Design);
+    return true;
+}
 
+void UBTBMenuDesignPreview::SetDesign(const BTB::Design::FDesignDocument& Design)
+{
+    Clear();
     const FVector Right = FVector(1, -1, 0).GetSafeNormal();
     const FVector Up = FVector(1, 1, 2).GetSafeNormal();
     for (const auto& Part : Design.Parts)
@@ -40,7 +46,6 @@ bool UBTBMenuDesignPreview::LoadDesign(const FString& Path)
             Bounds += Point;
         }
     }
-    return true;
 }
 
 int32 UBTBMenuDesignPreview::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry,

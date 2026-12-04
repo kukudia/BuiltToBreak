@@ -54,3 +54,9 @@ Unity 基线的 LootDrop Prefab 配置为 100 米吸附距离和 12 米/秒吸�
 复现从正式菜单选已编辑的 SalvageFinch 副本，进入探索后按 M 进入 Meridian，通过 HUD 部署并开启波次。初始货舱有 17 枚金币。PIE 测试把正常生成的敌舰移入回收距离并经武器伤害击毁，限制掉落数量并关闭特殊部件的随机掉落。入仓、归队与保存沿用生产流程。两波各新增金币，各归队结算一次。测试按原货舱 ID 重读两次，然后损坏隔离存档，验证离场受阻、修复后重试，再从主菜单部署检查货舱数量。重复写盘和重读保持最终数量。
 
 2026-12-04 在当前 checkout 使用 UE 5.9 CL 60738873 执行 ./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'。Editor 构建和 59 项自动化全部通过，包含 NullRHI PIE 的 BTB.Editor.WorldEntry。原始日志为 Saved/Logs/CI-bf18d36a-b49c-438f-b3b9-01a2c05efbbe.log。本轮未运行 Unity Play Mode、手动攻城或打包。自由飞行和据点回收、脱离船体的货舱向世界释放货物仍待对照。
+
+## 工坊构型库预览
+
+从正式菜单打开工坊，进入 LIBRARY 并点选存档时，先显示基于保存位姿的正交轮廓与部件数，当前编辑目标保持不变。按 OPEN SELECTED 才打开；Esc 可关闭库。不可读文件禁用打开，空构型沿用原有工坊读取规则。轮廓组件复用主菜单实现，选档和打开使用同一种构型及库路径。
+
+2026-12-04，UE 5.9 CL 60738873 的 Editor 构建与 59/59 项 NullRHI 自动化通过。BTB.Editor.WorldEntry 通过正式工坊的按钮和列表选中隔离副本、检查 95 部件且当前目标不变，确认打开后继续验证编辑、出击和返航。日志：Saved/Logs/CI-d51baba8-5f89-4500-91fa-1a2ac7c16d45.log。实际轮廓画面、真人键鼠、坏档和空档的 UI 操作未单独跑。后续缺口见 [待移植功能总表](Feature-Backlog.md)。
