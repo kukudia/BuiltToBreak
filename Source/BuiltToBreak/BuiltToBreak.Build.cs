@@ -23,7 +23,7 @@ public class BuiltToBreak : ModuleRules
 
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.Add("UnrealEd");
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "MeshDescription", "StaticMeshDescription" });
 		}
 
 		// Uncomment if you are using Slate UI

@@ -7,6 +7,7 @@
 - UE 5.9 CL 60738873 Editor 构建通过。`run-p3-world.ps1 -Render` 在 DX12 验证 49 列加载、挖掘与重载后保留改动，开局截图可见航标。重复烘焙确认地图哈希不变。报告：`Saved/BTBWorld/world-smoke-b5cb2e3e-8a28-4153-b065-fa94e748a842.json`。
 - 40 舰/160 炮塔 L1 DX12 的初始复测发现约 19 ms 全量 GC。L1 夹具现用 `-ForceDPCVars=gc.PauseGCTimeLimitSeconds=0` 并报告生效值，三轮正式复测全部通过：P95 10.628–12.715 ms、P99 13.990–14.156 ms、最大帧 16.913–17.563 ms、显存 559.4–561.5 MB。证据在 `Saved/BTBBench/L1-effective-gc/`；该结论限于当前机器/RHI 与固定夹具。
 - 当前尚未验证正式菜单入口的人工操作、Standalone/打包表现及外部模型授权；工作区提交前状态以夜班状态文件与 Git 为准。
+- 三座航标已使用项目原创的八角信号壳静态网格。升级后的正式探索地图通过 DX12 烟测，开局截图位于 `Saved/BTBWorld/world-smoke-ec69793e-1209-4826-a4ca-7d3246ceceb6.opening.png`。
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 

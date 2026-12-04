@@ -33,6 +33,19 @@ int32 UBTBBakeExplorationCommandlet::Main(const FString& Params)
     }
 
     // Existing map packages are the hand-editable source of truth. To preview another bake, use new paths.
+    if (FParse::Param(*Params, TEXT("UpgradeSignalHousings")))
+    {
+        UWorld* Scene = UEditorLoadingAndSavingUtils::LoadMap(ScenePath);
+        bool bChanged = false;
+        if (!Scene || !BTB::Editor::UpgradeOutpostSignalHousings(*Scene, bChanged) ||
+            (bChanged && !UEditorLoadingAndSavingUtils::SaveMap(Scene, ScenePath)))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Could not update signal housings in %s."), *ScenePath);
+            return 1;
+        }
+        UE_LOG(LogTemp, Display, TEXT("Signal housings %s in %s."), bChanged ? TEXT("saved") : TEXT("unchanged"), *ScenePath);
+        return 0;
+    }
     if (FParse::Param(*Params, TEXT("AddApproachMarkers")))
     {
         UWorld* Scene = FPackageName::DoesPackageExist(ScenePath)

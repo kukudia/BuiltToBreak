@@ -22,6 +22,7 @@
 #include "Misc/PackageName.h"
 #include "UObject/SavePackage.h"
 #include "World/BTBWorldStage.h"
+#include "World/Editor/OutpostSignalHousing.h"
 #include "World/VoxelWorldData.h"
 
 namespace
@@ -220,13 +221,13 @@ void AuthorServicePad(UWorld& World, const FVector& Origin, UStaticMesh& Cube, U
     Place(Paint, {-12, 0, 10}, {0.15, 1.8, 0.03});
 }
 
-void AuthorApproachMarkers(UWorld& World, const ABTBWorldStage& Stage, UStaticMesh& Cube, UMaterial& Frame,
+void AuthorApproachMarkers(UWorld& World, const ABTBWorldStage& Stage, UStaticMesh& Cube, UStaticMesh& Housing, UMaterial& Frame,
     UMaterial& Panel, UMaterial& Signal)
 {
     AActor& Markers = PlaceGroup(World, TEXT("04 | Maintenance Approach Markers"), FVector::ZeroVector);
     Markers.Tags.Add(ApproachMarkersTag);
     auto& Bases = AddMeshBatch(Markers, TEXT("BasesAndMasts"), Cube, Frame, true);
-    auto& Panels = AddMeshBatch(Markers, TEXT("PanelHousings"), Cube, Panel, true);
+    auto& Panels = AddMeshBatch(Markers, TEXT("PanelHousings"), Housing, Panel, true);
     auto& Signals = AddMeshBatch(Markers, TEXT("SignalStrips"), Cube, Signal, false);
 
     const auto Noise = BTB::World::FTerrainNoise::FromSeed(Stage.Seed);
@@ -269,7 +270,12 @@ bool BTB::Editor::AuthorExplorationOutpost(UWorld& World)
         *Cube, *Cylinder, *Cone, *Frame, *Panel, *Signal);
     AuthorServicePad(World, {3420, -2170, GroundHeight(*Stage, Noise, 3420, -2170) + 80},
         *Cube, *Cylinder, *Frame, *Panel, *Signal);
-    AuthorApproachMarkers(World, *Stage, *Cube, *Frame, *Panel, *Signal);
+    UStaticMesh* Housing = LoadOrBakeOutpostSignalHousing(*Panel);
+    if (!Housing)
+    {
+        return false;
+    }
+    AuthorApproachMarkers(World, *Stage, *Cube, *Housing, *Frame, *Panel, *Signal);
 
     AActor& DistantGround = PlaceGroup(World, TEXT("03 | Dust Basin"), {0, 0, 300});
     DistantGround.Tags.Add(TEXT("ExplorationBackdrop"));
@@ -309,9 +315,53 @@ bool BTB::Editor::AddMissingOutpostApproachMarkers(UWorld& World, bool& bAdded)
         return false;
     }
 
-    AuthorApproachMarkers(World, *Stage, *Cube, *Frame, *Panel, *Signal);
+    UStaticMesh* Housing = LoadOrBakeOutpostSignalHousing(*Panel);
+    if (!Housing)
+    {
+        return false;
+    }
+    AuthorApproachMarkers(World, *Stage, *Cube, *Housing, *Frame, *Panel, *Signal);
     bAdded = true;
     return true;
+}
+
+bool BTB::Editor::UpgradeOutpostSignalHousings(UWorld& World, bool& bChanged)
+{
+    bChanged = false;
+    for (TActorIterator<AActor> It(&World); It; ++It)
+    {
+        if (!It->ActorHasTag(ApproachMarkersTag))
+        {
+            continue;
+        }
+        TInlineComponentArray<UInstancedStaticMeshComponent*> Batches(*It);
+        for (UInstancedStaticMeshComponent* Batch : Batches)
+        {
+            if (Batch->GetFName() != TEXT("PanelHousings"))
+            {
+                continue;
+            }
+            UMaterialInterface* Surface = Batch->GetMaterial(0);
+            UMaterial* Panel = Surface ? Surface->GetMaterial() : nullptr;
+            UStaticMesh* Housing = Panel ? LoadOrBakeOutpostSignalHousing(*Panel) : nullptr;
+            if (!Housing)
+            {
+                return false;
+            }
+            if (Batch->GetStaticMesh() != Housing)
+            {
+                if (Batch->GetStaticMesh() != LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+                {
+                    UE_LOG(LogTemp, Warning, TEXT("Preserved custom signal housing mesh on %s."), *It->GetActorLabel());
+                    return true;
+                }
+                bChanged = Batch->SetStaticMesh(Housing);
+                return bChanged;
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 bool BTB::Editor::RefreshExplorationOutpostMaterials()
