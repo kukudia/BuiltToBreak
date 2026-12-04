@@ -217,12 +217,13 @@ $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 ```powershell
 ./Tools/Migration/run-p3-l1.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
 ./Tools/Migration/run-p3-l1.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -ShipsPerTeam 10 -Runs 1
+./Tools/Migration/run-p3-l1.ps1 -PackagedExecutable 'Builds/Night-20261204-verified/Windows/BuiltToBreak.exe'
 node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-summary.json Saved/BTBBench/L1-40-summary.json 10
 ```
 
 `-BTBL1` 固定 §13.1 相机与 P95 16.67 ms，并校验 40 舰/160 炮塔、单帧 33 ms、尾部帧 <0.5%、显存 ≤6.5 GB。脚本连续 3 轮写 `Saved/BTBBench/L1-40-summary.json`；`-ShipsPerTeam 10` 用同一配置跑 20 舰做边际成本。实测 40 舰 P95 6.425–7.404 ms、max 29.030–30.312 ms、尾部 0.008–0.019%、显存 560.8–629.6 MB，边际 0.057 ms/舰。限制：`-RenderOffscreen` 帧时不等同窗口 Present，灰盒资产未覆盖正式材质/PSO。
 
-脚本默认把每次运行写入 `Saved/BTBBench/L1-<guid>/`，也可通过 `-OutputDirectory` 指定独立目录。汇总包含当前 Git revision；每轮同时校验 UnrealEditor-Cmd 退出码、样本数、舰/炮塔数量、开火命中和所有 L1 门槛，避免旧报告被复用。验收器为三组采样数组预留容量，但预留不能消除操作系统、驱动或编辑器后台工作造成的偶发尾部尖峰。
+脚本默认把每次运行写入 `Saved/BTBBench/L1-<guid>/`，也可通过 `-OutputDirectory` 指定独立目录。两种入口都校验引擎 CL、DX12、退出码、样本数、舰与炮塔数量、开火命中和 L1 门槛。Editor 入口先构建并记录 Git revision，同时核对 GC 暂停配置。打包入口使用已构建的程序及默认 GC 设置，汇总记录程序 SHA-256，Git revision 留空。打包版 40 舰三轮通过，P95 为 4.946–5.145 ms，最大帧 10.426–13.112 ms。原始数据在 `Saved/BTBBench/L1-packaged-final/`。
 
 ## P3 15 分钟长稳
 
