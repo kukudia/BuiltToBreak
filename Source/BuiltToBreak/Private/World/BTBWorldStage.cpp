@@ -3,6 +3,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "ProceduralMeshComponent.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "World/BTBWorldColumnActor.h"
@@ -13,6 +14,13 @@ ABTBWorldStage::ABTBWorldStage()
     PrimaryActorTick.TickGroup = TG_PrePhysics;
     USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
     SetRootComponent(Root);
+    DistanceMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DistanceTerrain"));
+    DistanceMesh->SetupAttachment(Root);
+    DistanceMesh->SetAbsolute(true, true, true);
+    DistanceMesh->SetCollisionProfileName(TEXT("NoCollision"));
+    DistanceMesh->SetGenerateOverlapEvents(false);
+    DistanceMesh->SetCastShadow(false);
+    DistanceMesh->SetAffectDistanceFieldLighting(false);
 }
 
 bool ABTBWorldStage::InitializeWorld(FString& OutError)
@@ -40,6 +48,8 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
         }
     }
     ColumnActors.Reset();
+    DistanceTerrain = {};
+    DistanceMesh->ClearAllMeshSections();
     Session = MakeUnique<BTB::World::FWorldSession>(Settings, Seed);
     Streaming = MakeUnique<BTB::World::FRegionStreaming>(*Session, Settings);
     Focus = Session->GetSpawnPositionCm();
@@ -77,6 +87,12 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     UE_LOG(LogTemp, Display, TEXT("BTB exploration opening ring: %d meshes in %.2f ms, %d triangles (%d cell-wise)"),
         ColumnActors.Num(), RingBuildMs, MeshTriangles, CellTriangles);
 
+    if (DistanceTerrainViewCm > 0.0f)
+    {
+        DistanceMesh->SetMaterial(0, TerrainMaterial);
+        DistanceTerrain.Refresh(*DistanceMesh, *Session, Center, DistanceTerrainViewCm, true);
+    }
+
     bReady = true;
     StartedAt = GetWorld() ? static_cast<double>(GetWorld()->GetTimeSeconds()) : 0.0;
     SpawnFarPatrol();
@@ -103,6 +119,7 @@ void ABTBWorldStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
     }
     FarPatrol.Reset();
     FarFleet.Reset();
+    DistanceTerrain = {};
     bFarPatrolAbstracted = false;
     Streaming.Reset();
     Session.Reset();
@@ -118,7 +135,8 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
     }
 
     const double Now = GetWorld() ? static_cast<double>(GetWorld()->GetTimeSeconds()) : 0.0;
-    const BTB::World::FStreamingStep Step = Streaming->LoadNext(Session->WorldToColumn(Focus), Now);
+    const FIntVector FocusColumn = Session->WorldToColumn(Focus);
+    const BTB::World::FStreamingStep Step = Streaming->LoadNext(FocusColumn, Now);
     for (const FIntVector& Retired : Step.RetiredColumns)
     {
         DestroyColumnActor(Retired);
@@ -127,6 +145,11 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
     {
         SpawnColumnActor(Step.LoadedColumn);
         RefreshColumnSeams(Step.LoadedColumn);
+    }
+    if (DistanceTerrainViewCm > 0.0f && !Step.bSkipped)
+    {
+        DistanceTerrain.Refresh(*DistanceMesh, *Session, FocusColumn, DistanceTerrainViewCm,
+            Step.bLoadedWork || Step.bRetiredWork);
     }
     TickFarPatrol(DeltaSeconds);
 }
@@ -474,6 +497,17 @@ int32 ABTBWorldStage::GetLoadedColumnCount() const
 int32 ABTBWorldStage::GetGeneratedColumnCount() const
 {
     return Session ? Session->GetGeneratedColumnCount() : 0;
+}
+
+int32 ABTBWorldStage::GetDistanceTerrainTriangles() const
+{
+    const FProcMeshSection* Section = DistanceMesh->GetProcMeshSection(0);
+    return Section ? Section->ProcIndexBuffer.Num() / 3 : 0;
+}
+
+bool ABTBWorldStage::IsDistanceTerrainCollisionDisabled() const
+{
+    return DistanceMesh->GetCollisionEnabled() == ECollisionEnabled::NoCollision;
 }
 
 bool ABTBWorldStage::HasColumnActor(const FIntVector& Coordinate) const

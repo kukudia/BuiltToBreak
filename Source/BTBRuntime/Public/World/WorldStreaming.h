@@ -68,6 +68,8 @@ public:
     uint8 GetCell(FIntVector WorldCell) const;
     // Resolves the owning column once for a vertical scan, including retained unloaded terrain.
     int32 FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial) const;
+    // Unedited terrain for the distant visual mesh. This query neither generates nor loads a column.
+    float SampleBaseHeightCm(int32 WorldX, int32 WorldY) const;
 
     TArray<FIntVector> GetLoadedColumns() const;
     int32 GetLoadedColumnCount() const { return LoadedCount; }

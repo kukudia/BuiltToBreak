@@ -224,6 +224,11 @@ int32 FWorldSession::FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial)
     return INDEX_NONE;
 }
 
+float FWorldSession::SampleBaseHeightCm(int32 WorldX, int32 WorldY) const
+{
+    return (Noise.SurfaceHeight(WorldX, WorldY, Settings.WorldHeight) + 1) * Settings.CellSizeCm;
+}
+
 TArray<FIntVector> FWorldSession::GetLoadedColumns() const
 {    TArray<FIntVector> Result;
     Result.Reserve(LoadedCount);

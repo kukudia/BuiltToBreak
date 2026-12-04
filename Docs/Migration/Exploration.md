@@ -24,6 +24,7 @@ Source/
 │   └── Private/World/
 │       ├── BTBWorldStage.cpp
 │       ├── BTBWorldColumnActor.cpp
+│       ├── Terrain/DistanceTerrain.cpp
 │       └── Editor/
 │           ├── BTBBakeExplorationCommandlet.cpp
 │           └── ExplorationOutpost.cpp
@@ -41,6 +42,7 @@ flowchart TD
     Init --> Ring["InitializeWorld · 先生成全部开局体素列，再创建网格与碰撞"]
     Ring --> Surface["BuildMesh · 通过 FWorldSession::FindSurface 读取表面和边界"]
     Surface --> Merge["合并同高同材质顶面与同范围侧壁 · 提交 Chaos 碰撞"]
+    Ring --> Distant["FDistanceTerrain::Refresh · 生成远景，跳过已加载的碰撞列"]
     Ring --> Player["SpawnPlayer · 激活输入、镜头和流送保护"]
     Player --> Exit["EnterSiege · 销毁载具与 Stage，卸载探索关卡"]
     Exit -.-> Siege["Tick · 卸载完成后开始流送 Meridian"]
@@ -52,7 +54,9 @@ flowchart TD
 
 ## Unity 对照
 
-参考 Unity `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `Assets/Scenes/Exploration.unity`、`Assets/World/WorldGeneration.asset` 和相机代码。当前 UE 保留原有固定种子 14721、8×8×24 格/列、加载半径 3；Unity 实配为随机种子、16×16×32 格/列、加载半径 6，远景距离 600 m。当前中继站与维护平台是 UE 新布置，Unity 的玩家建筑流送、据点生命周期及远景网格仍待移植。
+参考 Unity `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `Assets/Scenes/Exploration.unity`、`Assets/World/WorldGeneration.asset` 和相机代码。当前 UE 保留原有固定种子 14721、8×8×24 格/列、加载半径 3。Unity 实配为随机种子、16×16×32 格/列、加载半径 6，远景距离 600 m。中继站与维护平台是 UE 新布置。Unity 的玩家建筑流送和据点生命周期仍待移植。
+
+UE 远景默认请求 600 m，受有限世界边界和单侧 40 列的网格预算约束。网格每列采样一个顶点，摄影中心按四列的网格迁移。载入和卸载时更新三角形索引，跳过实际承载碰撞的列。远景没有碰撞，不读写玩家存档，也不生成体素列。远处显示未编辑的地形，回到实体列后恢复本轮真实改动。近远之间保留粗细分界。
 
 同一 UE 初始 7×7 区域，旧路径每列创建一次网格，并为 84 个内部邻接边各刷新一次先载入的邻列。新路径先生成全部数据，每列只构建一次。133→49 是开局网格构建次数的变化，Unity 对照帧时需要同负载实测。
 
@@ -61,4 +65,5 @@ flowchart TD
 - UE 5.9 CL 60738873 的当前工作区完成 Editor 构建和 58 项自动化。WorldEntry 从实际菜单按钮进入探索，检查场景及材质，切换到 Meridian 后确认探索背景卸载，返回探索时重新载入。另覆盖直接打开探索地图 PIE。
 - `run-p3-world.ps1 -Render` 在 DX12 1280×720 实际输出开局和编辑区截图，验证 49 列开局碰撞、跨区卸载、体素挖掘及重载回访。该轮开局环生成与网格创建耗时 20.19 ms。两张截图与引擎日志保存在本机 `Saved`。
 - 合并面后，同一开局网格从逐格 11,244 三角形减为 4,110，减少 63.4%。一次相同 DX12 脚本记录开局环 11.68 ms。该计时只包含开局地形生成与网格提交。增强后的脚本在挖掘前后实测跨列两侧的碰撞高度，并在卸载重载后检查碰撞和体素数据。
+- 远景版复测通过，回到编辑区时记录 49 个实体地形列和 8,092 个远景三角形。DX12 首屏可见地平线起伏，原始流送与碰撞记录见 [world-smoke.json](Results/2026-12-04-exploration/world-smoke.json)。
 - `run-p3-mode.ps1` 在 NullRHI 验证探索、攻城往返及旧载具和 Stage 清理。实际鼠标操作手感与打包运行未在本轮覆盖。

@@ -1307,6 +1307,7 @@ void ABTBWorldGameMode::FinishSmoke(bool bPassed, const FString& Error)
         Report->SetNumberField(TEXT("loadedColumns"), Stage->GetLoadedColumnCount());
         Report->SetNumberField(TEXT("generatedColumns"), Stage->GetGeneratedColumnCount());
         Report->SetNumberField(TEXT("columnActors"), Stage->GetColumnActorCount());
+        Report->SetNumberField(TEXT("distanceTerrainTriangles"), Stage->GetDistanceTerrainTriangles());
         Report->SetNumberField(TEXT("generatedAtStart"), GeneratedAtStart);
         Report->SetNumberField(TEXT("generatedAtMove"), GeneratedAtMove);
         Report->SetNumberField(TEXT("generatedBeforeReturn"), GeneratedBeforeReturn);

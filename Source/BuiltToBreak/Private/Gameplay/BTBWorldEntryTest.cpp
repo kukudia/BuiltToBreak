@@ -121,6 +121,9 @@ bool FCheckBTBExplorationEntry::Update()
         Test->TestFalse(TEXT("Exploration has no active siege stage"), IsValid(Mode->GetSiegeStage()));
         Test->TestTrue(TEXT("Exploration loaded its authored scene and material"),
             HasExplorationBackdrop(*World) && Mode->GetStage() && Mode->GetStage()->TerrainMaterial != nullptr);
+        Test->TestTrue(TEXT("The outpost has a visual-only distant terrain mesh"),
+            Mode->GetStage() && Mode->GetStage()->GetDistanceTerrainTriangles() > 0 &&
+            Mode->GetStage()->IsDistanceTerrainCollisionDisabled());
         if (!bAfterSiege)
         {
             FString Error;

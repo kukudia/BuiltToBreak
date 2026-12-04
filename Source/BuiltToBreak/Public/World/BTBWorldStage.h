@@ -4,12 +4,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Sim/FleetAbstraction.h"
+#include "World/Terrain/DistanceTerrain.h"
 #include "World/WorldStreaming.h"
 #include "BTBWorldStage.generated.h"
 
 class ABTBVehicle;
 class ABTBWorldColumnActor;
 class UMaterialInterface;
+class UProceduralMeshComponent;
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBWorldStage : public AActor
@@ -33,6 +35,8 @@ public:
 
     int32 GetLoadedColumnCount() const;
     int32 GetGeneratedColumnCount() const;
+    int32 GetDistanceTerrainTriangles() const;
+    bool IsDistanceTerrainCollisionDisabled() const;
     int32 GetColumnActorCount() const { return ColumnActors.Num(); }
     bool HasColumnActor(const FIntVector& Coordinate) const;
     int32 GetStreamingLoadSerial() const;
@@ -81,6 +85,9 @@ public:
     UPROPERTY(EditAnywhere, Category = "World|Presentation")
     TObjectPtr<UMaterialInterface> TerrainMaterial;
 
+    UPROPERTY(EditAnywhere, Category = "World|Presentation", meta = (ClampMin = "0", Units = "cm"))
+    float DistanceTerrainViewCm = 60000.0f;
+
 private:
     void SpawnColumnActor(const FIntVector& Coordinate);
     void RefreshColumnSeams(const FIntVector& Coordinate);
@@ -97,6 +104,10 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<ABTBVehicle>> FarPatrol;
 
+    UPROPERTY(VisibleAnywhere, Category = "World|Presentation")
+    TObjectPtr<UProceduralMeshComponent> DistanceMesh;
+
+    BTB::World::FDistanceTerrain DistanceTerrain;
     TUniquePtr<BTB::Sim::FFleetAbstraction> FarFleet;
     bool bFarPatrolAbstracted = false;
     float FarPatrolAccumulator = 0.0f;
