@@ -14,6 +14,29 @@ bool IsWithinRangeOf(const FVector& PointCm, const FVector& CameraCm, float Rang
     return FVector::DistSquared(PointCm, CameraCm) <= static_cast<double>(RangeCm) * RangeCm;
 }
 
+// Keep the smallest grid rotation from the current pose for a restricted prefab.
+FQuat OrientTowardSurface(const Design::FDesignPartDefinition& Part, const FQuat& Base, const FVector& Normal)
+{
+    if (!Part.Connection.IsSet() || !Part.Connection->bAutoOrient)
+    {
+        return Base;
+    }
+    FQuat Best = Base;
+    double SmallestAngle = TNumericLimits<double>::Max();
+    for (const auto& Connector : Part.Connection->Connectors)
+    {
+        const FQuat Candidate = FBuildGeometry::SnapRotationToGrid(
+            FQuat::FindBetweenNormals(Base.RotateVector(Connector.Normal), -Normal) * Base);
+        const double Angle = Base.AngularDistance(Candidate);
+        if (Angle < SmallestAngle)
+        {
+            SmallestAngle = Angle;
+            Best = Candidate;
+        }
+    }
+    return Best;
+}
+
 FString MakeDefaultName(EBuildTargetKind Kind)
 {
     switch (Kind)
@@ -620,14 +643,66 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
     const float Range = GetBuildRangeCm();
     if (PickBlock(RayOrigin, Direction, Range, HitBlockId, HitPoint, HitNormal))
     {
-        // Put the preview's touched face on the connector plane, then snap the whole footprint. This is the
-        // BuildPreview fallback used for parts whose connector table does not cover the hit face.
+        const FPlacedBlock* HitBlock = Session->FindBlock(HitBlockId);
+        const auto* HitDefinition = HitBlock ? FindPart(HitBlock->PartTypeId) : nullptr;
+        const bool bAuthored = HitDefinition && HitDefinition->Connection.IsSet();
+        if (bAuthored)
+        {
+            double Nearest = TNumericLimits<double>::Max();
+            FVector Anchor = HitPoint;
+            for (const auto& Connector : HitDefinition->Connection->Connectors)
+            {
+                const FVector Position = HitBlock->CenterCm + HitBlock->Rotation.RotateVector(Connector.PositionCm);
+                const FVector Normal = HitBlock->Rotation.RotateVector(Connector.Normal);
+                const double DistanceSquared = FVector::DistSquared(Position, HitPoint);
+                if (DistanceSquared >= Nearest || !IsWithinRangeOf(Position, CameraLocationCm, Range))
+                {
+                    continue;
+                }
+                const FVector Outside = Position + Normal;
+                if (Session->GetBlocks().ContainsByPredicate([&](const FPlacedBlock& Other)
+                    {
+                        return Other.Id != HitBlockId && Session->GetGeometry().GetBounds(
+                            Other.CenterCm, Other.Rotation, Other.Dimensions).IsInside(Outside);
+                    }))
+                {
+                    continue;
+                }
+                Nearest = DistanceSquared;
+                Anchor = Position;
+                HitNormal = Normal;
+            }
+            if (Nearest == TNumericLimits<double>::Max())
+            {
+                OutPreview.Reason = TEXT("No exposed connector within range.");
+                return false;
+            }
+            HitPoint = Anchor;
+        }
+        if (bAutoOrient)
+        {
+            OutPreview.Rotation = OrientTowardSurface(*Definition, OutPreview.Rotation, HitNormal);
+        }
+        // Fall back to the part extent if it has no opposing connector in this orientation.
         const FBox LocalBounds = Session->GetGeometry().GetBounds(FVector::ZeroVector, OutPreview.Rotation,
             OutPreview.Dimensions);
         const FVector Half = LocalBounds.GetExtent();
         const double HalfAlongNormal = FMath::Abs(HitNormal.X) * Half.X + FMath::Abs(HitNormal.Y) * Half.Y +
             FMath::Abs(HitNormal.Z) * Half.Z;
-        const FVector RawCenter = HitPoint + HitNormal * (HalfAlongNormal + 0.1);
+        FVector RawCenter = HitPoint + HitNormal * (HalfAlongNormal + 0.1);
+        if (bAuthored && Definition->Connection.IsSet())
+        {
+            double BestMatch = 0.95;
+            for (const auto& Connector : Definition->Connection->Connectors)
+            {
+                const double Match = OutPreview.Rotation.RotateVector(Connector.Normal) | -HitNormal;
+                if (Match > BestMatch)
+                {
+                    BestMatch = Match;
+                    RawCenter = HitPoint - OutPreview.Rotation.RotateVector(Connector.PositionCm);
+                }
+            }
+        }
         OutPreview.CenterCm = Session->GetGeometry().SnapCenterByMinCorner(RawCenter, OutPreview.Rotation,
             OutPreview.Dimensions);
         OutPreview.HitBlockId = HitBlockId;
@@ -651,6 +726,10 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
             return false;
         }
         const FVector Point = RayOrigin + Direction * Distance;
+        if (bAutoOrient)
+        {
+            OutPreview.Rotation = OrientTowardSurface(*Definition, OutPreview.Rotation, FVector::UpVector);
+        }
         const FBox LocalBounds = Session->GetGeometry().GetBounds(FVector::ZeroVector, OutPreview.Rotation,
             OutPreview.Dimensions);
         const FVector Half = LocalBounds.GetExtent();
@@ -721,6 +800,46 @@ bool FBuildWorkshop::DeleteSelected(FString& OutError)
     Status = FString::Printf(TEXT("Deleted block %d (%d left)"), BlockId, Session->GetBlockCount());
     Broadcast(EBuildAction::Deleted, BlockId);
     return true;
+}
+
+bool FBuildWorkshop::PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRotate, bool bDuplicate,
+    FBuildPreviewResult& Out) const
+{
+    Out = FBuildPreviewResult();
+    const auto* Block = GetSelectedBlock();
+    if (!Block)
+    {
+        return false;
+    }
+    const auto& Geometry = Session->GetGeometry();
+    FPlacedBlock Candidate = *Block;
+    if (bRotate)
+    {
+        Candidate.Rotation = FBuildGeometry::SnapRotationToGrid(FQuat(Axis, Steps * HALF_PI) * Block->Rotation);
+        Candidate.CenterCm = Geometry.CalculateRotationPosition(Block->CenterCm, Block->Rotation,
+            Candidate.Rotation, Block->Dimensions);
+    }
+    else
+    {
+        Candidate.CenterCm = Geometry.SnapCenterByMinCorner(Block->CenterCm + Axis * GridSizeCm * Steps,
+            Block->Rotation, Block->Dimensions);
+    }
+    Out.bHit = Steps != 0;
+    Out.CenterCm = Candidate.CenterCm;
+    Out.Rotation = Candidate.Rotation;
+    Out.Dimensions = Candidate.Dimensions;
+    if (!Out.bHit)
+    {
+        return true;
+    }
+    if (!IsWithinRangeOf(Out.CenterCm, CameraLocationCm, GetBuildRangeCm()))
+    {
+        Out.Reason = TEXT("That edit leaves the build range.");
+        return false;
+    }
+    Out.bValid = bDuplicate ? Session->ValidatePlacement(Block->PartTypeId, Candidate.CenterCm,
+        Candidate.Rotation, Out.Reason) : Session->ValidatePose(Candidate, Block->Id, Out.Reason);
+    return Out.bValid;
 }
 
 bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bDuplicate, FString& OutError)

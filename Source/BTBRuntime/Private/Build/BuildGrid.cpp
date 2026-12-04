@@ -187,6 +187,17 @@ bool FBuildSession::ValidatePlacement(const FString& PartTypeId, const FVector& 
     return BuildCandidate(PartTypeId, RequestedCenterCm, RequestedRotation, Candidate, OutReason);
 }
 
+bool FBuildSession::ValidatePose(const FPlacedBlock& Candidate, int32 IgnoreBlockId, FString& OutReason) const
+{
+    if (IsBlocked(Candidate, IgnoreBlockId))
+    {
+        OutReason = TEXT("The edit overlaps another block.");
+        return false;
+    }
+    OutReason.Reset();
+    return true;
+}
+
 bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCenterCm,
     const FQuat& RequestedRotation, FString& OutReason)
 {

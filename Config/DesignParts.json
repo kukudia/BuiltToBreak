@@ -103,6 +103,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, -30],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
@@ -120,6 +121,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, 50],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [-50, -50, 100], "normal": [0, 0, 1]},
           {"positionCm": [50, -50, 100], "normal": [0, 0, 1]},
@@ -140,6 +142,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, 0],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [-50, -50, -100], "normal": [0, 0, -1]},
           {"positionCm": [50, -50, -100], "normal": [0, 0, -1]},
@@ -159,6 +162,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, -25],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
@@ -175,6 +179,7 @@
       "role": "turret",
       "connection": {
         "probeCenterCm": [0, 0, -20],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
@@ -191,6 +196,7 @@
       "role": "turret",
       "connection": {
         "probeCenterCm": [0, 0, -20],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
@@ -227,6 +233,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, 0],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]},
           {"positionCm": [-50, 0, 0], "normal": [-1, 0, 0]},
@@ -266,6 +273,7 @@
       "role": "turret",
       "connection": {
         "probeCenterCm": [0, 0, -20],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
@@ -282,6 +290,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, 0],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]
@@ -299,6 +308,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, 0],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [-50, -50, -100], "normal": [0, 0, -1]},
           {"positionCm": [50, -50, -100], "normal": [0, 0, -1]},
@@ -358,6 +368,7 @@
       "role": "block",
       "connection": {
         "probeCenterCm": [0, 0, 0],
+        "autoOrient": true,
         "connectors": [
           {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
         ]

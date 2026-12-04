@@ -6,6 +6,8 @@
 #include "Build/BTBBuildStage.h"
 #include "Build/BuildWorkshop.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/ConfigCacheIni.h"
+
 #include "HAL/PlatformMisc.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -34,6 +36,12 @@ void ABTBBuildPlayerController::BeginPlay()
         }
     }
     EnsureWidget();
+    if (ABTBBuildGameMode* Mode = GetBuildMode(); Mode && Mode->GetWorkshop())
+    {
+        bool bEnabled = false;
+        GConfig->GetBool(TEXT("BTB.Workshop"), TEXT("AutoOrient"), bEnabled, GGameUserSettingsIni);
+        Mode->GetWorkshop()->SetAutoOrientEnabled(bEnabled);
+    }
     if (IsValid(GetPawn()))
     {
         const FRotator Current = GetControlRotation();
@@ -85,6 +93,8 @@ void ABTBBuildPlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABTBBuildPlayerController::PlaceOrSelect);
+    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &ABTBBuildPlayerController::ReleaseAxisDrag);
+    InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ABTBBuildPlayerController::ToggleAutoOrient);
     InputComponent->BindKey(EKeys::Delete, IE_Pressed, this, &ABTBBuildPlayerController::DeleteBlock);
     InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBBuildPlayerController::UndoKey);
     InputComponent->BindKey(EKeys::Y, IE_Pressed, this, &ABTBBuildPlayerController::RedoKey);
@@ -144,6 +154,18 @@ void ABTBBuildPlayerController::PlayerTick(float DeltaSeconds)
         }
         UpdateNavigation(DeltaSeconds);
         Mode->GetWorkshop()->SetCameraLocation(ControlledPawn->GetActorLocation());
+    }
+    if (AxisDrag.IsSet())
+    {
+        if (!IsEditingWorld() || !IsInputKeyDown(EKeys::LeftMouseButton))
+        {
+            CancelAxisDrag();
+        }
+        else
+        {
+            UpdateAxisDrag();
+            return;
+        }
     }
     if (IsEditingWorld())
     {
@@ -327,9 +349,9 @@ void ABTBBuildPlayerController::UpdateGhostPreview()
         if (Workshop->GetSelectedBlock())
         {
             BuildWidget->SetHint(Workshop->GetTool() == BTB::Build::EBuildTool::Move
-                ? TEXT("MOVE: W/A/S/D + Q/E   SHIFT duplicates   DEL removes")
+                ? TEXT("MOVE: drag an arrow   SHIFT duplicates   DEL removes")
                 : Workshop->GetTool() == BTB::Build::EBuildTool::Rotate
-                    ? TEXT("ROTATE: W/A/S/D + Q/E quarter turns   DEL removes")
+                    ? TEXT("ROTATE: drag a ring for quarter turns   DEL removes")
                     : TEXT("SELECT: LMB picks a block   choose a part to build   F3 debug draw"));
         }
         else
@@ -366,7 +388,9 @@ void ABTBBuildPlayerController::UpdateGhostPreview()
         }
         else
         {
-            BuildWidget->SetHint(TEXT("BUILD: LMB places   R rotates   F3 debug"));
+            BuildWidget->SetHint(Workshop->IsAutoOrientEnabled()
+                ? TEXT("BUILD: LMB places   R rotates   T auto-orient [ON]")
+                : TEXT("BUILD: LMB places   R rotates   T auto-orient [OFF]"));
         }
     }
 }
@@ -407,6 +431,10 @@ void ABTBBuildPlayerController::PlaceOrSelect()
         return;
     }
 
+    if (BeginAxisDrag(Origin, Direction))
+    {
+        return;
+    }
     int32 BlockId = INDEX_NONE;
     FVector Point = FVector::ZeroVector;
     FVector Normal = FVector::ZeroVector;
@@ -499,6 +527,11 @@ void ABTBBuildPlayerController::ToggleDebugKey()
 
 void ABTBBuildPlayerController::ExitWorkshop()
 {
+    if (AxisDrag.IsSet())
+    {
+        CancelAxisDrag();
+        return;
+    }
     if (ABTBBuildGameMode* Mode = GetBuildMode())
     {
         if (BuildWidget && !bNavigating)
@@ -519,6 +552,7 @@ void ABTBBuildPlayerController::UseHotbar(int32 Index)
 
 void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 Index)
 {
+    CancelAxisDrag();
     ABTBBuildGameMode* Mode = GetBuildMode();
     ABTBBuildStage* Stage = GetStage();
     if (!Mode || !Mode->GetWorkshop() || !Stage)

@@ -57,6 +57,7 @@ private:
     void HandleWorkshopAction(BTB::Build::EBuildAction Action, int32 BlockId);
     void EnsureMaterials();
     void ApplyTargetPalette();
+    void DrawAxisHandles();
     void DrawDebugScene();
     void TickEffects(float DeltaSeconds);
     void AddPulse(const FVector& CenterCm, const FVector& ExtentCm, const FLinearColor& Color, float Duration,

@@ -6,6 +6,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Build/BTBBuildAxisHandles.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -395,11 +396,42 @@ void ABTBBuildStage::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     TickEffects(DeltaSeconds);
-    if (!bDrawDebug || !Workshop)
+    if (Workshop)
+    {
+        DrawAxisHandles();
+        if (bDrawDebug)
+        {
+            DrawDebugScene();
+        }
+    }
+}
+
+void ABTBBuildStage::DrawAxisHandles()
+{
+    using namespace BTB::Build;
+    const auto* Block = Workshop->GetSelectedBlock();
+    const auto Tool = Workshop->GetTool();
+    if (!Block || (Tool != EBuildTool::Move && Tool != EBuildTool::Rotate))
     {
         return;
     }
-    DrawDebugScene();
+    const FVector Extent = Workshop->GetSession().GetGeometry().GetBounds(
+        Block->CenterCm, Block->Rotation, Block->Dimensions).GetExtent();
+    const FColor Colors[] = {FColor(230, 70, 60), FColor(70, 220, 90), FColor(70, 140, 240)};
+    for (int32 Index = 0; Index < 3; ++Index)
+    {
+        if (Tool == EBuildTool::Move)
+        {
+            DrawDebugDirectionalArrow(GetWorld(), AxisHandles::Point(*Block, Extent, false, Index, 0),
+                AxisHandles::Point(*Block, Extent, false, Index, 1), 24.0f, Colors[Index], false, -1.0f, 1, 3.0f);
+            continue;
+        }
+        for (int32 Step = 0; Step < AxisHandles::Segments; ++Step)
+        {
+            DrawDebugLine(GetWorld(), AxisHandles::Point(*Block, Extent, true, Index, Step),
+                AxisHandles::Point(*Block, Extent, true, Index, Step + 1), Colors[Index], false, -1.0f, 1, 2.0f);
+        }
+    }
 }
 
 void ABTBBuildStage::DrawDebugScene()
@@ -474,22 +506,7 @@ void ABTBBuildStage::DrawDebugScene()
             FIntVector(Selected->Dimensions.X, Selected->Dimensions.Y, Selected->Dimensions.Z));
         DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent() * 1.06f, Selected->Rotation,
             FColor(255, 220, 90), false, -1.0f, 0, 3.0f);
-        const BTB::Build::EBuildTool Tool = Workshop->GetTool();
-        if (Tool == BTB::Build::EBuildTool::Move || Tool == BTB::Build::EBuildTool::Rotate)
-        {
-            const double AxisLength = FMath::Max(150.0, Bounds.GetExtent().GetMax() * 1.8);
-            DrawDebugDirectionalArrow(World, Selected->CenterCm, Selected->CenterCm + FVector(AxisLength, 0, 0),
-                AxisLength * 0.18f, FColor(230, 70, 60), false, -1.0f, 0, 2.0f);
-            DrawDebugDirectionalArrow(World, Selected->CenterCm, Selected->CenterCm + FVector(0, AxisLength, 0),
-                AxisLength * 0.18f, FColor(70, 220, 90), false, -1.0f, 0, 2.0f);
-            DrawDebugDirectionalArrow(World, Selected->CenterCm, Selected->CenterCm + FVector(0, 0, AxisLength),
-                AxisLength * 0.18f, FColor(70, 140, 240), false, -1.0f, 0, 2.0f);
-            if (Tool == BTB::Build::EBuildTool::Rotate)
-            {
-                DrawDebugCircle(World, Selected->CenterCm, AxisLength * 0.9f, 32, FColor(80, 210, 255), false,
-                    -1.0f, 0, 1.5f, FVector::ForwardVector, FVector::RightVector, false);
-            }
-        }
+
     }
 
     // Ghost validity box; the solid ghost mesh covers the same cell when the material is available.

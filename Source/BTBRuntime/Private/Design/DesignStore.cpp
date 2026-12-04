@@ -89,6 +89,11 @@ bool ReadConnection(const FJsonObject& Row, TOptional<FDesignConnectionDefinitio
         Connector.Normal.Normalize();
         Definition.Connectors.Add(Connector);
     }
+    if ((*Object)->HasField(TEXT("autoOrient")) &&
+        !(*Object)->TryGetBoolField(TEXT("autoOrient"), Definition.bAutoOrient))
+    {
+        return false;
+    }
     Out.Emplace(MoveTemp(Definition));
     return true;
 }

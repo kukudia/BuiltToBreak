@@ -41,6 +41,7 @@ struct FDesignConnectionDefinition
 {
     FVector ProbeCenterCm = FVector::ZeroVector;
     TArray<FDesignConnector> Connectors;
+    bool bAutoOrient = false;
 };
 
 // Durability's collision tuning. Energy is joules with meters per second; thresholds are authored in centimeters.

@@ -95,6 +95,8 @@ for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
   if (connectors.length === 0) throw new Error(`No enabled connectors in ${part.resourcePath}`);
   part.connection = {
     probeCenterCm: axes(add(vector(collider.body, 'm_Center'), colliderOffset), 100),
+    ...(field(block.body, 'canRotate') === '1' &&
+      /^    canConnect: 0\r?$/m.test(block.body) ? { autoOrient: true } : {}),
     connectors,
   };
 

@@ -90,6 +90,8 @@ public:
     bool SetPendingPart(const FString& PartTypeId, FString& OutError);
     const FQuat& GetPendingRotation() const { return PendingRotation; }
     void RotatePending(int32 QuarterTurns);
+    bool IsAutoOrientEnabled() const { return bAutoOrient; }
+    void SetAutoOrientEnabled(bool bEnabled) { bAutoOrient = bEnabled; }
 
     const Design::FDesignPartDefinition* FindPart(const FString& PartTypeId) const;
     // Catalog order used by the palette. Display names strip the Unity resource path.
@@ -124,6 +126,8 @@ public:
     bool PreviewAt(const FVector& RayOrigin, const FVector& RayDirection, FBuildPreviewResult& OutPreview) const;
     bool PlacePreview(const FVector& RayOrigin, const FVector& RayDirection, FString& OutError);
 
+    bool PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRotate, bool bDuplicate,
+        FBuildPreviewResult& Out) const;
     bool DeleteSelected(FString& OutError);
     // Duplicates instead of moving when bDuplicate is set (Unity Shift+move).
     bool MoveSelected(const FVector& WorldAxis, int32 Steps, bool bDuplicate, FString& OutError);
@@ -152,6 +156,7 @@ private:
     void Broadcast(EBuildAction Action, int32 BlockId);
     void ResetEmptySession(const FBuildTargetContext& Context);
 
+    bool bAutoOrient = false;
     FString CatalogPath;
     Design::FDesignCatalog Catalog;
     FBuildLibrary Library;

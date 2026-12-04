@@ -65,6 +65,7 @@ public:
     // Same checks as Place without mutating the construct or history. Ghost previews use this.
     bool ValidatePlacement(const FString& PartTypeId, const FVector& RequestedCenterCm,
         const FQuat& RequestedRotation, FString& OutReason) const;
+    bool ValidatePose(const FPlacedBlock& Candidate, int32 IgnoreBlockId, FString& OutReason) const;
     bool Delete(int32 BlockId, FString& OutReason);
     bool Rotate(int32 BlockId, const FQuat& RequestedRotation, FString& OutReason);
     bool Move(int32 BlockId, const FVector& DeltaCm, FString& OutReason);

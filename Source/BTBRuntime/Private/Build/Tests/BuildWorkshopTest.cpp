@@ -5,6 +5,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
+#include "Design/DesignTopology.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -50,6 +51,75 @@ bool LoadCatalog(FDesignCatalog& OutCatalog, FAutomationTestBase& Test)
     }
     return true;
 }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBuildConnectorEditTest, "BTB.Build.ConnectorEdit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBBuildConnectorEditTest::RunTest(const FString& Parameters)
+{
+    const FString Root = MakeTestRoot(TEXT("ConnectorEdit"));
+    FBuildWorkshop Workshop;
+    FString Error;
+    if (!TestTrue(TEXT("Open an isolated workshop"), Workshop.Initialize(CatalogPath(), Root, Error) &&
+        Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign, TEXT("Connector Edit"), Error)))
+    {
+        CleanupRoot(Root);
+        return false;
+    }
+
+    const auto* Small = FindPartByPrefab(Workshop.GetCatalog(), TEXT("/1x1x1.prefab"));
+    const auto* Turret = FindPartByPrefab(Workshop.GetCatalog(), TEXT("/Turret.prefab"));
+    const FVector Origin(550, 50, 50);
+    const FVector Direction = -FVector::ForwardVector;
+    Workshop.SetCameraLocation(Origin);
+    FBuildPreviewResult Preview;
+    if (!TestTrue(TEXT("Place the base and select a restricted part"), Small && Turret &&
+        Workshop.SetPendingPart(Small->Id, Error) &&
+        Workshop.PlacePreview(FVector(50, 50, 500), -FVector::UpVector, Error) &&
+        Workshop.SetPendingPart(Turret->Id, Error)))
+    {
+        CleanupRoot(Root);
+        return false;
+    }
+
+    TestTrue(TEXT("With auto orient off, the hover keeps the authored rotation"),
+        Workshop.PreviewAt(Origin, Direction, Preview) && Preview.Rotation.Equals(FQuat::Identity));
+    Workshop.SetAutoOrientEnabled(true);
+    TestTrue(TEXT("The restricted mounting face turns toward the side connector"),
+        Workshop.PreviewAt(Origin, Direction, Preview) &&
+        Preview.Rotation.RotateVector(-FVector::UpVector).Equals(Direction, 0.001) &&
+        Preview.CenterCm.Equals(FVector(150, 50, 50), 0.001));
+
+    if (!TestTrue(TEXT("Commit the same placement shown by the ghost"), Workshop.PlacePreview(Origin, Direction, Error)))
+    {
+        CleanupRoot(Root);
+        return false;
+    }
+
+    const auto Placed = Workshop.GetSession().GetBlocks().Last();
+    Workshop.SetTool(EBuildTool::Move);
+    Workshop.SelectBlock(Placed.Id);
+    const int32 UndoCount = Workshop.GetSession().GetUndoCount();
+    TestFalse(TEXT("A drag into the base is blocked"),
+        Workshop.PreviewAxisEdit(FVector::ForwardVector, -1, false, false, Preview));
+    TestTrue(TEXT("A drag away can preview without changing the selected block or undo stack"),
+        Workshop.PreviewAxisEdit(FVector::ForwardVector, 2, false, false, Preview) &&
+        Preview.CenterCm.Equals(FVector(350, 50, 50), 0.001) &&
+        Workshop.GetSelectedBlock()->CenterCm.Equals(Placed.CenterCm) &&
+        Workshop.GetSession().GetUndoCount() == UndoCount);
+    TestTrue(TEXT("One release commits one edit"), Workshop.MoveSelected(FVector::ForwardVector, 2, false, Error) &&
+        Workshop.GetSession().GetUndoCount() == UndoCount + 1);
+    TestTrue(TEXT("Undo autosaves the mounted pose again"), Workshop.Undo(Error));
+
+    FDesignDocument Design;
+    FBlockGraph Graph;
+    TestTrue(TEXT("The saved mount reloads into the assembly graph with one edge"),
+        FDesignStore::Load(Workshop.GetCurrentPath(), Workshop.GetCatalog(), Design, Error) &&
+        Design.Parts.Num() == 2 && Design.Parts[1].Id == Placed.DesignPartId &&
+        FBlockGraph::Build(Design, Workshop.GetCatalog(), Graph, Error) && Graph.GetEdgeCount() == 1);
+    CleanupRoot(Root);
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBuildLibraryTest, "BTB.Build.Library",

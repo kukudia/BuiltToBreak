@@ -26,3 +26,13 @@ Unity 的 `BlueprintBlockFactory` 读取部件的 `cargo` 后调用 `CargoHold.R
 在 `D:/git_projects/UE/BuiltToBreak` 使用 UE 5.9 CL 60738873 执行 `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'`。Editor 构建成功，58/58 项自动化通过。NullRHI PIE 中的 `BTB.Editor.WorldEntry` 验证了两次部署各恢复 17 枚金币、按原 ID 重读、损坏文件保持原样与修复后重试。日志位于 `Saved/Logs/CI-e8f3813c-d19e-4c24-b85c-2a849c75c112.log`。
 
 `node Tools/Migration/verify-finch.mjs D:/git_projects/Unity/HY-Sandbox` 通过 95 条源记录与 15 个部件类型对照。Unity 侧货舱依据来自固定提交的装配源码与 Prefab 实配，本轮未启动 Unity Play Mode。UE 端未重测打包、画面、键鼠手感或性能。
+
+## 工坊连接器和轴拖拽
+
+基线的 `BuildPreview.Poll` 选悬停部件最近可用的连接点；`BuildPlacementGeometry.GetSurfaceRotation` 在开启设置时仅旋转存在受限连接面的可旋转部件；`BuildManipulation` 在松开左键时保存并记录撤销。Unity `Assets/Scenes/Build.unity` 的网格为 1 m，飞船建造范围为 15 m，源设置默认关闭自动朝向。UE 从基线 Prefab 导出 `autoOrient` 标志，沿用装配的连接点数据；连接点占用用 UE 工坊格位判定。
+
+从主菜单进入 Build Workshop。放一块 1×1×1，选 Turret，瞄准侧面，比较开关 `T` 前后的预览。放置后切 Move，选中部件向外拖一格并松手；按 Ctrl+Z，重新打开同一构型验证部件回到原连接位置。切 Rotate 验证环拖拽、松手和 Esc 取消；拖进占用格时最多提交最后一个有效候选。UE 拖拽期间显示 Ghost，Unity 直接移动部件。UE 的 Shift+拖动在松手时复制一次，Unity 可以在拖动中连续复制。
+
+在当前 checkout 使用 UE 5.9 CL 60738873 运行 `Tools/CI/verify.ps1`，Editor 构建和 59 项自动化全部通过。新增 `BTB.Build.ConnectorEdit` 验证关闭/开启朝向、拖动候选与碰撞拒绝、一次撤销、按原 ID 重读以及装配图的一条连接边；原有 `BTB.Editor.WorkshopEntry` 覆盖主菜单和直接打开工坊的 PIE 入口。原始日志为 `Saved/Logs/CI-b6af7677-73b1-44f0-9309-db136f058b22.log`。目录导出 `--check` 与 Finch 源数据校验通过。
+
+仍需核对构型库预览、同一编辑样本从菜单出击后的飞行表现，以及两端鼠标手感和画面。本轮未重新打包。
