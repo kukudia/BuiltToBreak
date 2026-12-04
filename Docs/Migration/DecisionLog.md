@@ -506,4 +506,4 @@ L1 脚本改为每次运行使用独立输出目录，并在汇总中记录 chec
 
 追加 trace 复现 `Saved/BTBBench/L1-trace-142204/` 显示慢帧期间 `ConditionalCollectGarbage`/`FRealtimeGC_PerformReachabilityAnalysis` 约 19 ms，RenderThread/GPU 同步等待；驾驶与炮塔阶段峰值均低于 2 ms。尝试 `-DisablePlugin=PythonScriptPlugin` 仍会挂载该 Editor 插件，单轮 max 36.288 ms、tail 0.00693，仍未通过且不能作为修复证据。
 
-复测把 `gc.PauseGCTimeLimitSeconds=0` 固定进 L1 夹具，避免基准在 30 秒后自动恢复 GC。独立单轮通过（P95 12.514 ms、P99 14.320 ms、max 29.371 ms、tail 0.00084、显存 560.5 MB），三轮复测为 1/3 通过；另两轮 max 36.679/34.491 ms，P95/P99、tail、显存均通过。因此 GC 噪声已被证实并修正，但当前 Editor 仍有偶发最大帧越过 33 ms，L1 继续保持失败。
+复测先确认普通命令行参数未覆盖设备配置优先级，随后改用 `-ForceDPCVars=gc.PauseGCTimeLimitSeconds=0`，并把生效值与结束时暂停状态写入报告。三轮正式复测全部通过：P95 10.628–12.715 ms、P99 13.990–14.156 ms、max 16.913–17.563 ms、tail 0.00023–0.00039、显存 559.4–561.5 MB，开火/命中有效。证据：`Saved/BTBBench/L1-effective-gc/`；GC 采样状态为 limit 0 且 paused。L1 通过结论仅适用于该固定 Editor 夹具和当前机器/RHI。

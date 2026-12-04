@@ -39,9 +39,8 @@ for ($run = 1; $run -le $Runs; $run++) {
         '-game', '-dx12', '-RenderOffscreen', '-windowed', '-ResX=1280', '-ResY=720', '-unattended', '-nosplash', '-nosound',
         ('-BTBShips={0}' -f $ShipsPerTeam), "-Warmup=$Warmup", "-Duration=$Duration",
         '-BTBStrict', '-BTBL1',
-        # The fixture pauses GC after setup; disable UE's default 30-second auto-resume
-        # so the measured 60-second window cannot contain an editor collection.
-        '-gc.PauseGCTimeLimitSeconds=0',
+        # Apply before the fixture starts. Keep the engine's low-memory resume safeguard.
+        '-ForceDPCVars=gc.PauseGCTimeLimitSeconds=0',
         ('-BenchReport="{0}"' -f $report), ('-abslog="{0}"' -f $log)
     )
     $process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru
@@ -78,7 +77,8 @@ for ($run = 1; $run -le $Runs; $run++) {
     $expectedShips = $ShipsPerTeam * 2
     $expectedTurrets = $ShipsPerTeam * 8
     $valid = $json.ships -eq $expectedShips -and $json.turrets -eq $expectedTurrets -and
-        $json.requestedSeconds -eq $Duration -and $json.frameIntervalMs.samples -gt 0
+        $json.requestedSeconds -eq $Duration -and $json.frameIntervalMs.samples -gt 0 -and
+        $json.gcPauseLimitSeconds -eq 0 -and $json.gcPausedAtFinish -eq $true
     if (!$json.passed -or $process.ExitCode -ne 0 -or !$valid -or $p95 -gt 16.67 -or $max -gt 33 -or $tail -ge 0.005 -or
         ($vram -gt 0 -and $vram -gt 6500) -or $json.shots -le 0 -or $json.hits -le 0) {
         $entry.passed = $false

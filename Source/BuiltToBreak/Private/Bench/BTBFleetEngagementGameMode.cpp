@@ -269,6 +269,9 @@ void ABTBFleetEngagementGameMode::StartPlay()
         GEngine->ForceGarbageCollection(true);
         GEngine->PauseGarbageCollection();
     }
+    const IConsoleVariable* GcPauseLimit =
+        IConsoleManager::Get().FindConsoleVariable(TEXT("gc.PauseGCTimeLimitSeconds"));
+    Run->Report->SetNumberField(TEXT("gcPauseLimitSeconds"), GcPauseLimit ? GcPauseLimit->GetFloat() : -1.0f);
     Run->StartSeconds = FPlatformTime::Seconds();
     Run->LastTickSeconds = Run->StartSeconds;
     UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
@@ -459,6 +462,7 @@ void ABTBFleetEngagementGameMode::Tick(float DeltaSeconds)
 
     if (Elapsed >= Run->Warmup + Run->Duration)
     {
+        Run->Report->SetBoolField(TEXT("gcPausedAtFinish"), GEngine && GEngine->IsGarbageCollectionPaused());
         Run->Report->SetObjectField(TEXT("frameIntervalMs"), SummarizeSamples(Run->TickMs));
         Run->Report->SetObjectField(TEXT("pilotWorkMs"), SummarizeSamples(Run->PilotMs));
         Run->Report->SetObjectField(TEXT("turretWorkMs"), SummarizeSamples(Run->TurretMs));
