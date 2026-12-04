@@ -39,6 +39,9 @@ for ($run = 1; $run -le $Runs; $run++) {
         '-game', '-dx12', '-RenderOffscreen', '-windowed', '-ResX=1280', '-ResY=720', '-unattended', '-nosplash', '-nosound',
         ('-BTBShips={0}' -f $ShipsPerTeam), "-Warmup=$Warmup", "-Duration=$Duration",
         '-BTBStrict', '-BTBL1',
+        # The fixture pauses GC after setup; disable UE's default 30-second auto-resume
+        # so the measured 60-second window cannot contain an editor collection.
+        '-gc.PauseGCTimeLimitSeconds=0',
         ('-BenchReport="{0}"' -f $report), ('-abslog="{0}"' -f $log)
     )
     $process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru

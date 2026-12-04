@@ -503,3 +503,7 @@ Unity `BuildManager` / `SaveManager` 的建造流程原本依赖 Main 场景的�
 ## D-33 L1 证据目录与尾部峰值记录（2026-12-04）
 
 L1 脚本改为每次运行使用独立输出目录，并在汇总中记录 checkout revision、Editor 退出码、样本完整性和门槛结果；采样数组按 480 Hz 预留容量，减少验收器自身扩容对帧间隔的干扰。2026-12-04 当前 checkout 的三轮复测 P95 为 10.127–13.209 ms、显存 559–564 MB、开火/命中有效，但 33 ms 尾部门槛出现 34.376–36.078 ms 偶发峰值，故该轮不能宣称 L1 通过。补充单轮复测仍出现 60.449 ms 峰值、0.976% 尾部帧，进一步说明当前机器/编辑器环境不能作为稳定 L1 门禁证据。该问题连续两条独立路线（禁用光追、预留采样数组）均未消除，保留原始 JSON/日志供后续在打包或固定性能环境定位，不调整性能预算。
+
+追加 trace 复现 `Saved/BTBBench/L1-trace-142204/` 显示慢帧期间 `ConditionalCollectGarbage`/`FRealtimeGC_PerformReachabilityAnalysis` 约 19 ms，RenderThread/GPU 同步等待；驾驶与炮塔阶段峰值均低于 2 ms。尝试 `-DisablePlugin=PythonScriptPlugin` 仍会挂载该 Editor 插件，单轮 max 36.288 ms、tail 0.00693，仍未通过且不能作为修复证据。
+
+复测把 `gc.PauseGCTimeLimitSeconds=0` 固定进 L1 夹具，避免基准在 30 秒后自动恢复 GC。独立单轮通过（P95 12.514 ms、P99 14.320 ms、max 29.371 ms、tail 0.00084、显存 560.5 MB），三轮复测为 1/3 通过；另两轮 max 36.679/34.491 ms，P95/P99、tail、显存均通过。因此 GC 噪声已被证实并修正，但当前 Editor 仍有偶发最大帧越过 33 ms，L1 继续保持失败。
