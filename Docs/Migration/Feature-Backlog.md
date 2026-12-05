@@ -124,9 +124,9 @@
   - 实现：`ABTBWorldGameMode::Tick` 检 `PlayerVehicle->IsCockpitDestroyed()`；死亡 UI；重生按钮→`RestartExploration`，`SaveReturnCargo(false)` 清货；保留模块。
   - 验收：驾驶舱毁→死亡→重生→cargo 空。
 
-- [ ] **R01-7 据点/建筑货仓回收**（缺实现；依赖 W01）
-  - 实现：`ABTBStructureActor` 暴露货舱部件；毁件 `FSalvageSession::ReleasePartCargo`；据点 authored cargo 掉落；`ABTBCollectionBot` 回收。
-  - 验收：据点货舱掉落/回收；与 Unity 样本一致。
+- [~] **R01-7 据点/建筑货仓回收**（普通流送建筑已接入）
+  - 建筑货舱毁坏时所存货物进入探索掉落池。正式探索 PIE 确认 23 枚金币原样掉落，重访后货舱仍处于销毁状态且无第二次掉落。
+  - 据点驻军、建筑掉落现场拾取及 Unity 运行时对照待验。探索实弹仍由 K01 承接。
 
 - [x] **W01-1 探索建筑模板库**（正式菜单 PIE 已验证）
   - 本次探索从工坊建筑目录读取已保存模板，按模块实配计算占地。无效文件独立跳过并记录文件名和原因。
@@ -139,7 +139,7 @@
   - 地形列就绪后分帧装配，完成前隐藏且关闭碰撞。站点以世界种子和列坐标标识，活动实例上限 64。
 
 - [~] **W01-4 建筑快照恢复**（耐久回读已验证）
-  - 重访后恢复同一站点及模块耐久。货物变更、锚定和物理速度待接入。
+  - 重访后恢复同一站点、模块耐久和货舱销毁记录。锚定、物理速度和其他货物变更待接入。
 
 - [ ] **W01-5 结构渲染合并与预算**（缺实现；Unity 64 栋/2 ms/残骸预算）
   - 实现：`FStructureRenderCache` 按材质/尺寸建 HISM/ISM；64 栋上限、2 ms/帧、残骸 12/32/12 s；炮塔/动画例外。
@@ -385,7 +385,7 @@ UE 只有攻城路径实现了回收：`ABTBSiegeStage::InitializeSalvage` 建�
 | R01-4 返航入口、回工坊与现场恢复 | 部分 | `InputManager.cs:145-155`；`MainUIButtons.cs:92`；`PlayDraft.cs:55-92` | P/Esc 调用 `ReturnToWorkshop`，PIE 验证返回后加载原 Unicode 构型。镜头聚焦构型，原相机姿态待接 | P/退出按钮回建造态并恢复原稿与相机；取消/失败不卸载 |
 | R01-5 死亡、重生与清货 | 已验 | `DestroyManager.cs:203-206`；`MainUIPanels.cs:323-349`；`WorldReturnPlayerChecks.cs:127-134` | `ABTBWorldGameMode` 检测驾驶舱死亡并进入失事状态。重生前原位保存空货舱，读取同一构型。正式 PIE 验证 HUD 动作和完整模块 | 驾驶舱被毁→死亡面板→重生→存档 cargo 清空，原模块保留 |
 | R01-6 M 进攻城的货物交接 | 已验 | Unity 无此路径，必须先 `PlayEnd` 存盘再选攻城（`GameModeController.cs:188,214-218`） | `EnterSiege` 先保存探索货舱，攻城从同一构型重读。正式入口 PIE 确认攻城部署继承探索结束时的 19 枚金币 | 切攻城前先结算并写盘；攻城货舱初值等于探索结束时值 |
-| R01-7 据点/建筑货仓回收 | 缺实现 | `CargoHold.cs:253-277`；`OutpostSalvagePlayerChecks.cs:19-37` | 探索无建筑/据点，无 authored cargo 可掉；静态地标无货舱 | 据点被摧毁后货舱内容掉落并可被采集机回收 |
+| R01-7 据点/建筑货仓回收 | 部分 | `CargoHold.cs:253-277`；`OutpostSalvagePlayerChecks.cs:19-37` | 流送建筑货舱爆破后掉落作者配置的货物 | 正式 PIE 验证掉落和重访不重复；据点入口和实际拾取待验 |
 | R01-8 货物类型、币种与科技消费者 | 部分 / 范围另议 | 货舱三种类型；`CoinManager.cs:5-15` 空壳；科技只进据点编辑 | UE 已有 `ECargoKind` 与货舱核心；无独立钱包；科技消费随 W01/S01 缺 | 记录“币在货舱、无钱包”的等价性；科技在据点编辑/建造中有实际用途 |
 
 待运行确认：探索场景是否有额外返航触发体；`CargoHold` Prefab 的容量/掉落开关；坏档/重名/覆盖行为；UE `L_Exploration` 是否手摆了可回收 Actor；M 切换同一帧旧载具是否被二次处理。
@@ -405,7 +405,7 @@ UE 正式探索只有体素列流送：`ABTBWorldStage` 持 `ColumnActors`，`Sp
 | W01-1 模板库读取与校验 | 已验证 | `SaveManager.cs:84-87`；`BlueprintStructureLibrary.cs:19-49` | 探索启动读取 BuildingDesigns，单文件限制 4 MB | 正式探索启动建模板库；坏档跳过并给出原因，不阻断世界 |
 | W01-2 站点选择与地形平台 | 已验证 | `BlueprintStructureStreaming.cs:34-59`；`StreamingWorldTerrain.cs:85-137` | 按种子与列选择，地形统一取样；建筑 Actor 由 W01-3 接入 | 同种子同列同模板/姿态/平台；不同种子不串位 |
 | W01-3 注册、活动实例与休眠流送 | 已接入 | `BlueprintStructureStreaming.cs:61-144`；`WorldRegionStreaming.cs:32-98` | 正式入口 PIE 验证卸载和同站点恢复 | 大型建筑的实机预算待采样 |
-| W01-4 快照恢复 | 部分 | `BlueprintStructureStreaming.cs:105-144`；`BlueprintStructureRuntime.cs:182-230` | 正式入口验证模块扣除 17 点耐久后卸载，重访仍保留损伤 | 货物、锚定与速度待做 |
+| W01-4 快照恢复 | 部分 | `BlueprintStructureStreaming.cs:105-144`；`BlueprintStructureRuntime.cs:182-230` | 正式入口验证受损模块和已销毁货舱复原状态，掉落不重放 | 锚定、速度与其他货物变更待做 |
 | W01-5 渲染合并与预算 | 缺实现 | `BlueprintStructureRegistry.cs:18-32,176-189`；`BlueprintStructureRenderCache.cs` | 只有静态 ISM；无逐块 renderer 合并、64 栋/2 ms/残骸预算 | 同负载下绘制批次与帧预算达到源级；炮塔/动画例外可辨 |
 | W01-6 据点 schema 与工坊编辑 | 缺实现 | `EnemyOutpostData.cs:13-57`；`BuildingOutpostEditor.cs` | `outpost` 仅不透明字段；无驻军/部署点/激活距离类型化编辑 | 工坊能建 1–8 驻军据点并原子保存；坏数据拒绝且不改文件 |
 | W01-7 驻军激活、休眠与击败 | 缺实现 | `OutpostEncounterDirector.cs:51-168,170-246,291-326` | 探索无敌人 Actor、无 garrison、无 120/160/180 m 状态机 | 未激活静态、近距换真 AI、远距休眠、仅驾驶舱死亡算击败、重访不复活 |

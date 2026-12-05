@@ -355,7 +355,7 @@ bool FCheckBTBExplorationBuildings::Update()
                     TArray<float> Before;
                     Building->CaptureModuleHealth(Before);
                     auto* Module = Building->FindComponentByClass<UStaticMeshComponent>();
-                    if (Test->TestNotNull(TEXT("The streamed module owns its collision"), Module) && Before.Num() == 1)
+                    if (Test->TestNotNull(TEXT("The streamed module owns its collision"), Module) && Before.Num() == 2)
                     {
                         Building->ApplyModuleDamage(*Module, 17.0f);
                         const TArray<FName> SiteTags = Building->Tags;
@@ -370,8 +370,34 @@ bool FCheckBTBExplorationBuildings::Update()
                             TArray<float> Health;
                             Restored->CaptureModuleHealth(Health);
                             Test->TestTrue(TEXT("The same building restores its exact damage state"),
-                                Restored->Tags == SiteTags && Health.Num() == 1 &&
+                                Restored->Tags == SiteTags && Health.Num() == 2 &&
                                 FMath::IsNearlyEqual(Health[0], Before[0] - 17.0f));
+                            const int32 BeforeDrops = Stage->GetSalvage().GetDropCount();
+                            const FVector Hold = Restored->GetActorTransform().TransformPosition(FVector(0, 50, 150));
+                            Stage->DamageBuildingsSphere(Hold, 20.0, 500.0);
+                            const auto& Drops = Stage->GetSalvage().GetDrops();
+                            ABTBLootDrop* BuildingDrop = Stage->GetSalvage().GetDropCount() == BeforeDrops + 1 &&
+                                !Drops.IsEmpty() ? Drops.Last().Get() : nullptr;
+                            Test->TestTrue(TEXT("Destroyed building hold drops its authored packet"),
+                                BuildingDrop && BuildingDrop->GetItem().Kind == BTB::Salvage::ECargoKind::Coins &&
+                                BuildingDrop->GetItem().Amount == 23);
+                            TickAt(Center + FVector(Column.X > 0 ? -Offset : Offset, 0, 0),
+                                [&] { return Stage->FindStreamedBuilding(Column) == nullptr; });
+                            TickAt(Center, [&] { return Stage->FindStreamedBuilding(Column) != nullptr; });
+                            auto* Returned = Stage->FindStreamedBuilding(Column);
+                            if (Test->TestNotNull(TEXT("The building is still at its site"), Returned))
+                            {
+                                Returned->CaptureModuleHealth(Health);
+                                Stage->DamageBuildingsSphere(Hold, 20.0, 500.0);
+                                Test->TestTrue(TEXT("The destroyed hold stays destroyed without repeating the drop"),
+                                    Health.Num() == 2 && Health[1] == 0.0f &&
+                                    Stage->GetSalvage().GetDropCount() == BeforeDrops + 1);
+                            }
+                            if (IsValid(BuildingDrop))
+                            {
+                                BuildingDrop->Consume();
+                                Stage->GetSalvage().UpdateCollection(0.0f);
+                            }
                         }
                     }
                 }
@@ -1210,6 +1236,11 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     Module.Id = TEXT("ground-block");
     Module.TypeId = TEXT("c473fbae9f156cc40a67441afa0e8d0c");
     Module.LocalTransform = FTransform(FRotator(0, 90, 0), FVector(0, 50, 50), FVector(1, 2, 1));
+    auto& Hold = Building.Parts.AddDefaulted_GetRef();
+    Hold.Id = TEXT("building-coin-hold");
+    Hold.TypeId = TEXT("59951d3b805e77e4a840c70e678cecea");
+    Hold.LocalTransform.SetLocation(FVector(0, 50, 150));
+    Hold.Cargo = TArray<BTB::Salvage::FCargoItem>{{BTB::Salvage::ECargoKind::Coins, FString(), 23}};
     if (!TestTrue(TEXT("Prepare isolated workshop building fixtures"),
         Library.Save(BuildingKind, BuildingName, Catalog, Building, Error) &&
         FFileHelper::SaveStringToFile(TEXT("{broken building"), *Library.GetPath(BuildingKind, BrokenBuildingName))))

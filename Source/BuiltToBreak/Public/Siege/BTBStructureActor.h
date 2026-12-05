@@ -11,6 +11,7 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 class ABTBSiegeIsland;
 class AActor;
+DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBStructureModuleDestroyed, int32, const FVector&);
 
 UCLASS()
 class BUILTTOBREAK_API ABTBStructureActor : public AActor
@@ -22,6 +23,8 @@ public:
     void AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
         UMaterialInterface* Material);
     bool ApplyModuleDamage(UPrimitiveComponent& Component, float Damage);
+    void ApplyModuleBlast(const FVector& Center, double Radius, double Damage);
+    FBTBStructureModuleDestroyed OnModuleDestroyed;
     void CaptureModuleHealth(TArray<float>& OutHealth) const;
     void RestoreModuleHealth(TConstArrayView<float> Health);
     UStaticMeshComponent* GetCoreComponent() const { return Core; }
@@ -42,6 +45,7 @@ private:
     {
         float Current = 0.0f;
         float Maximum = 0.0f;
+        int32 Index = INDEX_NONE;
     };
 
     // Components remain registered with the actor as stable identities for damage and future repairs.

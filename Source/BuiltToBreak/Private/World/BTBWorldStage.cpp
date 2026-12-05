@@ -481,6 +481,7 @@ int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double Radius
     }
 
     const TArray<FIntVector> Removed = Session->DamageSphere(OriginCm, RadiusCm, Energy);
+    DamageBuildingsSphere(OriginCm, RadiusCm, Energy);
     TSet<FIntVector> TouchedColumns;
     for (const FIntVector& Cell : Removed)
     {

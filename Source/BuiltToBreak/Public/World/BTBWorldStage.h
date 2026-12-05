@@ -59,6 +59,7 @@ public:
 
     // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
     int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
+    void DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage);
     int32 EditTerrainAt(const FVector& WorldLocation, int32 RadiusCells, int32 Delta);
     uint8 GetCellAt(const FVector& WorldLocation) const;
     int32 GetSurfaceZAt(int32 WorldX, int32 WorldY) const;
@@ -104,6 +105,7 @@ private:
     void RegisterBuildingSite(FIntVector Column);
     void TickStreamedBuildings(FIntVector FocusColumn);
     void ClearStreamedBuildings();
+    void ReleaseBuildingCargo(FIntPoint Column, int32 ModuleIndex, const FVector& Position);
     void SpawnColumnActor(const FIntVector& Coordinate);
     void RefreshColumnSeams(const FIntVector& Coordinate);
     void DestroyColumnActor(const FIntVector& Coordinate);
@@ -141,6 +143,7 @@ private:
         BTB::World::FWorldBuildingSite Site;
         TWeakObjectPtr<ABTBStructureActor> Actor;
         TArray<float> Health;
+        TMap<int32, TArray<BTB::Salvage::FCargoItem>> Cargo;
         int32 BuiltModules = 0;
         bool bReady = false;
     };

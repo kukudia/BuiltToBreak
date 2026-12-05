@@ -9,6 +9,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Siege/BTBSiegeIsland.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Weather/WeatherDirector.h"
@@ -97,5 +98,15 @@ void ABTBMeteor::HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor
                     ActiveStage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
                 }
             }));
+    }
+    else if (const auto* Building = Cast<ABTBStructureActor>(OtherActor))
+    {
+        if (auto* Stage = Cast<ABTBWorldStage>(Building->GetOwner()))
+        {
+            const FVector Impact = Hit.ImpactPoint;
+            const double RadiusCm = FMath::Max<double>(Stage->GetSettings().CellSizeCm * 1.5f, Mesh->Bounds.SphereRadius);
+            GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Stage,
+                [Stage, Impact, RadiusCm]() { Stage->DamageBuildingsSphere(Impact, RadiusCm, 200.0); }));
+        }
     }
 }

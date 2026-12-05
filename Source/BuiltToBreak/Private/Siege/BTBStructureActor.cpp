@@ -23,7 +23,7 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     Component->SetMaterial(0, Material);
     Component->SetCollisionProfileName(TEXT("BlockAll"));
     Component->RegisterComponent();
-    ModuleHealth.Add(Component, {MaxHealth, MaxHealth});
+    ModuleHealth.Add(Component, {MaxHealth, MaxHealth, OrderedModules.Num()});
     OrderedModules.Add(Component);
     if (bCore)
     {
@@ -44,9 +44,26 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
         Component.SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Component.SetVisibility(false);
         InvalidateSupport();
+        OnModuleDestroyed.Broadcast(Health->Index, Component.GetComponentLocation());
         return true;
     }
     return false;
+}
+
+void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage)
+{
+    for (auto* Module : OrderedModules)
+    {
+        if (!Module->IsVisible())
+        {
+            continue;
+        }
+        const double Distance = FMath::Sqrt(Module->Bounds.GetBox().ComputeSquaredDistanceToPoint(Center));
+        if (Distance < Radius)
+        {
+            ApplyModuleDamage(*Module, Damage * (1.0 - Distance / Radius));
+        }
+    }
 }
 
 void ABTBStructureActor::CaptureModuleHealth(TArray<float>& OutHealth) const

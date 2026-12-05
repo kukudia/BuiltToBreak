@@ -4,6 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBStructureActor.h"
 
 void ABTBWorldStage::RegisterBuildingSite(FIntVector Column)
@@ -13,7 +14,45 @@ void ABTBWorldStage::RegisterBuildingSite(FIntVector Column)
     {
         if (const auto Site = BuildingSites->Select(Key))
         {
-            StreamedBuildings.Add(Key).Site = *Site;
+            auto& Entry = StreamedBuildings.Add(Key);
+            Entry.Site = *Site;
+            const auto& Parts = BuildingLibrary.GetTemplates()[Site->TemplateIndex].Design.Parts;
+            for (int32 Index = 0; Index < Parts.Num(); ++Index)
+            {
+                if (Parts[Index].Cargo.IsSet() && !Parts[Index].Cargo->IsEmpty())
+                {
+                    Entry.Cargo.Add(Index, *Parts[Index].Cargo);
+                }
+            }
+        }
+    }
+}
+
+void ABTBWorldStage::ReleaseBuildingCargo(FIntPoint Column, int32 ModuleIndex, const FVector& Position)
+{
+    auto& Entry = StreamedBuildings.FindChecked(Column);
+    TArray<BTB::Salvage::FCargoItem> Cargo;
+    Entry.Cargo.RemoveAndCopyValue(ModuleIndex, Cargo);
+    for (int32 Index = 0; Index < Cargo.Num(); ++Index)
+    {
+        const FVector Offset(0, 0, 70 + Index * 15);
+        Salvage->SpawnDrop(Cargo[Index], Position + Offset);
+    }
+}
+
+void ABTBWorldStage::DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage)
+{
+    if (RadiusCm <= 0.0 || Damage <= 0.0)
+    {
+        return;
+    }
+    for (const auto& Pair : StreamedBuildings)
+    {
+        const auto& Entry = Pair.Value;
+        if (auto* Actor = Entry.Actor.Get(); Entry.bReady && Actor &&
+            Actor->GetComponentsBoundingBox().ComputeSquaredDistanceToPoint(OriginCm) < FMath::Square(RadiusCm))
+        {
+            Actor->ApplyModuleBlast(OriginCm, RadiusCm, Damage);
         }
     }
 }
@@ -108,6 +147,10 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
         }
         Actor->Tags.Add(FName(*FString::Printf(TEXT("world-%d-%d-%d"), Seed, NextColumn.X, NextColumn.Y)));
         Next->Actor = Actor;
+        Actor->OnModuleDestroyed.AddWeakLambda(this, [this, Column = NextColumn](int32 Module, const FVector& Position)
+        {
+            ReleaseBuildingCargo(Column, Module, Position);
+        });
         Actor->SetActorHiddenInGame(true);
         Actor->SetActorEnableCollision(false);
     }
