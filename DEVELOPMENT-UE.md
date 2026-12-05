@@ -527,7 +527,7 @@ flowchart LR
 
 `ABTBLootDrop` 在生成时缓存名称和数量，负责散落和网格悬浮。`DrawLootBeacons` 读取 Stage 的掉落视图，按投影和视线筛选后画分类信标。屏幕文字在掉落附近避让，放不下时保留信标。`run-p3-salvage.ps1 -Render` 使用 DX12 运行攻城回收夹具，并在掉落生成后捕获截图。
 
-以下流程按源码推导。 [下一轮玩法迁移](Docs/Migration/Gameplay-Parity-Next.md) 记录验收范围。
+以下流程按源码推导。验收范围见 [工坊至返航验收记录](Docs/Migration/Gameplay-Parity-Next.md)。
 
 ```mermaid
 flowchart TD

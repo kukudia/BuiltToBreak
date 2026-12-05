@@ -6,9 +6,10 @@
 |---|---|
 | [P0-Runbook.md](P0-Runbook.md) | 构建、引擎复现、P0 夹具参数和验证口径 |
 | [ParityMatrix.csv](ParityMatrix.csv) | Unity 行为的源码、样本、验收点及 UE 迁移状态 |
-| [待移植功能总表](Feature-Backlog.md) | 固定 Unity 基线下的功能缺口、内容差异、验收条件与开发顺序 |
+| [HY-Sandbox 主线功能顺序](Feature-Chronology.md) | 当前开工顺序、源提交和筛选规则 |
+| [待移植功能总表](Feature-Backlog.md) | 固定 Unity 基线下的功能缺口、内容差异与验收条件 |
 | [正式入口与烟测覆盖核对](Production-Smoke-Audit.md) | 对照正式路径、测试专用编排和待接入能力 |
-| [下一轮玩法迁移](Gameplay-Parity-Next.md) | 工坊、出击、返航和重读的开发顺序与验收 |
+| [工坊至返航验收记录](Gameplay-Parity-Next.md) | 工坊、出击、返航和重读的既有实现和验收 |
 | [Exploration.md](Exploration.md) | 正式探索入口、可编辑关卡、基础资产与流送函数图 |
 | [DesignFormat.md](DesignFormat.md) | 构型命名、兼容字段、数据单位和两端导入验收 |
 | [Fixtures/Finch.design.json](Fixtures/Finch.design.json) | 95 部件构型样本 |

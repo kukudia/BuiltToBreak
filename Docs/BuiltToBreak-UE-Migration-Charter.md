@@ -166,9 +166,9 @@ class UBTBSimulationSubsystem : public UTickableWorldSubsystem {
 
 原生实例化和 Niagara 池化。按 §5 的现场测量决定是否引入簇合并或自定义 GPU 路径。
 
-### 2.5 搭建顺序（不可跳步）
+### 2.5 底层搭建与玩法排期
 
-P0 先验证原生实例化、宽相、Chaos 接触和断裂发布。正式实现顺序为模块骨架 → 数据与拓扑 → 刚体/断裂与原生实例化 → 激活集和供电 → 损伤、飞行 → Siege/天气 → UI。GPU 方案由 §5.5 的数据决定。
+P0 先验证原生实例化、宽相、Chaos 接触和断裂发布。底层依赖按模块骨架 → 数据与拓扑 → 刚体/断裂与原生实例化 → 激活集和供电搭建。玩家功能按 [HY-Sandbox 主线功能顺序](Migration/Feature-Chronology.md) 排期，遇到硬依赖时先接通所需能力。GPU 方案由 §5.5 的数据决定。
 
 ---
 
