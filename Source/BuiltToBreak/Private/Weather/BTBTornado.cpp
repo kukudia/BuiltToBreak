@@ -1,13 +1,13 @@
-// Tornado funnel rotation and wind force.
+// Runs a moving wind field in pre-physics in both exploration and siege.
 #include "Weather/BTBTornado.h"
 
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Gameplay/BTBWorldGameMode.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
-#include "Sim/BTBHullBody.h"
-#include "Sim/BTBVehicle.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Weather/WeatherDirector.h"
 
@@ -15,13 +15,14 @@ ABTBTornado::ABTBTornado()
 {
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickGroup = TG_PrePhysics;
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("WeatherCenter")));
     Funnel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Funnel"));
-    SetRootComponent(Funnel);
+    Funnel->SetupAttachment(GetRootComponent());
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
     if (Cylinder.Succeeded())
     {
         Funnel->SetStaticMesh(Cylinder.Object);
-  }
+    }
     Funnel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Funnel->SetCastShadow(false);
     Funnel->SetRelativeScale3D(FVector(3.2f, 3.2f, 26.0f));
@@ -38,37 +39,49 @@ ABTBTornado::ABTBTornado()
 
 void ABTBTornado::Initialize(const BTB::Weather::FTornadoSpawn& Spawn)
 {
-    PhaseRad = Spawn.PhaseRad;
-    SetActorLocation(FVector(Spawn.FocusCm.X, Spawn.FocusCm.Y, Spawn.FocusCm.Z + 1300.0f));
+    TravelDirection = FVector(FMath::Cos(Spawn.PhaseRad), FMath::Sin(Spawn.PhaseRad), 0.0);
+    SetActorLocation(Spawn.FocusCm - TravelDirection * WindRadiusCm * 1.6);
+    Funnel->SetRelativeLocation(FVector(0.0, 0.0, 1300.0));
 }
 
 void ABTBTornado::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    AddActorLocalRotation(FRotator(0.0f, SpinRadPerSec * DeltaSeconds * 57.2958f, 0.0f));
+    Funnel->AddLocalRotation(FRotator(0.0f, FMath::RadiansToDegrees(SpinRadPerSec * DeltaSeconds), 0.0f));
 
-    ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
-    ABTBVehicle* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
-    if (!IsValid(Vehicle))
-    {
-        return;
-    }
+    AddActorWorldOffset(TravelDirection * TravelSpeedCmPerSec * DeltaSeconds);
+    const FVector Center = GetActorLocation();
+    const double HalfHeight = (WindHeightCm + WindRadiusCm) * 0.5;
+    const FVector QueryCenter = Center + FVector::UpVector * (HalfHeight - WindRadiusCm);
+    TArray<FOverlapResult> Overlaps;
+    GetWorld()->OverlapMultiByObjectType(Overlaps, QueryCenter, FQuat::Identity,
+        FCollisionObjectQueryParams(ECC_PhysicsBody),
+        FCollisionShape::MakeBox(FVector(WindRadiusCm, WindRadiusCm, HalfHeight)));
 
-    // The funnel center stays at ground level; the force applies to the hull center in plan view.
-    FVector ToVehicle = Vehicle->GetActorLocation() - GetActorLocation();
-    ToVehicle.Z = 0.0f;
-    const float Distance = static_cast<float>(ToVehicle.Size());
-    if (Distance <= 1.0f || Distance > WindRadiusCm)
+    // Compound hulls can contribute several shapes to the query. Apply acceleration once per root body.
+    TSet<UPrimitiveComponent*> Affected;
+    for (const FOverlapResult& Overlap : Overlaps)
     {
-        return;
-    }
-    if (UBTBHullBody* Hull = Vehicle->GetHull())
-    {
-        const FVector Radial = ToVehicle / Distance;
+        UPrimitiveComponent* Body = Overlap.GetComponent();
+        if (!Body || !Body->IsSimulatingPhysics() || Affected.Contains(Body))
+        {
+            continue;
+        }
+        Affected.Add(Body);
+        FVector Offset = Body->GetComponentLocation() - Center;
+        if (Offset.Z < -WindRadiusCm || Offset.Z > WindHeightCm)
+        {
+            continue;
+        }
+        Offset.Z = 0.0;
+        const double Distance = Offset.Size();
+        if (Distance >= WindRadiusCm)
+        {
+            continue;
+        }
+        const FVector Radial = Offset.GetSafeNormal();
         const FVector Tangential = FVector::CrossProduct(FVector::UpVector, Radial);
-        const float Falloff = 1.0f - Distance / WindRadiusCm;
-        const FVector Force = Tangential * (TangentialForceKgCmPerSec2 * Falloff) +
-            FVector::UpVector * (UpdraftForceKgCmPerSec2 * Falloff);
-        Hull->AddForce(Force, NAME_None, true);
+        const FVector Acceleration = Tangential * 1800.0 - Radial * 2400.0 + FVector::UpVector * 1100.0;
+        Body->AddForce(Acceleration * (1.0 - Distance / WindRadiusCm), NAME_None, true);
     }
 }

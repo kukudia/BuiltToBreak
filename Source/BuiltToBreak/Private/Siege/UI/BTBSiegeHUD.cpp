@@ -132,7 +132,10 @@ void ABTBSiegeHUD::DrawHUD()
         return;
     }
     constexpr float CommandPanelWidth = 520.0f;
-    const float PanelBottom = Stage && Stage->IsStageReady() ? (WorldMode ? 310.f : 269.f) : 105.f;
+    const bool bReady = Stage && Stage->IsStageReady();
+    const bool bShowWaveWeather = bReady && !Stage->GetWeatherBanner().IsEmpty();
+    const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) : 105.f;
+    const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, CommandPanelWidth, PanelBottom - 24.0f);
     DrawText(TEXT("MERIDIAN AIRWORKS"), FLinearColor(0.48f, 0.86f, 1.0f), 42, 36, GEngine->GetMediumFont());
     if (Stage && Stage->IsStageReady())
@@ -176,6 +179,11 @@ void ABTBSiegeHUD::DrawHUD()
     DrawText(Feedback,
         FLinearColor(1.0f, 0.80f, 0.45f), 42, Stage && Stage->IsStageReady() ? 236.0f : 65.0f,
         GEngine->GetSmallFont(), 1.15f);
+    if (bShowWaveWeather)
+    {
+        DrawText(Stage->GetWeatherBanner(), FLinearColor(1.0f, 0.72f, 0.32f),
+            42, BasePanelBottom - 5.0f, GEngine->GetSmallFont(), 1.3f);
+    }
     if (WorldMode && Stage && Stage->IsStageReady())
     {
         DrawText(FString::Printf(TEXT("Salvage held   Parts %d   |   Coins %d   |   Collectors %d"),

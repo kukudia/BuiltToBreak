@@ -30,6 +30,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
 #include "World/BTBWorldStage.h"
+#include "Weather/BTBTornado.h"
 
 namespace
 {
@@ -286,6 +287,8 @@ bool FCheckBTBSiegeEntry::Update()
             if (bPlayWaves)
             {
                 Stage->bAutoAdvanceWaves = false;
+                Stage->WaveWeatherChance = 0.0f;
+                Stage->ConfigureWeatherForTest(BTB::Weather::EWeatherEvent::Tornado, 1.0f, 18.0f);
                 Stage->SalvageSpecialPartChanceOverride = 0.0f;
                 Stage->SalvageMaximumDrops = 2;
             }
@@ -302,6 +305,9 @@ bool FCheckBTBSiegeEntry::Update()
                 HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
                 Test->TestTrue(TEXT("The deployed fleet can start the normal wave"),
                     Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle && Mode->GetCommandStatus().IsEmpty());
+                Test->TestTrue(TEXT("The wave immediately shows a tornado warning and arms its objective"),
+                    Stage->GetWeatherBanner() == TEXT("TORNADO  /  IN 01s") &&
+                    Stage->GetMatch().IsWaveObjectivePending());
             }
         }
         if (!bPlayWaves)
@@ -349,6 +355,19 @@ bool FSettleBTBSiegeWave::Update()
     if (Stage->GetReturnSettlements() < Wave && Phase != BTB::Siege::EPhase::Defeat &&
         FPlatformTime::Seconds() - StartTime < 45.0)
     {
+        if (Wave == 1 && Stage->GetMatch().GetPendingAttackers() == 0 &&
+            Stage->GetMatch().GetActiveAttackers() == 0 && Stage->GetMatch().IsWaveObjectivePending())
+        {
+            static const FName EvidenceTag(TEXT("BTBWeatherGateObserved"));
+            if (!Stage->ActorHasTag(EvidenceTag))
+            {
+                Stage->Tags.Add(EvidenceTag);
+                const TActorIterator<ABTBTornado> Tornado(World);
+                Test->TestTrue(TEXT("Meridian remains in Battle with a live tornado after the last attacker"),
+                    Phase == BTB::Siege::EPhase::Battle && Stage->GetWeatherBanner() == TEXT("TORNADO  /  ACTIVE") &&
+                    Tornado && Tornado->GetOwner() == Stage);
+            }
+        }
         if (Stage->GetAliveAttackerCount() > 0)
         {
             // Keep combat deterministic, then let production fracture, loot, power and docking tick normally.
@@ -358,6 +377,14 @@ bool FSettleBTBSiegeWave::Update()
         return false;
     }
     Test->TestEqual(TEXT("One settlement per completed wave"), Stage->GetReturnSettlements(), Wave);
+    Test->TestTrue(TEXT("Return leaves no siege weather objective or banner"),
+        !Stage->GetMatch().IsWaveObjectivePending() && Stage->GetWeatherBanner().IsEmpty());
+    if (Wave == 1)
+    {
+        Test->TestTrue(TEXT("The test observed the weather gate with no attackers"),
+            Stage->ActorHasTag(TEXT("BTBWeatherGateObserved")));
+        Test->TestFalse(TEXT("The completed weather event retired its actor"), !!TActorIterator<ABTBTornado>(World));
+    }
     Test->TestTrue(TEXT("Automatic wave return saved cargo"), Stage->WasReturnCargoSaved());
     const int32 CollectedCoins = Stage->GetSalvageStoredCoinCount();
     Test->TestTrue(TEXT("New wreck coins joined the preloaded cargo"), CollectedCoins > *ExpectedCoins);

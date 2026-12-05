@@ -11,6 +11,8 @@
 #include "Siege/PhaseClock.h"
 #include "Siege/SiegeMatch.h"
 #include "Siege/WaveDirector.h"
+#include "Weather/WeatherDirector.h"
+#include "Weather/WeatherPresentation.h"
 #include "BTBSiegeStage.generated.h"
 
 class ABTBCollectionBot;
@@ -27,6 +29,7 @@ class BUILTTOBREAK_API ABTBSiegeStage : public AActor
 public:
     ABTBSiegeStage();
     virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
     // Loads defender bounds and discovers the authored base. Repeated calls return the first result.
     bool InitializeStage(FString& OutError);
@@ -63,6 +66,7 @@ public:
     float GetBaseMaxHealth() const { return BaseMaxHealth; }
     bool IsBaseAlive() const { return CoreHealth > 0.0f; }
     int32 GetReturnSettlements() const { return ReturnSettlements; }
+    const FString& GetWeatherBanner() const { return WeatherView.GetBanner(); }
     const FString& GetStatus() const { return Status; }
     const TArray<FString>& GetMilestones() const { return Milestones; }
     double GetElapsedSeconds() const;
@@ -133,6 +137,13 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     float BaseMaxHealth = 50000.0f;
 
+    UPROPERTY(EditAnywhere, Category = "Siege|Weather", meta = (ClampMin = "0", ClampMax = "1"))
+    float WaveWeatherChance = 0.4f;
+
+#if WITH_DEV_AUTOMATION_TESTS
+    void ConfigureWeatherForTest(BTB::Weather::EWeatherEvent Event, float WarningSeconds, float DurationSeconds);
+#endif
+
     UPROPERTY(EditAnywhere, Category = "Siege")
     float BaseWeaponDamage = 600.0f;
 
@@ -200,6 +211,8 @@ private:
     void FinalizeDestroyedShip(ABTBVehicle& Vehicle);
     void PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed);
     void ResolveDefeat();
+    void TickWeather(double Now);
+    void ClearWeather();
     void MarkMilestone(const FString& Text);
     double NowSeconds() const;
 
@@ -231,6 +244,11 @@ private:
 
     BTB::Siege::FSiegeMatch Match;
     BTB::Siege::FWaveDirector Waves;
+    BTB::Weather::FWeatherDirector Weather;
+    BTB::Weather::FWeatherPresentation WeatherView;
+#if WITH_DEV_AUTOMATION_TESTS
+    BTB::Weather::EWeatherEvent ForcedNextWeather = BTB::Weather::EWeatherEvent::None;
+#endif
     BTB::Siege::FPhaseClock Clock;
     TArray<BTB::Siege::FSiegeShipOption> AttackerOptions;
     TArray<FHangarBay> Bays;

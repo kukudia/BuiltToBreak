@@ -247,6 +247,7 @@ bool FSiegeMatch::TryExchange(int64 Price, int64 Credit)
 void FSiegeMatch::LoseBase()
 {
     Phase = EPhase::Defeat;
+    bWaveObjectivePending = false;
     PendingAttackers = 0;
     PendingCoins = 0;
     Attackers.Reset();

@@ -29,7 +29,6 @@
 #include "World/BTBWorldColumnActor.h"
 #include "World/BTBWorldStage.h"
 
-#define LOCTEXT_NAMESPACE "BTBExplorationWeather"
 
 namespace
 {
@@ -99,6 +98,13 @@ void ABTBWorldGameMode::OpenFromMenu(const UObject* WorldContext, const FString&
         Options += TEXT("?BTBDesign=") + FBase64::Encode(DesignPath, EBase64Mode::UrlSafe);
     }
     UGameplayStatics::OpenLevel(WorldContext, FName(ExplorationMap), true, Options);
+}
+
+void ABTBWorldGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    WeatherView.Clear();
+    Weather.Clear();
+    Super::EndPlay(EndPlayReason);
 }
 
 void ABTBWorldGameMode::StartPlay()
@@ -262,30 +268,11 @@ bool ABTBWorldGameMode::CreateExplorationWorld(FString& OutError)
     return true;
 }
 
-void ABTBWorldGameMode::ReleaseWeatherActors()
-{
-    for (ABTBMeteor* Meteor : Meteors)
-    {
-        if (IsValid(Meteor))
-        {
-            Meteor->Destroy();
-        }
-    }
-    Meteors.Reset();
-    if (IsValid(Tornado))
-    {
-        Tornado->Destroy();
-    }
-    Tornado = nullptr;
-}
-
 void ABTBWorldGameMode::ReleaseExplorationWorld()
 {
-    ReleaseWeatherActors();
-    MeteorSpawnTotal = 0;
+    WeatherView.Clear();
+    MeteorSpawnBaseline = WeatherView.GetTotalMeteors();
     MeteorPeak = 0;
-    LastWarningSeconds = INDEX_NONE;
-    WeatherBanner.Reset();
     bWarningObserved = false;
     bTornadoSpawned = false;
     Weather.Clear();
@@ -314,77 +301,16 @@ void ABTBWorldGameMode::TickWeather(double NowSeconds)
 
 void ABTBWorldGameMode::ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& Frame)
 {
-    for (const BTB::Weather::FMeteorSpawn& Spawn : Frame.Meteors)
+    const bool bHadTornado = IsValid(WeatherView.GetTornado());
+    WeatherView.Apply(*this, Weather, Frame);
+    bWarningObserved |= Frame.WarningSeconds > 0;
+    if (!bHadTornado && IsValid(WeatherView.GetTornado()))
     {
-        FActorSpawnParameters Params;
-        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        ABTBMeteor* Meteor = GetWorld()->SpawnActor<ABTBMeteor>(ABTBMeteor::StaticClass(), Spawn.LaunchCm,
-            FRotator::ZeroRotator, Params);
-        if (Meteor)
+        bTornadoSpawned = true;
+        if (!ScreenshotPath.IsEmpty())
         {
-            Meteor->Initialize(Spawn, Weather.GetSettings().MeteorLifetimeSeconds);
-            Meteors.Add(Meteor);
-            ++MeteorSpawnTotal;
-        }
-    }
-
-    if (Frame.Tornado.IsSet() && !IsValid(Tornado))
-    {
-        FActorSpawnParameters Params;
-        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        Tornado = GetWorld()->SpawnActor<ABTBTornado>(ABTBTornado::StaticClass(), Frame.Tornado->FocusCm,
-            FRotator::ZeroRotator, Params);
-        if (Tornado)
-        {
-            Tornado->Initialize(Frame.Tornado.GetValue());
-            bTornadoSpawned = true;
-            if (!ScreenshotPath.IsEmpty())
-            {
-                FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
-                ScreenshotPath.Reset();
-            }
-        }
-    }
-
-    // Keep the Canvas draw path allocation-free: the banner changes only at second or phase boundaries.
-    if (Frame.WarningSeconds != LastWarningSeconds)
-    {
-        LastWarningSeconds = Frame.WarningSeconds;
-        if (LastWarningSeconds == INDEX_NONE)
-        {
-            WeatherBanner.Reset();
-        }
-        else
-        {
-            const FText Name = Weather.GetCurrentEvent() == BTB::Weather::EWeatherEvent::Tornado
-                ? LOCTEXT("Tornado", "TORNADO") : LOCTEXT("MeteorShower", "METEOR SHOWER");
-            if (LastWarningSeconds > 0)
-            {
-                FNumberFormattingOptions Options;
-                Options.MinimumIntegralDigits = 2;
-                WeatherBanner = FText::Format(LOCTEXT("Countdown", "{0}  /  IN {1}s"), Name,
-                    FText::AsNumber(LastWarningSeconds, &Options)).ToString();
-                bWarningObserved = true;
-            }
-            else
-            {
-                WeatherBanner = FText::Format(LOCTEXT("Active", "{0}  /  ACTIVE"), Name).ToString();
-            }
-        }
-    }
-
-    if (!Weather.HasEvent())
-    {
-        // The event owns its actors even when an individual meteor still has time left to live.
-        ReleaseWeatherActors();
-        return;
-    }
-
-    for (int32 Index = Meteors.Num() - 1; Index >= 0; --Index)
-    {
-        if (!IsValid(Meteors[Index]))
-        {
-            Meteors.RemoveAt(Index);
+            FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
+            ScreenshotPath.Reset();
         }
     }
     MeteorPeak = FMath::Max(MeteorPeak, GetMeteorCount());
@@ -392,12 +318,7 @@ void ABTBWorldGameMode::ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& F
 
 int32 ABTBWorldGameMode::GetMeteorCount() const
 {
-    int32 Count = 0;
-    for (const ABTBMeteor* Meteor : Meteors)
-    {
-        Count += IsValid(Meteor) ? 1 : 0;
-    }
-    return Count;
+    return WeatherView.GetMeteorCount();
 }
 
 void ABTBWorldGameMode::RunWeatherSmoke()
@@ -472,7 +393,7 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     case 2:
     {
         const int32 LiveMeteorsBeforeTick = GetMeteorCount();
-        const TWeakObjectPtr<ABTBMeteor> MeteorBeforeTick = Meteors.IsEmpty() ? nullptr : Meteors.Last().Get();
+        const TWeakObjectPtr<ABTBMeteor> MeteorBeforeTick = WeatherView.GetLastMeteor();
         ProcessWeatherFrame(Weather.Tick(Now, MeteorFocus));
         if (!Weather.HasEvent())
         {
@@ -518,7 +439,7 @@ void ABTBWorldGameMode::RunWeatherSmoke()
             FinishSmoke(false, TEXT("The exploration HUD missed the active tornado event."));
             return;
         }
-        if (!IsValid(Tornado))
+        if (!IsValid(WeatherView.GetTornado()))
         {
             FinishSmoke(false, TEXT("The tornado event spawned no tornado."));
             return;
@@ -533,10 +454,10 @@ void ABTBWorldGameMode::RunWeatherSmoke()
     }
     case 4:
     {
-        const TWeakObjectPtr<ABTBTornado> TornadoBeforeTick = Tornado.Get();
+        const TWeakObjectPtr<ABTBTornado> TornadoBeforeTick = WeatherView.GetTornado();
         const bool bHadTornado = TornadoBeforeTick.IsValid();
         ProcessWeatherFrame(Weather.Tick(Now, Focus));
-        if (!Weather.HasEvent() && bHadTornado && !TornadoBeforeTick.IsValid() && !IsValid(Tornado))
+        if (!Weather.HasEvent() && bHadTornado && !TornadoBeforeTick.IsValid() && !IsValid(WeatherView.GetTornado()))
         {
             const bool bBannerCleared = GetWeatherBanner().IsEmpty();
             FinishSmoke(bBannerCleared, bBannerCleared ? FString()
@@ -643,7 +564,6 @@ void ABTBWorldGameMode::RestartSiege()
     }
 }
 
-#undef LOCTEXT_NAMESPACE
 void ABTBWorldGameMode::StartSiegeLoad()
 {
     FString Error;
@@ -828,7 +748,7 @@ void ABTBWorldGameMode::RunModeSmoke()
             return;
         }
         ProcessWeatherFrame(Weather.Tick(Now, PlayerVehicle->GetActorLocation()));
-        const TWeakObjectPtr<ABTBTornado> ActiveTornado = Tornado.Get();
+        const TWeakObjectPtr<ABTBTornado> ActiveTornado = WeatherView.GetTornado();
         if (!ActiveTornado.IsValid())
         {
             FinishSmoke(false, TEXT("The transition fixture has no live tornado."));
@@ -839,7 +759,7 @@ void ABTBWorldGameMode::RunModeSmoke()
             FinishSmoke(false, FString::Printf(TEXT("EnterSiege failed: %s"), *Error));
             return;
         }
-        if (ActiveTornado.IsValid() || IsValid(Tornado) || Weather.HasEvent())
+        if (ActiveTornado.IsValid() || IsValid(WeatherView.GetTornado()) || Weather.HasEvent())
         {
             FinishSmoke(false, TEXT("The tornado or schedule survived the exploration-to-siege handoff."));
             return;
@@ -1399,10 +1319,10 @@ void ABTBWorldGameMode::FinishSmoke(bool bPassed, const FString& Error)
     if (bWeatherSmoke)
     {
         Report->SetBoolField(TEXT("weather"), true);
-        Report->SetNumberField(TEXT("meteorSpawned"), MeteorSpawnTotal);
+        Report->SetNumberField(TEXT("meteorSpawned"), WeatherView.GetTotalMeteors() - MeteorSpawnBaseline);
         Report->SetNumberField(TEXT("meteorPeak"), MeteorPeak);
         Report->SetBoolField(TEXT("tornadoSpawned"), bTornadoSpawned);
-        Report->SetNumberField(TEXT("lastWarningSeconds"), LastWarningSeconds);
+        Report->SetNumberField(TEXT("lastWarningSeconds"), WeatherView.GetWarningSeconds());
         Report->SetBoolField(TEXT("warningObserved"), bWarningObserved);
         Report->SetBoolField(TEXT("weatherActive"), Weather.HasEvent());
     }

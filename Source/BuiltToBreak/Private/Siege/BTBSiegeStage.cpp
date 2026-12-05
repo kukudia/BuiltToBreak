@@ -61,6 +61,37 @@ void ABTBSiegeStage::MarkMilestone(const FString& Text)
     UE_LOG(LogTemp, Display, TEXT("BTBSiegeStage: %s"), *Text);
 }
 
+void ABTBSiegeStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    ClearWeather();
+    Super::EndPlay(EndPlayReason);
+}
+
+void ABTBSiegeStage::ClearWeather()
+{
+    Weather.Clear();
+    WeatherView.Clear();
+}
+
+void ABTBSiegeStage::TickWeather(double Now)
+{
+    const FVector Focus = CoreActor.IsValid() ? CoreActor->GetActorLocation() : GetActorLocation();
+    WeatherView.Apply(*this, Weather, Weather.Tick(Now, Focus));
+    Match.SetWaveObjectivePending(Weather.HasEvent());
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+void ABTBSiegeStage::ConfigureWeatherForTest(BTB::Weather::EWeatherEvent Event, float WarningSeconds,
+    float DurationSeconds)
+{
+    ForcedNextWeather = Event;
+    auto& Settings = Weather.GetMutableSettings();
+    Settings.WarningSeconds = WarningSeconds;
+    Settings.TornadoDurationSeconds = DurationSeconds;
+    Settings.MeteorDurationSeconds = DurationSeconds;
+}
+#endif
+
 bool ABTBSiegeStage::InitializeStage(FString& OutError)
 {
     if (bInitialized)
@@ -316,7 +347,22 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
 
     // A previous wave's snapshot cannot settle cargo picked up or lost in this wave.
     bReturnCargoSaved = false;
-    Waves.BeginWave(NowSeconds(), Match.GetWave());
+    const double Now = NowSeconds();
+    Waves.BeginWave(Now, Match.GetWave());
+    Weather.GetMutableSettings().EventChance = WaveWeatherChance;
+#if WITH_DEV_AUTOMATION_TESTS
+    if (ForcedNextWeather != BTB::Weather::EWeatherEvent::None)
+    {
+        Weather.BeginEvent(ForcedNextWeather, Now);
+        ForcedNextWeather = BTB::Weather::EWeatherEvent::None;
+    }
+    else
+#endif
+    {
+        Weather.BeginWave(Now);
+    }
+    // Arm the gate before any attacker can resolve; the warning counts as part of the objective.
+    TickWeather(Now);
     Clock.BeginBattle(WaveSpawnDelaySeconds);
     bReturning = false;
     for (FHangarBay& Bay : Bays)
@@ -1369,6 +1415,7 @@ void ABTBSiegeStage::ResolveDefeat()
 
     Match.LoseBase();
     Waves.Stop();
+    ClearWeather();
     for (int32 Index = Attackers.Num() - 1; Index >= 0; --Index)
     {
         DestroyAttackerAt(Index);
@@ -1415,6 +1462,11 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     {
     case BTB::Siege::EPhase::Battle:
     {
+        TickWeather(Now);
+        if (Match.GetPhase() != BTB::Siege::EPhase::Battle)
+        {
+            break;
+        }
         UpdateDefenderAI(DeltaSeconds);
         UpdateAttackerAI(DeltaSeconds);
 

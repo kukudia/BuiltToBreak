@@ -115,6 +115,7 @@ void ABTBSiegeGameMode::StartPlay()
     if (bSmoke)
     {
         Stage->bAutoAdvanceWaves = false;
+        Stage->WaveWeatherChance = 0.0f;
         Stage->WaveSpawnDelaySeconds = 1.0f;
         Stage->SpawnIntervalSeconds = 1.0f;
         if (bSalvageSmoke)

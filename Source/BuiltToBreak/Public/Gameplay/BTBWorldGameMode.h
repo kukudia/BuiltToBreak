@@ -5,6 +5,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Sim/GameModeFlow.h"
 #include "Weather/WeatherDirector.h"
+#include "Weather/WeatherPresentation.h"
 #include "World/WorldStreaming.h"
 #include "BTBWorldGameMode.generated.h"
 
@@ -23,6 +24,7 @@ class BUILTTOBREAK_API ABTBWorldGameMode : public AGameModeBase
 public:
     ABTBWorldGameMode();
     virtual void StartPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void Tick(float DeltaSeconds) override;
     static void OpenFromMenu(const UObject* WorldContext, const FString& DesignPath, BTB::Sim::EGameModeTarget Target);
     bool ReturnToMenu();
@@ -33,7 +35,7 @@ public:
     ABTBSiegeStage* GetSiegeStage() const { return SiegeStage.Get(); }
     const BTB::Sim::FGameModeFlow& GetModeFlow() const { return ModeFlow; }
     const FString& GetCommandStatus() const { return CommandStatus; }
-    const FString& GetWeatherBanner() const { return WeatherBanner; }
+    const FString& GetWeatherBanner() const { return WeatherView.GetBanner(); }
     void SetCommandStatus(const FString& Status) { CommandStatus = Status; }
     bool EditTerrainAtVehicle(bool bBuild);
     // Exploration -> build -> Siege additive level, releasing the exploration actors first.
@@ -61,7 +63,6 @@ private:
     void RunM9Smoke();
     void TickWeather(double NowSeconds);
     void ProcessWeatherFrame(const BTB::Weather::FWeatherFrame& Frame);
-    void ReleaseWeatherActors();
     int32 GetMeteorCount() const;
     void FinishSmoke(bool bPassed, const FString& Error);
     void TeleportPlayer(const FVector& Location);
@@ -72,12 +73,6 @@ private:
 
     UPROPERTY()
     TObjectPtr<ABTBVehicle> PlayerVehicle;
-
-    UPROPERTY()
-    TArray<TObjectPtr<ABTBMeteor>> Meteors;
-
-    UPROPERTY()
-    TObjectPtr<ABTBTornado> Tornado;
 
     UPROPERTY()
     TObjectPtr<ULevelStreamingDynamic> SiegeStreamingLevel;
@@ -107,10 +102,9 @@ private:
     bool bM9Resumed = false;
     int32 ModeSerial = 0;
     double ModeLoadStartedAt = 0.0;
-    int32 MeteorSpawnTotal = 0;
+    int32 MeteorSpawnBaseline = 0;
     int32 MeteorPeak = 0;
-    int32 LastWarningSeconds = INDEX_NONE;
-    FString WeatherBanner;
+    BTB::Weather::FWeatherPresentation WeatherView;
     bool bWarningObserved = false;
     bool bTornadoSpawned = false;
     double StepStartedAt = 0.0;

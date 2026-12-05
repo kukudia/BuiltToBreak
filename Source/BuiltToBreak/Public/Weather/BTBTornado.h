@@ -1,4 +1,4 @@
-// Authored tornado: rotating funnel plus a simple wind force on the player hull.
+// Moves the tornado along its event path and applies wind to nearby simulated bodies.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -21,19 +21,19 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     void Initialize(const BTB::Weather::FTornadoSpawn& Spawn);
 
-    UPROPERTY(EditAnywhere, Category = "Weather")
-    float WindRadiusCm = 4000.0f;
+    UPROPERTY(EditAnywhere, Category = "Weather", meta = (ClampMin = "100", Units = "cm"))
+    float WindRadiusCm = 4500.0f;
 
-    UPROPERTY(EditAnywhere, Category = "Weather")
-    float TangentialForceKgCmPerSec2 = 650000.0f;
+    UPROPERTY(EditAnywhere, Category = "Weather", meta = (ClampMin = "100", Units = "cm"))
+    float WindHeightCm = 7000.0f;
 
-    UPROPERTY(EditAnywhere, Category = "Weather")
-    float UpdraftForceKgCmPerSec2 = 260000.0f;
+    UPROPERTY(EditAnywhere, Category = "Weather", meta = (ClampMin = "0", Units = "cm/s"))
+    float TravelSpeedCmPerSec = 500.0f;
 
 private:
     UPROPERTY(VisibleAnywhere, Category = "Weather")
     TObjectPtr<UStaticMeshComponent> Funnel;
 
-    float PhaseRad = 0.0f;
+    FVector TravelDirection = FVector::ZeroVector;
     float SpinRadPerSec = 2.4f;
 };

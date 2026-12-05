@@ -76,7 +76,7 @@
   - 实现：`FDesignPart` 已有 `Cargo`；`ABTBVehicle::FractureDestroyedParts` 在移除前把 destroyed 部件索引交给 `FSalvageSession::ReleasePartCargo` 生成 `ABTBLootDrop`；碎片 10 s 后转掉落/清理，替换当前 30 s 一刀切。
   - 验收：爆炸毁货舱必掉；掉落不重复；寿命/距离清理对齐。
 
-- [ ] **T01-1 攻城波次天气与闸门**（缺实现；Unity `SiegeGameplayStage.cs:276-288,381-392`）
+- [x] **T01-1 攻城波次天气与闸门**（正式 Meridian PIE 验证；[运行证据](Results/2026-12-05-siege-weather.md)）
   - 实现：`ABTBSiegeStage` 持 `FWeatherDirector`；`BeginWave` 调 `BeginWave(Now)`，`Tick` 以 `CoreActor` 为焦点，`Match.SetWaveObjectivePending(Weather.HasEvent())`；退出 `Clear`。
   - 验收：每波 15 s 预警/ACTIVE/结束；敌清空但天气未完不 Returning。
 
@@ -84,7 +84,7 @@
   - 实现：`ABTBMeteor` `SetEnableGravity(false)`；命中 `ApplyMeteorImpact`（Niagara 拖尾/爆闪/灯/音效/镜头震动）+ `FWorldSession::DamageSphere`（仅地形）；命中后 5 s 销毁；保留通用碰撞伤害，不另加范围扣血。
   - 验收：1.7 s/50 m/s 落点；无重力；撞击表现/残留 5 s。
 
-- [~] **T01-3 龙卷路径、范围与力**（部分；UE 静止、单目标、约 6500 m/s²）
+- [~] **T01-3 龙卷路径、范围与力**（部分；已接入移动风场，双引擎刚体与画面对照待验）
   - 实现：`FTornadoPath` 起点焦点后方 72 m、方向随机、5 m/s；`ABTBTornado` 每帧移动；`OverlapMultiByChannel(ECC_PhysicsBody)` 取 45 m/70 m 内刚体；`AddForce(Tangent*1800 - Radial*2400 + Up*1100, NAME_None, true)`（cm/s²，对应 18/24/11 m/s²），按 `1-d/r`。
   - 验收：所有非 kinematic 刚体被卷动；位置/半径/力与源同量级。
 

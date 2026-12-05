@@ -406,7 +406,7 @@ flowchart TD
     J --> K["返航指引与场景失败处理（P3）"]
 ```
 
-正式探索由菜单进入 `L_Exploration`。天气横幅和操作反馈各有一行；攻城天气由 T01-1 跟进。
+正式探索由菜单进入 `L_Exploration`。天气横幅和操作反馈各有一行。Meridian 开波时独立投掷天气事件，正式 HUD 显示相同的倒计时与 ACTIVE。
 
 ```mermaid
 flowchart LR
@@ -418,17 +418,29 @@ flowchart LR
 
 [探索天气入口](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) · [正式 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [探索天气横幅验收](Docs/Migration/Results/2026-12-05-weather-banner.md)
 
-探索天气 Actor 由 [ABTBWorldGameMode](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) 持有。调度结束当帧或退出探索时，统一销毁当前流星和龙卷。
+探索和 Meridian 各自持有调度器，共用 [FWeatherPresentation](Source/BuiltToBreak/Private/Weather/WeatherPresentation.cpp) 生成、显示和清理 Actor。
 
 ```mermaid
 flowchart LR
-    A["FWeatherDirector::Tick → Finish"] --> B["ABTBWorldGameMode::ProcessWeatherFrame"]
-    B --> C["ReleaseWeatherActors"]
+    A["FWeatherDirector::Tick → Finish"] --> B["FWeatherPresentation::Apply"]
+    B --> C["FWeatherPresentation::Clear"]
     D["ReleaseExplorationWorld"] --> C
     D --> E["FWeatherDirector::Clear"]
 ```
 
-[天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)
+Meridian 的 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 在开波时将天气计入目标，Battle 中更新天气；敌舰清空且事件结束才能返回。判负和离场同步清除天气。
+
+```mermaid
+flowchart LR
+    A["ABTBSiegeStage::BeginWave"] --> B["FWeatherDirector::BeginWave"]
+    B --> C["ABTBSiegeStage::TickWeather"]
+    C --> D["FWeatherPresentation::Apply → HUD"]
+    C --> E["FSiegeMatch::SetWaveObjectivePending"]
+    E --> F["配额、敌舰、天气全清 → Returning"]
+    G["ResolveDefeat / EndPlay"] --> H["ABTBSiegeStage::ClearWeather"]
+```
+
+[Meridian 天气验收](Docs/Migration/Results/2026-12-05-siege-weather.md) · [天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)
 
 ## P2 垂直切片验收轮
 
