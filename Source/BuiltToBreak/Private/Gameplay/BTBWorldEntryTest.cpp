@@ -350,7 +350,7 @@ bool FCheckBTBExplorationBuildings::Update()
             if (Test->TestTrue(TEXT("Saved building has a deterministic site"), Chosen.IsSet()))
             {
                 const FVector Center = Chosen->FootprintCm.GetCenter();
-                TickAt(Center + FVector(3000, 0, 0), [&] { return Stage->IsOutpostDefenderParked(Column, 0); });
+                TickAt(Center - FVector(3000, 0, 0), [&] { return Stage->IsOutpostDefenderParked(Column, 0); });
                 Test->TestTrue(TEXT("Outpost outside activation range shows only its parked copy"),
                     Stage->IsOutpostDefenderParked(Column, 0) && !Stage->FindActiveOutpostDefender(Column, 0));
                 const auto InitialOutpost = Stage->GetNearestOutpostStatus();
@@ -446,6 +446,23 @@ bool FCheckBTBExplorationBuildings::Update()
                                 BuildingDrop->StopScatter();
                                 BuildingDrop->SetActorLocation(
                                     Mode->GetPlayerVehicle()->GetActorLocation() + FVector(2200, 0, 180));
+                            }
+                            if (Returned)
+                            {
+                                Test->TestTrue(TEXT("The supported ground module survives until its terrain is removed"),
+                                    Returned->IsModuleAlive(0));
+                                Test->TestTrue(TEXT("Excavation removed the voxels under the foundation"),
+                                    Stage->EditTerrainAt(Center, 2, -1) > 0);
+                                Stage->Tick(0.0f);
+                                Test->TestFalse(TEXT("Exploration support loss removes the module from the fixed hull"),
+                                    Returned->IsModuleAlive(0));
+                                bool bHasPhysicalDebris = false;
+                                for (TActorIterator<AActor> It(World); It; ++It)
+                                {
+                                    const auto* Hull = Cast<UBTBHullBody>(It->GetRootComponent());
+                                    bHasPhysicalDebris |= It->GetOwner() == Returned && Hull && Hull->IsSimulatingPhysics();
+                                }
+                                Test->TestTrue(TEXT("The unsupported group becomes a simulated rigid body"), bHasPhysicalDebris);
                             }
                         }
                     }
@@ -1315,7 +1332,8 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     auto& Guard = Outpost.Defenders.AddDefaulted_GetRef();
     Guard.Id = TEXT("test-guard");
     Guard.Name = TEXT("Test Guard");
-    Guard.DeploymentCm = FVector(500, 0, 400);
+    // Keep the guard's cockpit blast away from the foundation tested later in the same world.
+    Guard.DeploymentCm = FVector(2400, 0, 400);
     auto& Cab = Guard.Parts.AddDefaulted_GetRef();
     Cab.Id = TEXT("guard-cab");
     Cab.TypeId = GuardCockpit->Id;

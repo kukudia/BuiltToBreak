@@ -509,6 +509,7 @@ void ABTBWorldStage::RebuildTerrainSeams(const TSet<FIntVector>& TouchedColumns)
     {
         RebuildColumn(Column);
     }
+    InvalidateBuildingSupport(TouchedColumns);
 }
 
 FIntVector ABTBWorldStage::LocationToCell(const FVector& WorldLocation) const

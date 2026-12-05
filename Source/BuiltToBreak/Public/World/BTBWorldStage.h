@@ -123,6 +123,7 @@ private:
     void RegisterBuildingSite(FIntVector Column);
     void TickStreamedBuildings(FIntVector FocusColumn);
     void ClearStreamedBuildings();
+    void InvalidateBuildingSupport(const TSet<FIntVector>& TouchedColumns);
     void ReleaseBuildingCargo(FIntPoint Column, int32 ModuleIndex, const FVector& Position);
     void RegisterOutpost(FStreamedBuilding& Entry, const BTB::Design::FDesignDocument& Design);
     void TickOutposts(double Now);

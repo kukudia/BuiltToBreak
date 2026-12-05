@@ -139,6 +139,13 @@ void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
 bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
     const BTB::Design::FDesignCatalog& Catalog, const ABTBSiegeIsland& Ground, FString& OutError)
 {
+    return ConfigureSupport(Modules, Catalog, [&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); },
+        OutError);
+}
+
+bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
+    const BTB::Design::FDesignCatalog& Catalog, TFunctionRef<bool(const FVector&)> IsFoundationPoint, FString& OutError)
+{
     check(OrderedModules.Num() == Modules.Parts.Num());
     if (!BTB::Design::FBlockGraph::Build(Modules, Catalog, SupportGraph, OutError) ||
         !BTB::Assembly::FShipBody::Build(Modules, Catalog, ModuleBody, OutError))
@@ -161,7 +168,7 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
             }
             const FVector Point = GetActorTransform().TransformPosition(
                 Part.LocalTransform.TransformPositionNoScale(Connector.PositionCm));
-            if (Ground.SupportsAnchor(Point))
+            if (IsFoundationPoint(Point))
             {
                 GroundAnchors[Index].AddUnique(Point);
             }
@@ -183,6 +190,11 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
 }
 
 void ABTBStructureActor::RefreshSupport(const ABTBSiegeIsland& Ground)
+{
+    RefreshSupport([&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); });
+}
+
+void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> SupportsAnchor)
 {
     if (!bSupportDirty || GroundAnchors.IsEmpty())
     {
@@ -213,8 +225,7 @@ void ABTBStructureActor::RefreshSupport(const ABTBSiegeIsland& Ground)
             const int32 Index = Group[Head];
             if (!bAnchored)
             {
-                bAnchored = GroundAnchors[Index].ContainsByPredicate(
-                    [&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); });
+                bAnchored = GroundAnchors[Index].ContainsByPredicate(SupportsAnchor);
             }
             for (int32 Neighbor : SupportGraph.GetNeighbors(Index))
             {

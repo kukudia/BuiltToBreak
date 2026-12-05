@@ -39,7 +39,10 @@ public:
     void RestoreModules();
     bool ConfigureSupport(const BTB::Design::FDesignDocument& Modules, const BTB::Design::FDesignCatalog& Catalog,
         const ABTBSiegeIsland& Ground, FString& OutError);
+    bool ConfigureSupport(const BTB::Design::FDesignDocument& Modules, const BTB::Design::FDesignCatalog& Catalog,
+        TFunctionRef<bool(const FVector&)> IsFoundationPoint, FString& OutError);
     void RefreshSupport(const ABTBSiegeIsland& Ground);
+    void RefreshSupport(TFunctionRef<bool(const FVector&)> SupportsAnchor);
     void InvalidateSupport() { bSupportDirty = true; }
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 

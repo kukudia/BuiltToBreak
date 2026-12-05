@@ -69,6 +69,28 @@ ABTBStructureActor* ABTBWorldStage::FindStreamedBuilding(FIntPoint Column) const
     return Entry && Entry->bReady ? Entry->Actor.Get() : nullptr;
 }
 
+void ABTBWorldStage::InvalidateBuildingSupport(const TSet<FIntVector>& TouchedColumns)
+{
+    for (auto& Pair : StreamedBuildings)
+    {
+        auto& Entry = Pair.Value;
+        if (!Entry.bReady || !Entry.Actor.IsValid())
+        {
+            continue;
+        }
+        const FIntVector Min = Session->WorldToColumn(Entry.Site.FootprintCm.Min);
+        const FIntVector Max = Session->WorldToColumn(Entry.Site.FootprintCm.Max);
+        for (const FIntVector Column : TouchedColumns)
+        {
+            if (Column.X >= Min.X && Column.X <= Max.X && Column.Y >= Min.Y && Column.Y <= Max.Y)
+            {
+                Entry.Actor->InvalidateSupport();
+                break;
+            }
+        }
+    }
+}
+
 void ABTBWorldStage::ClearStreamedBuildings()
 {
     ClearOutposts();
@@ -113,6 +135,10 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
             ++LiveCount;
             if (Entry.bReady)
             {
+                Actor->RefreshSupport([this](const FVector& Point)
+                {
+                    return GetCellAt(Point - FVector(0, 0, 5)) != 0;
+                });
                 continue;
             }
         }
@@ -178,6 +204,22 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
         Actor->BuildModuleVisualBatch(*Mesh, Material);
         Actor->SetActorHiddenInGame(false);
         Actor->SetActorEnableCollision(true);
+        const FBox& Footprint = Next->Site.FootprintCm;
+        FString Error;
+        if (Actor->ConfigureSupport(Design, BuildingCatalog, [&Footprint](const FVector& Point)
+            {
+                return FMath::IsNearlyEqual(Point.Z, Footprint.Min.Z, 25.0) &&
+                    Point.X >= Footprint.Min.X && Point.X < Footprint.Max.X &&
+                    Point.Y >= Footprint.Min.Y && Point.Y < Footprint.Max.Y;
+            }, Error))
+        {
+            // Revisited buildings keep their original anchors even when the terrain beneath them was edited.
+            Actor->InvalidateSupport();
+        }
+        else
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Exploration building support could not be prepared: %s"), *Error);
+        }
         Next->bReady = true;
     }
 }

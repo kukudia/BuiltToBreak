@@ -68,7 +68,7 @@
   - 实现：`FExplosionBatch` 队列，流程拆为 Collect→CutFaces→Regroup→Terrain→Impulse→Protect；驾驶舱用 `1000/100/10/0.375` 入同一批；免伤期阻止即时连锁。
   - 验收：同帧多爆炸顺序/结果稳定；驾驶舱有真实断边/冲量。
 
-- [~] **C01-7 建筑断边与坍塌**（攻城已接入失撑分组与物理碎片。探索据点依赖 W01）
+- [~] **C01-7 建筑断边与坍塌**（攻城和探索均已验证地基移除后的坍塌）
   - 实现：`ABTBStructureActor` 复用 `BTB::Assembly::FShipBody`（boxes/mass）+ `FBlockGraph`/face mask + `FDamageModel`；爆炸 cut face 后 `FStructureSupport` 重算，失撑组转 `ABTBFragment`。
   - 验收：建筑断边/坍塌/残骸与 Unity 样本一致。
 
@@ -326,7 +326,7 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 | C01-4 地形球形破坏 | 已接入 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | 探索世界会对已生成体素按球形能量累计，土/岩/金属硬度 20/60/100，编辑后重建触及列及接缝；无新结构支撑系统 | `BTB.World.VoxelBlast` 覆盖范围边界、材料阈值、累积能量和列边界；支撑重算依赖 W01 |
 | C01-5 径向耐久伤害 | 源码未接 | `ExplosionDamageSession.cs:13-31`；唯一调用 `BlueprintStructureRegistry.cs:353-374`，现有脚本/场景/Prefab 中未找到运行时调用者 | UE 只有单体 `FDamageModel::ApplyDamage`（`DamageModel.h:88`），无半径/衰减 API | 先记录产品决定：默认不为爆炸启用邻近扣血；若启用，则半径/衰减与断边分开测试 |
 | C01-6 批次、连锁与驾驶舱爆炸 | 部分 | `DestroyManager.cs:110-180`；`ExplosionDamageSession.cs:78-132` | `BTBVehicle.cpp:415-453` 的驾驶舱“爆炸”只有 16 条线框和音效，不扣耐久、不断边、不施加冲量；无爆炸批次/连锁 | 驾驶舱按 1000/100/10/0.375 走同一爆炸链；同批次先断边后冲量，免伤期阻止即时连锁 |
-| C01-7 建筑断边与坍塌 | 部分 | `ExplosionPropagation.cs:53-81`、`BlueprintStructureRegistry.cs:324-374` | 攻城模块毁坏或地形变化后重算存活连接组，失去全部地锚的组移交 Chaos。正式 PIE 验证地基移除后两块共用一个物理碎片 | 探索建筑、爆炸概率断边、机库壳和整场坍塌对照待做 |
+| C01-7 建筑断边与坍塌 | 部分 | `ExplosionPropagation.cs:53-81`、`BlueprintStructureRegistry.cs:324-374` | 攻城模块毁坏或地形变化后重算存活连接组，失去全部地锚的组移交 Chaos。正式 PIE 验证地基移除后两块共用一个物理碎片 | 正式探索 PIE 验证挖除体素地基后模块转为模拟刚体。爆炸概率断边、机库壳、动态碎片跨流送恢复和整场坍塌对照待做 |
 | C01-8 爆炸释放货物与残骸 | 缺实现 | `DestroyManager.cs:134-137`；`CargoHold.cs:253-277` | 攻城有残骸转换，但爆炸不释放玩家/建筑货舱；碎片 30 s 自动消失，非源清理时序 | 被爆炸摧毁的货舱按源规则释放为掉落；残骸寿命/距离清理与 Unity 对照 |
 
 待运行确认：正式 Build 场景的 `DestroyManager` 实例是否就是探索/攻城附加场景使用的那一个（两场景都没有自己的实例）；实际冲量手感；随机断边分布；建筑径向扣血是否确属不可达；爆炸冲量造成的后续碰撞是否在免伤期后形成二次破坏。
@@ -405,7 +405,7 @@ UE 正式探索只有体素列流送：`ABTBWorldStage` 持 `ColumnActors`，`Sp
 | W01-1 模板库读取与校验 | 已验证 | `SaveManager.cs:84-87`；`BlueprintStructureLibrary.cs:19-49` | 探索启动读取 BuildingDesigns，单文件限制 4 MB | 正式探索启动建模板库；坏档跳过并给出原因，不阻断世界 |
 | W01-2 站点选择与地形平台 | 已验证 | `BlueprintStructureStreaming.cs:34-59`；`StreamingWorldTerrain.cs:85-137` | 按种子与列选择，地形统一取样；建筑 Actor 由 W01-3 接入 | 同种子同列同模板/姿态/平台；不同种子不串位 |
 | W01-3 注册、活动实例与休眠流送 | 已接入 | `BlueprintStructureStreaming.cs:61-144`；`WorldRegionStreaming.cs:32-98` | 正式入口 PIE 验证卸载和同站点恢复 | 大型建筑的实机预算待采样 |
-| W01-4 快照恢复 | 部分 | `BlueprintStructureStreaming.cs:105-144`；`BlueprintStructureRuntime.cs:182-230` | 正式入口验证受损模块和已销毁货舱复原状态，掉落不重放 | 锚定、速度与其他货物变更待做 |
+| W01-4 快照恢复 | 部分 | `BlueprintStructureStreaming.cs:105-144`；`BlueprintStructureRuntime.cs:182-230` | 正式入口验证受损模块和已销毁货舱复原状态，掉落不重放 | 重访按地形重查地锚。动态碎片的速度、位姿及其他货物变更待做 |
 | W01-5 渲染合并与预算 | 部分 | `BlueprintStructureRegistry.cs:18-32,176-189`；`BlueprintStructureRenderCache.cs` | 每栋共用一批绘制，逐块碰撞与耐久保持 | 正式 PIE 验证销毁实例隐藏；同负载帧预算与残骸待验 |
 | W01-6 据点 schema 与工坊编辑 | 正式工坊 PIE 通过 | `EnemyOutpostData.cs:13-57`；`BuildingOutpostEditor.cs` | 建筑工坊可从敌机构型库复制守军，编辑部署点、朝向及激活距离，禁用后保留配置；无效部署点不改原文件 | 工坊能建 1–8 驻军据点并原子保存；坏数据拒绝且不改文件 |
 | W01-7 驻军激活、休眠与击败 | 部分 | `OutpostEncounterDirector.cs:51-168,170-246,291-326` | 正式 PIE 验证停泊外观切真 AI、远离休眠、回返保留损伤及驾驶舱击毁后重访不复活 | 未激活静态、近距换真 AI、远距休眠、仅驾驶舱死亡算击败、重访不复活 |
