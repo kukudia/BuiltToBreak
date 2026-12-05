@@ -70,6 +70,7 @@ public:
     bool Delete(int32 BlockId, FString& OutReason);
     bool Rotate(int32 BlockId, const FQuat& RequestedRotation, FString& OutReason);
     bool Move(int32 BlockId, const FVector& DeltaCm, FString& OutReason);
+    bool ResizeHangar(int32 BlockId, int32 LocalAxis, int32 DeltaMeters, FString& OutReason);
 
     bool Undo();
     bool Redo();

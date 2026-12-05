@@ -1039,6 +1039,24 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
     return true;
 }
 
+bool FBuildWorkshop::ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FString& OutError)
+{
+    if (!Session || Target.Kind != EBuildTargetKind::BaseDesign)
+    {
+        OutError = TEXT("Resize hangars in the base workshop.");
+        return false;
+    }
+    if (!Session->ResizeHangar(SelectedBlockId, LocalAxis, DeltaMeters, OutError))
+    {
+        return false;
+    }
+    UpdateStats();
+    Autosave();
+    Status = TEXT("Hangar resized.");
+    Broadcast(EBuildAction::Resized, SelectedBlockId);
+    return true;
+}
+
 bool FBuildWorkshop::RotateSelected(const FVector& WorldAxis, float Degrees, FString& OutError)
 {
     const FPlacedBlock* Block = GetSelectedBlock();

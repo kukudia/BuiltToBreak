@@ -41,6 +41,7 @@ enum class EBuildAction : uint8
     TargetChanged,
     Loaded,
     Saved,
+    Resized,
     Count,
 };
 
@@ -109,6 +110,7 @@ inline const TCHAR* BuildActionName(EBuildAction Action)
     case EBuildAction::TargetChanged: return TEXT("TargetChanged");
     case EBuildAction::Loaded: return TEXT("Loaded");
     case EBuildAction::Saved: return TEXT("Saved");
+    case EBuildAction::Resized: return TEXT("Resized");
     default: return TEXT("Unknown");
     }
 }

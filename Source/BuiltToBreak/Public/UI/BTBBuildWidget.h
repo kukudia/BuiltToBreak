@@ -16,6 +16,7 @@ class UComboBoxString;
 class UEditableTextBox;
 class UScrollBox;
 class UTextBlock;
+class UVerticalBox;
 class UBTBBuildEntryButton;
 class UBTBMenuDesignPreview;
 
@@ -145,6 +146,12 @@ private:
 
     UPROPERTY()
     TObjectPtr<UBTBBuildEntryButton> OutpostButton;
+
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> HangarResizePanel;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> HangarSizeText;
 
     UPROPERTY()
     TObjectPtr<UBorder> OutpostPanel;

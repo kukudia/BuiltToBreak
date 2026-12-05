@@ -621,6 +621,7 @@ void ABTBBuildStage::PlayBuildFeedback(BTB::Build::EBuildAction Action, int32 Bl
         break;
     case BTB::Build::EBuildAction::Moved:
     case BTB::Build::EBuildAction::Rotated:
+    case BTB::Build::EBuildAction::Resized:
         Sfx = BTB::Audio::EBTBSfx::BuildRotate;
         Color = FLinearColor(0.2f, 0.85f, 1.0f, 1.0f);
         break;

@@ -316,6 +316,44 @@ bool FBuildSession::Move(int32 BlockId, const FVector& DeltaCm, FString& OutReas
     return true;
 }
 
+bool FBuildSession::ResizeHangar(int32 BlockId, int32 LocalAxis, int32 DeltaMeters, FString& OutReason)
+{
+    const int32 Index = Blocks.IndexOfByPredicate([BlockId](const FPlacedBlock& Block) { return Block.Id == BlockId; });
+    const auto* Definition = Blocks.IsValidIndex(Index) ? FindDefinition(Blocks[Index].PartTypeId) : nullptr;
+    if (!Definition || !Definition->bHangar)
+    {
+        OutReason = TEXT("Select a hangar first.");
+        return false;
+    }
+    if (LocalAxis < 0 || LocalAxis > 2 || (DeltaMeters != 2 && DeltaMeters != -2))
+    {
+        OutReason = TEXT("Hangar dimensions change in 2 m steps.");
+        return false;
+    }
+
+    const FPlacedBlock& Before = Blocks[Index];
+    FPlacedBlock After = Before;
+    After.Dimensions[LocalAxis] += DeltaMeters;
+    if (After.Dimensions.GetMin() < 4 || After.Dimensions.GetMax() > 64)
+    {
+        OutReason = TEXT("The outside dimensions must stay between 4 and 64 m.");
+        return false;
+    }
+    // Hold the local lower corner in place, including when the hangar faces a different direction.
+    FVector LocalShift = FVector::ZeroVector;
+    LocalShift[LocalAxis] = DeltaMeters * Geometry.GetGridSizeCm() * 0.5;
+    After.CenterCm += After.Rotation.RotateVector(LocalShift);
+    if (IsBlocked(After, BlockId))
+    {
+        OutReason = TEXT("The resized hangar would overlap another module.");
+        return false;
+    }
+    Push({Before, After});
+    Blocks[Index] = MoveTemp(After);
+    OutReason.Reset();
+    return true;
+}
+
 void FBuildSession::Push(const FAction& Action)
 {
     UndoStack.Add(Action);

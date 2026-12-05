@@ -274,6 +274,25 @@ void UBTBBuildWidget::BuildLayout()
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
     SetBaseCoreButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(RightColumn, SetBaseCoreButton, 8.0f);
+    HangarResizePanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("HangarResizePanel"));
+    HangarSizeText = MakeBuildText(WidgetTree, TEXT("HangarSizeText"), 11, FLinearColor::White);
+    AddBuildColumnRow(HangarResizePanel, HangarSizeText, 3.0f);
+    // Design axes are forward, right and up. Display the matching player-facing dimension.
+    const TCHAR* Dimensions[] = {TEXT("DEPTH"), TEXT("WIDTH"), TEXT("HEIGHT")};
+    for (int32 Axis = 0; Axis < UE_ARRAY_COUNT(Dimensions); ++Axis)
+    {
+        auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+        for (int32 Direction = 0; Direction < 2; ++Direction)
+        {
+            const FString Payload = FString::Printf(TEXT("HangarResize%d"), Axis * 2 + Direction);
+            const FString Label = FString::Printf(TEXT("%s %s2 m"), Dimensions[Axis], Direction == 0 ? TEXT("-") : TEXT("+"));
+            auto* Button = MakeEntry(Payload, Payload, Label, FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+            Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+            AddBuildRow(Row, Button, 3.0f, true);
+        }
+        AddBuildColumnRow(HangarResizePanel, Row, 3.0f);
+    }
+    AddBuildColumnRow(RightColumn, HangarResizePanel, 8.0f);
     OutpostButton = MakeEntry(TEXT("OpenOutpost"), TEXT("OpenOutpost"), TEXT("OUTPOST GARRISON"),
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
     OutpostButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
@@ -681,9 +700,20 @@ void UBTBBuildWidget::Refresh()
         DebugCheck->SetIsChecked(Stage->IsDebugDrawEnabled());
         bUpdatingDebugCheck = false;
     }
-    DeleteBlockButton->SetVisibility(Workshop->GetSelectedBlock() ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
-    SetBaseCoreButton->SetVisibility(Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BaseDesign &&
-        Workshop->GetSelectedBlock() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    const auto* SelectedBlock = Workshop->GetSelectedBlock();
+    const auto* SelectedPart = SelectedBlock ? Workshop->FindPart(SelectedBlock->PartTypeId) : nullptr;
+    const bool bBaseDesign = Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BaseDesign;
+    const bool bHangar = bBaseDesign && SelectedPart && SelectedPart->bHangar;
+    DeleteBlockButton->SetVisibility(SelectedBlock ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+    SetBaseCoreButton->SetVisibility(bBaseDesign && SelectedBlock && !bHangar
+        ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    HangarResizePanel->SetVisibility(bHangar ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    if (bHangar)
+    {
+        const auto& Size = SelectedBlock->Dimensions;
+        HangarSizeText->SetText(FText::FromString(FString::Printf(TEXT("Hangar interior  %d W × %d D × %d H m"),
+            FMath::Max(1, Size.Y - 2), FMath::Max(1, Size.X - 2), FMath::Max(1, Size.Z - 2))));
+    }
     const bool bBuilding = Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BuildingDesign;
     OutpostButton->SetVisibility(bBuilding ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     if (OutpostPanel->IsVisible() && (!bBuilding || OutpostTarget != Workshop->GetCurrentName()))
@@ -779,6 +809,11 @@ void UBTBBuildWidget::HandleToolEntryClicked(FString Payload)
 
 void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
 {
+    if (Payload.RemoveFromStart(TEXT("HangarResize")))
+    {
+        EmitIntent(TEXT("HangarResize"), FString(), FCString::Atoi(*Payload));
+        return;
+    }
     if (Payload == TEXT("OpenOutpost") || Payload == TEXT("CloseOutpost"))
     {
         SetOutpostOpen(Payload == TEXT("OpenOutpost"));
