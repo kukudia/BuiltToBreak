@@ -640,6 +640,11 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
     DrawText(FString::Printf(TEXT("PENDING  +%lld    HOSTILES  %d"), Match.GetPendingCoins(),
         Match.GetPendingAttackers() + Match.GetActiveAttackers()),
         FLinearColor::White, X + 14, Y + 78, GEngine->GetSmallFont());
+    if (Stage.GetPilotedShip() || Stage.GetPlayerKillCount() > 0)
+    {
+        DrawText(FString::Printf(TEXT("KILLS %02d"), Stage.GetPlayerKillCount()), FLinearColor::White,
+            X + 196, Y + 101, GEngine->GetSmallFont());
+    }
     const bool bRecovering = Match.GetPhase() == BTB::Siege::EPhase::Returning;
     if (Clock.IsActive() && Clock.GetObservedPhase() == Match.GetPhase())
     {
@@ -707,6 +712,27 @@ void ABTBSiegeHUD::DrawWaveClear(const ABTBSiegeStage& Stage)
         Position.X - 24.0f, Position.Y - 10.0f, Width + 48.0f, Height + 20.0f);
     DrawText(TEXT("CLEAR"), FLinearColor(0.53f, 0.96f, 0.74f, Alpha),
         Position.X, Position.Y, GEngine->GetMediumFont(), Scale);
+}
+
+void ABTBSiegeHUD::DrawPlayerKillNotice(const ABTBSiegeStage& Stage)
+{
+    const auto& Notice = Stage.GetPlayerKillNotice();
+    const double Age = GetWorld()->GetRealTimeSeconds() - Notice.ShownAt;
+    const double Left = Stage.GetPlayerKillNoticeDuration() - Age;
+    if (Notice.ShownAt < 0.0 || Left <= 0.0)
+    {
+        return;
+    }
+    const float Alpha = FMath::Clamp(FMath::Min((Age + 0.02) * 8.0, Left * 4.0), 0.0, 1.0);
+    constexpr float Width = 280.0f;
+    const float CenterX = Canvas->SizeX * 0.5f - (AreToolsOpen() && Canvas->SizeX > 880 ? 110.0f : 0.0f);
+    const float X = CenterX - Width * 0.5f;
+    const float Y = Canvas->SizeY * 0.53f;
+    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, Alpha * 0.90f), X, Y, Width, 56);
+    DrawText(Notice.Title.Left(29), FLinearColor(0.62f, 0.91f, 1.0f, Alpha),
+        X + 12, Y + 7, GEngine->GetMediumFont());
+    DrawText(Notice.Detail, FLinearColor(0.85f, 0.93f, 1.0f, Alpha),
+        X + 12, Y + 33, GEngine->GetSmallFont());
 }
 
 void ABTBSiegeHUD::DrawHUD()
@@ -880,5 +906,6 @@ void ABTBSiegeHUD::DrawHUD()
         DrawSpectatorPanel(*Stage);
         DrawToolButtons(*Stage);
         DrawWaveClear(*Stage);
+        DrawPlayerKillNotice(*Stage);
     }
 }

@@ -76,6 +76,7 @@ private:
     void DrawSpectatorPanel(const class ABTBSiegeStage& Stage);
     void DrawSiegeDefeat(const class ABTBSiegeStage& Stage, bool bCanReturnToMenu);
     void DrawWaveClear(const class ABTBSiegeStage& Stage);
+    void DrawPlayerKillNotice(const class ABTBSiegeStage& Stage);
     void DrawLootBeacons(TConstArrayView<TObjectPtr<class ABTBLootDrop>> Drops, float PanelRight, float PanelBottom);
     void DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
         bool bEnabled, const FString& Detail = FString());

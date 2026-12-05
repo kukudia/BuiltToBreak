@@ -1937,6 +1937,56 @@ void ABTBSiegeStage::ResolveDefeat(const TCHAR* Reason)
     MarkMilestone(FString::Printf(TEXT("Defeat: %s"), Reason));
 }
 
+void ABTBSiegeStage::PublishCombatNotice(const BTB::Siege::FAttackerResolution& Resolution)
+{
+    // Only accepted resolutions reach this path, so notice counts and pending rewards describe the same kills.
+    CombatNotices.Insert({Resolution.Id, Resolution.Killer, Resolution.Reward, GetWorld()->GetRealTimeSeconds()}, 0);
+    if (CombatNotices.Num() > 5)
+    {
+        CombatNotices.Pop(EAllowShrinking::No);
+    }
+    if (!Resolution.bPlayerCredit)
+    {
+        return;
+    }
+    ++PlayerKillCount;
+    if (PendingPlayerKillNotices.Num() < 4)
+    {
+        const FString& Name = Resolution.DisplayName.IsEmpty() ? Resolution.Id : Resolution.DisplayName;
+        PendingPlayerKillNotices.Add({Name, FString::Printf(TEXT("DESTROYED  /  +%d PENDING"), Resolution.Reward)});
+    }
+    else
+    {
+        ++CombinedPlayerKillNotices;
+    }
+}
+
+double ABTBSiegeStage::GetPlayerKillNoticeDuration() const
+{
+    return PendingPlayerKillNotices.IsEmpty() && CombinedPlayerKillNotices == 0 ? 2.8 : 1.15;
+}
+
+void ABTBSiegeStage::AdvancePlayerKillNotice()
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (PlayerKillNotice.ShownAt >= 0.0 && Now - PlayerKillNotice.ShownAt < GetPlayerKillNoticeDuration())
+    {
+        return;
+    }
+    if (!PendingPlayerKillNotices.IsEmpty())
+    {
+        PlayerKillNotice = MoveTemp(PendingPlayerKillNotices[0]);
+        PendingPlayerKillNotices.RemoveAt(0, EAllowShrinking::No);
+        PlayerKillNotice.ShownAt = Now;
+    }
+    else if (CombinedPlayerKillNotices > 0)
+    {
+        PlayerKillNotice = {FString::Printf(TEXT("%d ADDITIONAL TARGETS"), CombinedPlayerKillNotices),
+            TEXT("DESTROYED"), Now};
+        CombinedPlayerKillNotices = 0;
+    }
+}
+
 double ABTBSiegeStage::GetWaveClearAge() const
 {
     const auto Phase = Match.GetPhase();
@@ -2016,13 +2066,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
             {
                 if (!Resolution.bStranded)
                 {
-                    // The wave director publishes after the match accepts the kill and queues its reward.
-                    CombatNotices.Insert({Resolution.Id, Resolution.Killer, Resolution.Reward,
-                        GetWorld()->GetRealTimeSeconds()}, 0);
-                    if (CombatNotices.Num() > 5)
-                    {
-                        CombatNotices.Pop(EAllowShrinking::No);
-                    }
+                    PublishCombatNotice(Resolution);
                 }
                 DestroyAttackerAt(Index);
             }
@@ -2107,6 +2151,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     default:
         break;
     }
+    AdvancePlayerKillNotice();
     if (!GetPilotedShip() && !PilotedShip.IsExplicitlyNull())
     {
         ReleasePilot(true);

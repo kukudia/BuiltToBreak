@@ -40,6 +40,13 @@ struct FBTBSiegeCombatNotice
     double ShownAt = 0.0;
 };
 
+struct FBTBSiegePlayerKillNotice
+{
+    FString Title;
+    FString Detail;
+    double ShownAt = -1.0;
+};
+
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBSiegeStage : public AActor
 {
@@ -96,6 +103,9 @@ public:
     void GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& OutTargets) const;
     bool TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& OutLocation) const;
     TConstArrayView<FBTBSiegeCombatNotice> GetCombatNotices() const { return CombatNotices; }
+    int32 GetPlayerKillCount() const { return PlayerKillCount; }
+    const FBTBSiegePlayerKillNotice& GetPlayerKillNotice() const { return PlayerKillNotice; }
+    double GetPlayerKillNoticeDuration() const;
     const TCHAR* GetSpectatorControlLabel() const;
     ABTBVehicle* GetPilotedShip() const;
     void RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds);
@@ -264,6 +274,12 @@ private:
         double NextShotAt = 0.0;
     };
     TArray<FBTBSiegeCombatNotice> CombatNotices;
+    void PublishCombatNotice(const BTB::Siege::FAttackerResolution& Resolution);
+    void AdvancePlayerKillNotice();
+    FBTBSiegePlayerKillNotice PlayerKillNotice;
+    TArray<FBTBSiegePlayerKillNotice, TInlineAllocator<4>> PendingPlayerKillNotices;
+    int32 PlayerKillCount = 0;
+    int32 CombinedPlayerKillNotices = 0;
 
     struct FDefenderOption
     {

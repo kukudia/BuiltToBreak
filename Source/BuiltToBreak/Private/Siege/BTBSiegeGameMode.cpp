@@ -198,8 +198,10 @@ void ABTBSiegeGameMode::RunSmoke()
     }
 
     const BTB::Siege::FSiegeMatch& Match = Stage->GetMatch();
+    const bool bCapturePlayerKill = FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCapturePlayerKill"));
     FString Error;
-    if (!CombatScreenshotPath.IsEmpty() && Stage->GetCockpitBurstCount() > 0)
+    if (!CombatScreenshotPath.IsEmpty() && (bCapturePlayerKill ? Stage->GetPlayerKillCount() > 0
+        : Stage->GetCockpitBurstCount() > 0))
     {
         if (CombatScreenshotAt < 0.0)
         {
@@ -290,7 +292,20 @@ void ABTBSiegeGameMode::RunSmoke()
         {
             if (FocusScreenshotAt < 0.0)
             {
-                Stage->CycleSpectatorTarget(*GetWorld()->GetFirstPlayerController());
+                auto* Controller = GetWorld()->GetFirstPlayerController();
+                Stage->CycleSpectatorTarget(*Controller);
+                if (bCapturePlayerKill)
+                {
+                    auto* Ship = Cast<ABTBVehicle>(Controller->GetViewTarget());
+                    const double ClickAt = GetWorld()->GetRealTimeSeconds();
+                    Stage->RegisterHullClick(*Controller, Ship, ClickAt);
+                    Stage->RegisterHullClick(*Controller, Ship, ClickAt + 0.1);
+                    if (!Stage->GetPilotedShip())
+                    {
+                        FinishSmoke(false, TEXT("Could not take over the focused defender for the player kill capture."));
+                        return;
+                    }
+                }
                 if (FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCapturePropulsion")))
                 {
                     if (auto* SiegeHUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>())
@@ -333,6 +348,11 @@ void ABTBSiegeGameMode::RunSmoke()
             if (Stage->GetSpawnedAttackerTotal() == 2 && Stage->GetLaunchedCount() == 2 &&
                 Match.GetPhase() == BTB::Siege::EPhase::Returning)
             {
+                if (bCapturePlayerKill && Stage->GetPlayerKillCount() == 0)
+                {
+                    FinishSmoke(false, TEXT("No lethal hit was credited to the piloted defender."));
+                    return;
+                }
                 if (Stage->GetDefenderHitCount() <= 0 || Stage->GetCockpitBurstCount() != 2 ||
                     Stage->GetReleasedWreckCount() < 2)
                 {

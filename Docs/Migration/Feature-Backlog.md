@@ -152,9 +152,9 @@
   - 实现：`UCombatFeedWidget` + 5 个 `UCombatFeedItemWidget` 环形缓冲；`NativeTick` 按 `unscaledTime` 淡入/补位；F1/F2 打开时整体偏移。
   - 验收：5 行/5 s/62 px；工具打开让位。
 
-- [ ] **U01-3 中央击杀提示与计数**（缺实现；Unity 2.8 s/队列 4/合并）
-  - 实现：`UCombatNoticeWidget` + `TQueue<FCombatKillMessage>`（4）+ `CombinedCount`；2.8 s 播放；动画用 UMG animation。
-  - 验收：队列/合并/击杀计数。
+- [~] **U01-3 中央击杀提示与计数**（攻城已接入）
+  - 经 WaveDirector 确认的玩家击杀计入 KILLS，中央提示维持 2.8 s，有积压时加速至 1.15 s。队列 4 条，超量合并。
+  - DX12 已验证一条玩家击杀提示；多人连续击杀的队列溢出及探索入口待验。
 
 - [~] **U01-4 击杀事件接入**（正式攻城已显示击杀方、目标和待结奖励）
   - 实现：`ABTBVehicle`/`ABTBSiegeStage` 发 `FCombatKillEvent{Victim,Attacker,Reward,bPlayerCredit}`；玩家击杀/AttackerResolved 各一次；HUD 订阅。

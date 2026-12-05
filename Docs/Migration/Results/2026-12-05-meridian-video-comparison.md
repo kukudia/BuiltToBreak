@@ -55,3 +55,5 @@ Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景�
 参照 14:45 原版画面，攻城接入 F2 六项诊断、全体/友舰/敌舰筛选及全部关闭。Standalone DX12 LiveCombat 加 `-CaptureDiagnostics`，截图确认 FRIENDLY、开关状态以及 Finch 供电范围和节点连线，见 `Saved/BTBSiege/siege-smoke-4d31debd-23ba-4f31-baa3-c32c920b2a36.focus.png`。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-1d1cf57d-ee08-4442-a8f1-ac4030ab23e6.log`。其中载具测试确认关闭两台发电机后，Finch 13 个悬浮推进器保留额定值，当前力与供电均为零。异常标签和敌舰过滤的场景截图待验。
 
 DX12 实战确认敌舰没有名牌时显示屏内定位框或屏外箭头，击毁后立即移除相应标记。见 Saved/BTBSiege/siege-smoke-868e2a6d-35a6-44a7-8ef7-d64e121b2731 的 focus 与 burst 截图。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-a5edfacd-3bc2-48ca-844e-0ede27dede02.log。后方、精英与多目标聚合待画面复核。
+
+Standalone DX12 实战加 `-CapturePlayerKill`，通过与鼠标共用的入口接管 Finch，再由实际致命命中触发中央 Manta DESTROYED / +120 PENDING。同场舰队战报两条，个人计数只有 KILLS 01，见 Saved/BTBSiege/siege-smoke-3879f4d3-2e15-40b7-b452-97cf7f7ad41d.burst.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-8b2aff81-e28f-4aea-a2a0-55ea7470b060.log。队列溢出未实测。
