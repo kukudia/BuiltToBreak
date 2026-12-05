@@ -20,6 +20,7 @@ class ABTBLootDrop;
 class ABTBVehicle;
 class ABTBSiegeHangar;
 class ABTBStructureActor;
+class ABTBSiegeIsland;
 class ULineBatchComponent;
 
 UCLASS(NotBlueprintable)
@@ -40,6 +41,8 @@ public:
     bool DeployDefender(int32 RequestedSlot, FString& OutError);
     bool BeginWave(FString& OutError);
     int64 GetBaseRepairQuote() const;
+    bool NeedsGroundRepair() const;
+    int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
     bool RepairBase(FString& OutStatus);
 
     // Test/host entry: damages the base through the same path attackers use. Defeat is latched.
@@ -129,6 +132,21 @@ public:
 
     UPROPERTY(EditAnywhere, Category = "Siege|Economy", meta = (ClampMin = "0"))
     float BaseRepairCoinsPerHealth = 0.03f;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Island")
+    int32 IslandSeed = 160611;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Island", meta = (ClampMin = "9600"))
+    float IslandMinimumWidthCm = 19200.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Island", meta = (ClampMin = "1600"))
+    float IslandEdgeMarginCm = 3200.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Island", meta = (ClampMin = "100"))
+    float IslandCellSizeCm = 200.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Island", meta = (ClampMin = "800"))
+    float IslandDepthCm = 4000.0f;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     int32 DeploymentCoinsPerBlock = 5;
@@ -234,6 +252,7 @@ private:
     TWeakObjectPtr<AActor> SpectatorOverview;
     TWeakObjectPtr<class ACameraActor> FreeSpectatorCamera;
     TWeakObjectPtr<ABTBStructureActor> DeployedBase;
+    TWeakObjectPtr<ABTBSiegeIsland> Island;
     int64 BaseReplacementValue = 0;
     int32 BaseReferenceModuleCount = 0;
 

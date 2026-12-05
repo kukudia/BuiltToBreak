@@ -29,10 +29,13 @@
 #include "Salvage/BTBLootDrop.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBSiegeIsland.h"
 #include "Siege/BTBStructureActor.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Weather/BTBMeteor.h"
+#include "World/BTBWorldColumnActor.h"
 #include "UI/BTBMainMenuWidget.h"
 #include "World/BTBWorldStage.h"
 #include "Weather/BTBTornado.h"
@@ -387,6 +390,21 @@ bool FCheckBTBExplorationCargo::Update()
     return true;
 }
 
+namespace
+{
+// Sample the apron away from the hangars and other authored collision.
+const FVector MeridianCraterOffset(4150, 7150, 0);
+
+bool TraceSiegeGround(const ABTBSiegeStage& Stage, FHitResult& Hit)
+{
+    const FVector Point = Stage.GetActorLocation() + MeridianCraterOffset;
+    return Stage.GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0, 0, 1000),
+        Point - FVector(0, 0, 4000), ECC_Visibility) &&
+        Cast<ABTBWorldColumnActor>(Hit.GetActor()) &&
+        Cast<ABTBSiegeIsland>(Hit.GetActor()->GetOwner());
+}
+}
+
 DEFINE_LATENT_AUTOMATION_COMMAND_FOUR_PARAMETER(FCheckBTBSiegeEntry, FAutomationTestBase*, Test,
     FString, DesignFile, bool, bPlayWaves, TSharedRef<int32>, ExpectedCoins);
 bool FCheckBTBSiegeEntry::Update()
@@ -481,6 +499,23 @@ bool FCheckBTBSiegeEntry::Update()
                 Test->TestTrue(TEXT("The wave immediately shows a tornado warning and arms its objective"),
                     Stage->GetWeatherBanner() == TEXT("TORNADO  /  IN 01s") &&
                     Stage->GetMatch().IsWaveObjectivePending());
+                FHitResult Ground;
+                if (Test->TestTrue(TEXT("The selected base stands on the runtime island"),
+                    TraceSiegeGround(*Stage, Ground) &&
+                    FMath::IsNearlyEqual(Ground.ImpactPoint.Z, Stage->GetActorLocation().Z, 1.0)))
+                {
+                    BTB::Weather::FMeteorSpawn Spawn;
+                    Spawn.LaunchCm = Ground.ImpactPoint + FVector(0, 0, 900);
+                    Spawn.VelocityCmPerSec = FVector(0, 0, -2000);
+                    Spawn.MassKg = 500.0f;
+                    FActorSpawnParameters Params;
+                    Params.Owner = Stage;
+                    Params.OverrideLevel = Stage->GetLevel();
+                    if (auto* Meteor = World->SpawnActor<ABTBMeteor>(Spawn.LaunchCm, FRotator::ZeroRotator, Params))
+                    {
+                        Meteor->Initialize(Spawn, 5.0f);
+                    }
+                }
                 const int64 Before = Stage->GetMatch().GetCoins();
                 HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
                 Test->TestTrue(TEXT("Repair cannot spend coins during a wave"),
@@ -612,6 +647,11 @@ bool FSettleBTBSiegeWave::Update()
     Test->TestEqual(TEXT("One settlement per completed wave"), Stage->GetReturnSettlements(), Wave);
     Test->TestTrue(TEXT("Return leaves no siege weather objective or banner"),
         !Stage->GetMatch().IsWaveObjectivePending() && Stage->GetWeatherBanner().IsEmpty());
+    FHitResult Crater;
+    const bool bGroundTraced = TraceSiegeGround(*Stage, Crater);
+    Test->TestTrue(FString::Printf(TEXT("Meteor crater persists (repair=%d, hit=%s, height=%.1f)"),
+        Stage->NeedsGroundRepair(), *GetNameSafe(Crater.GetActor()), Crater.ImpactPoint.Z),
+        Stage->NeedsGroundRepair() && bGroundTraced && Crater.ImpactPoint.Z < Stage->GetActorLocation().Z - 100.0);
     if (Wave == 1)
     {
         Test->TestTrue(TEXT("Destroyed enemy focus falls back to the overview camera"),
@@ -643,6 +683,10 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("Repair restores the missing roof and debits exactly the quote"),
                     Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && (*MissingRoof)->IsVisible() &&
                     (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+                FHitResult Restored;
+                Test->TestTrue(TEXT("Repair restores the foundation surface and collision with the same charge"),
+                    !Stage->NeedsGroundRepair() && TraceSiegeGround(*Stage, Restored) &&
+                    FMath::IsNearlyEqual(Restored.ImpactPoint.Z, Stage->GetActorLocation().Z, 1.0));
                 HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
                 Test->TestTrue(TEXT("A second repair on an intact base does not spend coins"),
                     Stage->GetBaseRepairQuote() == 0 && Stage->GetMatch().GetCoins() == Before - Price);

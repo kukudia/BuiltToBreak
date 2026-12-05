@@ -29,3 +29,5 @@ Unity 固定基线的 `Assets/Siege/Construction/Examples/MeridianAirworks.json`
 主菜单现单独列出四座源示例基地与通过校验的工坊基地。正式菜单 PIE 从实际下拉框选择 Twin Foundry 后进入攻城，生成 73 个模块及两座机库。注入核心伤害后触发重试，仍生成 Twin Foundry，核心恢复并从 6000 币开始。UE Editor 构建和 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-be6dc449-b397-4474-8c93-4a40b66c0280.log`。
 
 Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景，V 进入或退出自由相机。正式菜单 PIE 验证切舰、自由相机移动与复原、敌舰失效时回到全景，以及从败北面板重试同一座基地。UE Editor 构建与 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-bdb4af67-d330-4498-b1a1-2b4eb159b5dd.log`。Standalone DX12 LiveCombat 截图确认观察舰名称和 AI 状态、舰体和核心精确耐久、交战计时、CLEAR 与独立败北面板：`Saved/BTBSiege/siege-smoke-99b6888d-189a-4ce0-84b4-f88c103a0347.{focus,clear,defeat}.png`。舰船接管、返航计时、多舰型编成、攻城地形和坍塌仍待对照。
+
+攻城场地现按所选基地的地基范围生成有限浮空岛。正式菜单 PIE 让一颗物理流星落在基地地基内，确认弹坑的碰撞面跨两波降低。战间修复同时恢复屋面和地基，扣款仍为屋面的 36 币。60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-c1b9ecfd-fd79-4295-afd1-39d07d366b17.log`。Standalone DX12 LiveCombat 在新岛面完成交战和返航，报告 `Saved/BTBSiege/siege-smoke-c4c9d1a6-4373-4614-aa0f-dd2a41b5cd67.json`。爆炸和攻城环境自发产生的弹坑待分别验证，失去支撑后的坍塌待实现。

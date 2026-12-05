@@ -399,7 +399,7 @@ void ABTBSiegeHUD::DrawHUD()
             DrawCommandButton(AutoDeployBox, TEXT("D  Auto-deploy"), FVector2D(42, 201), 154.0f, true);
             DrawCommandButton(StartWaveBox, TEXT("Space  Start wave"), FVector2D(204, 201), 154.0f, true);
             const int64 RepairQuote = Stage->GetBaseRepairQuote();
-            if (RepairQuote > 0)
+            if (RepairQuote > 0 || Stage->NeedsGroundRepair())
             {
                 DrawCommandButton(RepairBaseBox, FString::Printf(TEXT("Repair  %lld coins"), RepairQuote),
                     FVector2D(366, 201), 154.0f, Match.CanAfford(RepairQuote));

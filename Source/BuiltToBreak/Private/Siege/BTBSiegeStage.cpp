@@ -21,6 +21,7 @@
 #include "Sim/BTBSimulationSubsystem.h"
 #include "Sim/FleetPilot.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
+#include "Siege/BTBSiegeIsland.h"
 #include "Siege/BaseDesign.h"
 #include "Siege/BTBStructureActor.h"
 #include "Sim/BTBHullBody.h"
@@ -88,6 +89,10 @@ void ABTBSiegeStage::MarkMilestone(const FString& Text)
 void ABTBSiegeStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     ClearWeather();
+    if (auto* Ground = Island.Get())
+    {
+        Ground->Destroy();
+    }
     if (auto* Camera = FreeSpectatorCamera.Get())
     {
         Camera->Destroy();
@@ -365,6 +370,20 @@ int64 ABTBSiegeStage::GetBaseRepairQuote() const
         ? Base->GetRepairQuote(BaseRepairCoinsPerHealth, BaseReplacementValue, BaseReferenceModuleCount) : 0;
 }
 
+bool ABTBSiegeStage::NeedsGroundRepair() const
+{
+    return Island.IsValid() && Island->NeedsGroundRepair();
+}
+
+int32 ABTBSiegeStage::DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy)
+{
+    if (auto* Ground = Island.Get())
+    {
+        return Ground->DamageSphere(OriginCm, RadiusCm, Energy);
+    }
+    return 0;
+}
+
 bool ABTBSiegeStage::RepairBase(FString& OutStatus)
 {
     ABTBStructureActor* Base = DeployedBase.Get();
@@ -374,7 +393,7 @@ bool ABTBSiegeStage::RepairBase(FString& OutStatus)
         return false;
     }
     const int64 Price = GetBaseRepairQuote();
-    if (Price == 0)
+    if (Price == 0 && !NeedsGroundRepair())
     {
         OutStatus = TEXT("The base does not need repairs.");
         return false;
@@ -384,17 +403,25 @@ bool ABTBSiegeStage::RepairBase(FString& OutStatus)
         OutStatus = FString::Printf(TEXT("Base repair needs %lld coins."), Price);
         return false;
     }
-    if (!Base->HasSpaceToRepair())
+    if (Price > 0 && !Base->HasSpaceToRepair())
     {
         OutStatus = TEXT("Clear ships or wreckage from the damaged modules before repair.");
         return false;
     }
-    if (!Match.TrySpend(Price))
+    if (Price > 0 && !Match.TrySpend(Price))
     {
         return false;
     }
-    Base->RestoreModules();
-    OutStatus = FString::Printf(TEXT("Base repaired for %lld coins."), Price);
+    if (Price > 0)
+    {
+        Base->RestoreModules();
+    }
+    if (auto* Ground = Island.Get(); Ground && Ground->NeedsGroundRepair())
+    {
+        Ground->RepairGround();
+    }
+    OutStatus = Price > 0 ? FString::Printf(TEXT("Base repaired for %lld coins."), Price)
+        : TEXT("Foundation ground restored.");
     MarkMilestone(OutStatus);
     return true;
 }
@@ -451,6 +478,11 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         }
     }
     const FTransform BasePose(GetActorQuat(), GetActorLocation());
+    const auto& Foundation = Design.Foundation.GetValue();
+    // The legacy JSON stores the lower corner relative to the Unity grid's (-2, -2) origin.
+    const FVector Corner((Foundation.OffsetZM - 2.0) * 100.0, (Foundation.OffsetXM - 2.0) * 100.0, 0.0);
+    const FBox Footprint = FBox(Corner, Corner + FVector(Foundation.LengthM * 100.0,
+        Foundation.WidthM * 100.0, 0.0)).TransformBy(BasePose);
     int64 ReplacementValue = 0;
     int32 ReferenceModuleCount = 0;
     for (const BTB::Design::FDesignPart& Part : Design.Parts)
@@ -514,8 +546,28 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         Bay.Hangar = Hangar;
     }
 
-    // Built arenas still contain the editable preview. Hide its tagged modules only after the
-    // replacement has initialized, leaving the arena environment and ground in place.
+    Params.bDeferConstruction = false;
+    auto* Ground = GetWorld()->SpawnActor<ABTBSiegeIsland>(Footprint.GetCenter(), FRotator::ZeroRotator, Params);
+    auto* TerrainMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/BTB/World/Outpost/Materials/M_OutpostTerrain.M_OutpostTerrain"));
+    if (!Ground || !Ground->Initialize(Footprint, IslandSeed, IslandMinimumWidthCm, IslandEdgeMarginCm,
+        IslandCellSizeCm, IslandDepthCm, TerrainMaterial))
+    {
+        if (Ground)
+        {
+            Ground->Destroy();
+        }
+        for (const FHangarBay& Bay : NewBays)
+        {
+            Bay.Hangar->Destroy();
+        }
+        Base->Destroy();
+        OutError = TEXT("The siege island could not be built.");
+        return false;
+    }
+    Island = Ground;
+
+    // Retain the editable previews in the level and replace collision only after deployment succeeds.
     for (const auto& Entry : PreviewModules)
     {
         Entry.Value->SetActorHiddenInGame(true);
@@ -527,7 +579,12 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         {
             continue;
         }
-        if (Actor->IsA<ABTBSiegeHangar>())
+        const auto* Static = Cast<AStaticMeshActor>(Actor);
+        const auto* Finish = Static ? Static->GetStaticMeshComponent()->GetMaterial(0) : nullptr;
+        const bool bPreviewGround = Actor->ActorHasTag(TEXT("SiegeGroundPreview")) ||
+            (Finish && Finish->GetFName() == TEXT("M_MeridianApron"));
+        if (Actor->IsA<ABTBSiegeHangar>() || bPreviewGround ||
+            (Finish && Finish->GetFName() == TEXT("M_MeridianHorizon")))
         {
             Actor->SetActorHiddenInGame(true);
             Actor->SetActorEnableCollision(false);
@@ -753,6 +810,7 @@ ABTBVehicle* ABTBSiegeStage::SpawnShip(const FString& DesignPath, const FVector&
     const FRotator& Rotation, FString& OutError)
 {
     FActorSpawnParameters Params;
+    Params.Owner = this;
     Params.OverrideLevel = GetLevel();
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     ABTBVehicle* Vehicle = GetWorld()->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), Location, Rotation, Params);
@@ -1263,6 +1321,12 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
                 {
                     const bool bBroken = Hit.GetActor() == Base && Hit.GetComponent() &&
                         Base->ApplyModuleDamage(*Hit.GetComponent(), BaseWeaponDamage);
+                    if (auto* Ground = Island.Get(); Ground && Hit.GetActor() && Hit.GetActor()->GetOwner() == Ground)
+                    {
+                        const double Cell = Ground->GetCellSizeCm();
+                        Ground->DamageSphere(Hit.ImpactPoint - Hit.ImpactNormal * Cell * 0.1,
+                            Cell * 0.85, BaseWeaponDamage);
+                    }
                     PlayShotFeedback(Start, Hit.ImpactPoint, false, bBroken);
                 }
             }

@@ -484,6 +484,19 @@ flowchart LR
 
 [Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [运行证据](Docs/Migration/Results/2026-12-05-meridian-video-comparison.md)
 
+Meridian 运行时用所选基地构型的地基生成有限浮空岛。关卡里的静态预览保留供编辑，运行时使用体素面和碰撞。种子、边缘留量、体素尺寸和深度可在 Stage 的 Island 分类中编辑。战间修复恢复地基范围内的体素。离开关卡销毁本次岛面。
+
+```mermaid
+flowchart LR
+    A["ABTBSiegeStage::DeployBaseDesign"] --> B["ABTBSiegeIsland::Initialize"]
+    C["载具爆炸 / 流星命中"] --> D["ABTBSiegeIsland::DamageSphere"]
+    D --> E["FWorldSession::DamageSphere"]
+    F["ABTBSiegeStage::RepairBase"] --> G["ABTBSiegeIsland::RepairGround"]
+    B --> H["ABTBWorldColumnActor::BuildVoxelMesh"]
+    E --> H
+    G --> H
+```
+
 战间 `Repair` 按钮显示耐久损失和缺件折算的合计费用。修缮检查缺件空间，确认币额后在原位恢复模块。Stage 的 `StartingCoins` 和 `BaseRepairCoinsPerHealth` 可在详情面板调整，默认分别为 6000 和 0.03。
 
 主菜单的 `SIEGE BASE` 与守卫舰构型独立。四个 Unity 示例随项目提供，工坊的 `BaseDesigns` 通过构型校验后也可选择。选择随 OpenLevel 参数传入 Stage，战败重试使用同一基地文件。探索按 M 首次进入攻城时使用地图默认的 Meridian。

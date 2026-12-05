@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Siege/BTBSiegeIsland.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Weather/WeatherDirector.h"
@@ -70,17 +71,25 @@ void ABTBMeteor::HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor
     SetLifeSpan(5.0f);
 
     const auto* Column = Cast<ABTBWorldColumnActor>(OtherActor);
-    if (auto* Stage = Column ? Cast<ABTBWorldStage>(Column->GetOwner()) : nullptr)
+    AActor* Terrain = Column ? Column->GetOwner() : nullptr;
+    auto* Exploration = Cast<ABTBWorldStage>(Terrain);
+    auto* Island = Cast<ABTBSiegeIsland>(Terrain);
+    const double CellSizeCm = Island ? Island->GetCellSizeCm() : Exploration ? Exploration->GetSettings().CellSizeCm : 0.0;
+    if (CellSizeCm > 0.0)
     {
-        const float CellSizeCm = Stage->GetSettings().CellSizeCm;
         // The contact lies on the surface, while terrain damage samples the interior of each cell.
         const FVector Impact = Hit.ImpactPoint - Hit.ImpactNormal * (CellSizeCm * 0.5f);
         const double RadiusCm = FMath::Max<double>(CellSizeCm * 1.5f, Mesh->Bounds.SphereRadius);
         // Rebuild collision after Chaos has finished dispatching this batch of hits.
-        GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
-            [WorldStage = TWeakObjectPtr<ABTBWorldStage>(Stage), Impact, RadiusCm]()
+        GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Terrain,
+            [Terrain = TWeakObjectPtr<AActor>(Terrain), Impact, RadiusCm]()
             {
-                if (auto* ActiveStage = WorldStage.Get())
+                if (auto* ActiveIsland = Cast<ABTBSiegeIsland>(Terrain.Get()))
+                {
+                    const int32 Removed = ActiveIsland->DamageSphere(Impact, RadiusCm, 200.0);
+                    UE_LOG(LogTemp, Verbose, TEXT("BTB meteor crater at %s: %d cells"), *Impact.ToString(), Removed);
+                }
+                else if (auto* ActiveStage = Cast<ABTBWorldStage>(Terrain.Get()))
                 {
                     ActiveStage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
                 }

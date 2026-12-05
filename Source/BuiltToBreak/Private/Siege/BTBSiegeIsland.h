@@ -1,0 +1,34 @@
+// Owns the finite siege terrain and restores only the cells inside the base footprint.
+#pragma once
+
+#include "GameFramework/Actor.h"
+#include "World/WorldStreaming.h"
+#include "BTBSiegeIsland.generated.h"
+
+class ABTBWorldColumnActor;
+class UMaterialInterface;
+
+UCLASS(NotBlueprintable)
+class ABTBSiegeIsland : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    ABTBSiegeIsland();
+    bool Initialize(const FBox& FoundationBounds, int32 Seed, float MinimumWidthCm, float EdgeMarginCm,
+        float PreferredCellCm, float DepthCm, UMaterialInterface* Material);
+    virtual void EndPlay(EEndPlayReason::Type Reason) override;
+    float GetCellSizeCm() const { return Session ? Session->GetSettings().CellSizeCm : 0.0f; }
+    int32 DamageSphere(const FVector& WorldPoint, double RadiusCm, double Energy);
+    bool NeedsGroundRepair() const { return !DamagedFoundation.IsEmpty(); }
+    void RepairGround();
+
+private:
+    void Rebuild(const TSet<FIntVector>& Cells);
+
+    TUniquePtr<BTB::World::FWorldSession> Session;
+    UPROPERTY()
+    TMap<FIntVector, TObjectPtr<ABTBWorldColumnActor>> Columns;
+    FBox FoundationBounds = FBox(ForceInit);
+    TMap<FIntVector, uint8> DamagedFoundation;
+};

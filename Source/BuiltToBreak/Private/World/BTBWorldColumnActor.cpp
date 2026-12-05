@@ -211,3 +211,136 @@ void ABTBWorldColumnActor::BuildMesh(const BTB::World::FWorldSession& Session,
         Mesh->CreateMeshSection_LinearColor(0, Vertices, Indices, Normals, UVs, Colors, Tangents, true);
     }
 }
+
+void ABTBWorldColumnActor::BuildVoxelMesh(const BTB::World::FWorldSession& Session)
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_BuildVoxelTerrainColumn);
+    const auto& Settings = Session.GetSettings();
+    const int32 Chunk = Settings.ChunkSize;
+    const FIntVector Size(Chunk, Chunk, Settings.WorldHeight);
+    const auto WorldOrigin = Session.ColumnToWorldCell(Coordinate, FIntVector::ZeroValue);
+    const FIntVector Halo = Size + FIntVector(2);
+    auto HaloIndex = [Halo](const FIntVector& P)
+    {
+        return (P.Z + 1) * Halo.Y * Halo.X + (P.Y + 1) * Halo.X + P.X + 1;
+    };
+    TArray<uint8> Cells;
+    Cells.SetNumUninitialized(Halo.X * Halo.Y * Halo.Z);
+    for (int32 Z = -1; Z <= Size.Z; ++Z)
+    {
+        for (int32 Y = -1; Y <= Size.Y; ++Y)
+        {
+            for (int32 X = -1; X <= Size.X; ++X)
+            {
+                const FIntVector P(X, Y, Z);
+                Cells[HaloIndex(P)] = Session.GetCell(WorldOrigin + P);
+            }
+        }
+    }
+
+    TArray<FVector> Vertices;
+    TArray<int32> Indices;
+    TArray<FVector> Normals;
+    TArray<FVector2D> UVs;
+    TArray<FLinearColor> Colors;
+    TArray<FProcMeshTangent> Tangents;
+    TArray<uint8> FaceMask;
+    int32 ExposedCells = 0;
+    for (int32 Axis = 0; Axis < 3; ++Axis)
+    {
+        const int32 U = (Axis + 1) % 3;
+        const int32 V = (Axis + 2) % 3;
+        const int32 Width = Size[U];
+        const int32 Height = Size[V];
+        FaceMask.SetNumUninitialized(Width * Height);
+        for (int32 Sign : {-1, 1})
+        {
+            FVector Normal = FVector::ZeroVector;
+            Normal[Axis] = Sign;
+            FVector Tangent = FVector::ZeroVector;
+            Tangent[U] = 1.0;
+            for (int32 Plane = 0; Plane < Size[Axis]; ++Plane)
+            {
+                // The halo makes internal faces disappear across column boundaries.
+                for (int32 Y = 0; Y < Height; ++Y)
+                {
+                    for (int32 X = 0; X < Width; ++X)
+                    {
+                        FIntVector P;
+                        P[Axis] = Plane;
+                        P[U] = X;
+                        P[V] = Y;
+                        const uint8 Material = Cells[HaloIndex(P)];
+                        P[Axis] += Sign;
+                        FaceMask[Y * Width + X] = Cells[HaloIndex(P)] == 0 ? Material : 0;
+                    }
+                }
+                for (int32 Y = 0; Y < Height; ++Y)
+                {
+                    for (int32 X = 0; X < Width; ++X)
+                    {
+                        const uint8 Material = FaceMask[Y * Width + X];
+                        if (Material == 0)
+                        {
+                            continue;
+                        }
+                        int32 EndX = X + 1;
+                        while (EndX < Width && FaceMask[Y * Width + EndX] == Material)
+                        {
+                            ++EndX;
+                        }
+                        int32 EndY = Y + 1;
+                        while (EndY < Height)
+                        {
+                            const auto Row = MakeArrayView(FaceMask).Slice(EndY * Width + X, EndX - X);
+                            if (Row.ContainsByPredicate([Material](uint8 Item) { return Item != Material; }))
+                            {
+                                break;
+                            }
+                            ++EndY;
+                        }
+                        for (int32 Row = Y; Row < EndY; ++Row)
+                        {
+                            FMemory::Memzero(FaceMask.GetData() + Row * Width + X, EndX - X);
+                        }
+                        ExposedCells += (EndX - X) * (EndY - Y);
+
+                        const int32 First = Vertices.Num();
+                        for (const FIntPoint Corner : {FIntPoint(X, Y), FIntPoint(EndX, Y),
+                            FIntPoint(EndX, EndY), FIntPoint(X, EndY)})
+                        {
+                            FVector Position;
+                            Position[Axis] = Plane + (Sign > 0 ? 1 : 0);
+                            Position[U] = Corner.X;
+                            Position[V] = Corner.Y;
+                            Vertices.Add(Position * Settings.CellSizeCm);
+                            Normals.Add(Normal);
+                            UVs.Emplace(Corner.X, Corner.Y);
+                            Colors.Add(MaterialColor(Material));
+                            Tangents.Emplace(Tangent, Sign < 0);
+                        }
+                        if (Sign > 0)
+                        {
+                            Indices.Append({First, First + 2, First + 1, First, First + 3, First + 2});
+                        }
+                        else
+                        {
+                            Indices.Append({First, First + 1, First + 2, First, First + 2, First + 3});
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    MeshTriangleCount = Indices.Num() / 3;
+    CellTriangleCount = ExposedCells * 2;
+    if (Vertices.IsEmpty())
+    {
+        Mesh->ClearMeshSection(0);
+    }
+    else
+    {
+        Mesh->CreateMeshSection_LinearColor(0, Vertices, Indices, Normals, UVs, Colors, Tangents, true);
+    }
+}

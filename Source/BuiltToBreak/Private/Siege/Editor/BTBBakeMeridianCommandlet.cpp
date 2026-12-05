@@ -157,8 +157,10 @@ int32 UBTBBakeMeridianCommandlet::Main(const FString& Params)
     {
         Stage->BaseDesignFile.FilePath = MeridianLayout;
     }
-    PlaceBlock(*World, *Cube, FVector(0, 0, -50), FQuat::Identity, FVector(320, 320, 1), TEXT("Arena Ground"))
-        ->SetFolderPath(TEXT("Arena"));
+    auto* Ground = PlaceBlock(*World, *Cube, FVector(0, 0, -50), FQuat::Identity, FVector(320, 320, 1),
+        TEXT("Arena Ground"));
+    Ground->SetFolderPath(TEXT("Arena"));
+    Ground->Tags.Add(TEXT("SiegeGroundPreview"));
     ACameraActor* Camera = World->SpawnActor<ACameraActor>();
     Camera->Tags.Add(TEXT("SiegeOverview"));
     Camera->SetActorLabel(TEXT("Siege Overview"));

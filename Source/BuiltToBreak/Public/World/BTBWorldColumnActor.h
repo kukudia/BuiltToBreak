@@ -26,6 +26,8 @@ public:
     const FIntVector& GetCoordinate() const { return Coordinate; }
     // Rebuilds the surface mesh from the session's current cells, including one-cell seams with neighbors.
     void BuildMesh(const BTB::World::FWorldSession& Session, const BTB::World::FWorldGenerationSettings& Settings);
+    // Finite islands need actual side and bottom faces and preserve blast tunnels.
+    void BuildVoxelMesh(const BTB::World::FWorldSession& Session);
     int32 GetMeshTriangleCount() const { return MeshTriangleCount; }
     int32 GetCellTriangleCount() const { return CellTriangleCount; }
 

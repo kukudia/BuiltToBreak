@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Gameplay/BTBWorldGameMode.h"
+#include "Siege/BTBSiegeStage.h"
 #include "World/BTBWorldStage.h"
 #include "Flight/ThrustModel.h"
 #include "Materials/MaterialInterface.h"
@@ -912,7 +913,8 @@ bool ABTBVehicle::FractureDestroyedParts()
 
     const ABTBWorldGameMode* WorldMode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
     ABTBWorldStage* Stage = WorldMode ? WorldMode->GetStage() : nullptr;
-    if (IsValid(Stage))
+    auto* Siege = Cast<ABTBSiegeStage>(GetOwner());
+    if (IsValid(Stage) || IsValid(Siege))
     {
         for (const int32 SourceIndex : Destroyed)
         {
@@ -920,7 +922,14 @@ bool ABTBVehicle::FractureDestroyedParts()
             if (Explosion.bEnabled)
             {
                 const FVector Origin = SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation());
-                Stage->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                if (IsValid(Siege))
+                {
+                    Siege->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                }
+                else
+                {
+                    Stage->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                }
             }
         }
     }

@@ -45,7 +45,9 @@ struct BTBRUNTIME_API FWorldColumn
 class BTBRUNTIME_API FWorldSession
 {
 public:
-    FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed);
+    // Optional finite generator returns the first and last solid layers, or false for air.
+    using FColumnProfile = TFunction<bool(FIntPoint, int32&, int32&)>;
+    FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed, FColumnProfile InProfile = {});
 
     const FWorldGenerationSettings& GetSettings() const { return Settings; }
     int32 GetSeed() const { return Seed; }
@@ -67,7 +69,8 @@ public:
     bool SetCell(FIntVector WorldCell, uint8 Material);
     uint8 GetCell(FIntVector WorldCell) const;
     // Accumulates source blast energy on generated terrain and returns the removed cells.
-    TArray<FIntVector> DamageSphere(const FVector& OriginCm, double RadiusCm, double Energy);
+    TArray<FIntVector> DamageSphere(const FVector& OriginCm, double RadiusCm, double Energy,
+        TMap<FIntVector, uint8>* OutOriginalMaterials = nullptr);
     // Resolves the owning column once for a vertical scan, including retained unloaded terrain.
     int32 FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial) const;
     // Unedited terrain for the distant visual mesh. This query neither generates nor loads a column.
@@ -90,6 +93,7 @@ private:
     FWorldGenerationSettings Settings;
     int32 Seed = 0;
     FTerrainNoise Noise;
+    FColumnProfile Profile;
     int32 LoadedCount = 0;
     int32 ColumnVersion = 0;
     int32 LoadSerial = 0;

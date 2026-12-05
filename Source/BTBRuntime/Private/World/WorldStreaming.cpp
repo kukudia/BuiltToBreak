@@ -53,10 +53,11 @@ bool FWorldGenerationSettings::Validate(FString& OutError) const
     return true;
 }
 
-FWorldSession::FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed)
+FWorldSession::FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed, FColumnProfile InProfile)
     : Settings(InSettings)
     , Seed(InSeed)
     , Noise(FTerrainNoise::FromSeed(InSeed))
+    , Profile(MoveTemp(InProfile))
 {
 }
 
@@ -115,8 +116,20 @@ FWorldColumn& FWorldSession::EnsureColumn(FIntVector Column)
         {
             const int32 WorldX = Column.X * Settings.ChunkSize + LocalX;
             const int32 WorldY = Column.Y * Settings.ChunkSize + LocalY;
-            const int32 Height = Noise.SurfaceHeight(WorldX, WorldY, Settings.WorldHeight);
-            for (int32 Z = 0; Z <= Height; ++Z)
+            int32 Bottom = 0;
+            int32 Height;
+            if (Profile)
+            {
+                if (!Profile(FIntPoint(WorldX, WorldY), Bottom, Height))
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                Height = Noise.SurfaceHeight(WorldX, WorldY, Settings.WorldHeight);
+            }
+            for (int32 Z = FMath::Max(0, Bottom); Z <= FMath::Min(Height, Settings.WorldHeight - 1); ++Z)
             {
                 Generated.Data.Set(FIntVector(LocalX, LocalY, Z),
                     static_cast<uint8>(Z >= Height - 1 ? EVoxelMaterial::Soil : EVoxelMaterial::Rock));
@@ -199,7 +212,8 @@ uint8 FWorldSession::GetCell(FIntVector WorldCell) const
     return Stored->Data.Get(Local);
 }
 
-TArray<FIntVector> FWorldSession::DamageSphere(const FVector& OriginCm, double RadiusCm, double Energy)
+TArray<FIntVector> FWorldSession::DamageSphere(const FVector& OriginCm, double RadiusCm, double Energy,
+    TMap<FIntVector, uint8>* OutOriginalMaterials)
 {
     TArray<FIntVector> Removed;
     if (OriginCm.ContainsNaN() || !FMath::IsFinite(RadiusCm) || !FMath::IsFinite(Energy) ||
@@ -244,6 +258,10 @@ TArray<FIntVector> FWorldSession::DamageSphere(const FVector& OriginCm, double R
                 if (Accumulated >= Hardness && SetCell(Cell, static_cast<uint8>(EVoxelMaterial::Air)))
                 {
                     Removed.Add(Cell);
+                    if (OutOriginalMaterials)
+                    {
+                        OutOriginalMaterials->Add(Cell, static_cast<uint8>(Material));
+                    }
                 }
             }
         }

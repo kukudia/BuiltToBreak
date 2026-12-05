@@ -22,7 +22,7 @@
   - 实现：重组后重查 PhysicsScene 动态刚体，对复合体求最近盒点；`falloff=1-d/r`，`AddImpulseAtLocation((dir+Up*1.2).normalized*min(force*0.75*falloff,mass*5000 cm/s))`；同载具先开 `FDamageModel::ProtectFromExplosion(now+1s)`。
   - 验收：碎片线/角速度与 Unity 同量级；50 m/s 上限；1 s 内碰撞不二次扣耐久。`BTB.Sim.Fracture` 现已走生产驾驶舱爆炸，验证目标刚体非零冲量、5000 cm/s 上限、0.5 s 碰撞保护阻断和 1.1 s 恢复；碎片角速度与 Unity 数值对照仍待完成，详见 [本轮验收](Results/2026-12-05-flight-combat.md)。
 
-- [~] **C01-4 地形球形破坏**（运行时、体素规则和正式载具爆炸集成已验证；支撑重算依赖 W01）
+- [~] **C01-4 地形球形破坏**（探索与攻城共用伤害核；攻城地基弹坑与修复已验证，载具爆炸攻城链和支撑待验）
   - 实现：`FWorldSession::DamageSphere(center,radius,energy)` 用 `TMap<FIntVector,double>` 累积已生成格的能量，按土/岩/金属 20/60/100 删格并返回受影响列；`ABTBWorldStage::DamageTerrainSphere` 重建列及邻接缝；结构支撑重算依赖 W01。
   - 验收：同半径/能量坑一致；无 per-cell actor；支撑刷新。`BTB.World.VoxelBlast` 验证材料/能量边界，`BTB.Editor.WorldEntry` 已从正式探索 Stage 触发驾驶舱爆炸并确认爆点内地形格移除；建筑支撑刷新依赖 W01，详见 [本轮验收](Results/2026-12-05-flight-combat.md)。
 
@@ -80,7 +80,7 @@
   - 实现：`ABTBSiegeStage` 持 `FWeatherDirector`；`BeginWave` 调 `BeginWave(Now)`，`Tick` 以 `CoreActor` 为焦点，`Match.SetWaveObjectivePending(Weather.HasEvent())`；退出 `Clear`。
   - 验收：每波 15 s 预警/ACTIVE/结束；敌清空但天气未完不 Returning。
 
-- [~] **T01-2 流星重力、命中与残留**（部分；已验证无重力、探索地形命中及约 5 s 残留，双端表现待对照）
+- [~] **T01-2 流星重力、命中与残留**（部分；已验证无重力、探索地形命中及约 5 s 残留，攻城实物命中形成跨波弹坑，双端表现待对照）
   - 实现：`ABTBMeteor` `SetEnableGravity(false)`；命中 `ApplyMeteorImpact`（Niagara 拖尾/爆闪/灯/音效/镜头震动）+ `FWorldSession::DamageSphere`（仅地形）；命中后 5 s 销毁；保留通用碰撞伤害，不另加范围扣血。
   - 验收：1.7 s/50 m/s 落点；无重力；撞击表现/残留 5 s。
 
@@ -263,7 +263,7 @@
   - 初稿实现：`FHangarRules` 运行时尺寸/费用；`ABTBSiegeHangar` 门/净空/泊位；编成/换装走 `FSiegeFleet` + 基地工坊。
 - [ ] **R02 采集/维修机**：移动母舰停靠、维修机、电源/取消；采集机由 R01-2 承接。
   - 初稿实现：`FCollectionMission`/`FBotNavigation`；`ISalvageHost` 提供母舰位姿/电源；维修机复用采集机状态机 + 目标搜索。
-- [ ] **W02 体素地形/灾害**：完整体素、邻列碰撞、退出重置；爆炸/流星坑由 C01-4/T01-2 承接。
+- [ ] **W02 体素地形/灾害**：攻城已使用有限体素岛、邻列碰撞和战间地基修复。探索完整体素、退出重置实测和自然伤害对照待做。
   - 初稿实现：`FVoxelWorldData` 完整体素/邻列网格；`FWorldSession` 退出重建；灾害破坏走 `DamageSphere` + 支撑刷新。
 - [ ] **X01 模式切换**：探索/攻城/死亡/取消返回与工坊现场恢复；R01-4 承接探索返回。
   - 初稿实现：`FGameModeFlow` 状态机；探索/攻城关卡实例流送；返回目标按 Unity 的工坊/主菜单语义；保存失败保留会话。
