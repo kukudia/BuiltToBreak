@@ -32,6 +32,11 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     }
 }
 
+bool ABTBStructureActor::IsModuleAlive(int32 Index) const
+{
+    return OrderedModules.IsValidIndex(Index) && ModuleHealth.FindChecked(OrderedModules[Index]).Current > 0;
+}
+
 bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float Damage)
 {
     FModuleHealth* Health = ModuleHealth.Find(Cast<UStaticMeshComponent>(&Component));

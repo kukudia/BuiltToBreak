@@ -72,6 +72,14 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     Vehicle->SetCameraOrbit(CameraYaw, CameraPitch, FrameDistance * OrbitScale);
 
     Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), CameraYaw);
+    if (auto* Stage = Mode->GetStage())
+    {
+        FVector ViewOrigin;
+        FRotator ViewRotation;
+        GetPlayerViewPoint(ViewOrigin, ViewRotation);
+        Stage->FireExplorationTurrets(*Vehicle, ViewOrigin, ViewRotation.Vector(),
+            IsInputKeyDown(EKeys::LeftMouseButton) && !IsInputKeyDown(EKeys::RightMouseButton));
+    }
 }
 
 void ABTBWorldPlayerController::ZoomOrbit(float Scroll)

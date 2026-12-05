@@ -769,8 +769,11 @@ void ABTBSiegeHUD::DrawHUD()
         const bool bExploring = IsValid(WorldMode->GetPlayerVehicle());
         const FString& WeatherBanner = WorldMode->GetWeatherBanner();
         const bool bShowWeather = bExploring && !WeatherBanner.IsEmpty();
-        const float PanelHeight = bShowWeather ? 180 : bExploring ? 152 : 102;
-        if (const auto* WorldStage = WorldMode->GetStage(); bExploring && WorldStage)
+        const auto* WorldStage = WorldMode->GetStage();
+        const auto Outpost = bExploring && WorldStage ? WorldStage->GetNearestOutpostStatus() :
+            TOptional<FBTBOutpostStatus>();
+        const float PanelHeight = (bShowWeather ? 180 : bExploring ? 152 : 102) + (Outpost.IsSet() ? 29 : 0);
+        if (bExploring && WorldStage)
         {
             DrawLootBeacons(WorldStage->GetSalvage().GetDrops(), 704.0f, 24.0f + PanelHeight);
         }
@@ -781,8 +784,13 @@ void ABTBSiegeHUD::DrawHUD()
             : TEXT("Esc  Main menu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
         if (bExploring)
         {
-            DrawText(TEXT("Right drag  Orbit    Wheel  Zoom"), FLinearColor(0.72f, 0.82f, 0.9f),
+            DrawText(TEXT("LMB  Fire    Right drag  Orbit    Wheel  Zoom"), FLinearColor(0.72f, 0.82f, 0.9f),
                 42, 91, GEngine->GetSmallFont(), 1.2f);
+            const float X = Canvas->ClipX * 0.5f;
+            const float Y = Canvas->ClipY * 0.5f;
+            const FLinearColor Reticle(0.9f, 0.96f, 1.0f, 0.7f);
+            DrawRect(Reticle, X - 7, Y - 0.5f, 14, 1);
+            DrawRect(Reticle, X - 0.5f, Y - 7, 1, 14);
         }
         const FString& Status = WorldMode->GetCommandStatus().IsEmpty()
             ? WorldMode->GetModeFlow().GetStatus() : WorldMode->GetCommandStatus();
@@ -791,7 +799,7 @@ void ABTBSiegeHUD::DrawHUD()
         {
             DrawText(WeatherBanner, FLinearColor(1.0f, 0.72f, 0.32f), 42, 143, GEngine->GetSmallFont(), 1.3f);
         }
-        if (const auto* WorldStage = WorldMode->GetStage(); bExploring && WorldStage)
+        if (bExploring && WorldStage)
         {
             using BTB::Salvage::ECargoKind;
             const auto& Salvage = WorldStage->GetSalvage();
@@ -799,6 +807,14 @@ void ABTBSiegeHUD::DrawHUD()
                 Salvage.CountRetainedCargo(ECargoKind::Coins), Salvage.CountRetainedCargo(ECargoKind::Technology),
                 Salvage.CountRetainedCargo(ECargoKind::SpecialPart)), FLinearColor::White, 42,
                 bShowWeather ? 169 : 143, GEngine->GetSmallFont(), 1.2f);
+        }
+        if (Outpost.IsSet())
+        {
+            const FString Label = FString::Printf(TEXT("%s  |  %.0f m  |  Guards %d/%d  |  Turrets %d%s"),
+                *Outpost->Name.Left(26), Outpost->DistanceCm / 100.0, Outpost->Remaining, Outpost->Total,
+                Outpost->Emplacements, Outpost->IsCleared() ? TEXT("  |  CLEARED") : TEXT(""));
+            DrawText(Label, Outpost->IsCleared() ? FLinearColor(0.50f, 0.93f, 0.64f) :
+                FLinearColor(1, 0.69f, 0.40f), 42, bShowWeather ? 197 : 171, GEngine->GetSmallFont(), 1.2f);
         }
         return;
     }

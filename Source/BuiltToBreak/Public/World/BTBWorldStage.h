@@ -13,9 +13,20 @@
 class ABTBVehicle;
 class ABTBStructureActor;
 class ABTBWorldColumnActor;
+class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class UBTBSalvageSession;
+
+struct FBTBOutpostStatus
+{
+    FString Name;
+    double DistanceCm = 0;
+    int32 Remaining = 0;
+    int32 Total = 0;
+    int32 Emplacements = 0;
+    bool IsCleared() const { return Remaining == 0 && Emplacements == 0; }
+};
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBWorldStage : public AActor
@@ -44,6 +55,11 @@ public:
     int32 GetColumnActorCount() const { return ColumnActors.Num(); }
     const BTB::World::FWorldBuildingLibrary& GetBuildingLibrary() const { return BuildingLibrary; }
     ABTBStructureActor* FindStreamedBuilding(FIntPoint Column) const;
+    ABTBVehicle* FindActiveOutpostDefender(FIntPoint Column, int32 Index) const;
+    bool IsOutpostDefenderParked(FIntPoint Column, int32 Index) const;
+    TOptional<FBTBOutpostStatus> GetNearestOutpostStatus() const;
+    void FireExplorationTurrets(ABTBVehicle& Player, const FVector& ViewOrigin, const FVector& ViewDirection,
+        bool bTriggerHeld);
     bool HasColumnActor(const FIntVector& Coordinate) const;
     int32 GetStreamingLoadSerial() const;
     int32 GetColumnGenerationSerial(const FIntVector& Coordinate) const;
@@ -102,10 +118,19 @@ public:
     float DistanceTerrainViewCm = 60000.0f;
 
 private:
+    struct FOutpostGuard;
+    struct FStreamedBuilding;
     void RegisterBuildingSite(FIntVector Column);
     void TickStreamedBuildings(FIntVector FocusColumn);
     void ClearStreamedBuildings();
     void ReleaseBuildingCargo(FIntPoint Column, int32 ModuleIndex, const FVector& Position);
+    void RegisterOutpost(FStreamedBuilding& Entry, const BTB::Design::FDesignDocument& Design);
+    void TickOutposts(double Now);
+    void ClearOutposts();
+    bool TryActivateGuard(FOutpostGuard& Guard, const FTransform& Pose);
+    void UpdateParkedGuard(FOutpostGuard& Guard, const FTransform& Pose, bool bVisible);
+    void HibernateGuard(FOutpostGuard& Guard);
+    void PilotGuard(FOutpostGuard& Guard, ABTBVehicle& Player, double Now, int32 Slot);
     void SpawnColumnActor(const FIntVector& Coordinate);
     void RefreshColumnSeams(const FIntVector& Coordinate);
     void DestroyColumnActor(const FIntVector& Coordinate);
@@ -138,18 +163,37 @@ private:
     BTB::World::FWorldGenerationSettings Settings;
     BTB::World::FWorldBuildingLibrary BuildingLibrary;
     TSharedPtr<const BTB::World::FWorldBuildingSites> BuildingSites;
+    BTB::Design::FDesignCatalog BuildingCatalog;
+    struct FOutpostGuard
+    {
+        BTB::Design::FDesignDocument Design;
+        FTransform InitialPose;
+        TOptional<FTransform> DormantPose;
+        FBox LocalBounds = FBox(ForceInit);
+        TArray<float> Health;
+        FVector LinearVelocity = FVector::ZeroVector;
+        FVector AngularVelocity = FVector::ZeroVector;
+        TWeakObjectPtr<ABTBVehicle> Unit;
+        TWeakObjectPtr<UInstancedStaticMeshComponent> Parked;
+        double NextShotAt = 0;
+        bool bDefeated = false;
+        bool bSpawnFailed = false;
+    };
     struct FStreamedBuilding
     {
         BTB::World::FWorldBuildingSite Site;
         TWeakObjectPtr<ABTBStructureActor> Actor;
         TArray<float> Health;
+        TArray<FOutpostGuard> Garrison;
         TMap<int32, TArray<BTB::Salvage::FCargoItem>> Cargo;
         int32 BuiltModules = 0;
         bool bReady = false;
     };
     TMap<FIntPoint, FStreamedBuilding> StreamedBuildings;
+    TArray<FIntPoint> OutpostColumns;
     TMap<FString, float> BuildingPartDurability;
     FVector Focus = FVector::ZeroVector;
     double StartedAt = 0.0;
+    double NextPlayerShotAt = 0.0;
     bool bReady = false;
 };

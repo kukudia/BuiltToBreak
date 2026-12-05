@@ -16,7 +16,13 @@ void ABTBWorldStage::RegisterBuildingSite(FIntVector Column)
         {
             auto& Entry = StreamedBuildings.Add(Key);
             Entry.Site = *Site;
-            const auto& Parts = BuildingLibrary.GetTemplates()[Site->TemplateIndex].Design.Parts;
+            const auto& Design = BuildingLibrary.GetTemplates()[Site->TemplateIndex].Design;
+            RegisterOutpost(Entry, Design);
+            if (!Entry.Garrison.IsEmpty())
+            {
+                OutpostColumns.Add(Key);
+            }
+            const auto& Parts = Design.Parts;
             for (int32 Index = 0; Index < Parts.Num(); ++Index)
             {
                 if (Parts[Index].Cargo.IsSet() && !Parts[Index].Cargo->IsEmpty())
@@ -65,6 +71,7 @@ ABTBStructureActor* ABTBWorldStage::FindStreamedBuilding(FIntPoint Column) const
 
 void ABTBWorldStage::ClearStreamedBuildings()
 {
+    ClearOutposts();
     for (auto& Pair : StreamedBuildings)
     {
         if (auto* Actor = Pair.Value.Actor.Get())

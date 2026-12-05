@@ -51,6 +51,8 @@ public:
     // Builds the hull, power nodes and hover bindings. Repeated calls return the previous result.
     UFUNCTION(BlueprintCallable, Category = "Vehicle")
     bool InitializeVehicle(FString& OutError);
+    bool InitializeFromDesign(const BTB::Design::FDesignDocument& InDesign,
+        const BTB::Design::FDesignCatalog& InCatalog, FString& OutError);
 
     // Command entry points. Player input and AI sit above this actor.
     void SetHoverRequested(bool bRequested) { bHoverRequested = bRequested; }
@@ -167,7 +169,7 @@ private:
     bool bCockpitBurstEmitted = false;
     void SpawnDetachedFragment(TConstArrayView<int32> PartIndices, const FTransform& SourcePose,
         const FVector& LinearVelocity, const FVector& AngularVelocity, const FVector& WorldCenterOfMass);
-    bool BuildAssemblies(const FString& DesignPath, const FString& CatalogPath, FString& OutError);
+    bool InitializeResolvedDesign(FString& OutError, bool bAllowNoHover);
     bool RegisterSimulationUnit(FString& OutError, bool bAllowNoHover = false);
     void SubmitSimulationInput();
     float GetHullMassKg() const;

@@ -45,6 +45,7 @@
 namespace
 {
 constexpr int32 SavedCoins = 17;
+constexpr int32 OutpostCoins = 23;
 constexpr TCHAR CoinHoldId[] = TEXT("CODEX_E01_Finch_061");
 
 UWorld* EntryTestWorld()
@@ -349,6 +350,44 @@ bool FCheckBTBExplorationBuildings::Update()
             if (Test->TestTrue(TEXT("Saved building has a deterministic site"), Chosen.IsSet()))
             {
                 const FVector Center = Chosen->FootprintCm.GetCenter();
+                TickAt(Center + FVector(3000, 0, 0), [&] { return Stage->IsOutpostDefenderParked(Column, 0); });
+                Test->TestTrue(TEXT("Outpost outside activation range shows only its parked copy"),
+                    Stage->IsOutpostDefenderParked(Column, 0) && !Stage->FindActiveOutpostDefender(Column, 0));
+                const auto InitialOutpost = Stage->GetNearestOutpostStatus();
+                Test->TestTrue(TEXT("HUD model reports the parked defender and the outpost distance"),
+                    InitialOutpost.IsSet() && InitialOutpost->Name == ValidName && InitialOutpost->Remaining == 1 &&
+                    InitialOutpost->Total == 1 && InitialOutpost->DistanceCm > 2000 && !InitialOutpost->IsCleared());
+                TickAt(Center, [&] { return Stage->FindActiveOutpostDefender(Column, 0) != nullptr; });
+                ABTBVehicle* Guard = Stage->FindActiveOutpostDefender(Column, 0);
+                if (Test->TestNotNull(TEXT("Approaching creates the garrison's live vehicle"), Guard))
+                {
+                    Test->TestTrue(TEXT("Active guard receives the AI flight frame and has no parked duplicate"),
+                        Guard->HasInputFrame() && !Stage->IsOutpostDefenderParked(Column, 0));
+                    const int32 Cockpit = Guard->GetAssembly().CockpitPartIndex;
+                    Guard->GetDamageModel().ApplyDamage(Cockpit, 11, World->GetTimeSeconds());
+                    const float Health = Guard->GetDamageModel().GetDurability(Cockpit);
+                    const FVector Far = Center + FVector(Column.X > 0 ? -20000 : 20000, 0, 0);
+                    TickAt(Far, [&] { return Stage->FindActiveOutpostDefender(Column, 0) == nullptr; });
+                    Test->TestNull(TEXT("Distant outpost guard hibernates"), Stage->FindActiveOutpostDefender(Column, 0));
+                    TickAt(Center, [&] { return Stage->FindActiveOutpostDefender(Column, 0) != nullptr; });
+                    if (auto* ReturnedGuard = Stage->FindActiveOutpostDefender(Column, 0);
+                        Test->TestNotNull(TEXT("Approaching the saved position wakes the guard"), ReturnedGuard))
+                    {
+                        auto& Damage = ReturnedGuard->GetDamageModel();
+                        const int32 NewCockpit = ReturnedGuard->GetAssembly().CockpitPartIndex;
+                        Test->TestEqual(TEXT("Returning guard retains cockpit damage"), Damage.GetDurability(NewCockpit), Health);
+                        Damage.ApplyDamage(NewCockpit, Health, World->GetTimeSeconds());
+                        Stage->Tick(0.0f);
+                        TickAt(Far, [&] { return Stage->FindStreamedBuilding(Column) == nullptr; });
+                        TickAt(Center, [&] { return Stage->FindStreamedBuilding(Column) != nullptr; });
+                        Stage->Tick(0.0f);
+                        Test->TestTrue(TEXT("Destroyed cockpit stays defeated across site unload and revisit"),
+                            !Stage->FindActiveOutpostDefender(Column, 0) && !Stage->IsOutpostDefenderParked(Column, 0));
+                        const auto Cleared = Stage->GetNearestOutpostStatus();
+                        Test->TestTrue(TEXT("HUD model reports the defeated garrison as cleared"),
+                            Cleared.IsSet() && Cleared->Name == ValidName && Cleared->IsCleared());
+                    }
+                }
                 TickAt(Center, [&] { return Stage->FindStreamedBuilding(Column) != nullptr; });
                 ABTBStructureActor* Building = Stage->FindStreamedBuilding(Column);
                 if (Test->TestNotNull(TEXT("The saved building activates once its terrain loads"), Building))
@@ -387,7 +426,7 @@ bool FCheckBTBExplorationBuildings::Update()
                                 !Drops.IsEmpty() ? Drops.Last().Get() : nullptr;
                             Test->TestTrue(TEXT("Destroyed building hold drops its authored packet"),
                                 BuildingDrop && BuildingDrop->GetItem().Kind == BTB::Salvage::ECargoKind::Coins &&
-                                BuildingDrop->GetItem().Amount == 23);
+                                BuildingDrop->GetItem().Amount == OutpostCoins);
                             TickAt(Center + FVector(Column.X > 0 ? -Offset : Offset, 0, 0),
                                 [&] { return Stage->FindStreamedBuilding(Column) == nullptr; });
                             TickAt(Center, [&] { return Stage->FindStreamedBuilding(Column) != nullptr; });
@@ -402,8 +441,11 @@ bool FCheckBTBExplorationBuildings::Update()
                             }
                             if (IsValid(BuildingDrop))
                             {
-                                BuildingDrop->Consume();
-                                Stage->GetSalvage().UpdateCollection(0.0f);
+                                // Bring the real drop to the carrier so the regular latent cargo
+                                // check observes attraction and settlement without scripting a flight.
+                                BuildingDrop->StopScatter();
+                                BuildingDrop->SetActorLocation(
+                                    Mode->GetPlayerVehicle()->GetActorLocation() + FVector(2200, 0, 180));
                             }
                         }
                     }
@@ -506,7 +548,7 @@ bool FCheckBTBExplorationCargo::Update()
         Salvage.SpawnDrop({ECargoKind::SpecialPart, TEXT("Blocks/Turret"), 1}, Origin + FVector(1400.0, 0.0, 250.0));
         *Seeded = true;
     }
-    if (Salvage.CountRetainedCargo(ECargoKind::Coins) == SavedCoins + 2 &&
+    if (Salvage.CountRetainedCargo(ECargoKind::Coins) == SavedCoins + OutpostCoins + 2 &&
         Salvage.CountRetainedCargo(ECargoKind::SpecialPart) == 1 && Salvage.GetDeliveries() == 1)
     {
         return true;
@@ -529,10 +571,23 @@ const FVector MeridianCraterOffset(4150, 7150, 0);
 bool TraceSiegeGround(const ABTBSiegeStage& Stage, FHitResult& Hit)
 {
     const FVector Point = Stage.GetActorLocation() + MeridianCraterOffset;
-    return Stage.GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0, 0, 1000),
-        Point - FVector(0, 0, 4000), ECC_Visibility) &&
-        Cast<ABTBWorldColumnActor>(Hit.GetActor()) &&
-        Cast<ABTBSiegeIsland>(Hit.GetActor()->GetOwner());
+    const FVector Start = Point + FVector(0, 0, 1000);
+    const FVector End = Point - FVector(0, 0, 4000);
+    // Debris and live ships can cross the measurement point between wave settlements.
+    for (TActorIterator<ABTBWorldColumnActor> It(Stage.GetWorld()); It; ++It)
+    {
+        const auto* Island = Cast<ABTBSiegeIsland>(It->GetOwner());
+        if (!Island || Island->GetOwner() != &Stage)
+        {
+            continue;
+        }
+        auto* ColumnMesh = Cast<UPrimitiveComponent>(It->GetRootComponent());
+        if (ColumnMesh && ColumnMesh->LineTraceComponent(Hit, Start, End, FCollisionQueryParams::DefaultQueryParam))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
@@ -1247,7 +1302,24 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     Hold.Id = TEXT("building-coin-hold");
     Hold.TypeId = TEXT("59951d3b805e77e4a840c70e678cecea");
     Hold.LocalTransform.SetLocation(FVector(0, 50, 150));
-    Hold.Cargo = TArray<BTB::Salvage::FCargoItem>{{BTB::Salvage::ECargoKind::Coins, FString(), 23}};
+    Hold.Cargo = TArray<BTB::Salvage::FCargoItem>{{BTB::Salvage::ECargoKind::Coins, FString(), OutpostCoins}};
+    const auto* GuardCockpit = Catalog.FindByPredicate([](const auto& Part) { return Part.bCockpit; });
+    if (!TestNotNull(TEXT("Outpost fixture can use a catalog cockpit"), GuardCockpit))
+    {
+        IFileManager::Get().Delete(*DesignFile);
+        return false;
+    }
+    Building.bOutpost = true;
+    auto& Outpost = Building.Outpost.Emplace();
+    Outpost.ActivationDistanceCm = 2000;
+    auto& Guard = Outpost.Defenders.AddDefaulted_GetRef();
+    Guard.Id = TEXT("test-guard");
+    Guard.Name = TEXT("Test Guard");
+    Guard.DeploymentCm = FVector(500, 0, 400);
+    auto& Cab = Guard.Parts.AddDefaulted_GetRef();
+    Cab.Id = TEXT("guard-cab");
+    Cab.TypeId = GuardCockpit->Id;
+    Cab.LocalTransform.SetScale3D(FVector(GuardCockpit->GridSizeCells));
     if (!TestTrue(TEXT("Prepare isolated workshop building fixtures"),
         Library.Save(BuildingKind, BuildingName, Catalog, Building, Error) &&
         FFileHelper::SaveStringToFile(TEXT("{broken building"), *Library.GetPath(BuildingKind, BrokenBuildingName))))
@@ -1268,7 +1340,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationCargo(this, MakeShared<bool>(false)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationSalvage(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
-    const auto ExpectedCoins = MakeShared<int32>(SavedCoins + 2);
+    const auto ExpectedCoins = MakeShared<int32>(SavedCoins + OutpostCoins + 2);
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 1, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 2, ExpectedCoins));

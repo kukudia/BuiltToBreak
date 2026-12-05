@@ -33,6 +33,7 @@ public:
     float GetCoreHealth() const;
     float GetCoreMaxHealth() const;
     int32 GetModuleCount() const { return ModuleHealth.Num(); }
+    bool IsModuleAlive(int32 Index) const;
     int64 GetRepairQuote(float CoinsPerHealth, int64 ReplacementValue, int32 ReferenceModuleCount) const;
     bool HasSpaceToRepair() const;
     void RestoreModules();

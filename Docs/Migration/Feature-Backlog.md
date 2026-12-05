@@ -124,7 +124,7 @@
   - 实现：`ABTBWorldGameMode::Tick` 检 `PlayerVehicle->IsCockpitDestroyed()`；死亡 UI；重生按钮→`RestartExploration`，`SaveReturnCargo(false)` 清货；保留模块。
   - 验收：驾驶舱毁→死亡→重生→cargo 空。
 
-- [~] **R01-7 据点/建筑货仓回收**（普通流送建筑已接入）
+- [~] **R01-7 据点/建筑货仓回收**（据点货仓 23 币正式 PIE 验证入舱及返航保存）
   - 建筑货舱毁坏时所存货物进入探索掉落池。正式探索 PIE 确认 23 枚金币原样掉落，重访后货舱仍处于销毁状态且无第二次掉落。
   - 据点驻军、建筑掉落现场拾取及 Unity 运行时对照待验。探索实弹仍由 K01 承接。
 
@@ -149,11 +149,11 @@
   - 实现：`FDesignDocument` 增 `FOutpostDefinition`（1–8 驻军、部署点、activation 20–200 m）；`BTBBuildWidget` 据点页编辑；`FOutpostValidator`；原子保存。
   - 验收：工坊建据点并存；坏数据拒绝。
 
-- [ ] **W01-7 驻军激活、休眠与击败**（缺实现；Unity `OutpostEncounterDirector.cs`）
+- [~] **W01-7 驻军激活、休眠与击败**（正式探索 PIE 验证生命周期；DX12 实际交战与 16 台并发待验）
   - 实现：`FOutpostEncounterDirector`（或 `ABTBWorldStage` 子系统）：120/160 m 激活、180 m 休眠、16 台上限、每帧 1 台换 `ABTBVehicle`；击败仅驾驶舱；同轮不复活。
   - 验收：未激活静态/近距真 AI/远距休眠/击败/清剿。
 
-- [ ] **W01-8 据点 HUD、货仓与退出清理**（缺实现；Unity `OutpostHud.cs`）
+- [~] **W01-8 据点 HUD、货仓与退出清理**（DX12 验证 HUD，PIE 验证入舱及交接；实体清理需专项检查）
   - 实现：`UOutpostHudView`（UMG）显示距离/剩余/总数/炮台/清剿；退出/切攻城 `FOutpostEncounterDirector::Clear`；`FPlayerStreamingGuard` 加入结构 footprint 就绪。
   - 验收：HUD 正确；退出无泄漏；未就绪不落建筑。
 
@@ -385,7 +385,7 @@ UE 只有攻城路径实现了回收：`ABTBSiegeStage::InitializeSalvage` 建�
 | R01-4 返航入口、回工坊与现场恢复 | 部分 | `InputManager.cs:145-155`；`MainUIButtons.cs:92`；`PlayDraft.cs:55-92` | P/Esc 调用 `ReturnToWorkshop`，PIE 验证返回后加载原 Unicode 构型。镜头聚焦构型，原相机姿态待接 | P/退出按钮回建造态并恢复原稿与相机；取消/失败不卸载 |
 | R01-5 死亡、重生与清货 | 已验 | `DestroyManager.cs:203-206`；`MainUIPanels.cs:323-349`；`WorldReturnPlayerChecks.cs:127-134` | `ABTBWorldGameMode` 检测驾驶舱死亡并进入失事状态。重生前原位保存空货舱，读取同一构型。正式 PIE 验证 HUD 动作和完整模块 | 驾驶舱被毁→死亡面板→重生→存档 cargo 清空，原模块保留 |
 | R01-6 M 进攻城的货物交接 | 已验 | Unity 无此路径，必须先 `PlayEnd` 存盘再选攻城（`GameModeController.cs:188,214-218`） | `EnterSiege` 先保存探索货舱，攻城从同一构型重读。正式入口 PIE 确认攻城部署继承探索结束时的 19 枚金币 | 切攻城前先结算并写盘；攻城货舱初值等于探索结束时值 |
-| R01-7 据点/建筑货仓回收 | 部分 | `CargoHold.cs:253-277`；`OutpostSalvagePlayerChecks.cs:19-37` | 流送建筑货舱爆破后掉落作者配置的货物 | 正式 PIE 验证掉落和重访不重复；据点入口和实际拾取待验 |
+| R01-7 据点/建筑货仓回收 | 部分 | `CargoHold.cs:253-277`；`OutpostSalvagePlayerChecks.cs:19-37` | 流送建筑货舱爆破后掉落作者配置的货物 | 正式探索 PIE 验证据点货仓掉落、重访不重复、吸入载具货舱并随返航结算保存；测试将同一掉落移至载具附近 |
 | R01-8 货物类型、币种与科技消费者 | 部分 / 范围另议 | 货舱三种类型；`CoinManager.cs:5-15` 空壳；科技只进据点编辑 | UE 已有 `ECargoKind` 与货舱核心；无独立钱包；科技消费随 W01/S01 缺 | 记录“币在货舱、无钱包”的等价性；科技在据点编辑/建造中有实际用途 |
 
 待运行确认：探索场景是否有额外返航触发体；`CargoHold` Prefab 的容量/掉落开关；坏档/重名/覆盖行为；UE `L_Exploration` 是否手摆了可回收 Actor；M 切换同一帧旧载具是否被二次处理。
@@ -408,8 +408,8 @@ UE 正式探索只有体素列流送：`ABTBWorldStage` 持 `ColumnActors`，`Sp
 | W01-4 快照恢复 | 部分 | `BlueprintStructureStreaming.cs:105-144`；`BlueprintStructureRuntime.cs:182-230` | 正式入口验证受损模块和已销毁货舱复原状态，掉落不重放 | 锚定、速度与其他货物变更待做 |
 | W01-5 渲染合并与预算 | 部分 | `BlueprintStructureRegistry.cs:18-32,176-189`；`BlueprintStructureRenderCache.cs` | 每栋共用一批绘制，逐块碰撞与耐久保持 | 正式 PIE 验证销毁实例隐藏；同负载帧预算与残骸待验 |
 | W01-6 据点 schema 与工坊编辑 | 正式工坊 PIE 通过 | `EnemyOutpostData.cs:13-57`；`BuildingOutpostEditor.cs` | 建筑工坊可从敌机构型库复制守军，编辑部署点、朝向及激活距离，禁用后保留配置；无效部署点不改原文件 | 工坊能建 1–8 驻军据点并原子保存；坏数据拒绝且不改文件 |
-| W01-7 驻军激活、休眠与击败 | 缺实现 | `OutpostEncounterDirector.cs:51-168,170-246,291-326` | 探索无敌人 Actor、无 garrison、无 120/160/180 m 状态机 | 未激活静态、近距换真 AI、远距休眠、仅驾驶舱死亡算击败、重访不复活 |
-| W01-8 HUD、货仓与退出清理 | 缺实现 | `OutpostHud.cs:31-44`；`OutpostSalvagePlayerChecks.cs:19-37`；`OutpostEncounterDirector.cs:337-361` | 无据点 HUD、无 authored cargo、退出/切攻城无据点状态可清 | HUD 显示距离/剩余/总数/炮台/清剿；货仓可回收；退出/切模式无泄漏 |
+| W01-7 驻军激活、休眠与击败 | 部分 | `OutpostEncounterDirector.cs:51-168,170-246,291-326` | 正式 PIE 验证停泊外观切真 AI、远离休眠、回返保留损伤及驾驶舱击毁后重访不复活 | 未激活静态、近距换真 AI、远距休眠、仅驾驶舱死亡算击败、重访不复活 |
+| W01-8 HUD、货仓与退出清理 | 部分 | `OutpostHud.cs:31-44`；`OutpostSalvagePlayerChecks.cs:19-37`；`OutpostEncounterDirector.cs:337-361` | DX12 验证据点距离、驻军与炮台计数；PIE 验证清剿模型及货物交接；退出清理待专项断言 | HUD 显示距离/剩余/总数/炮台/清剿；货仓可回收；退出/切模式无泄漏 |
 
 待运行确认：Unity `OutpostAuthoring` 文档写 10%，而 `WorldGeneration.asset` 实配 `buildingChance: 0.2`；本机 `BuildingBlueprints` 的实际模板集；`L_ExplorationOutpost` 的 Actor 数与变换；64 栋/2 ms 的实机成本；静态地标是否应随距离流送。
 

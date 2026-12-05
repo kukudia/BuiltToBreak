@@ -68,19 +68,6 @@ ABTBVehicle::ABTBVehicle()
     FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 }
 
-bool ABTBVehicle::BuildAssemblies(const FString& DesignPath, const FString& CatalogPath, FString& OutError)
-{
-    if (!BTB::Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, OutError))
-    {
-        return false;
-    }
-    if (!BTB::Design::FDesignStore::Load(DesignPath, Catalog, Design, OutError))
-    {
-        return false;
-    }
-    return BTB::Assembly::FShipBody::Build(Design, Catalog, Body, OutError);
-}
-
 bool ABTBVehicle::InitializeVehicle(FString& OutError)
 {
     if (bInitialized)
@@ -92,13 +79,31 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
         OutError = TEXT("A vehicle needs both a design file and a part catalog");
         return false;
     }
-    const FTransform SpawnPose = GetActorTransform();
-    if (!BuildAssemblies(ResolveProjectPath(DesignFile.FilePath), ResolveProjectPath(PartCatalogFile.FilePath),
-        OutError))
+    if (!BTB::Design::FDesignStore::LoadCatalog(ResolveProjectPath(PartCatalogFile.FilePath), Catalog, OutError) ||
+        !BTB::Design::FDesignStore::Load(ResolveProjectPath(DesignFile.FilePath), Catalog, Design, OutError))
     {
         return false;
     }
-    if (!BTB::Design::FBlockGraph::Build(Design, Catalog, Graph, OutError))
+    return InitializeResolvedDesign(OutError, false);
+}
+
+bool ABTBVehicle::InitializeFromDesign(const BTB::Design::FDesignDocument& InDesign,
+    const BTB::Design::FDesignCatalog& InCatalog, FString& OutError)
+{
+    if (bInitialized)
+    {
+        return true;
+    }
+    Design = InDesign;
+    Catalog = InCatalog;
+    return InitializeResolvedDesign(OutError, true);
+}
+
+bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover)
+{
+    const FTransform SpawnPose = GetActorTransform();
+    if (!BTB::Assembly::FShipBody::Build(Design, Catalog, Body, OutError) ||
+        !BTB::Design::FBlockGraph::Build(Design, Catalog, Graph, OutError))
     {
         return false;
     }
@@ -166,7 +171,7 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
     ContactResolver.Reset();
     bPreviousHoverButton = bHoverRequested;
     bPreviousFireButton = false;
-    if (!RegisterSimulationUnit(OutError))
+    if (!RegisterSimulationUnit(OutError, bAllowNoHover))
     {
         Hull->DestroyComponent();
         Hull = nullptr;

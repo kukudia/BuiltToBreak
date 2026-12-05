@@ -65,3 +65,5 @@ Standalone DX12 实战加 `-CaptureJets`，低角度确认友舰 Finch 和敌舰
 载具已接入原版方块和悬浮控制器状态灯规则。DX12 LiveCombat 加 `-CaptureLamps` 看到 Finch 发电机的青色双灯（`Saved/BTBSiege/siege-smoke-63fb1158-e5c0-4002-a2cc-f1b59680b380.focus.png`）。叠加 `-CapturePartStatus` 的断电采样确认双灯熄灭（`Saved/BTBSiege/siege-smoke-1c4c3e55-b5dc-47b0-be3c-ec07e234428d.focus.png`）。材质用 `-run=BTBBakeStatusLamp` 补建，车辆 Details 提供替换材质及调节灯光强度的入口。构建与 60 项 NullRHI 自动化通过（`Saved/Logs/CI-b79acca4-3a0f-4a13-ab4f-2a6fe7c60c2a.log`）。采集和悬浮灯的颜色切换待单独取景，维修容器任务依赖 R02。
 
 建筑工坊新增据点驻军面板。正式主菜单 → 工坊 PIE 验证从敌机库复制守军、保存坐标和激活距离、拒绝无效高度并保留原文件，以及禁用后重开仍可编辑。Editor 构建与 61 项 NullRHI 自动化通过，见 Saved/Logs/CI-7d8a941a-b9a2-4d2d-a552-6d7e7bcf78ca.log。
+
+正式探索 PIE 验证工坊据点的守军停泊、激活、休眠、保留驾驶舱耐久，以及击败后跨流送重访不复活。爆破据点货舱所得 23 枚金币经正式吸附入舱并随返航交接写盘，测试将实际掉落移至载具附近。DX12 探索烟测确认距离、剩余/总数、炮台数和准星，截图为 Saved/BTBWorld/world-smoke-7ebbbe2b-3778-4434-a051-283b397f5e53.opening.png。Editor 构建及 61 项测试通过，见 Saved/Logs/CI-a92cbf9c-b3cd-4838-855e-eccdc0c2b767.log。实键交战未采样。
