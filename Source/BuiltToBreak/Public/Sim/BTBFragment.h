@@ -23,7 +23,9 @@ public:
     bool InitializeFragment(const BTB::Assembly::FShipBody& Body, const FTransform& SourcePose,
         const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec,
         const FVector& SourceCenterOfMass, const UInstancedStaticMeshComponent& SourceVisual,
-        TConstArrayView<int32> SourcePartIndices, TConstArrayView<FLinearColor> SourceColors, FString& OutError);
+        TConstArrayView<int32> SourcePartIndices, TConstArrayView<FLinearColor> SourceColors,
+        TConstArrayView<BTB::Design::FDesignPart> SourceParts,
+        TConstArrayView<TObjectPtr<UStaticMesh>> SourceMeshes, FString& OutError);
 
     UBTBHullBody* GetHull() const { return Hull; }
     const UInstancedStaticMeshComponent* GetVisualParts() const { return VisualParts; }

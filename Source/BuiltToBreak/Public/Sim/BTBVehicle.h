@@ -240,6 +240,11 @@ private:
     TObjectPtr<UCameraComponent> FollowCamera;
 
     BTB::Design::FDesignCatalog Catalog;
+
+    // Keep resolved art in original design order so retained parts and fragments share identity.
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMesh>> PartMeshes;
+    TMap<UStaticMesh*, UInstancedStaticMeshComponent*> ArtBatches;
     BTB::Design::FDesignDocument Design;
     BTB::Design::FBlockGraph Graph;
     BTB::Assembly::FShipBody Body;

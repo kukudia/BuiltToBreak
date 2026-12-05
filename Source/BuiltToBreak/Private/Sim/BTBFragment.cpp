@@ -24,7 +24,9 @@ void ABTBFragment::LifeSpanExpired()
 bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, const FTransform& SourcePose,
     const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec,
     const FVector& SourceCenterOfMass, const UInstancedStaticMeshComponent& SourceVisual,
-    TConstArrayView<int32> SourcePartIndices, TConstArrayView<FLinearColor> SourceColors, FString& OutError)
+    TConstArrayView<int32> SourcePartIndices, TConstArrayView<FLinearColor> SourceColors,
+        TConstArrayView<BTB::Design::FDesignPart> SourceParts,
+        TConstArrayView<TObjectPtr<UStaticMesh>> SourceMeshes, FString& OutError)
 {
     if (InBody.Parts.IsEmpty() || InBody.MassKg <= 0.0f)
     {
@@ -38,9 +40,10 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
     }
     for (const int32 SourcePartIndex : SourcePartIndices)
     {
-        if (!SourceColors.IsValidIndex(SourcePartIndex))
+        if (!SourceColors.IsValidIndex(SourcePartIndex) || !SourceParts.IsValidIndex(SourcePartIndex) ||
+            !SourceMeshes.IsValidIndex(SourcePartIndex))
         {
-            OutError = TEXT("Fragment visual identity references a missing source color");
+            OutError = TEXT("Fragment visual identity references a missing source part");
             return false;
         }
     }
@@ -70,9 +73,12 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
         BTB::Presentation::FVehicleVisualBatch VisualBatch(Body.Parts.Num());
         for (int32 Index = 0; Index < Body.Parts.Num(); ++Index)
         {
-            VisualBatch.Add(Body.Parts[Index], SourceColors[SourcePartIndices[Index]]);
+            const int32 SourceIndex = SourcePartIndices[Index];
+            VisualBatch.Add(Body.Parts[Index], SourceColors[SourceIndex], SourceParts[SourceIndex],
+                SourceMeshes[SourceIndex]);
         }
-        VisualBatch.Submit(*VisualParts);
+        TMap<UStaticMesh*, UInstancedStaticMeshComponent*> ArtBatches;
+        VisualBatch.Submit(*VisualParts, ArtBatches);
     }
     return true;
 }

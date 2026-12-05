@@ -1,6 +1,8 @@
 // Builds a vehicle from its design and routes commands through the world simulation subsystem.
 #include "Sim/BTBVehicle.h"
 
+#include "Build/PartArt.h"
+
 #include "Bots/BTBRepairBot.h"
 
 #include "Design/DesignTopology.h"
@@ -142,6 +144,8 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         CatalogById.Add(Definition.Id, &Definition);
     }
     PartColors.SetNumUninitialized(Design.Parts.Num());
+    PartMeshes.SetNum(Design.Parts.Num());
+    TMap<FString, UStaticMesh*> MeshesByType;
     BTB::Presentation::FVehicleVisualBatch VisualBatch(Body.Parts.Num());
     for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
     {
@@ -149,9 +153,13 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         const FLinearColor Tint = BTB::Presentation::PartTint(DesignPart,
             CatalogById.FindRef(DesignPart.TypeId), bIsPlayerVehicle);
         PartColors[Part.PartIndex] = Tint;
-        VisualBatch.Add(Part, Tint);
+        UStaticMesh** Cached = MeshesByType.Find(DesignPart.TypeId);
+        UStaticMesh* Art = Cached ? *Cached : MeshesByType.Add(DesignPart.TypeId,
+            BTB::PartArt::LoadMesh(DesignPart.ResourcePath));
+        PartMeshes[Part.PartIndex] = Art;
+        VisualBatch.Add(Part, Tint, DesignPart, Art);
     }
-    VisualBatch.Submit(*VisualParts);
+    VisualBatch.Submit(*VisualParts, ArtBatches);
     if (FApp::CanEverRender())
     {
         ThrusterJets->SetStaticMesh(ThrusterJetMesh.LoadSynchronous());
@@ -815,9 +823,9 @@ void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
         {
             continue;
         }
-        VisualBatch.Add(Body.Parts[PartIndex], PartColors[PartIndex]);
+        VisualBatch.Add(Body.Parts[PartIndex], PartColors[PartIndex], Design.Parts[PartIndex], PartMeshes[PartIndex]);
     }
-    VisualBatch.Submit(*VisualParts);
+    VisualBatch.Submit(*VisualParts, ArtBatches);
 }
 
 void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
@@ -842,6 +850,7 @@ bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
     {
         RebuildAliveMask({});
         VisualParts->ClearInstances();
+        BTB::PartArt::ClearBatches(ArtBatches);
         Hull->SetSimulatePhysics(false);
         Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         if (Unit.Slot != INDEX_NONE)
@@ -1132,7 +1141,7 @@ void ABTBVehicle::SpawnDetachedFragment(TConstArrayView<int32> PartIndices, cons
         return;
     }
     if (!Spawned->InitializeFragment(FragmentBody, SourcePose, LinearVelocity, AngularVelocity,
-        WorldCenterOfMass, *VisualParts, PartIndices, PartColors, Error))
+        WorldCenterOfMass, *VisualParts, PartIndices, PartColors, Design.Parts, PartMeshes, Error))
     {
         UE_LOG(LogTemp, Error, TEXT("BTBVehicle fragment initialization failed: %s"), *Error);
         Spawned->Destroy();

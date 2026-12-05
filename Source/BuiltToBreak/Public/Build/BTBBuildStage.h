@@ -116,6 +116,7 @@ private:
     FVector LastFeedbackLocationCm = FVector::ZeroVector;
     FString LastFeedback;
     int32 RenderedBlockCount = 0;
+    TMap<UStaticMesh*, UInstancedStaticMeshComponent*> ArtBatches;
     int32 FeedbackSoundCount = 0;
     bool bDrawDebug = true;
     bool bInitialized = false;

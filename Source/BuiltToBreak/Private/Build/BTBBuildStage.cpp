@@ -1,6 +1,7 @@
 // Workshop presentation. The actor never edits the construct: it mirrors the core session, draws the
 // grid/ghost/connectors/selection through DrawDebug and plays build audio plus transient wire pulses.
 #include "Build/BTBBuildStage.h"
+#include "Build/PartArt.h"
 
 #include "BTBAudioSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -256,6 +257,8 @@ void ABTBBuildStage::RefreshBlocks()
         return;
     }
     Parts->ClearInstances();
+    BTB::PartArt::ClearBatches(ArtBatches);
+    TMap<FString, UStaticMesh*> MeshesByType;
     RenderedBlockCount = 0;
     if (!Workshop || !Workshop->HasSession())
     {
@@ -265,7 +268,15 @@ void ABTBBuildStage::RefreshBlocks()
     for (const BTB::Build::FPlacedBlock& Block : Workshop->GetSession().GetBlocks())
     {
         const FVector Scale(Block.Dimensions.X, Block.Dimensions.Y, Block.Dimensions.Z);
-        Parts->AddInstance(FTransform(Block.Rotation, Block.CenterCm, Scale), false);
+        const auto* Definition = Workshop->FindPart(Block.PartTypeId);
+        UStaticMesh** Cached = Definition ? MeshesByType.Find(Definition->Id) : nullptr;
+        UStaticMesh* Mesh = Cached ? *Cached : nullptr;
+        if (Definition && !Cached)
+        {
+            Mesh = MeshesByType.Add(Definition->Id, BTB::PartArt::LoadMesh(Definition->UnityPath));
+        }
+        BTB::PartArt::AddInstance(*Parts, ArtBatches, Mesh,
+            FTransform(Block.Rotation, Block.CenterCm, Scale));
         Bounds += Workshop->GetSession().GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
         ++RenderedBlockCount;
     }

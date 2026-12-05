@@ -13,6 +13,7 @@
 | [Exploration.md](Exploration.md) | 正式探索入口、可编辑关卡、基础资产与流送函数图 |
 | [DesignFormat.md](DesignFormat.md) | 构型命名、兼容字段、数据单位和两端导入验收 |
 | [Fixtures/Finch.design.json](Fixtures/Finch.design.json) | 95 部件构型样本 |
+| [PartArt.md](PartArt.md) | Unity 同款主网格、工坊图标与本地重烘焙 |
 | [AssetManifest.csv](AssetManifest.csv) | Finch 的 15 个部件引用、尺寸、直接网格来源和导入状态 |
 | [DecisionLog.md](DecisionLog.md) | 本次落实的命名、基准与兼容决策 |
 | [P1-Status.md](P1-Status.md) | P1 出口逐项证据、ParityMatrix 剩余项与阶段边界 |

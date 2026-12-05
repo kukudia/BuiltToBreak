@@ -1,5 +1,6 @@
 // Presents workshop tools, hotbar and the design library; the controller owns edits.
 #include "UI/BTBBuildWidget.h"
+#include "Build/PartArt.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Build/BTBBuildStage.h"
@@ -525,6 +526,7 @@ void UBTBBuildWidget::RebuildPartPalette()
             : Definition->bTurret ? FLinearColor(0.26f, 0.08f, 0.12f, 0.95f)
                                   : FLinearColor(0.06f, 0.11f, 0.16f, 0.95f);
         UBTBBuildEntryButton* Entry = MakeEntry(TEXT("PartEntry"), PartId, Label, Tint, 12);
+        Entry->SetIcon(BTB::PartArt::LoadIcon(Definition->UnityPath));
         Entry->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandlePartEntryClicked);
         PartList->AddChild(Entry);
     }

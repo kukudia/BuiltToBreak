@@ -1,5 +1,10 @@
+// Displays a workshop action or a catalog part with an optional baked thumbnail.
 #include "UI/BTBBuildEntryButton.h"
 
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "Components/TextBlock.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateColor.h"
@@ -39,5 +44,28 @@ void UBTBBuildEntryButton::SetLabel(const FString& InLabel)
     if (LabelText)
     {
         LabelText->SetText(FText::FromString(InLabel));
+    }
+}
+
+void UBTBBuildEntryButton::SetIcon(UTexture2D* Texture)
+{
+    if (!EntryIcon && Texture && LabelText)
+    {
+        auto* Row = NewObject<UHorizontalBox>(this);
+        EntryIcon = NewObject<UImage>(this);
+        Row->AddChildToHorizontalBox(EntryIcon)->SetPadding(FMargin(0, 0, 8, 0));
+        SetContent(Row);
+        Row->AddChildToHorizontalBox(LabelText)->SetVerticalAlignment(VAlign_Center);
+    }
+    if (EntryIcon)
+    {
+        EntryIcon->SetVisibility(Texture ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        if (Texture)
+        {
+            FSlateBrush Brush;
+            Brush.SetResourceObject(Texture);
+            Brush.SetImageSize(FVector2D(40, 40));
+            EntryIcon->SetBrush(Brush);
+        }
     }
 }

@@ -1,6 +1,7 @@
 // Validates a design and replaces the preview only after every new component is registered.
 #include "Design/BTBDesignPreview.h"
 
+#include "Build/PartArt.h"
 #include "Components/StaticMeshComponent.h"
 #include "Design/DesignStore.h"
 #include "Engine/StaticMesh.h"
@@ -66,8 +67,9 @@ bool ABTBDesignPreview::TryRebuildPreview(FString& OutError)
         auto* Mesh = NewObject<UStaticMeshComponent>(this, PartName, RF_Transactional);
         Candidate.Add(Mesh);
         Mesh->SetupAttachment(GetRootComponent());
-        Mesh->SetStaticMesh(GrayboxMesh);
-        Mesh->SetRelativeTransform(Part.LocalTransform);
+        UStaticMesh* Art = BTB::PartArt::LoadMesh(Part.ResourcePath);
+        Mesh->SetStaticMesh(Art ? Art : GrayboxMesh.Get());
+        Mesh->SetRelativeTransform(Art ? BTB::PartArt::FitMesh(*Art, Part.LocalTransform) : Part.LocalTransform);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->ComponentTags.Emplace(*Part.Id);

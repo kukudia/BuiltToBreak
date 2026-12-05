@@ -1,5 +1,6 @@
 // Exercises the production vehicle: design assembly, Chaos hull, simulation registration and hover power.
 #include "Sim/BTBVehicle.h"
+#include "Build/PartArt.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/Engine.h"
@@ -57,12 +58,12 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TestNotNull(TEXT("Vehicle owns its instanced visual batch"), VisualParts);
     if (VisualParts)
     {
-        TestEqual(TEXT("Visual batch matches assembled parts"), VisualParts->GetInstanceCount(), 95);
+        TestEqual(TEXT("Visual batch matches assembled parts"), BTB::PartArt::CountInstances(*VisualParts), 95);
         TestTrue(TEXT("Visual batch has a static mesh"), VisualParts->GetStaticMesh() != nullptr);
         TestTrue(TEXT("Visual batch uses the authored hull finish"), VisualParts->GetMaterial(0) != nullptr &&
             VisualParts->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));
         TestEqual(TEXT("Visual batch carries RGB instance data"), VisualParts->NumCustomDataFloats, 3);
-        TestEqual(TEXT("Visual batch fills RGB data for every instance"), VisualParts->PerInstanceSMCustomData.Num(), 95 * 3);
+        TestEqual(TEXT("Visual batch fills RGB data for every instance"), VisualParts->PerInstanceSMCustomData.Num(), VisualParts->GetInstanceCount() * 3);
     }
     TestTrue(TEXT("The hull keeps the spawn height"),
         Vehicle->GetHull()->GetComponentLocation().Equals(SpawnLocation, 0.5));

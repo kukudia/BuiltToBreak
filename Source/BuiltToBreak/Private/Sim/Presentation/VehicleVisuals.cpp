@@ -2,6 +2,7 @@
 #include "Sim/Presentation/VehicleVisuals.h"
 
 #include "Assembly/ShipAssembly.h"
+#include "Build/PartArt.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Design/DesignStore.h"
 #include "Engine/StaticMesh.h"
@@ -52,16 +53,31 @@ FVehicleVisualBatch::FVehicleVisualBatch(int32 PartCount)
     InstanceColors.Reserve(3 * PartCount);
 }
 
-void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor Tint)
+void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor Tint,
+    const Design::FDesignPart& DesignPart, UStaticMesh* ArtMesh)
 {
+    if (ArtMesh)
+    {
+        ArtPoses.FindOrAdd(ArtMesh).Add(DesignPart.LocalTransform);
+        return;
+    }
     Transforms.Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
     InstanceColors.Add(Tint.R);
     InstanceColors.Add(Tint.G);
     InstanceColors.Add(Tint.B);
 }
 
-void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh) const
+void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh,
+    TMap<UStaticMesh*, UInstancedStaticMeshComponent*>& ArtBatches) const
 {
+    PartArt::ClearBatches(ArtBatches);
+    for (const auto& Entry : ArtPoses)
+    {
+        for (const FTransform& Pose : Entry.Value)
+        {
+            PartArt::AddInstance(Mesh, ArtBatches, Entry.Key, Pose);
+        }
+    }
     Mesh.ClearInstances();
     if (!Transforms.IsEmpty())
     {

@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 
 class UInstancedStaticMeshComponent;
+class UStaticMesh;
 
 namespace BTB::Assembly
 {
@@ -25,10 +26,13 @@ class FVehicleVisualBatch
 {
 public:
     explicit FVehicleVisualBatch(int32 PartCount);
-    void Add(const Assembly::FPartPhysics& Part, FLinearColor Tint);
-    void Submit(UInstancedStaticMeshComponent& Mesh) const;
+    void Add(const Assembly::FPartPhysics& Part, FLinearColor Tint,
+        const Design::FDesignPart& DesignPart, UStaticMesh* ArtMesh);
+    void Submit(UInstancedStaticMeshComponent& Mesh,
+        TMap<UStaticMesh*, UInstancedStaticMeshComponent*>& ArtBatches) const;
 
 private:
+    TMap<UStaticMesh*, TArray<FTransform>> ArtPoses;
     TArray<FTransform> Transforms;
     TArray<float> InstanceColors;
 };

@@ -10,6 +10,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "Sim/BTBFragment.h"
+#include "Build/PartArt.h"
 #include "Sim/BTBHullBody.h"
 
 namespace
@@ -143,12 +144,12 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     TestNotNull(TEXT("The fragment owns its visual batch"), FragmentVisuals);
     if (FragmentVisuals)
     {
-        TestEqual(TEXT("Fragment instances match detached parts"), FragmentVisuals->GetInstanceCount(),
+        TestEqual(TEXT("Fragment instances match detached parts"), BTB::PartArt::CountInstances(*FragmentVisuals),
             Fragment->GetPartCount());
         TestTrue(TEXT("Fragment reuses the hull finish"), FragmentVisuals->GetMaterial(0) != nullptr &&
             FragmentVisuals->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));
         TestEqual(TEXT("Fragment preserves per-part RGB data"), FragmentVisuals->PerInstanceSMCustomData.Num(),
-            Fragment->GetPartCount() * 3);
+            FragmentVisuals->GetInstanceCount() * 3);
     }
     TestTrue(TEXT("The fragment simulates physics"), Fragment->GetHull() && Fragment->GetHull()->IsSimulatingPhysics());
     TestTrue(TEXT("The fragment keeps the source pose"), Fragment->GetActorTransform().GetLocation().Equals(

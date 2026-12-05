@@ -15,3 +15,6 @@ Saved/
 # Local Unreal configuration
 /Config/User*.ini
 /Content/PolygonSciFiSpace
+/Content/BTB/Art/PolygonSciFiSpace
+/Content/BTB/Art/Parts
+/Content/BTB/Art/Workshop

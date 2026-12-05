@@ -7,6 +7,8 @@
 #include "BTBBuildEntryButton.generated.h"
 
 class UTextBlock;
+class UImage;
+class UTexture2D;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBTBBuildEntryClicked, FString, Payload);
 
@@ -19,6 +21,7 @@ public:
     void Configure(const FString& InPayload, const FString& InLabel, const FLinearColor& Tint,
         int32 FontSize = 14);
     void SetLabel(const FString& InLabel);
+    void SetIcon(UTexture2D* Texture);
 
     UPROPERTY(BlueprintAssignable)
     FBTBBuildEntryClicked OnEntryClicked;
@@ -35,4 +38,6 @@ private:
 
     UPROPERTY()
     TObjectPtr<UTextBlock> LabelText;
+    UPROPERTY()
+    TObjectPtr<UImage> EntryIcon;
 };
