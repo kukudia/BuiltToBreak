@@ -31,3 +31,5 @@ Unity 固定基线的 `Assets/Siege/Construction/Examples/MeridianAirworks.json`
 Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景，V 进入或退出自由相机。正式菜单 PIE 验证切舰、自由相机移动与复原、敌舰失效时回到全景，以及从败北面板重试同一座基地。UE Editor 构建与 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-bdb4af67-d330-4498-b1a1-2b4eb159b5dd.log`。Standalone DX12 LiveCombat 截图确认观察舰名称和 AI 状态、舰体和核心精确耐久、交战计时、CLEAR 与独立败北面板：`Saved/BTBSiege/siege-smoke-99b6888d-189a-4ce0-84b4-f88c103a0347.{focus,clear,defeat}.png`。舰船接管、返航计时、多舰型编成、攻城地形和坍塌仍待对照。
 
 攻城场地现按所选基地的地基范围生成有限浮空岛。正式菜单 PIE 让一颗物理流星落在基地地基内，确认弹坑的碰撞面跨两波降低。战间修复同时恢复屋面和地基，扣款仍为屋面的 36 币。60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-c1b9ecfd-fd79-4295-afd1-39d07d366b17.log`。Standalone DX12 LiveCombat 在新岛面完成交战和返航，报告 `Saved/BTBSiege/siege-smoke-c4c9d1a6-4373-4614-aa0f-dd2a41b5cd67.json`。爆炸和攻城环境自发产生的弹坑待分别验证，失去支撑后的坍塌待实现。
+
+攻城在模块毁坏或地形发生变化后重算支撑。正式菜单 PIE 在已修复的 Meridian 地基上布置两块原版模块，移除下方体素后确认两块组成一个物理刚体，原位模块隐藏并解除碰撞。旧构型中原先没有地锚的装饰保持原位。60 项 NullRHI 自动化通过，日志为 `Saved/Logs/CI-995af653-9428-4159-b469-ac41a624cc17.log`。机库壳和整座基地自然坍塌尚待验证。

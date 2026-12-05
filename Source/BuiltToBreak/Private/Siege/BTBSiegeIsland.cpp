@@ -107,6 +107,20 @@ void ABTBSiegeIsland::EndPlay(EEndPlayReason::Type Reason)
     Super::EndPlay(Reason);
 }
 
+bool ABTBSiegeIsland::SupportsAnchor(const FVector& WorldPoint) const
+{
+    if (!Session || WorldPoint.X < FoundationBounds.Min.X || WorldPoint.X >= FoundationBounds.Max.X ||
+        WorldPoint.Y < FoundationBounds.Min.Y || WorldPoint.Y >= FoundationBounds.Max.Y ||
+        !FMath::IsNearlyEqual(WorldPoint.Z, FoundationBounds.Max.Z, 25.0))
+    {
+        return false;
+    }
+    const FVector Cell = (FVector(WorldPoint.X, WorldPoint.Y, FoundationBounds.Max.Z - 5.0) -
+        GetActorLocation()) / GetCellSizeCm();
+    return Session->GetCell(FIntVector(FMath::FloorToInt(Cell.X), FMath::FloorToInt(Cell.Y),
+        FMath::FloorToInt(Cell.Z))) != 0;
+}
+
 int32 ABTBSiegeIsland::DamageSphere(const FVector& WorldPoint, double RadiusCm, double Energy)
 {
     if (!Session)

@@ -2,12 +2,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Assembly/ShipAssembly.h"
 #include "GameFramework/Actor.h"
 #include "BTBStructureActor.generated.h"
 
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
+class ABTBSiegeIsland;
+class AActor;
 
 UCLASS()
 class BUILTTOBREAK_API ABTBStructureActor : public AActor
@@ -26,6 +29,11 @@ public:
     int64 GetRepairQuote(float CoinsPerHealth, int64 ReplacementValue, int32 ReferenceModuleCount) const;
     bool HasSpaceToRepair() const;
     void RestoreModules();
+    bool ConfigureSupport(const BTB::Design::FDesignDocument& Modules, const BTB::Design::FDesignCatalog& Catalog,
+        const ABTBSiegeIsland& Ground, FString& OutError);
+    void RefreshSupport(const ABTBSiegeIsland& Ground);
+    void InvalidateSupport() { bSupportDirty = true; }
+    virtual void EndPlay(EEndPlayReason::Type Reason) override;
 
 private:
     struct FModuleHealth
@@ -36,6 +44,14 @@ private:
 
     // Components remain registered with the actor as stable identities for damage and future repairs.
     TMap<UStaticMeshComponent*, FModuleHealth> ModuleHealth;
+    TArray<UStaticMeshComponent*> OrderedModules;
+    TArray<TArray<FVector>> GroundAnchors;
+    TBitArray<> InitiallySupported;
+    BTB::Design::FBlockGraph SupportGraph;
+    BTB::Assembly::FShipBody ModuleBody;
+    TArray<TWeakObjectPtr<AActor>> Debris;
+    bool bSupportDirty = false;
+    bool SpawnDebris(TConstArrayView<int32> ModuleIndices);
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> Core;
 };

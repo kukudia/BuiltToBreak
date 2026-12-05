@@ -19,6 +19,7 @@ public:
         float PreferredCellCm, float DepthCm, UMaterialInterface* Material);
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
     float GetCellSizeCm() const { return Session ? Session->GetSettings().CellSizeCm : 0.0f; }
+    bool SupportsAnchor(const FVector& WorldPoint) const;
     int32 DamageSphere(const FVector& WorldPoint, double RadiusCm, double Energy);
     bool NeedsGroundRepair() const { return !DamagedFoundation.IsEmpty(); }
     void RepairGround();

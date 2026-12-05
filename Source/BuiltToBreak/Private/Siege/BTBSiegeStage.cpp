@@ -379,7 +379,15 @@ int32 ABTBSiegeStage::DamageTerrainSphere(const FVector& OriginCm, double Radius
 {
     if (auto* Ground = Island.Get())
     {
-        return Ground->DamageSphere(OriginCm, RadiusCm, Energy);
+        const int32 Removed = Ground->DamageSphere(OriginCm, RadiusCm, Energy);
+        if (Removed > 0)
+        {
+            if (auto* Base = DeployedBase.Get())
+            {
+                Base->InvalidateSupport();
+            }
+        }
+        return Removed;
     }
     return 0;
 }
@@ -464,6 +472,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         return false;
     }
     TArray<FHangarBay> NewBays;
+    BTB::Design::FDesignDocument StructureDesign;
     // Preserve the arena's authored finishes at unchanged module placements. A new design
     // or relocated module uses its normal finish instead of inheriting a stale preview.
     TMultiMap<FIntVector, AStaticMeshActor*> PreviewModules;
@@ -514,6 +523,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
                 }
             }
             Base->AddModule(Part.LocalTransform, Definition->MaxDurability, bCore, *Mesh, Finish);
+            StructureDesign.Parts.Add(Part);
             continue;
         }
         ReplacementValue += BTB::Siege::HangarShellCost(*Placement);
@@ -550,8 +560,9 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     auto* Ground = GetWorld()->SpawnActor<ABTBSiegeIsland>(Footprint.GetCenter(), FRotator::ZeroRotator, Params);
     auto* TerrainMaterial = LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Game/BTB/World/Outpost/Materials/M_OutpostTerrain.M_OutpostTerrain"));
-    if (!Ground || !Ground->Initialize(Footprint, IslandSeed, IslandMinimumWidthCm, IslandEdgeMarginCm,
-        IslandCellSizeCm, IslandDepthCm, TerrainMaterial))
+    const bool bGroundBuilt = Ground && Ground->Initialize(Footprint, IslandSeed, IslandMinimumWidthCm,
+        IslandEdgeMarginCm, IslandCellSizeCm, IslandDepthCm, TerrainMaterial);
+    if (!bGroundBuilt || !Base->ConfigureSupport(StructureDesign, Catalog, *Ground, OutError))
     {
         if (Ground)
         {
@@ -562,7 +573,10 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
             Bay.Hangar->Destroy();
         }
         Base->Destroy();
-        OutError = TEXT("The siege island could not be built.");
+        if (!bGroundBuilt)
+        {
+            OutError = TEXT("The siege island could not be built.");
+        }
         return false;
     }
     Island = Ground;
@@ -1324,7 +1338,7 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
                     if (auto* Ground = Island.Get(); Ground && Hit.GetActor() && Hit.GetActor()->GetOwner() == Ground)
                     {
                         const double Cell = Ground->GetCellSizeCm();
-                        Ground->DamageSphere(Hit.ImpactPoint - Hit.ImpactNormal * Cell * 0.1,
+                        DamageTerrainSphere(Hit.ImpactPoint - Hit.ImpactNormal * Cell * 0.1,
                             Cell * 0.85, BaseWeaponDamage);
                     }
                     PlayShotFeedback(Start, Hit.ImpactPoint, false, bBroken);
@@ -1391,6 +1405,10 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     if (!bInitializedOk)
     {
         return;
+    }
+    if (auto* Base = DeployedBase.Get(); Base && Island.IsValid())
+    {
+        Base->RefreshSupport(*Island);
     }
 
     if (!IsBaseAlive() && Match.GetPhase() != BTB::Siege::EPhase::Defeat)

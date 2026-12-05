@@ -109,7 +109,9 @@ for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
           normal: axes(vector(body, 'normal', '    ')) }]
       : []);
   if (connectors.length === 0 && !generatesConnectors) throw new Error(`No enabled connectors in ${part.resourcePath}`);
-  part.connection = generatesConnectors ? undefined : {
+  // These prefabs serialize their generated face connectors as well. Export their
+  // enabled points so the runtime can use the same topology as the Unity structure.
+  part.connection = connectors.length === 0 ? undefined : {
     probeCenterCm: axes(add(vector(collider.body, 'm_Center'), colliderOffset), 100),
     ...(field(block.body, 'canRotate') === '1' &&
       /^    canConnect: 0\r?$/m.test(block.body) ? { autoOrient: true } : {}),

@@ -33,6 +33,7 @@
 #include "Siege/BTBStructureActor.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
+#include "Sim/BTBHullBody.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "Weather/BTBMeteor.h"
 #include "World/BTBWorldColumnActor.h"
@@ -403,6 +404,79 @@ bool TraceSiegeGround(const ABTBSiegeStage& Stage, FHitResult& Hit)
         Cast<ABTBWorldColumnActor>(Hit.GetActor()) &&
         Cast<ABTBSiegeIsland>(Hit.GetActor()->GetOwner());
 }
+
+void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
+{
+    FHitResult GroundHit;
+    if (!TraceSiegeGround(Stage, GroundHit))
+    {
+        Test.AddError(TEXT("The structural test needs the restored Meridian apron."));
+        return;
+    }
+    auto* Island = CastChecked<ABTBSiegeIsland>(GroundHit.GetActor()->GetOwner());
+    BTB::Design::FDesignCatalog Catalog;
+    FString Error;
+    if (!Test.TestTrue(TEXT("Load the production catalog for the support check"),
+        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error)))
+    {
+        return;
+    }
+    const auto* Block = Catalog.FindByPredicate([](const auto& Entry)
+    {
+        return Entry.UnityPath.EndsWith(TEXT("/Blocks/2x2x2.prefab"));
+    });
+    auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!Test.TestTrue(TEXT("The column has an authored structural module and mesh"), Block && Mesh))
+    {
+        return;
+    }
+    FActorSpawnParameters Params;
+    Params.OverrideLevel = Stage.GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Column = Stage.GetWorld()->SpawnActor<ABTBStructureActor>(GroundHit.ImpactPoint, FRotator::ZeroRotator, Params);
+    if (!Test.TestNotNull(TEXT("Create a two-module column on the actual apron"), Column))
+    {
+        return;
+    }
+    BTB::Design::FDesignDocument Design;
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        auto& Part = Design.Parts.AddDefaulted_GetRef();
+        Part.Id = FString::FromInt(Index);
+        Part.TypeId = Block->Id;
+        Part.LocalTransform = FTransform(FQuat::Identity, FVector(0, 0, 100 + 200 * Index), FVector(2));
+        Column->AddModule(Part.LocalTransform, Block->MaxDurability, Index == 1, *Mesh, nullptr);
+    }
+    if (Test.TestTrue(TEXT("The column support graph uses the catalog connectors"),
+        Column->ConfigureSupport(Design, Catalog, *Island, Error)))
+    {
+        Column->InvalidateSupport();
+        Column->RefreshSupport(*Island);
+        Test.TestTrue(TEXT("An undamaged column remains anchored"), Column->GetCoreHealth() > 0 && Column->GetCoreComponent()->IsVisible());
+        const int32 Removed = Stage.DamageTerrainSphere(GroundHit.ImpactPoint - FVector(0, 0, 100), 550.0, 250.0);
+        Column->InvalidateSupport();
+        Column->RefreshSupport(*Island);
+        const bool bCompoundDebris = [&]()
+        {
+            for (TActorIterator<AActor> It(Stage.GetWorld()); It; ++It)
+            {
+                const auto* Body = It->GetOwner() == Column ? Cast<UBTBHullBody>(It->GetRootComponent()) : nullptr;
+                if (Body && Body->IsSimulatingPhysics() && Body->GetActivePartIndices().Num() == 2)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }();
+        Test.TestTrue(TEXT("Removing the foundation detaches both connected modules as one Chaos body"),
+            Removed > 0 && bCompoundDebris && Column->GetCoreHealth() == 0.0f &&
+            !Column->GetCoreComponent()->IsVisible());
+    }
+    Column->Destroy();
+    FString Status;
+    Test.TestTrue(TEXT("The ground can be restored separately after a debris column leaves"),
+        Stage.RepairBase(Status) && !Stage.NeedsGroundRepair());
+}
 }
 
 DEFINE_LATENT_AUTOMATION_COMMAND_FOUR_PARAMETER(FCheckBTBSiegeEntry, FAutomationTestBase*, Test,
@@ -690,6 +764,7 @@ bool FSettleBTBSiegeWave::Update()
                 HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
                 Test->TestTrue(TEXT("A second repair on an intact base does not spend coins"),
                     Stage->GetBaseRepairQuote() == 0 && Stage->GetMatch().GetCoins() == Before - Price);
+                CheckDetachedStructure(*Test, *Stage);
             }
         }
     }

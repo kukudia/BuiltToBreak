@@ -4,6 +4,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Siege/BTBSiegeIsland.h"
+#include "Sim/BTBHullBody.h"
 
 ABTBStructureActor::ABTBStructureActor()
 {
@@ -22,6 +24,7 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     Component->SetCollisionProfileName(TEXT("BlockAll"));
     Component->RegisterComponent();
     ModuleHealth.Add(Component, {MaxHealth, MaxHealth});
+    OrderedModules.Add(Component);
     if (bCore)
     {
         Core = Component;
@@ -40,9 +43,169 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     {
         Component.SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Component.SetVisibility(false);
+        InvalidateSupport();
         return true;
     }
     return false;
+}
+
+bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
+    const BTB::Design::FDesignCatalog& Catalog, const ABTBSiegeIsland& Ground, FString& OutError)
+{
+    check(OrderedModules.Num() == Modules.Parts.Num());
+    if (!BTB::Design::FBlockGraph::Build(Modules, Catalog, SupportGraph, OutError) ||
+        !BTB::Assembly::FShipBody::Build(Modules, Catalog, ModuleBody, OutError))
+    {
+        return false;
+    }
+
+    GroundAnchors.SetNum(OrderedModules.Num());
+    for (int32 Index = 0; Index < Modules.Parts.Num(); ++Index)
+    {
+        const auto& Part = Modules.Parts[Index];
+        const auto* Type = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
+        for (const auto& Connector : Type->Connection->Connectors)
+        {
+            const FVector Normal = GetActorTransform().TransformVectorNoScale(
+                Part.LocalTransform.TransformVectorNoScale(Connector.Normal));
+            if (Normal.Z >= -0.75)
+            {
+                continue;
+            }
+            const FVector Point = GetActorTransform().TransformPosition(
+                Part.LocalTransform.TransformPositionNoScale(Connector.PositionCm));
+            if (Ground.SupportsAnchor(Point))
+            {
+                GroundAnchors[Index].AddUnique(Point);
+            }
+        }
+    }
+
+    InitiallySupported.Init(false, OrderedModules.Num());
+    for (const auto& Group : SupportGraph.FindComponents())
+    {
+        if (Group.ContainsByPredicate([this](int32 Index) { return !GroundAnchors[Index].IsEmpty(); }))
+        {
+            for (int32 Index : Group)
+            {
+                InitiallySupported[Index] = true;
+            }
+        }
+    }
+    return true;
+}
+
+void ABTBStructureActor::RefreshSupport(const ABTBSiegeIsland& Ground)
+{
+    if (!bSupportDirty || GroundAnchors.IsEmpty())
+    {
+        return;
+    }
+    bSupportDirty = false;
+    TBitArray<> Visited(false, OrderedModules.Num());
+    for (int32 Index = 0; Index < OrderedModules.Num(); ++Index)
+    {
+        // Older layouts can contain authored floating decoration. Apply collapse only to groups
+        // that actually had foundation support when commissioned.
+        Visited[Index] = !InitiallySupported[Index] || ModuleHealth.FindChecked(OrderedModules[Index]).Current <= 0.0f;
+    }
+
+    TArray<int32> Group;
+    for (int32 Root = 0; Root < OrderedModules.Num(); ++Root)
+    {
+        if (Visited[Root])
+        {
+            continue;
+        }
+        Group.Reset();
+        Group.Add(Root);
+        Visited[Root] = true;
+        bool bAnchored = false;
+        for (int32 Head = 0; Head < Group.Num(); ++Head)
+        {
+            const int32 Index = Group[Head];
+            if (!bAnchored)
+            {
+                bAnchored = GroundAnchors[Index].ContainsByPredicate(
+                    [&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); });
+            }
+            for (int32 Neighbor : SupportGraph.GetNeighbors(Index))
+            {
+                if (!Visited[Neighbor])
+                {
+                    Visited[Neighbor] = true;
+                    Group.Add(Neighbor);
+                }
+            }
+        }
+        if (!bAnchored)
+        {
+            SpawnDebris(Group);
+        }
+    }
+    Debris.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
+}
+
+bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
+{
+    BTB::Assembly::FShipBody Body;
+    FString Error;
+    if (!BTB::Assembly::FShipBody::Subset(ModuleBody, ModuleIndices, Body, Error))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("BTB structure fragment: %s"), *Error);
+        return false;
+    }
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AActor* Fragment = GetWorld()->SpawnActor<AActor>(Params);
+    if (!Fragment)
+    {
+        return false;
+    }
+    auto* Hull = NewObject<UBTBHullBody>(Fragment, TEXT("StructureFragment"));
+    Fragment->AddInstanceComponent(Hull);
+    Fragment->SetRootComponent(Hull);
+    Fragment->SetActorTransform(GetActorTransform());
+    if (!Hull->Initialize(Body, Error))
+    {
+        Fragment->Destroy();
+        UE_LOG(LogTemp, Warning, TEXT("BTB structure fragment: %s"), *Error);
+        return false;
+    }
+    Hull->RegisterComponent();
+    for (int32 Index : ModuleIndices)
+    {
+        auto* Original = OrderedModules[Index];
+        auto* Visual = NewObject<UStaticMeshComponent>(Fragment);
+        Fragment->AddInstanceComponent(Visual);
+        Visual->SetupAttachment(Hull);
+        Visual->SetRelativeTransform(Original->GetRelativeTransform());
+        Visual->SetStaticMesh(Original->GetStaticMesh());
+        Visual->SetMaterial(0, Original->GetMaterial(0));
+        Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Visual->RegisterComponent();
+        ModuleHealth.FindChecked(Original).Current = 0.0f;
+        Original->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Original->SetVisibility(false);
+    }
+    Hull->SetSimulatePhysics(true);
+    Fragment->SetLifeSpan(30.0f);
+    Debris.Add(Fragment);
+    return true;
+}
+
+void ABTBStructureActor::EndPlay(EEndPlayReason::Type Reason)
+{
+    for (const auto& Entry : Debris)
+    {
+        if (AActor* Fragment = Entry.Get())
+        {
+            Fragment->Destroy();
+        }
+    }
+    Super::EndPlay(Reason);
 }
 
 float ABTBStructureActor::GetCoreHealth() const

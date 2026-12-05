@@ -8,6 +8,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Siege/BTBSiegeIsland.h"
+#include "Siege/BTBSiegeStage.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Weather/WeatherDirector.h"
@@ -86,8 +87,10 @@ void ABTBMeteor::HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor
             {
                 if (auto* ActiveIsland = Cast<ABTBSiegeIsland>(Terrain.Get()))
                 {
-                    const int32 Removed = ActiveIsland->DamageSphere(Impact, RadiusCm, 200.0);
-                    UE_LOG(LogTemp, Verbose, TEXT("BTB meteor crater at %s: %d cells"), *Impact.ToString(), Removed);
+                    if (auto* Stage = Cast<ABTBSiegeStage>(ActiveIsland->GetOwner()))
+                    {
+                        Stage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
+                    }
                 }
                 else if (auto* ActiveStage = Cast<ABTBWorldStage>(Terrain.Get()))
                 {

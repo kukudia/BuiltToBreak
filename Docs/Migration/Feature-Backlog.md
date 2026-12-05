@@ -68,7 +68,7 @@
   - 实现：`FExplosionBatch` 队列，流程拆为 Collect→CutFaces→Regroup→Terrain→Impulse→Protect；驾驶舱用 `1000/100/10/0.375` 入同一批；免伤期阻止即时连锁。
   - 验收：同帧多爆炸顺序/结果稳定；驾驶舱有真实断边/冲量。
 
-- [ ] **C01-7 建筑断边与坍塌**（缺实现；依赖 W01）
+- [~] **C01-7 建筑断边与坍塌**（攻城已接入失撑分组与物理碎片。探索据点依赖 W01）
   - 实现：`ABTBStructureActor` 复用 `BTB::Assembly::FShipBody`（boxes/mass）+ `FBlockGraph`/face mask + `FDamageModel`；爆炸 cut face 后 `FStructureSupport` 重算，失撑组转 `ABTBFragment`。
   - 验收：建筑断边/坍塌/残骸与 Unity 样本一致。
 
@@ -317,7 +317,7 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 | C01-4 地形球形破坏 | 已接入 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | 探索世界会对已生成体素按球形能量累计，土/岩/金属硬度 20/60/100，编辑后重建触及列及接缝；无新结构支撑系统 | `BTB.World.VoxelBlast` 覆盖范围边界、材料阈值、累积能量和列边界；支撑重算依赖 W01 |
 | C01-5 径向耐久伤害 | 源码未接 | `ExplosionDamageSession.cs:13-31`；唯一调用 `BlueprintStructureRegistry.cs:353-374`，现有脚本/场景/Prefab 中未找到运行时调用者 | UE 只有单体 `FDamageModel::ApplyDamage`（`DamageModel.h:88`），无半径/衰减 API | 先记录产品决定：默认不为爆炸启用邻近扣血；若启用，则半径/衰减与断边分开测试 |
 | C01-6 批次、连锁与驾驶舱爆炸 | 部分 | `DestroyManager.cs:110-180`；`ExplosionDamageSession.cs:78-132` | `BTBVehicle.cpp:415-453` 的驾驶舱“爆炸”只有 16 条线框和音效，不扣耐久、不断边、不施加冲量；无爆炸批次/连锁 | 驾驶舱按 1000/100/10/0.375 走同一爆炸链；同批次先断边后冲量，免伤期阻止即时连锁 |
-| C01-7 建筑断边与坍塌 | 缺实现 | `ExplosionPropagation.cs:53-81`；`BlueprintStructureRegistry.cs:324-374` | UE 没有运行时可破坏建筑实例（见 W01），因此没有建筑断边/坍塌对象 | 依赖 W01；建筑块断边后按支撑重算，失撑部分成为碎片 |
+| C01-7 建筑断边与坍塌 | 部分 | `ExplosionPropagation.cs:53-81`、`BlueprintStructureRegistry.cs:324-374` | 攻城模块毁坏或地形变化后重算存活连接组，失去全部地锚的组移交 Chaos。正式 PIE 验证地基移除后两块共用一个物理碎片 | 探索建筑、爆炸概率断边、机库壳和整场坍塌对照待做 |
 | C01-8 爆炸释放货物与残骸 | 缺实现 | `DestroyManager.cs:134-137`；`CargoHold.cs:253-277` | 攻城有残骸转换，但爆炸不释放玩家/建筑货舱；碎片 30 s 自动消失，非源清理时序 | 被爆炸摧毁的货舱按源规则释放为掉落；残骸寿命/距离清理与 Unity 对照 |
 
 待运行确认：正式 Build 场景的 `DestroyManager` 实例是否就是探索/攻城附加场景使用的那一个（两场景都没有自己的实例）；实际冲量手感；随机断边分布；建筑径向扣血是否确属不可达；爆炸冲量造成的后续碰撞是否在免伤期后形成二次破坏。
