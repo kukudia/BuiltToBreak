@@ -408,6 +408,15 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     }
 
     DeployedBase = Base;
+    FString DesignName;
+    if (!Design.SourceFields || !Design.SourceFields->TryGetStringField(TEXT("displayName"), DesignName) ||
+        DesignName.TrimStartAndEnd().IsEmpty())
+    {
+        DesignName = FPaths::GetCleanFilename(BaseDesignFile.FilePath);
+        DesignName.RemoveFromEnd(TEXT(".design.json"));
+        DesignName.RemoveFromEnd(TEXT(".layout.json"));
+    }
+    BaseDisplayName = MoveTemp(DesignName);
     BaseReplacementValue = ReplacementValue;
     BaseReferenceModuleCount = ReferenceModuleCount;
     Bays = MoveTemp(NewBays);

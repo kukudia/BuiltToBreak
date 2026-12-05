@@ -37,7 +37,7 @@ private:
     UFUNCTION()
     void HandleLaunchRequested(FString DesignPath);
     UFUNCTION()
-    void HandleSiegeRequested(FString DesignPath);
+    void HandleSiegeRequested(FString DesignPath, FString BasePath);
     UFUNCTION()
     void HandleTrialRequested(FString DesignPath);
 

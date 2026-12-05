@@ -303,9 +303,9 @@ void ABTBPlayablePlayerController::HandleLaunchRequested(FString DesignPath)
     ABTBWorldGameMode::OpenFromMenu(this, DesignPath, BTB::Sim::EGameModeTarget::Exploration);
 }
 
-void ABTBPlayablePlayerController::HandleSiegeRequested(FString DesignPath)
+void ABTBPlayablePlayerController::HandleSiegeRequested(FString DesignPath, FString BasePath)
 {
-    ABTBWorldGameMode::OpenFromMenu(this, DesignPath, BTB::Sim::EGameModeTarget::Siege);
+    ABTBWorldGameMode::OpenFromMenu(this, DesignPath, BTB::Sim::EGameModeTarget::Siege, BasePath);
 }
 
 void ABTBPlayablePlayerController::HandleTrialRequested(FString DesignPath)

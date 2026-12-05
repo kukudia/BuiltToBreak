@@ -88,7 +88,7 @@
   - 实现：`FTornadoPath` 起点焦点后方 72 m、方向随机、5 m/s；`ABTBTornado` 每帧移动；`OverlapMultiByChannel(ECC_PhysicsBody)` 取 45 m/70 m 内刚体；`AddForce(Tangent*1800 - Radial*2400 + Up*1100, NAME_None, true)`（cm/s²，对应 18/24/11 m/s²），按 `1-d/r`。
   - 验收：所有非 kinematic 刚体被卷动；位置/半径/力与源同量级。
 
-- [ ] **S01-1 菜单基地目录与选择**（缺实现；Unity 4 示例 + BaseBlueprints）
+- [x] **S01-1 菜单基地目录与选择**（四个源示例与工坊构型，正式菜单启动 Twin Foundry 已验）
   - 实现：`FBaseCatalog` 扫 `BaseDesigns` + `Config/BaseExamples`；`UBTBMainMenuWidget` 加基地下拉/来源标签；`FBaseDesignValidator`；启动参数传 `BaseDesignPath`。
   - 验收：菜单选 Meridian/另一基地；两个基地各自启动。
 
@@ -349,7 +349,7 @@ UE 目前只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写�
 
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
-| S01-1 菜单基地目录与选择 | 缺实现 | `MainMenuController.cs:109-121,201,316-318`；`MenuBlueprintLibrary.cs:49-71` | 菜单只列 PlayerDesign/Fixtures；固定按钮与固定地图，无基地下拉/选中态/启动参数 | 菜单列出示例与 `BaseDesigns`，标明来源；选中 Meridian 或另一基地能启动不同基地 |
+| S01-1 菜单基地目录与选择 | 已验 | `MainMenuController.cs:109-121,201,316-318`；`MenuBlueprintLibrary.cs:49-71` | 四个源示例和通过校验的 `BaseDesigns` 成为独立的攻城基地选项。正式菜单 PIE 验证选择 Twin Foundry，生成 73 模块及两个机库，战败后重试仍部署同一构型 | 见录像对照补记 |
 | S01-2 基地设计契约 | 部分 | `SiegeConstructionSettings.cs:47-79`；`SiegeBase.cs:88-112` | 工坊可选核心，Meridian 原始样本通过基地校验和 JSON 往返。机库尺寸与入口编辑、运行时接入待做 | 基地 JSON 能表达唯一核心、1–6 座机库、地基；坏档给出原因且不启动 |
 | S01-3 运行时基地部署与核心 | 部分 | `SiegeGameplayStage.cs:161-179,207-235`；`SiegeBase.cs:88-121` | Meridian 按构型部署独立模块和机库，核心耐久来自模块，屋面受损跨波保留 | 验证自选基地布局、地基支撑及机库破坏 |
 | S01-4 浮岛地形与刷怪环 | 缺实现 | `SiegeGameplayStage.cs:179`；`SiegeIsland.cs` 按地基包围盒生成 | 固定 Arena Ground；不随基地 footprint 改变 | 基地 footprint 决定浮岛尺寸、地面高度和刷怪环半径 |

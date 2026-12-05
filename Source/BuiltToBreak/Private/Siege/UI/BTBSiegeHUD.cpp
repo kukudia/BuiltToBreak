@@ -217,7 +217,8 @@ void ABTBSiegeHUD::DrawHUD()
         DrawLootBeacons(*Stage, PanelBottom);
     }
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, CommandPanelWidth, PanelBottom - 24.0f);
-    DrawText(TEXT("MERIDIAN AIRWORKS"), FLinearColor(0.48f, 0.86f, 1.0f), 42, 36, GEngine->GetMediumFont());
+    DrawText(bReady ? Stage->GetBaseDisplayName().ToUpper() : FString(TEXT("SIEGE")),
+        FLinearColor(0.48f, 0.86f, 1.0f), 42, 36, GEngine->GetMediumFont());
     if (Stage && Stage->IsStageReady())
     {
         const auto& Match = Stage->GetMatch();

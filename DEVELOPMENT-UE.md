@@ -470,6 +470,8 @@ Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `
 
 战间 `Repair` 按钮显示耐久损失和缺件折算的合计费用。修缮检查缺件空间，确认币额后在原位恢复模块。Stage 的 `StartingCoins` 和 `BaseRepairCoinsPerHealth` 可在详情面板调整，默认分别为 6000 和 0.03。
 
+主菜单的 `SIEGE BASE` 与守卫舰构型独立。四个 Unity 示例随项目提供，工坊的 `BaseDesigns` 通过构型校验后也可选择。选择随 OpenLevel 参数传入 Stage，战败重试使用同一基地文件。探索按 M 首次进入攻城时使用地图默认的 Meridian。
+
 ### 正式入口与构型货舱往返
 
 部署时，[ABTBSiegeStage::InitializeSalvage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 用构型部件 ID 建立货舱绑定，并用 [FCargoHold::Restore](Source/BTBRuntime/Private/Salvage/Cargo.cpp) 恢复已保存货物。新货物入仓需要供电，货舱用原部件索引查询断裂后重建的供电节点。每波归队和离开 Meridian 时，[SaveReturnCargo](Source/BTBRuntime/Private/Salvage/CargoPersistence.cpp) 按原 ID 覆盖仍在船上的货舱快照，脱离船体的货舱以空仓写回。

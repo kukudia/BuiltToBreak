@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Design/DesignStore.h"
 #include "BTBMainMenuWidget.generated.h"
 
 class UButton;
@@ -14,6 +15,7 @@ class UTextBlock;
 class UVerticalBox;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBTBMenuLaunchRequested, FString, DesignPath);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FBTBMenuSiegeRequested, FString, DefenderPath, FString, BasePath);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBTBMenuResumeRequested);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBTBMenuWorkshopRequested);
 
@@ -26,11 +28,12 @@ public:
     void SetDesignLibrary(const TArray<FString>& InDesignPaths);
     void SetPaused(bool bInPaused);
     FString GetSelectedDesignPath() const;
+    const FString& GetSelectedBasePath() const { return SelectedBasePath; }
 
     UPROPERTY(BlueprintAssignable)
     FBTBMenuLaunchRequested OnLaunchRequested;
 
-    FBTBMenuLaunchRequested OnSiegeRequested;
+    FBTBMenuSiegeRequested OnSiegeRequested;
     FBTBMenuLaunchRequested OnTrialRequested;
 
     UPROPERTY(BlueprintAssignable)
@@ -60,9 +63,13 @@ private:
     void HandleDesignChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
 
     UFUNCTION()
+    void HandleBaseChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
+
+    UFUNCTION()
     void HandleQualityChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
 
     void RefreshDesignOptions();
+    void RefreshBaseOptions(const BTB::Design::FDesignCatalog& Catalog);
     void ApplyQuality(int32 Level);
 
     UPROPERTY()
@@ -70,6 +77,9 @@ private:
 
     UPROPERTY()
     TObjectPtr<UComboBoxString> DesignCombo;
+
+    UPROPERTY()
+    TObjectPtr<UComboBoxString> BaseCombo;
 
     UPROPERTY()
     TObjectPtr<UComboBoxString> QualityCombo;
@@ -94,6 +104,8 @@ private:
 
     TArray<FString> DesignPaths;
     TArray<FString> DesignLabels;
+    TArray<FString> BasePaths;
+    FString SelectedBasePath;
     UPROPERTY()
     TObjectPtr<UBTBMenuDesignPreview> DesignPreview;
     FString SelectedDesignPath;

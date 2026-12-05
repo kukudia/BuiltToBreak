@@ -26,4 +26,6 @@ Unity 固定基线的 `Assets/Siege/Construction/Examples/MeridianAirworks.json`
 
 战间修缮现显示在攻城 HUD。正式菜单 PIE 验证起始 6000 币、战斗中拒绝修理、屋面损伤跨两波存在，以及战间扣除报价 36 币并恢复模块表面和碰撞。再次点击不扣费。60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-62c16473-4cca-4fb1-b025-86456f0e6496.log`。Standalone DX12 LiveCombat 按新起始金额通过，报告为 `Saved/BTBSiege/siege-smoke-6fb11425-cfdb-4a5d-8324-b9e849f0b121.json`。修缮界面画面、占位拦截、自然交战造成的损伤和 Unity 实时报价仍待对照。
 
+主菜单现单独列出四座源示例基地与通过校验的工坊基地。正式菜单 PIE 从实际下拉框选择 Twin Foundry 后进入攻城，生成 73 个模块及两座机库。注入核心伤害后触发重试，仍生成 Twin Foundry，核心恢复并从 6000 币开始。UE Editor 构建和 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-be6dc449-b397-4474-8c93-4a40b66c0280.log`。
+
 后续验收关注舰船观战切换、战斗状态与失败结算面板、多舰型编成，以及攻城地形破坏和结构坍塌。

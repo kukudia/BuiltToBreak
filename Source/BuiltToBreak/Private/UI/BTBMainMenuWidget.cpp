@@ -20,6 +20,7 @@
 #include "Engine/GameInstance.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "Siege/BaseDesign.h"
 #include "Styling/CoreStyle.h"
 #include "UI/BTBUIStyle.h"
 
@@ -132,7 +133,57 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
         SelectedDesignPath = DesignPaths.Contains(DefaultPath) ? DefaultPath
             : DesignPaths.IsEmpty() ? FString() : DesignPaths[0];
     }
+    RefreshBaseOptions(Catalog);
     RefreshDesignOptions();
+}
+
+void UBTBMainMenuWidget::RefreshBaseOptions(const BTB::Design::FDesignCatalog& Catalog)
+{
+    if (!BaseCombo)
+    {
+        return;
+    }
+    const FString PreviousSelection = SelectedBasePath;
+    BasePaths.Reset();
+    BaseCombo->ClearOptions();
+    auto AddBase = [this, &Catalog](const FString& Path, const FString& Label)
+    {
+        BTB::Design::FDesignDocument Design;
+        TArray<BTB::Siege::FHangarPlacement> Hangars;
+        FString Error;
+        if (!BTB::Design::FDesignStore::Load(Path, Catalog, Design, Error) ||
+            !BTB::Siege::ValidateBaseDesign(Design, Catalog, Hangars, Error))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Skipping siege base %s: %s"), *Path, *Error);
+            return;
+        }
+        BasePaths.Add(FPaths::ConvertRelativePathToFull(Path));
+        BaseCombo->AddOption(Label);
+    };
+    const FString Fixtures = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures");
+    AddBase(Fixtures / TEXT("MeridianAirworks.layout.json"), TEXT("Meridian Airworks  [Example]"));
+    AddBase(Fixtures / TEXT("SiegeBases/StarterBastion.layout.json"), TEXT("Starter Bastion  [Example]"));
+    AddBase(Fixtures / TEXT("SiegeBases/SkylineLogistics.layout.json"), TEXT("Skyline Logistics  [Example]"));
+    AddBase(Fixtures / TEXT("SiegeBases/TwinFoundry.layout.json"), TEXT("Twin Foundry  [Example]"));
+
+    const BTB::Build::FBuildLibrary Library;
+    TArray<FString> WorkshopNames;
+    FString Error;
+    if (Library.List(BTB::Build::EBuildTargetKind::BaseDesign, WorkshopNames, Error))
+    {
+        for (const FString& Name : WorkshopNames)
+        {
+            AddBase(Library.GetPath(BTB::Build::EBuildTargetKind::BaseDesign, Name), Name + TEXT("  [Workshop]"));
+        }
+    }
+    BaseCombo->SetIsEnabled(!BasePaths.IsEmpty());
+    SelectedBasePath.Reset();
+    if (!BasePaths.IsEmpty())
+    {
+        const int32 Index = FMath::Max(0, BasePaths.IndexOfByKey(PreviousSelection));
+        SelectedBasePath = BasePaths[Index];
+        BaseCombo->SetSelectedIndex(Index);
+    }
 }
 
 FString UBTBMainMenuWidget::GetSelectedDesignPath() const
@@ -208,11 +259,25 @@ void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::
         SelectedDesignPath = DesignPaths[Index];
         const bool bReadable = DesignPreview->LoadDesign(SelectedDesignPath);
         LaunchButton->SetIsEnabled(bReadable);
-        SiegeButton->SetIsEnabled(bReadable);
+        SiegeButton->SetIsEnabled(bReadable && !SelectedBasePath.IsEmpty());
         TrialButton->SetIsEnabled(bReadable);
         StatusText->SetText(FText::FromString(bReadable
             ? FString::Printf(TEXT("%d parts in selected Design"), DesignPreview->GetPartCount())
             : FString(TEXT("Could not preview this Design. Check the file and reopen the menu."))));
+    }
+}
+
+void UBTBMainMenuWidget::HandleBaseChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
+{
+    const int32 Index = BaseCombo->FindOptionIndex(SelectedItem);
+    SelectedBasePath = BasePaths.IsValidIndex(Index) ? BasePaths[Index] : FString();
+    if (SiegeButton && LaunchButton)
+    {
+        SiegeButton->SetIsEnabled(LaunchButton->GetIsEnabled() && !SelectedBasePath.IsEmpty());
+    }
+    if (SelectionType != ESelectInfo::Direct)
+    {
+        PlayUiClick(this);
     }
 }
 
@@ -245,8 +310,11 @@ void UBTBMainMenuWidget::HandleLaunchClicked()
 
 void UBTBMainMenuWidget::HandleSiegeClicked()
 {
-    PlayUiClick(this);
-    OnSiegeRequested.Broadcast(GetSelectedDesignPath());
+    if (SiegeButton->GetIsEnabled())
+    {
+        PlayUiClick(this);
+        OnSiegeRequested.Broadcast(GetSelectedDesignPath(), SelectedBasePath);
+    }
 }
 
 void UBTBMainMenuWidget::HandleTrialClicked()
@@ -340,7 +408,14 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
         AddMenuRow(Column, LaunchButton, 10.0f);
 
-        SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), TEXT("ENTER MERIDIAN SIEGE"),
+        UTextBlock* BaseLabel = MakeMenuText(WidgetTree, TEXT("BaseLabel"), Style.BodyFontSize, Style.TextColor);
+        BaseLabel->SetText(FText::FromString(TEXT("SIEGE BASE")));
+        AddMenuRow(Column, BaseLabel, 6.0f);
+        BaseCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("BaseCombo"));
+        BaseCombo->SetMaxListHeight(280.0f);
+        BaseCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleBaseChanged);
+        AddMenuRow(Column, BaseCombo, 6.0f);
+        SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), TEXT("ENTER SIEGE"),
             Style.AccentColor, Style.BodyFontSize);
         SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
         AddMenuRow(Column, SiegeButton, 10.0f);
@@ -371,15 +446,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
         PanelSlot->SetAutoSize(true);
 
-        if (DesignPaths.IsEmpty())
-        {
-            TArray<FString> EmptyLibrary;
-            SetDesignLibrary(EmptyLibrary);
-        }
-        else
-        {
-            RefreshDesignOptions();
-        }
+        SetDesignLibrary(DesignPaths);
         SetPaused(bPaused);
     }
     return Super::RebuildWidget();

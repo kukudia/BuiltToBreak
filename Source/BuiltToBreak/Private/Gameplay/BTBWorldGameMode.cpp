@@ -88,7 +88,7 @@ ABTBWorldGameMode::ABTBWorldGameMode()
 }
 
 void ABTBWorldGameMode::OpenFromMenu(const UObject* WorldContext, const FString& DesignPath,
-    BTB::Sim::EGameModeTarget Target)
+    BTB::Sim::EGameModeTarget Target, const FString& BasePath)
 {
     // A URL-safe value keeps spaces, Unicode and URL delimiters in player filenames intact.
     FString Options = TEXT("game=/Script/BuiltToBreak.BTBWorldGameMode");
@@ -96,6 +96,10 @@ void ABTBWorldGameMode::OpenFromMenu(const UObject* WorldContext, const FString&
     if (!DesignPath.IsEmpty())
     {
         Options += TEXT("?BTBDesign=") + FBase64::Encode(DesignPath, EBase64Mode::UrlSafe);
+    }
+    if (!BasePath.IsEmpty())
+    {
+        Options += TEXT("?BTBBase=") + FBase64::Encode(BasePath, EBase64Mode::UrlSafe);
     }
     UGameplayStatics::OpenLevel(WorldContext, FName(ExplorationMap), true, Options);
 }
@@ -141,6 +145,12 @@ void ABTBWorldGameMode::StartPlay()
     if (!EncodedDesign.IsEmpty() && !FBase64::Decode(EncodedDesign, DesignPath, EBase64Mode::UrlSafe))
     {
         CommandStatus = TEXT("The selected design could not be read. Return to the main menu and choose it again.");
+        return;
+    }
+    const FString EncodedBase = UGameplayStatics::ParseOption(OptionsString, TEXT("BTBBase"));
+    if (!EncodedBase.IsEmpty() && !FBase64::Decode(EncodedBase, SiegeBasePath, EBase64Mode::UrlSafe))
+    {
+        CommandStatus = TEXT("The selected siege base could not be read. Return to the main menu and choose it again.");
         return;
     }
     const auto Target = !bSmoke && UGameplayStatics::ParseOption(OptionsString, TEXT("BTBMode")) == TEXT("Siege")
@@ -560,7 +570,7 @@ void ABTBWorldGameMode::RestartSiege()
 {
     if (SettleSiegeCargo())
     {
-        OpenFromMenu(this, SiegeDesignPath, BTB::Sim::EGameModeTarget::Siege);
+        OpenFromMenu(this, SiegeDesignPath, BTB::Sim::EGameModeTarget::Siege, SiegeBasePath);
     }
 }
 
@@ -626,6 +636,10 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
     if (!bSmoke)
     {
         Found->DefenderDesignFile.FilePath = SiegeDesignPath;
+        if (!SiegeBasePath.IsEmpty())
+        {
+            Found->BaseDesignFile.FilePath = SiegeBasePath;
+        }
         FString DesignName = FPaths::GetCleanFilename(DesignPath);
         DesignName.RemoveFromEnd(TEXT(".design.json"));
         Found->SetDefenderDisplayName(MoveTemp(DesignName));

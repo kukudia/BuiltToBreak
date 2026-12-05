@@ -26,7 +26,8 @@ public:
     virtual void StartPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void Tick(float DeltaSeconds) override;
-    static void OpenFromMenu(const UObject* WorldContext, const FString& DesignPath, BTB::Sim::EGameModeTarget Target);
+    static void OpenFromMenu(const UObject* WorldContext, const FString& DesignPath, BTB::Sim::EGameModeTarget Target,
+        const FString& BasePath = FString());
     bool ReturnToMenu();
     void RestartSiege();
 
@@ -115,6 +116,7 @@ private:
     FString CommandStatus;
     FString DesignPath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
     FString SiegeDesignPath;
+    FString SiegeBasePath;
     FIntVector StartColumn = FIntVector::ZeroValue;
     FIntVector NewColumn = FIntVector::ZeroValue;
     FIntVector EditedColumn = FIntVector::ZeroValue;

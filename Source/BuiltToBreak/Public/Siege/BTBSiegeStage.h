@@ -53,6 +53,7 @@ public:
     FString GetHangarLabel(int32 Slot) const;
     FString GetHangarStatus(int32 Slot) const;
     const FString& GetDefenderDisplayName() const { return DefenderDisplayName; }
+    const FString& GetBaseDisplayName() const { return BaseDisplayName; }
     void SetDefenderDisplayName(FString Name) { DefenderDisplayName = MoveTemp(Name); }
     int32 GetDefenderPrice() const;
     int32 GetDefenderHitCount() const { return DefenderHitCount; }
@@ -275,6 +276,7 @@ private:
     BTB::Assembly::FShipBody DefenderBody;
     FBox DefenderBounds = FBox(ForceInit);
     FString DefenderDisplayName;
+    FString BaseDisplayName = TEXT("Meridian Airworks");
     UPROPERTY(Transient)
     TObjectPtr<ULineBatchComponent> CombatLines;
     int32 DefenderHitCount = 0;

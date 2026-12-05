@@ -85,6 +85,21 @@ bool FClickBTBWorldEntry::Update()
         const auto* Preview = Cast<UBTBMenuDesignPreview>(Menu->GetWidgetFromName(TEXT("SelectedDesignPreview")));
         Test->TestTrue(TEXT("The selected design is previewed and the requested mode can launch"),
             Preview && Preview->GetPartCount() == 95 && Button->GetIsEnabled());
+        if (ButtonName == TEXT("SiegeButton"))
+        {
+            auto* BaseCombo = Cast<UComboBoxString>(Menu->GetWidgetFromName(TEXT("BaseCombo")));
+            if (!Test->TestTrue(TEXT("The siege selector offers all four authored examples"),
+                BaseCombo && BaseCombo->FindOptionIndex(TEXT("Meridian Airworks  [Example]")) != INDEX_NONE &&
+                BaseCombo->FindOptionIndex(TEXT("Starter Bastion  [Example]")) != INDEX_NONE &&
+                BaseCombo->FindOptionIndex(TEXT("Skyline Logistics  [Example]")) != INDEX_NONE &&
+                BaseCombo->FindOptionIndex(TEXT("Twin Foundry  [Example]")) != INDEX_NONE))
+            {
+                return true;
+            }
+            BaseCombo->SetSelectedOption(TEXT("Twin Foundry  [Example]"));
+            Test->TestTrue(TEXT("Selecting Twin Foundry resolves its base file"),
+                Menu->GetSelectedBasePath().EndsWith(TEXT("/TwinFoundry.layout.json")));
+        }
         Button->OnClicked.Broadcast();
     }
     return true;
@@ -279,9 +294,9 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
         Test->TestEqual(TEXT("The Meridian match uses the source starting balance"), Stage->GetMatch().GetCoins(), 6000LL);
         const TActorIterator<ABTBStructureActor> Base(World);
-        if (Test->TestTrue(TEXT("The streamed base is generated from Meridian's design"),
-            Base && Base->GetLevel() == Stage->GetLevel() && Base->GetModuleCount() == 608 &&
-            Stage->GetHangarCount() == 4 && Base->GetCoreHealth() > 0.0f) && bPlayWaves)
+        if (Test->TestTrue(TEXT("The streamed base matches the selected design"),
+            Base && Base->GetLevel() == Stage->GetLevel() && Base->GetModuleCount() == (bPlayWaves ? 608 : 73) &&
+            Stage->GetHangarCount() == (bPlayWaves ? 4 : 2) && Base->GetCoreHealth() > 0.0f) && bPlayWaves)
         {
             const FVector Core = Base->GetCoreComponent()->GetComponentLocation();
             const float CoreHealth = Base->GetCoreHealth();
@@ -340,8 +355,40 @@ bool FCheckBTBSiegeEntry::Update()
         }
         if (!bPlayWaves)
         {
-            Test->TestTrue(TEXT("Siege can return to the main menu"), Mode->ReturnToMenu());
+            Stage->ApplyBaseDamage(Stage->GetBaseMaxHealth());
         }
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FRetryBTBSelectedBase, FAutomationTestBase*, Test, bool, bRestart);
+bool FRetryBTBSelectedBase::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
+    const auto ExpectedPhase = bRestart ? BTB::Siege::EPhase::Defeat : BTB::Siege::EPhase::Deployment;
+    const bool bReady = Stage && Stage->IsStageReady() && Stage->GetMatch().GetPhase() == ExpectedPhase;
+    if (!bReady && FPlatformTime::Seconds() - StartTime < 15.0)
+    {
+        return false;
+    }
+    if (!Test->TestTrue(TEXT("The selected siege reaches the expected phase around retry"), bReady))
+    {
+        return true;
+    }
+    if (bRestart)
+    {
+        Mode->RestartSiege();
+    }
+    else
+    {
+        Test->TestTrue(TEXT("Retry retains Twin Foundry and starts with a restored core and full balance"),
+            Stage->GetBaseDisplayName() == TEXT("Twin Foundry") &&
+            Stage->BaseDesignFile.FilePath.EndsWith(TEXT("/TwinFoundry.layout.json")) &&
+            Stage->GetHangarCount() == 2 && Stage->GetBaseHealth() == Stage->GetBaseMaxHealth() &&
+            Stage->GetMatch().GetCoins() == 6000);
+        Test->TestTrue(TEXT("Siege can return to the main menu"), Mode->ReturnToMenu());
     }
     return true;
 }
@@ -637,6 +684,8 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("SiegeButton"), DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, false, ExpectedCoins));
+    ADD_LATENT_AUTOMATION_COMMAND(FRetryBTBSelectedBase(this, true));
+    ADD_LATENT_AUTOMATION_COMMAND(FRetryBTBSelectedBase(this, false));
     ADD_LATENT_AUTOMATION_COMMAND(FCleanupBTBWorldEntry(this, DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_Exploration")));
