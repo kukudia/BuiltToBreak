@@ -184,6 +184,22 @@ void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeC
     }
 }
 
+void UBTBSalvageSession::RestoreRefittedHolds(const ABTBVehicle& Vehicle)
+{
+    if (Carrier.Get() != &Vehicle)
+    {
+        return;
+    }
+    for (FHoldBinding& Binding : Holds)
+    {
+        if (Vehicle.IsPartAlive(Binding.PartIndex) && Binding.Hold->IsReleased())
+        {
+            // The old cargo already became loot. Refit restores an empty hold.
+            Binding.Hold->Restore({});
+        }
+    }
+}
+
 void UBTBSalvageSession::ReleaseCarrierHold(int32 PartIndex, const FString&, const FVector& Position)
 {
     const FHoldBinding* Binding = Holds.FindByPredicate([PartIndex](const FHoldBinding& Hold)

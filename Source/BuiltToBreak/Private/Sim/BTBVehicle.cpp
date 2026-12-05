@@ -193,11 +193,21 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
     return true;
 }
 
-void ABTBVehicle::SpawnRepairBots()
+void ABTBVehicle::SpawnRepairBots(const TBitArray<>* PreviouslyAlive)
 {
+    RepairBots.RemoveAll([](const auto& Bot) { return !Bot.IsValid(); });
     for (int32 Index = 0; Index < Design.Parts.Num(); ++Index)
     {
+        if (PreviouslyAlive && (*PreviouslyAlive)[Index])
+        {
+            continue;
+        }
         if (!Design.Parts[Index].ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"), ESearchCase::IgnoreCase))
+        {
+            continue;
+        }
+        if (RepairBots.ContainsByPredicate([Index](const auto& Bot)
+            { return Bot.IsValid() && Bot->GetBayIndex() == Index; }))
         {
             continue;
         }
@@ -899,6 +909,116 @@ bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
         return false;
     }
     bInitialized = true;
+    return true;
+}
+
+int64 ABTBVehicle::GetDockRefitQuote(float CoinsPerHealth, int64 ReplacementValue) const
+{
+    if (!bInitialized || IsCockpitDestroyed() || Body.Parts.IsEmpty())
+    {
+        return 0;
+    }
+    TBitArray<> Detached(false, Body.Parts.Num());
+    for (const auto& Fragment : SpawnedFragments)
+    {
+        if (IsValid(Fragment))
+        {
+            for (const int32 Index : Fragment->GetSourcePartIndices())
+            {
+                Detached[Index] = true;
+            }
+        }
+    }
+    double LostHealth = 0;
+    int32 Missing = 0;
+    bool bDetached = false;
+    for (const auto& Part : Body.Parts)
+    {
+        const int32 Index = Part.PartIndex;
+        if ((!IsPartAlive(Index) && !Detached[Index]) || Damage.IsDestroyed(Index))
+        {
+            ++Missing;
+            continue;
+        }
+        bDetached |= Detached[Index];
+        LostHealth += FMath::Max(0.0f, Damage.GetMaxDurability(Index) - Damage.GetDurability(Index));
+    }
+    const int64 Price = FMath::CeilToInt64(LostHealth * CoinsPerHealth +
+        static_cast<double>(ReplacementValue) * Missing / Body.Parts.Num());
+    return bDetached ? FMath::Max<int64>(1, Price) : Price;
+}
+
+bool ABTBVehicle::RefitAtDock(const FTransform& Dock, FString& OutError)
+{
+    if (!bInitialized || !Hull || IsCockpitDestroyed() || Hull->IsSimulatingPhysics())
+    {
+        OutError = TEXT("Refit requires a living docked unit.");
+        return false;
+    }
+
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBSiegeFleetRefitSpace), false, this);
+    for (const auto& Fragment : SpawnedFragments)
+    {
+        if (IsValid(Fragment))
+        {
+            // The refit recovers these same parts. They may still be near the dock.
+            Query.AddIgnoredActor(Fragment);
+        }
+    }
+    for (const auto& Part : Body.Parts)
+    {
+        const auto& Box = Part.Box;
+        const FVector Half = (Box.SizeCm * 0.5 - FVector(6)).ComponentMax(FVector(1));
+        if (GetWorld()->OverlapBlockingTestByProfile(Dock.TransformPosition(Box.CenterCm),
+            Dock.GetRotation() * Box.Rotation, Hull->GetCollisionProfileName(), FCollisionShape::MakeBox(Half), Query))
+        {
+            OutError = TEXT("Clear the dock of obstructions before repair.");
+            return false;
+        }
+    }
+
+    if (GetRetainedPartCount() != Body.Parts.Num())
+    {
+        const TBitArray<> PreviouslyAlive = bPartAlive;
+        BTB::Design::FBlockGraph RestoredGraph;
+        if (!BTB::Design::FBlockGraph::Build(Design, Catalog, RestoredGraph, OutError))
+        {
+            return false;
+        }
+        TArray<int32> AllParts;
+        AllParts.Reserve(Body.Parts.Num());
+        for (const auto& Part : Body.Parts)
+        {
+            AllParts.Add(Part.PartIndex);
+        }
+        if (!ApplyRetainedParts(AllParts))
+        {
+            TArray<int32> Retained;
+            for (TConstSetBitIterator<> Part(PreviouslyAlive); Part; ++Part)
+            {
+                Retained.Add(Part.GetIndex());
+            }
+            ApplyRetainedParts(Retained);
+            OutError = TEXT("Could not rebuild the docked ship.");
+            return false;
+        }
+        Graph = MoveTemp(RestoredGraph);
+        bOwnedPartsConnected = true;
+        SetActorTransform(Dock, false, nullptr, ETeleportType::TeleportPhysics);
+        SpawnRepairBots(&PreviouslyAlive);
+        for (auto& Fragment : SpawnedFragments)
+        {
+            if (IsValid(Fragment))
+            {
+                Fragment->Destroy();
+            }
+        }
+        SpawnedFragments.Reset();
+    }
+    SetActorTransform(Dock, false, nullptr, ETeleportType::TeleportPhysics);
+    Damage.Reset();
+    ContactResolver.Reset();
+    OutError.Reset();
     return true;
 }
 

@@ -40,6 +40,11 @@ FName BayDesignBox(int32 Slot)
     return FName(TEXT("SiegeBayDesign"), Slot + 1);
 }
 
+FName BayRepairBox(int32 Slot)
+{
+    return FName(TEXT("SiegeBayRepair"), Slot + 1);
+}
+
 const TCHAR* PhaseLabel(BTB::Siege::EPhase Phase)
 {
     switch (Phase)
@@ -217,7 +222,8 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     else
     {
         int32 Slot = 0;
-        while (Slot < Stage->GetHangarCount() && BoxName != BayBox(Slot) && BoxName != BayDesignBox(Slot))
+        while (Slot < Stage->GetHangarCount() && BoxName != BayBox(Slot) &&
+            BoxName != BayDesignBox(Slot) && BoxName != BayRepairBox(Slot))
         {
             ++Slot;
         }
@@ -228,6 +234,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         if (BoxName == BayDesignBox(Slot))
         {
             Stage->CycleHangarDesign(Slot, Status);
+        }
+        else if (BoxName == BayRepairBox(Slot))
+        {
+            Stage->RepairDefender(Slot, Status);
         }
         else
         {
@@ -837,7 +847,18 @@ void ABTBSiegeHUD::DrawHUD()
     }
     const bool bShowWaveWeather = bReady && !Stage->GetWeatherBanner().IsEmpty();
     const bool bCanRefit = bReady && Stage->GetMatch().CanRefit();
-    const float RefitRowHeight = bCanRefit ? 30.0f : 0.0f;
+    TArray<int32, TInlineAllocator<6>> DamagedBays;
+    if (bCanRefit)
+    {
+        for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
+        {
+            if (Stage->GetDefenderRepairQuote(Slot) > 0)
+            {
+                DamagedBays.Add(Slot);
+            }
+        }
+    }
+    const float RefitRowHeight = bCanRefit ? 30.0f * (1 + FMath::DivideAndRoundUp(DamagedBays.Num(), 3)) : 0.0f;
     const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) + RefitRowHeight : 105.f;
     const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
     if (bReady)
@@ -892,6 +913,14 @@ void ABTBSiegeHUD::DrawHUD()
             {
                 DrawCommandButton(AttackerSelectionBox, EnemyLabel, FVector2D(42, 231), 478.0f,
                     Stage->GetAttackerOptionCount() > 1);
+            }
+            for (int32 Index = 0; Index < DamagedBays.Num(); ++Index)
+            {
+                const int32 Slot = DamagedBays[Index];
+                const int64 Price = Stage->GetDefenderRepairQuote(Slot);
+                DrawCommandButton(BayRepairBox(Slot), FString::Printf(TEXT("Refit %d  /  %lld coins"), Slot + 1, Price),
+                    FVector2D(42.0f + (Index % 3) * 162.0f, 261.0f + (Index / 3) * 30.0f), 154.0f,
+                    Match.CanAfford(Price));
             }
         }
         else

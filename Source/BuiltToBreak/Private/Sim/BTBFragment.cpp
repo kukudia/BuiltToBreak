@@ -48,6 +48,7 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
         }
     }
     Body = InBody;
+    OriginalPartIndices.Append(SourcePartIndices.GetData(), SourcePartIndices.Num());
     SetActorTransform(SourcePose);
 
     TArray<int32> PartIndices;

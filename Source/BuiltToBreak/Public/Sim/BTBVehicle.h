@@ -83,6 +83,9 @@ public:
     bool FractureDestroyedParts();
     // Converts the surviving body to debris before the match removes a destroyed cockpit's unit.
     void ReleaseDestroyedHull();
+    int64 GetDockRefitQuote(float CoinsPerHealth, int64 ReplacementValue) const;
+    // Checks dock clearance and restores the original design in place, preserving part IDs and carrier bindings.
+    bool RefitAtDock(const FTransform& Dock, FString& OutError);
     FBTBPartDestroyed OnPartDestroyed;
     FBTBFragmentSpawned OnFragmentSpawned;
     bool IsPartAlive(int32 PartIndex) const;
@@ -175,7 +178,7 @@ private:
         const FVector& LinearVelocity, const FVector& AngularVelocity, const FVector& WorldCenterOfMass);
     bool InitializeResolvedDesign(FString& OutError, bool bAllowNoHover);
     bool RegisterSimulationUnit(FString& OutError, bool bAllowNoHover = false);
-    void SpawnRepairBots();
+    void SpawnRepairBots(const TBitArray<>* PreviouslyAlive = nullptr);
     void SubmitSimulationInput();
     float GetHullMassKg() const;
     void StepPropulsion();

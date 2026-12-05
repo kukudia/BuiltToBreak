@@ -71,6 +71,8 @@ public:
     bool NeedsGroundRepair() const;
     int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
     bool RepairBase(FString& OutStatus);
+    int64 GetDefenderRepairQuote(int32 Slot) const;
+    bool RepairDefender(int32 Slot, FString& OutStatus);
 
     // Test/host entry: damages the base through the same path attackers use. Defeat is latched.
     void ApplyBaseDamage(float Amount);
@@ -303,6 +305,7 @@ private:
     void UpdateDefenderAI(float DeltaSeconds);
     bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
     bool IsDefenderDocked(const FHangarBay& Bay) const;
+    FString RepairFleetBetweenWaves();
     static FVector GetServiceWaypoint(const FHangarBay& Bay, bool bReturning);
     void TickRecoveryClock(float DeltaSeconds);
     void UpdateAttackerAI(float DeltaSeconds);
@@ -379,6 +382,7 @@ private:
     double StartedAt = 0.0;
     double AutoWaveAt = -1.0;
     bool bReturning = false;
+    int32 RefitPriorityBay = INDEX_NONE;
     double ReturningStartedAt = -1.0;
     bool bInitialized = false;
     bool bInitializedOk = false;

@@ -30,6 +30,7 @@ public:
     UBTBHullBody* GetHull() const { return Hull; }
     const UInstancedStaticMeshComponent* GetVisualParts() const { return VisualParts; }
     int32 GetPartCount() const { return Body.Parts.Num(); }
+    TConstArrayView<int32> GetSourcePartIndices() const { return OriginalPartIndices; }
     FBTBFragmentExpired OnFragmentExpired;
 
     UPROPERTY(EditAnywhere, Category = "Fragment")
@@ -48,4 +49,5 @@ private:
     TObjectPtr<UInstancedStaticMeshComponent> VisualParts;
 
     BTB::Assembly::FShipBody Body;
+    TArray<int32> OriginalPartIndices;
 };

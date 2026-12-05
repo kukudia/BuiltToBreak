@@ -25,6 +25,7 @@ public:
     void Start(int32 Seed);
     void WatchEnemy(ABTBVehicle& Vehicle);
     void BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeCm);
+    void RestoreRefittedHolds(const ABTBVehicle& Vehicle);
     void UpdateCollection(float DeltaSeconds);
     ABTBLootDrop* SpawnDrop(const BTB::Salvage::FCargoItem& Item, const FVector& Position);
     const TArray<TObjectPtr<ABTBLootDrop>>& GetDrops() const { return Drops; }

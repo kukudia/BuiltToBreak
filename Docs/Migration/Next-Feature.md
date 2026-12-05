@@ -6,6 +6,9 @@
 
 `9576c820` / `c192279e` 的内置据点复制已通过正式工坊 DX12 PIE。据点生成和部署预览也通过正式工坊 DX12 PIE。下一项按序核对 `b5d6eb67`、`0895c794`、`eec9adcf` 至 `3056d41a` 的攻城规则、部署、修缮与波次奖励。
 
+`eec9adcf` / `e8c3ba16` 的舰队战间修缮已接入 Meridian，DX12 PIE 通过。继续核对 `40bab6a7` 场景机库点选和部署入口，以及后续迁移条目。
+
+
 ## 下一项：炮塔水平与俯仰分轴（K01）
 
 - [ ] 移植 Unity `009498f5` 引入的炮塔分轴。以固定基线 `a07efb53` 中 `Assets/Scripts/Features/Combat/Turrets/Turret.cs` 和 `Assets/Resources/Blocks/Turret.prefab` 的实际绑定为准，核对各炮型的横转、俯仰和炮口。

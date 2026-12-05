@@ -2113,6 +2113,11 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     {
         if (!bReturning)
         {
+            ABTBVehicle* PreviouslyPiloted = GetPilotedShip();
+            RefitPriorityBay = PreviouslyPiloted ? Bays.IndexOfByPredicate([PreviouslyPiloted](const FHangarBay& Bay)
+            {
+                return Bay.Defender.Get() == PreviouslyPiloted;
+            }) : INDEX_NONE;
             ReleasePilot(true);
             bReturning = true;
             ReturningStartedAt = Now;
@@ -2146,7 +2151,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
                 SaveReturnCargoNow(true);
             }
             AutoWaveAt = bAutoAdvanceWaves ? Now + AutoAdvanceSeconds : -1.0;
-            Status = TEXT("Return settled; refit is available.");
+            Status = RepairFleetBetweenWaves();
             MarkMilestone(FString::Printf(TEXT("Return settled: %lld coins"), Match.GetCoins()));
         }
         break;
