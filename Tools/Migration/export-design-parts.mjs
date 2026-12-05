@@ -2,6 +2,7 @@
 // without opening Unity.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { formatDesignPartCatalog } from './design-part-catalog-format.mjs';
 
 const [unity, mode] = process.argv.slice(2);
 if (!unity || (mode && mode !== '--check')) {
@@ -204,16 +205,7 @@ for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
   };
 }
 
-// Keep connector points and the flat component records on one line so changes can be reviewed in Git.
-const inlineObject = name => new RegExp(`"${name}": \\{\\r?\\n([\\s\\S]*?)\\n {6}\\}`, 'g');
-const inline = (text, name) => text.replace(inlineObject(name), (match, body) =>
-  `"${name}": {` + body.split('\n').map(line => line.trim()).filter(Boolean).join(' ') + '}');
-let result = JSON.stringify(catalog, null, 2).replace(/\[\n\s+(-?[\d.]+),\n\s+(-?[\d.]+),\n\s+(-?[\d.]+)\n\s+\]/g, '[$1, $2, $3]')
-  .replace(/\{\n\s+"positionCm": (\[[^\]]+\]),\n\s+"normal": (\[[^\]]+\])\n\s+\}/g, '{"positionCm": $1, "normal": $2}');
-for (const name of ['power', 'collision', 'thrust', 'hover', 'explosion']) {
-  result = inline(result, name);
-}
-result += '\n';
+const result = formatDesignPartCatalog(catalog);
 if (mode === '--check') {
   if (result !== original.replaceAll('\r\n', '\n')) throw new Error('Part catalog differs from pinned Unity prefabs');
 } else {

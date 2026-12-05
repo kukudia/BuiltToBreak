@@ -1,4 +1,10 @@
-# 下一项：炮塔水平与俯仰分轴（K01）
+# 当前检查点
+
+[部件表制作](PartCatalogAuthoring.md) 已覆盖 UE 目录现有的主要数值。分散在各玩法模块的字段仍记在 B06。
+
+下一处在 `9fd98e39` 的可破坏体素地形。检查正式探索玩家的炮塔命中，确认能否按固定基线的接触点与伤害修改地形。然后按序核对地形差量和支撑断裂。
+
+## 下一项：炮塔水平与俯仰分轴（K01）
 
 - [ ] 移植 Unity `009498f5` 引入的炮塔分轴。以固定基线 `a07efb53` 中 `Assets/Scripts/Features/Combat/Turrets/Turret.cs` 和 `Assets/Resources/Blocks/Turret.prefab` 的实际绑定为准，核对各炮型的横转、俯仰和炮口。
 - UE 已有炮塔索敌和射击路径；`ABTBVehicle::TryGetTurretWorldLocation` 目前从部件固定挂点取得位置。补齐可在编辑器配置的横转、俯仰和炮口，使现有目标选择能驱动炮塔姿态。保留现有冷却、伤害和供电规则，检查断裂后剩余炮塔的绑定。
