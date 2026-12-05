@@ -375,7 +375,13 @@ void UBTBBuildWidget::BuildOutpostPanel()
     OutpostDefender->OnSelectionChanged.AddDynamic(this, &UBTBBuildWidget::HandleOutpostSelection);
     AddBuildColumnRow(Column, OutpostDefender);
     OutpostEnemy = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("OutpostEnemy"));
-    AddBuildColumnRow(Column, OutpostEnemy);
+    auto* EnemyActions = WidgetTree->ConstructWidget<UHorizontalBox>();
+    AddBuildRow(EnemyActions, OutpostEnemy, 8, true);
+    OutpostGenerate = MakeEntry(TEXT("GenerateOutpost"), TEXT("GenerateOutpost"), TEXT("BUILD MATCHING BASE"),
+        Style.PanelColor, 12);
+    OutpostGenerate->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildRow(EnemyActions, OutpostGenerate);
+    AddBuildColumnRow(Column, EnemyActions);
     OutpostFields.Reset();
     for (const TCHAR* Label : {TEXT("Local X (m)"), TEXT("Local Y (m)"), TEXT("Height Z (m)"),
         TEXT("Yaw (degrees)"), TEXT("Activation (m)")})
@@ -383,6 +389,7 @@ void UBTBBuildWidget::BuildOutpostPanel()
         auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
         const auto FieldName = FName(*FString::Printf(TEXT("OutpostField%d"), OutpostFields.Num()));
         auto* Field = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), FieldName);
+        Field->OnTextChanged.AddDynamic(this, &UBTBBuildWidget::HandleOutpostFieldChanged);
         auto* Caption = MakeBuildText(WidgetTree, nullptr, 13, Style.TextColor);
         Caption->SetText(FText::FromString(Label));
         AddBuildRow(Row, Caption, 8, true);
@@ -404,7 +411,9 @@ void UBTBBuildWidget::BuildOutpostPanel()
         }
     }
     AddBuildColumnRow(Column, Actions, 0);
-    PlacePanel(RootCanvas, OutpostPanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 460, 374), FVector2D(0.5f, 0.5f));
+    OutpostPreviewHint = MakeBuildText(WidgetTree, TEXT("OutpostPreviewHint"), 12, Style.TextColor);
+    AddBuildColumnRow(Column, OutpostPreviewHint);
+    PlacePanel(RootCanvas, OutpostPanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 460, 396), FVector2D(0.5f, 0.5f));
     OutpostPanel->SetVisibility(ESlateVisibility::Collapsed);
 }
 
@@ -433,6 +442,10 @@ void UBTBBuildWidget::SetOutpostOpen(bool bOpen)
     else
     {
         OutpostTarget.Reset();
+        if (auto* BuildStage = Stage.Get())
+        {
+            BuildStage->ClearOutpostPreview();
+        }
     }
 }
 
@@ -479,6 +492,8 @@ void UBTBBuildWidget::HandleOutpostSelection(FString Value, ESelectInfo::Type Me
     const int32 Index = OutpostDefender->GetSelectedIndex() - 1;
     const auto* Guard = Outpost.IsSet() && Outpost->Defenders.IsValidIndex(Index) ? &Outpost->Defenders[Index] : nullptr;
     OutpostEnemy->SetVisibility(Guard ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+    OutpostGenerate->SetVisibility(Guard ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+    const TGuardValue<bool> Updating(bRefreshingOutpost, true);
     const FVector Meters = Guard ? Guard->DeploymentCm / 100.0 : FVector(0, 0, 1);
     const double Values[] = { Meters.X, Meters.Y, Meters.Z, Guard ? Guard->YawDegrees : 0.0,
         Outpost.IsSet() ? Outpost->ActivationDistanceCm / 100.0 : 120.0 };
@@ -486,6 +501,39 @@ void UBTBBuildWidget::HandleOutpostSelection(FString Value, ESelectInfo::Type Me
     {
         OutpostFields[Field]->SetText(FText::FromString(FString::SanitizeFloat(Values[Field])));
     }
+    RefreshOutpostPreview();
+}
+
+void UBTBBuildWidget::HandleOutpostFieldChanged(const FText& Text)
+{
+    if (!bRefreshingOutpost && OutpostPanel && OutpostPanel->IsVisible())
+    {
+        RefreshOutpostPreview();
+    }
+}
+
+void UBTBBuildWidget::RefreshOutpostPreview()
+{
+    auto* BuildStage = Stage.Get();
+    if (!BuildStage || !Workshop)
+    {
+        return;
+    }
+    const auto& Outpost = Workshop->GetSession().GetOutpost();
+    const int32 Index = OutpostDefender->GetSelectedIndex() - 1;
+    FVector Deployment;
+    double Yaw, Range;
+    FString Hint;
+    if (Outpost.IsSet() && Outpost->Defenders.IsValidIndex(Index) &&
+        ReadOutpostFields(Deployment, Yaw, Range, Hint))
+    {
+        Hint = BuildStage->ShowOutpostPreview(*Outpost, Index, Deployment, Yaw);
+    }
+    else
+    {
+        BuildStage->ClearOutpostPreview();
+    }
+    OutpostPreviewHint->SetText(FText::FromString(Hint));
 }
 
 bool UBTBBuildWidget::ReadOutpostFields(FVector& DeploymentCm, double& Yaw, double& RangeCm, FString& Error) const
@@ -741,6 +789,11 @@ void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
         EmitIntent(FName(*Payload), OutpostBuildingExample->GetSelectedOption());
         return;
     }
+    if (Payload == TEXT("GenerateOutpost"))
+    {
+        EmitIntent(FName(*Payload), OutpostEnemy->GetSelectedOption());
+        return;
+    }
     if (Payload == TEXT("OutpostApply") || Payload == TEXT("OutpostRemove") || Payload == TEXT("OutpostToggle"))
     {
         const int32 DefenderIndex = OutpostDefender->GetSelectedIndex() - 1;
@@ -948,6 +1001,10 @@ FString UBTBBuildWidget::GetHintLabel() const
 
 void UBTBBuildWidget::NativeDestruct()
 {
+    if (auto* BuildStage = Stage.Get())
+    {
+        BuildStage->ClearOutpostPreview();
+    }
     if (Workshop)
     {
         Workshop->OnChanged.RemoveAll(this);

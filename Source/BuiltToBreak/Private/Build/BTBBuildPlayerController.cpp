@@ -664,6 +664,11 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         bHandled = Workshop->CopyOutpostBuildingExample(Value, Error);
         bRefocus = bHandled;
     }
+    else if (Intent == TEXT("GenerateOutpost"))
+    {
+        bHandled = Workshop->GenerateOutpostForEnemy(Value, Error);
+        bRefocus = bHandled;
+    }
     else if (Intent == TEXT("OutpostRemove"))
     {
         bHandled = Workshop->RemoveOutpostDefender(Index, Error);

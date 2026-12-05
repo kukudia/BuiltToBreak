@@ -75,18 +75,26 @@ bool FBuildWorkshop::CopyOutpostBuildingExample(const FString& Name, FString& Ou
     {
         return false;
     }
-    FString CopyName = Name;
-    for (int32 Suffix = 1; Library.Exists(Kind, CopyName) || CopyName == GetCurrentName(); ++Suffix)
+    FString CopyName;
+    return FindAvailableOutpostName(Name, CopyName, OutError) &&
+        Library.ImportUnityDesignAs(Kind, Source, CopyName, Catalog, OutError) &&
+        SwitchTarget(Kind, CopyName, OutError);
+}
+
+bool FBuildWorkshop::FindAvailableOutpostName(const FString& Name, FString& OutName, FString& OutError) const
+{
+    OutName = Name;
+    for (int32 Suffix = 1; Library.Exists(EBuildTargetKind::BuildingDesign, OutName) ||
+        OutName.Equals(GetCurrentName()); ++Suffix)
     {
         if (Suffix > 999)
         {
-            OutError = TEXT("Too many copies of this building example.");
+            OutError = TEXT("Too many buildings share this name.");
             return false;
         }
-        CopyName = FString::Printf(TEXT("%s (%d)"), *Name, Suffix);
+        OutName = FString::Printf(TEXT("%s (%d)"), *Name, Suffix);
     }
-    return Library.ImportUnityDesignAs(Kind, Source, CopyName, Catalog, OutError) &&
-        SwitchTarget(Kind, CopyName, OutError);
+    return FBuildLibrary::IsValidName(OutName, OutError);
 }
 
 bool FBuildWorkshop::LoadOutpostEnemy(const FString& Name, Design::FDesignDocument& OutEnemy,

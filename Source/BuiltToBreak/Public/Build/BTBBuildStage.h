@@ -10,6 +10,7 @@
 #include "BTBBuildStage.generated.h"
 
 class UInstancedStaticMeshComponent;
+class ULineBatchComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMeshComponent;
@@ -33,6 +34,9 @@ public:
     void UpdateSelection();
     void SetGhost(const BTB::Build::FBuildPreviewResult& Preview);
     void ClearGhost();
+    FString ShowOutpostPreview(const BTB::Design::FOutpostDefinition& Outpost, int32 Selected,
+        const FVector& Deployment, double Yaw);
+    void ClearOutpostPreview();
     // Frames the current construct in front of the pawn; used after target switches and on open.
     void FocusCameraOnConstruct(class APawn* Pawn) const;
     FBox GetConstructBounds() const;
@@ -53,6 +57,14 @@ public:
     const BTB::Build::FBuildPreviewResult& GetLastPreview() const { return LastPreview; }
 
 private:
+    UPROPERTY(Transient)
+    TObjectPtr<UInstancedStaticMeshComponent> OutpostPreviewParts;
+
+    UPROPERTY(Transient)
+    TObjectPtr<ULineBatchComponent> OutpostPreviewLines;
+
+    TMap<UStaticMesh*, UInstancedStaticMeshComponent*> OutpostPreviewBatches;
+
     void HandleWorkshopChanged();
     void HandleWorkshopAction(BTB::Build::EBuildAction Action, int32 BlockId);
     void EnsureMaterials();

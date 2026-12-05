@@ -102,6 +102,7 @@ public:
     TArray<FString> ListOutpostBuildingExamples() const;
     TArray<FString> ListOutpostEnemies() const;
     bool CopyOutpostBuildingExample(const FString& Name, FString& OutError);
+    bool GenerateOutpostForEnemy(const FString& EnemyName, FString& OutError);
 
     // A missing file opens an in-memory draft. NewTarget writes an explicit named placeholder.
     bool SwitchTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError);
@@ -163,6 +164,7 @@ private:
     bool SaveInternal(FString& OutError);
     bool SaveOutpost(Design::FOutpostDefinition Definition, bool bEnabled, FString& OutError);
     bool LoadOutpostEnemy(const FString& Name, Design::FDesignDocument& OutEnemy, FString& OutError) const;
+    bool FindAvailableOutpostName(const FString& Name, FString& OutName, FString& OutError) const;
     // Source behaviour: every committed edit is written immediately. A failed write leaves the edit in
     // memory and surfaces through LastError instead of rolling the session back.
     void Autosave();

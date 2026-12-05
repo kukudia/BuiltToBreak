@@ -65,6 +65,7 @@ private:
     void BuildOutpostPanel();
     void SetOutpostOpen(bool bOpen);
     void RefreshOutpostPanel();
+    void RefreshOutpostPreview();
     void EmitIntent(FName Intent, const FString& Value = FString(), int32 Index = 0);
 
     UFUNCTION()
@@ -90,6 +91,9 @@ private:
 
     UFUNCTION()
     void HandleOutpostSelection(FString Value, ESelectInfo::Type Method);
+
+    UFUNCTION()
+    void HandleOutpostFieldChanged(const FText& Text);
 
     UBTBBuildEntryButton* MakeEntry(const FString& Name, const FString& Payload, const FString& Label,
         const FLinearColor& Tint, int32 FontSize = 14);
@@ -153,6 +157,12 @@ private:
 
     UPROPERTY()
     TObjectPtr<UComboBoxString> OutpostBuildingExample;
+
+    UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> OutpostGenerate;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> OutpostPreviewHint;
 
     UPROPERTY()
     TObjectPtr<UTextBlock> OutpostStatus;
