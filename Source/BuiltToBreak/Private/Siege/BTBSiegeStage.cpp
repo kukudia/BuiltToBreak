@@ -73,7 +73,6 @@ ABTBSiegeStage::ABTBSiegeStage()
     CombatLines->bUseEditorCompositing = false;
 
     DefenderDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    AttackerDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
     CatalogFile.FilePath = TEXT("Config/DesignParts.json");
 }
 
@@ -305,7 +304,7 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     BTB::Siege::FWaveDirectorSettings WaveSettings;
     WaveSettings.WaveSpawnDelaySeconds = FMath::Max(0.1f, WaveSpawnDelaySeconds);
     WaveSettings.SpawnIntervalSeconds = FMath::Max(0.1f, SpawnIntervalSeconds);
-    WaveSettings.MaximumActiveEnemies = 6;
+    WaveSettings.MaximumActiveEnemies = 4;
     WaveSettings.AttackRadiusM = 130.0f;
     WaveSettings.SpawnSeed = 14741;
     WaveSettings.StrandedCockpitSeconds = 12.0f;
@@ -319,12 +318,11 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     ClockSettings.SignificantMovementCm = 200.0f;
     Clock = BTB::Siege::FPhaseClock(ClockSettings);
 
-    AttackerOptions.Reset();
-    BTB::Siege::FSiegeShipOption Raider;
-    Raider.DisplayName = TEXT("Raider");
-    Raider.BlockCount = DefenderBody.Parts.Num();
-    Raider.Price = 500;
-    AttackerOptions.Add(Raider);
+    if (!LoadAttackerOptions(Catalog, OutError))
+    {
+        Status = OutError;
+        return false;
+    }
 
     CoreHealth = BaseMaxHealth;
     const bool bBaseReady = BaseDesignFile.FilePath.IsEmpty()
@@ -724,6 +722,82 @@ void ABTBSiegeStage::LoadDefenderOptions(const BTB::Design::FDesignCatalog& Cata
     }
 }
 
+bool ABTBSiegeStage::LoadAttackerOptions(const BTB::Design::FDesignCatalog& Catalog, FString& OutError)
+{
+    AttackerOptions.Reset();
+    SelectedAttackerOption = INDEX_NONE;
+    const auto Add = [this, &Catalog](const FString& Path, const FString& Name)
+    {
+        BTB::Design::FDesignDocument Design;
+        BTB::Assembly::FShipBody Body;
+        FString Error;
+        if (!BTB::Design::FDesignStore::Load(Path, Catalog, Design, Error) || Design.Foundation.IsSet() ||
+            !BTB::Assembly::FShipBody::Build(Design, Catalog, Body, Error) || Body.CockpitPartIndex == INDEX_NONE)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Rejected siege attacker '%s': %s"), *Path, *Error);
+            return;
+        }
+        AttackerOptions.Add({Name, Body.Parts.Num(), Body.Parts.Num() * DeploymentCoinsPerBlock, Path});
+    };
+
+    if (!AttackerDesignFile.FilePath.IsEmpty())
+    {
+        const FString Path = ResolveSiegeProjectPath(AttackerDesignFile.FilePath);
+        FString Name = FPaths::GetBaseFilename(Path);
+        Name.RemoveFromEnd(TEXT(".design"));
+        Add(Path, Name);
+    }
+    else
+    {
+        const BTB::Build::FBuildLibrary Workshop;
+        constexpr auto Enemy = BTB::Build::EBuildTargetKind::EnemyDesign;
+        TArray<FString> Names;
+        if (Workshop.List(Enemy, Names, OutError))
+        {
+            for (const FString& Name : Names)
+            {
+                Add(Workshop.GetPath(Enemy, Name), Name);
+            }
+        }
+        // Combat.asset uses these three entries only when the editable enemy catalog has no valid ship.
+        if (AttackerOptions.IsEmpty())
+        {
+            const FString Directory = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SiegeAttackers");
+            for (const TCHAR* Name : {TEXT("Finch"), TEXT("Pike"), TEXT("Manta")})
+            {
+                Add(Directory / (FString(Name) + TEXT(".json")), Name);
+            }
+        }
+    }
+    if (AttackerOptions.IsEmpty())
+    {
+        OutError = TEXT("No valid siege attacker designs are available.");
+        return false;
+    }
+    OutError.Reset();
+    return true;
+}
+
+FString ABTBSiegeStage::GetAttackerSelectionName() const
+{
+    return AttackerOptions.IsValidIndex(SelectedAttackerOption)
+        ? AttackerOptions[SelectedAttackerOption].DisplayName
+        : AttackerOptions.Num() == 1 ? AttackerOptions[0].DisplayName : TEXT("Random");
+}
+
+bool ABTBSiegeStage::CycleAttackerOption(FString& OutStatus)
+{
+    if (!bInitializedOk || !Match.CanRefit() || AttackerOptions.Num() < 2)
+    {
+        OutStatus = TEXT("Enemy selection is available during deployment and refit.");
+        return false;
+    }
+    SelectedAttackerOption = SelectedAttackerOption + 1 < AttackerOptions.Num()
+        ? SelectedAttackerOption + 1 : INDEX_NONE;
+    OutStatus = FString::Printf(TEXT("Enemy selection: %s"), *GetAttackerSelectionName());
+    return true;
+}
+
 bool ABTBSiegeStage::CanChangeHangarDesign(int32 Slot) const
 {
     return bInitializedOk && Match.CanRefit() && Bays.IsValidIndex(Slot) &&
@@ -934,21 +1008,26 @@ ABTBVehicle* ABTBSiegeStage::SpawnShip(const FString& DesignPath, const FVector&
 
 bool ABTBSiegeStage::SpawnAttacker(const BTB::Siege::FAttackerSpawnRequest& Request)
 {
+    if (!AttackerOptions.IsValidIndex(Request.OptionIndex))
+    {
+        return false;
+    }
+    const auto& Option = AttackerOptions[Request.OptionIndex];
     const double Angle = Request.AngleRad;
     const FVector Offset(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
     const FVector Location = GetActorLocation() + Offset * (Request.RadiusM * 100.0f) + FVector(0.0, 0.0, 1200.0);
     const FRotator Rotation = (-Offset).Rotation();
 
     FString Error;
-    ABTBVehicle* Vehicle = SpawnShip(AttackerDesignFile.FilePath, Location, Rotation, Error);
+    ABTBVehicle* Vehicle = SpawnShip(Option.DesignPath, Location, Rotation, Error);
     if (!Vehicle)
     {
         Status = Error;
         return false;
     }
 
-    const FString Id = FString::Printf(TEXT("Raider-%d-%d"), Match.GetWave(), ++SpawnSerial);
-    if (!Waves.RegisterSpawned(Id, TEXT("Raider"), true, Match))
+    const FString Id = FString::Printf(TEXT("%s-%d-%d"), *Option.DisplayName, Match.GetWave(), ++SpawnSerial);
+    if (!Waves.RegisterSpawned(Id, Option.DisplayName, true, Match))
     {
         // The match refused the quota or the active budget after the actor existed; keep the source order and
         // destroy the unit instead of leaving an unregistered attacker.
@@ -1566,7 +1645,8 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
 
         TArray<BTB::Siege::FAttackerSnapshot> Snapshots;
         BuildSnapshots(Snapshots);
-        const BTB::Siege::FWaveFrame Frame = Waves.Tick(Now, Match, AttackerOptions, INDEX_NONE, true, Snapshots);
+        const BTB::Siege::FWaveFrame Frame = Waves.Tick(Now, Match, AttackerOptions, SelectedAttackerOption,
+            true, Snapshots);
         for (const BTB::Siege::FAttackerSpawnRequest& Request : Frame.Spawns)
         {
             SpawnAttacker(Request);

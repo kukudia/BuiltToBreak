@@ -76,6 +76,9 @@ public:
     bool IsFreeSpectator() const { return FreeSpectatorCamera.IsValid(); }
     const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
     FString GetSpectatorShipName() const;
+    bool CycleAttackerOption(FString& OutStatus);
+    FString GetAttackerSelectionName() const;
+    int32 GetAttackerOptionCount() const { return AttackerOptions.Num(); }
     const BTB::Siege::FPhaseClock& GetPhaseClock() const { return Clock; }
     int32 GetSpawnedAttackerTotal() const { return SpawnSerial; }
     float GetBaseHealth() const;
@@ -119,6 +122,7 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     FFilePath DefenderDesignFile;
 
+    // An authored arena can override the default roster with one fixed scenario design.
     UPROPERTY(EditAnywhere, Category = "Siege")
     FFilePath AttackerDesignFile;
 
@@ -237,6 +241,7 @@ private:
     };
 
     void LoadDefenderOptions(const BTB::Design::FDesignCatalog& Catalog);
+    bool LoadAttackerOptions(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     bool ReadBaseLayout(FString& OutError);
     bool DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     FVector GetBaseFocus() const;
@@ -288,6 +293,7 @@ private:
 #endif
     BTB::Siege::FPhaseClock Clock;
     TArray<BTB::Siege::FSiegeShipOption> AttackerOptions;
+    int32 SelectedAttackerOption = INDEX_NONE;
     TArray<FHangarBay> Bays;
     TArray<FDefenderOption> DefenderOptions;
     TArray<FSiegeAttacker> Attackers;

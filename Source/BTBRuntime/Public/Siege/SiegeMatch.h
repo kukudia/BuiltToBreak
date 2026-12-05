@@ -32,6 +32,7 @@ struct FSiegeShipOption
     FString DisplayName;
     int32 BlockCount = 0;
     int32 Price = 500;
+    FString DesignPath;
 };
 
 // Unity throws for malformed authored settings; UE validates at the authoring boundary instead.

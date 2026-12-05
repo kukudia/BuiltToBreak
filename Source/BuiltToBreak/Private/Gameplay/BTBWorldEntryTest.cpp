@@ -567,6 +567,18 @@ bool FCheckBTBSiegeEntry::Update()
                 Stage->GetSpectatorShip() == nullptr && Controller->GetViewTarget() == Overview);
             if (bPlayWaves)
             {
+                Test->TestEqual(TEXT("The default enemy roster includes three ships"), Stage->GetAttackerOptionCount(), 3);
+                Test->TestEqual(TEXT("The initial enemy selection is random"), Stage->GetAttackerSelectionName(),
+                    FString(TEXT("Random")));
+                HUD->NotifyHitBoxClick(TEXT("SiegeAttackerSelection"));
+                Test->TestEqual(TEXT("Enemy roster first offers Finch"), Stage->GetAttackerSelectionName(),
+                    FString(TEXT("Finch")));
+                HUD->NotifyHitBoxClick(TEXT("SiegeAttackerSelection"));
+                Test->TestEqual(TEXT("Enemy roster also offers Pike"), Stage->GetAttackerSelectionName(),
+                    FString(TEXT("Pike")));
+                HUD->NotifyHitBoxClick(TEXT("SiegeAttackerSelection"));
+                Test->TestEqual(TEXT("Enemy roster also offers Manta"), Stage->GetAttackerSelectionName(),
+                    FString(TEXT("Manta")));
                 HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
                 Test->TestTrue(TEXT("The deployed fleet can start the normal wave"),
                     Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle && Mode->GetCommandStatus().IsEmpty());
@@ -719,7 +731,7 @@ bool FSettleBTBSiegeWave::Update()
                 Stage->CycleSpectatorTarget(*Controller);
                 Test->TestTrue(TEXT("A live enemy is reachable from the overview via the ally"),
                     Stage->GetSpectatorShip() == Controller->GetViewTarget() &&
-                    Stage->GetSpectatorShipName().StartsWith(TEXT("ENEMY")));
+                    Stage->GetSpectatorShipName().StartsWith(TEXT("ENEMY  Manta-")));
             }
             // Keep combat deterministic, then let production fracture, loot, power and docking tick normally.
             Stage->TeleportAttackersForSalvageTest(Stage->GetSalvageDefenderLocation(), 3500.0f, 700.0f);

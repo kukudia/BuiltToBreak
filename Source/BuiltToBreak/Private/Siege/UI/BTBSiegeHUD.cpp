@@ -18,6 +18,7 @@ namespace
 const FName AutoDeployBox(TEXT("SiegeAutoDeploy"));
 const FName StartWaveBox(TEXT("SiegeStartWave"));
 const FName RepairBaseBox(TEXT("SiegeRepairBase"));
+const FName AttackerSelectionBox(TEXT("SiegeAttackerSelection"));
 const FName SpectatorNextBox(TEXT("SiegeSpectatorNext"));
 const FName RestartSiegeBox(TEXT("SiegeRestart"));
 const FName LeaveSiegeBox(TEXT("SiegeLeave"));
@@ -120,6 +121,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     else if (BoxName == RepairBaseBox)
     {
         Stage->RepairBase(Status);
+    }
+    else if (BoxName == AttackerSelectionBox)
+    {
+        Stage->CycleAttackerOption(Status);
     }
     else
     {
@@ -383,7 +388,9 @@ void ABTBSiegeHUD::DrawHUD()
         return;
     }
     const bool bShowWaveWeather = bReady && !Stage->GetWeatherBanner().IsEmpty();
-    const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) : 105.f;
+    const bool bCanRefit = bReady && Stage->GetMatch().CanRefit();
+    const float RefitRowHeight = bCanRefit ? 30.0f : 0.0f;
+    const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) + RefitRowHeight : 105.f;
     const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
     if (bReady)
     {
@@ -402,7 +409,6 @@ void ABTBSiegeHUD::DrawHUD()
         DrawText(Counters, FLinearColor::White, 42, 63, GEngine->GetSmallFont(), 1.25f);
         DrawText(FString::Printf(TEXT("Design   %s    |    %d coins per ship"), *Stage->GetDefenderDisplayName(),
             Stage->GetDefenderPrice()), FLinearColor::White, 42, 87, GEngine->GetSmallFont(), 1.15f);
-        const bool bCanRefit = Match.CanRefit();
         for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
         {
             const FVector2D Position(42.0f + (Slot % 3) * 162.0f, 111.0f + (Slot / 3) * 45.0f);
@@ -426,6 +432,10 @@ void ABTBSiegeHUD::DrawHUD()
                 DrawCommandButton(RepairBaseBox, FString::Printf(TEXT("Repair  %lld coins"), RepairQuote),
                     FVector2D(366, 201), 154.0f, Match.CanAfford(RepairQuote));
             }
+            const FString EnemyLabel = FString::Printf(TEXT("Enemy: %s%s"), *Stage->GetAttackerSelectionName(),
+                Match.IsNextWaveElite() ? TEXT("   |   Elite wave selects the heaviest") : TEXT(""));
+            DrawCommandButton(AttackerSelectionBox, EnemyLabel, FVector2D(42, 231), 478.0f,
+                Stage->GetAttackerOptionCount() > 1);
         }
         else
         {
@@ -439,7 +449,7 @@ void ABTBSiegeHUD::DrawHUD()
         : Stage && !Stage->GetReturnCargoFailure().IsEmpty() ? Stage->GetReturnCargoFailure()
         : Stage ? Stage->GetStatus() : FString();
     DrawText(Feedback,
-        FLinearColor(1.0f, 0.80f, 0.45f), 42, Stage && Stage->IsStageReady() ? 236.0f : 65.0f,
+        FLinearColor(1.0f, 0.80f, 0.45f), 42, bReady ? 236.0f + RefitRowHeight : 65.0f,
         GEngine->GetSmallFont(), 1.15f);
     if (bShowWaveWeather)
     {
@@ -450,8 +460,9 @@ void ABTBSiegeHUD::DrawHUD()
     {
         DrawText(FString::Printf(TEXT("Salvage held   Parts %d   |   Coins %d   |   Collectors %d"),
             Stage->GetSalvageStoredSpecialCount(), Stage->GetSalvageStoredCoinCount(), Stage->GetSalvageBotCount()),
-            FLinearColor::White, 42, 263, GEngine->GetSmallFont(), 1.15f);
-        DrawText(TEXT("N  Explore     Esc  Main menu"), FLinearColor::White, 42, 285, GEngine->GetSmallFont(), 1.15f);
+            FLinearColor::White, 42, 263 + RefitRowHeight, GEngine->GetSmallFont(), 1.15f);
+        DrawText(TEXT("N  Explore     Esc  Main menu"), FLinearColor::White, 42, 285 + RefitRowHeight,
+            GEngine->GetSmallFont(), 1.15f);
     }
     if (bReady)
     {
