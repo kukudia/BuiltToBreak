@@ -9,6 +9,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/ScrollBox.h"
 #include "Components/LineBatchComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UI/BTBBuildEntryButton.h"
 #include "UI/BTBBuildWidget.h"
@@ -375,6 +376,12 @@ bool FCheckBTBExplorationBuildings::Update()
                             const int32 BeforeDrops = Stage->GetSalvage().GetDropCount();
                             const FVector Hold = Restored->GetActorTransform().TransformPosition(FVector(0, 50, 150));
                             Stage->DamageBuildingsSphere(Hold, 20.0, 500.0);
+                            const auto* Visuals = Restored->FindComponentByClass<UInstancedStaticMeshComponent>();
+                            FTransform DestroyedVisual;
+                            Test->TestTrue(TEXT("The shared visual batch keeps the destroyed module hidden"),
+                                Visuals && Visuals->GetInstanceCount() == 2 &&
+                                Visuals->GetInstanceTransform(1, DestroyedVisual) &&
+                                DestroyedVisual.GetScale3D().IsNearlyZero());
                             const auto& Drops = Stage->GetSalvage().GetDrops();
                             ABTBLootDrop* BuildingDrop = Stage->GetSalvage().GetDropCount() == BeforeDrops + 1 &&
                                 !Drops.IsEmpty() ? Drops.Last().Get() : nullptr;

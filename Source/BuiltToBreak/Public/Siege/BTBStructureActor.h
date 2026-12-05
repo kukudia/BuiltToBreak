@@ -7,6 +7,7 @@
 #include "BTBStructureActor.generated.h"
 
 class UStaticMesh;
+class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class ABTBSiegeIsland;
@@ -27,6 +28,7 @@ public:
     FBTBStructureModuleDestroyed OnModuleDestroyed;
     void CaptureModuleHealth(TArray<float>& OutHealth) const;
     void RestoreModuleHealth(TConstArrayView<float> Health);
+    void BuildModuleVisualBatch(UStaticMesh& Mesh, UMaterialInterface* Material);
     UStaticMeshComponent* GetCoreComponent() const { return Core; }
     float GetCoreHealth() const;
     float GetCoreMaxHealth() const;
@@ -58,6 +60,9 @@ private:
     TArray<TWeakObjectPtr<AActor>> Debris;
     bool bSupportDirty = false;
     bool SpawnDebris(TConstArrayView<int32> ModuleIndices);
+    void SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent);
+    UPROPERTY(Transient)
+    TObjectPtr<UInstancedStaticMeshComponent> ModuleVisualBatch;
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> Core;
 };

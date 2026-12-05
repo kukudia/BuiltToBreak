@@ -1,5 +1,6 @@
 #include "Siege/BTBStructureActor.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -41,8 +42,7 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     Health->Current = FMath::Max(0.0f, Health->Current - Damage);
     if (Health->Current == 0.0f)
     {
-        Component.SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Component.SetVisibility(false);
+        SetModulePresent(*CastChecked<UStaticMeshComponent>(&Component), Health->Index, false);
         InvalidateSupport();
         OnModuleDestroyed.Broadcast(Health->Index, Component.GetComponentLocation());
         return true;
@@ -50,11 +50,55 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     return false;
 }
 
+void ABTBStructureActor::BuildModuleVisualBatch(UStaticMesh& Mesh, UMaterialInterface* Material)
+{
+    check(!ModuleVisualBatch);
+    ModuleVisualBatch = NewObject<UInstancedStaticMeshComponent>(this);
+    AddInstanceComponent(ModuleVisualBatch);
+    ModuleVisualBatch->SetupAttachment(RootComponent);
+    ModuleVisualBatch->SetStaticMesh(&Mesh);
+    ModuleVisualBatch->SetMaterial(0, Material);
+    ModuleVisualBatch->SetCollisionProfileName(TEXT("NoCollision"));
+    ModuleVisualBatch->SetCanEverAffectNavigation(false);
+
+    TArray<FTransform> Instances;
+    Instances.Reserve(OrderedModules.Num());
+    for (auto* Module : OrderedModules)
+    {
+        // The component still provides stable per-module collisions and health.
+        Module->SetHiddenInGame(true);
+        FTransform Pose = Module->GetRelativeTransform();
+        if (ModuleHealth.FindChecked(Module).Current <= 0.0f)
+        {
+            Pose.SetScale3D(FVector::ZeroVector);
+        }
+        Instances.Add(Pose);
+    }
+    ModuleVisualBatch->AddInstances(Instances, false, false, false);
+    ModuleVisualBatch->RegisterComponent();
+}
+
+void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent)
+{
+    Module.SetVisibility(bPresent);
+    Module.SetCollisionEnabled(bPresent ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    if (ModuleVisualBatch)
+    {
+        // Reserve the slot so repeated destroys and repairs can't shift another module's visible identity.
+        FTransform Pose = Module.GetRelativeTransform();
+        if (!bPresent)
+        {
+            Pose.SetScale3D(FVector::ZeroVector);
+        }
+        ModuleVisualBatch->UpdateInstanceTransform(Index, Pose, false, true);
+    }
+}
+
 void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage)
 {
     for (auto* Module : OrderedModules)
     {
-        if (!Module->IsVisible())
+        if (ModuleHealth.FindChecked(Module).Current <= 0.0f)
         {
             continue;
         }
@@ -83,8 +127,7 @@ void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
         auto* Module = OrderedModules[Index];
         auto& State = ModuleHealth.FindChecked(Module);
         State.Current = FMath::Clamp(Health[Index], 0.0f, State.Maximum);
-        Module->SetVisibility(State.Current > 0.0f);
-        Module->SetCollisionEnabled(State.Current > 0.0f ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+        SetModulePresent(*Module, Index, State.Current > 0.0f);
     }
 }
 
@@ -226,8 +269,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
         Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Visual->RegisterComponent();
         ModuleHealth.FindChecked(Original).Current = 0.0f;
-        Original->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Original->SetVisibility(false);
+        SetModulePresent(*Original, Index, false);
     }
     Hull->SetSimulatePhysics(true);
     Fragment->SetLifeSpan(30.0f);
@@ -314,8 +356,7 @@ void ABTBStructureActor::RestoreModules()
         FModuleHealth& Health = Entry.Value;
         if (Health.Current <= 0.0f && Health.Maximum > 0.0f)
         {
-            Entry.Key->SetVisibility(true);
-            Entry.Key->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+            SetModulePresent(*Entry.Key, Health.Index, true);
         }
         Health.Current = Health.Maximum;
     }

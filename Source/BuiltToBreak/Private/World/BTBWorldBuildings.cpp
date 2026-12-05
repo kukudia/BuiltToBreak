@@ -168,6 +168,7 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
             Actor->RestoreModuleHealth(Next->Health);
             Next->Health.Reset();
         }
+        Actor->BuildModuleVisualBatch(*Mesh, Material);
         Actor->SetActorHiddenInGame(false);
         Actor->SetActorEnableCollision(true);
         Next->bReady = true;
