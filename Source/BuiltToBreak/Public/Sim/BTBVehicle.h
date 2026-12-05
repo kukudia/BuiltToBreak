@@ -30,7 +30,7 @@ struct FBTBThrusterReading
     int32 PartIndex = INDEX_NONE;
 };
 
-DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBPartDestroyed, const FString&, const FVector&);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FBTBPartDestroyed, int32, const FString&, const FVector&);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FBTBFragmentSpawned, ABTBFragment&, TConstArrayView<int32>,
     const BTB::Design::FDesignDocument&);
 

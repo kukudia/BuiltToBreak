@@ -14,7 +14,10 @@ void UBTBSalvageSession::Start(int32 Seed)
 
 void UBTBSalvageSession::WatchEnemy(ABTBVehicle& Vehicle)
 {
-    Vehicle.OnPartDestroyed.AddUObject(this, &UBTBSalvageSession::ConvertModule);
+    Vehicle.OnPartDestroyed.AddWeakLambda(this, [this](int32, const FString& ResourcePath, const FVector& Position)
+    {
+        ConvertModule(ResourcePath, Position);
+    });
     Vehicle.OnFragmentSpawned.AddUObject(this, &UBTBSalvageSession::TrackFragment);
 }
 
@@ -105,6 +108,7 @@ void UBTBSalvageSession::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeCm)
 {
     Carrier = &Vehicle;
+    Vehicle.OnPartDestroyed.AddUObject(this, &UBTBSalvageSession::ReleaseCarrierHold);
     AttractRangeCm = InAttractRangeCm;
     const auto& Design = Vehicle.GetDesign();
     BTB::Bots::FCollectionBotConfig BotConfig;
@@ -178,6 +182,31 @@ void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeC
         Bot->Initialize(this, &Vehicle, HomeOffset, BotConfig, BotId);
         Bots.Add(Bot);
     }
+}
+
+void UBTBSalvageSession::ReleaseCarrierHold(int32 PartIndex, const FString&, const FVector& Position)
+{
+    const FHoldBinding* Binding = Holds.FindByPredicate([PartIndex](const FHoldBinding& Hold)
+    {
+        return Hold.PartIndex == PartIndex;
+    });
+    if (!Binding || Binding->Hold->IsReleased())
+    {
+        return;
+    }
+
+    // Release incoming cargo claims before the hold clears the matching reservations.
+    for (ABTBLootDrop* Drop : Drops)
+    {
+        if (IsValid(Drop) && !Drop->IsConsumed() && Binding->Hold->IsReservedBy(Drop->GetDropId()))
+        {
+            Drop->ReleaseClaim();
+        }
+    }
+    Binding->Hold->ReleaseContents([this, &Position](const BTB::Salvage::FCargoItem& Item)
+    {
+        SpawnDrop(Item, Position + Random.VRand() * (65.0f * FMath::Pow(Random.FRand(), 1.0f / 3.0f)));
+    });
 }
 
 ABTBLootDrop* UBTBSalvageSession::FindLootDrop(const FString& DropId) const

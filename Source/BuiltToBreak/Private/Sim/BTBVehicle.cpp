@@ -949,7 +949,8 @@ bool ABTBVehicle::FractureDestroyedParts()
     for (const int32 PartIndex : Destroyed)
     {
         const auto& Part = Design.Parts[PartIndex];
-        OnPartDestroyed.Broadcast(Part.ResourcePath, SourcePose.TransformPosition(Part.LocalTransform.GetLocation()));
+        OnPartDestroyed.Broadcast(PartIndex, Part.ResourcePath,
+            SourcePose.TransformPosition(Part.LocalTransform.GetLocation()));
     }
 
     TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureSpawnFragments);

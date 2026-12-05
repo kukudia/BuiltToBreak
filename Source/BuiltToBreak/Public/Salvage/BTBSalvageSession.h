@@ -49,6 +49,7 @@ public:
 private:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     void ConvertModule(const FString& ResourcePath, const FVector& Position);
+    void ReleaseCarrierHold(int32 PartIndex, const FString& ResourcePath, const FVector& Position);
     void TrackFragment(ABTBFragment& Fragment, TConstArrayView<int32> Parts,
         const BTB::Design::FDesignDocument& Design);
     void ApplyPower();
