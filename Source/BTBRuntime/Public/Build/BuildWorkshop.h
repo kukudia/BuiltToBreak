@@ -137,6 +137,8 @@ public:
     bool SetSelectedAsBaseCore(FString& OutError);
     // Duplicates instead of moving when bDuplicate is set (Unity Shift+move).
     bool MoveSelected(const FVector& WorldAxis, int32 Steps, bool bDuplicate, FString& OutError);
+    // Copies one adjacent part toward the snapped drag target and advances selection on success.
+    bool DuplicateTowardAxisTarget(const FVector& WorldAxis, const FVector& TargetCenterCm);
     // Applies a snapped quarter turn around a world axis (Unity rotate axis handle).
     bool RotateSelected(const FVector& WorldAxis, float Degrees, FString& OutError);
     bool Undo(FString& OutError);

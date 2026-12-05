@@ -961,6 +961,27 @@ bool FBuildWorkshop::PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRot
     return Out.bValid;
 }
 
+bool FBuildWorkshop::DuplicateTowardAxisTarget(const FVector& WorldAxis, const FVector& TargetCenterCm)
+{
+    const FPlacedBlock* Block = GetSelectedBlock();
+    if (!Block)
+    {
+        return false;
+    }
+
+    const double Distance = (TargetCenterCm - Block->CenterCm) | WorldAxis;
+    const FVector Size = Session->GetGeometry().GetBounds(Block->CenterCm, Block->Rotation, Block->Dimensions).GetSize();
+    // Advance by the selected part's rotated footprint so a drag cannot skip a blocked cell.
+    const int32 Stride = FMath::Max(1, FMath::RoundToInt((Size | WorldAxis.GetAbs()) / GridSizeCm));
+    if (FMath::Abs(Distance) + UE_KINDA_SMALL_NUMBER < Stride * GridSizeCm)
+    {
+        return false;
+    }
+
+    FString Error;
+    return MoveSelected(WorldAxis, Distance > 0.0 ? Stride : -Stride, true, Error);
+}
+
 bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bDuplicate, FString& OutError)
 {
     const FPlacedBlock* Block = GetSelectedBlock();

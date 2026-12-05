@@ -49,17 +49,20 @@ flowchart TD
     H --> N["SwitchTarget → FDesignStore::Load → ImportDesign"]
     K --> O["OnAction → ABTBBuildStage::PlayBuildFeedback → SFX + 线框脉冲"]
     G -->|T| U["ToggleAutoOrient → PreviewAt"]
-    G -->|LMB on handle| V["BeginAxisDrag → UpdateAxisDrag → PreviewAxisEdit"]
-    V -->|LMB release| P["MoveSelected / RotateSelected"]
+    G -->|LMB on handle| V["BeginAxisDrag → UpdateAxisDrag"]
+    V -->|普通拖动| Y["PreviewAxisEdit → ABTBBuildStage::SetGhost"]
+    Y -->|LMB release| P["MoveSelected / RotateSelected"]
+    V -->|Shift 拖动移动轴| CP["DuplicateTowardAxisTarget → MoveSelected → SaveInternal"]
     V -->|Esc / navigation / UI takeover| W["CancelAxisDrag"]
     G -->|W/A/S/D Q/E| P
     P --> M
     F --> Q["DrawDebugScene: 网格/范围/连接点"]
     F --> X["DrawAxisHandles: 移动箭头 / 旋转环"]
-    V --> Y["ABTBBuildStage::SetGhost"]
 ```
 
 建造工具中按 **T** 切换自动朝向（默认关闭，保存在本机设置），**R** 可手动转动预览。Move 和 Rotate 工具选中部件后可拖箭头或环，分别按一格和四分之一圈预览；松手提交一次，Esc 取消。拖拽入口见 [BTBBuildAxisDrag](Source/BuiltToBreak/Private/Build/BTBBuildAxisDrag.cpp)，渲染与拾取共用 [手柄几何](Source/BuiltToBreak/Private/Build/BTBBuildAxisHandles.h)。
+
+按住 **Shift** 拖移动箭头时，工坊朝指针按部件在轴上的宽度连续复制。每次成功放置都会选中新副本、写盘，并记录一次可单独撤销的操作。松开 Shift 暂停复制，松开鼠标结束拖拽。
 
 主要文件位于 [输入控制器](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)、[工坊 HUD](Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)、[构型会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) 和 [构型库](Source/BTBRuntime/Private/Build/BuildLibrary.cpp)。验证范围与 Unity 对照见 [验收记录](Docs/Migration/Results/2026-12-04-build-workshop/acceptance.md)。
 

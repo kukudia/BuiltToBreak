@@ -250,8 +250,8 @@
   - 初稿实现：`UBTBMainMenuWidget` 拆路由/状态；`FBTBSettings` + `UGameUserSettings` 持久化；预览复用 `BTBMenuDesignPreview`；暂停/返回用 `FGameModeFlow` 状态。
 - [ ] **M02 BattleAttract 待机展示**：确认触发/退出/存档隔离，决定是否重建。
   - 初稿实现：独立 `ABTBBattleAttractGameMode` + 关卡；固定镜头、种子化舰队、禁用存档写入；不挂生产 PlayerController。
-- [ ] **B01 工坊编辑/热栏/统计**：短长按右键、轴拖、复制、动作计数；Shift 连续复制差异。
-  - 初稿实现：`FBuildWorkshop` 命令/撤销栈；`BTBBuildPlayerController` 输入上下文；热栏/动作计数走 UMG；Shift 复制在拖拽状态机内连续提交。
+- [~] **B01 工坊编辑/热栏/统计**：短长按右键、轴拖、复制和动作计数已接入。Shift 连续复制已接生产拖拽，实际鼠标操作待验。
+  - 从 Move 模式选中方块，按住 Shift 拖动移动轴。副本按当前朝向的部件宽度连续铺放，遇到占用停止。每块立即写盘，可分别撤销。
 - [ ] **B02 构型库/旧档**：四类目录、轮廓预览、坏档/重名恢复。
   - 初稿实现：`FBuildLibrary` 四类目录 + `FDesignStore` 校验；`BTBMenuDesignPreview` 正交轮廓；备份/重名/坏档恢复走现有文件库。
 - [ ] **B03 建筑编辑/地基/材质**：基础板、放置、拆支撑、地形刷新。
@@ -262,8 +262,8 @@
   - 初稿实现：`BTB::Input::FInputFrame` + `ABTBVehicle` 控制；`CameraBoom` 轨道；死亡/观察用 `FGameModeFlow` + HUD 事件。
 - [~] **F02 推进器飞行**：主/通用/悬浮推力和供电缩放已接入。巡航闭环与 Unity 数值对照待完成。面板/喷焰由 U01-7..9 承接。
   - 初稿实现：`FThrustModel`/`FPropulsionControl` 六向预算；Main/Universal/Hover 挂点统一注册；失电按 `FPowerNodeState::SupplyEfficiency` 缩放。
-- [ ] **P01 供电**：覆盖/需求切换/失电/调试视图；状态图标/灯由 U01-10..13 承接。
-  - 初稿实现：`FPowerNetwork` 每节点 `Current/Potential/SupplyEfficiency`；调试视图用 `UBTBDebugViewSubsystem` 或 UMG 覆盖层；状态图标/灯订阅节点状态。
+- [~] **P01 供电**：需求切换和失电处理。无线供电网络及其调试视图已弃用。状态图标与灯由 U01-10..13 承接。
+  - 核对负载启停和失电恢复，沿用现有供电状态驱动图标与灯。
 - [ ] **C02 敌舰行为**：构型/生成、局部规划、接近预测、清障/脱困。
   - 初稿实现：`FFleetPilot` + `FNavigationQuery`；敌舰构型从 `EnemyDesigns` 生成；局部规划/接近预测/清障复用现有 C02 核心。
 - [~] **K01 武器/弹体/反馈**：试炼和攻城按可见碰撞点扣耐久。探索实弹、炮型差异和源选敌对照待完成。战报/名牌/威胁由 U01-2..6 承接。

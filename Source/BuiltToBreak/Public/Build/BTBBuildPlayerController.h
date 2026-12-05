@@ -41,13 +41,14 @@ private:
     {
         int32 BlockId = INDEX_NONE;
         FVector Center = FVector::ZeroVector;
+        FVector InitialCenter = FVector::ZeroVector;
         FQuat Rotation = FQuat::Identity;
         FVector Axis = FVector::ZeroVector;
         FVector Plane = FVector::ZeroVector;
         FVector Start = FVector::ZeroVector;
         int32 Steps = 0;
         bool bRotate = false;
-        bool bDuplicate = false;
+        bool bCopyGesture = false;
     };
     TOptional<FAxisDrag> AxisDrag;
     void DeleteBlock();

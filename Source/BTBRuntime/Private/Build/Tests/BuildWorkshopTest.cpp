@@ -11,6 +11,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 
 using namespace BTB::Build;
 using namespace BTB::Design;
@@ -55,6 +56,55 @@ bool LoadCatalog(FDesignCatalog& OutCatalog, FAutomationTestBase& Test)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBuildConnectorEditTest, "BTB.Build.ConnectorEdit",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorkshopDragCopyTest, "BTB.Build.DragCopy",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBWorkshopDragCopyTest::RunTest(const FString& Parameters)
+{
+    const FString Root = MakeTestRoot(TEXT("DragCopy"));
+    ON_SCOPE_EXIT { CleanupRoot(Root); };
+    FBuildWorkshop Workshop;
+    FString Error;
+    if (!TestTrue(TEXT("Open an isolated design"), Workshop.Initialize(CatalogPath(), Root, Error) &&
+        Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign, TEXT("Drag Copy"), Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    const auto* Part = FindPartByPrefab(Workshop.GetCatalog(), TEXT("2x2x2.prefab"));
+    const FVector Down = -FVector::UpVector;
+    Workshop.SetCameraLocation(FVector(0, 0, 500));
+    if (!TestTrue(TEXT("Place an original and a blocker"), Part && Workshop.SetPendingPart(Part->Id, Error) &&
+        Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error) &&
+        Workshop.PlacePreview(FVector(600, 0, 1000), Down, Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    const FPlacedBlock Original = Workshop.GetSession().GetBlocks()[0];
+    Workshop.SelectBlock(Original.Id);
+    const FVector Axis = FVector::ForwardVector;
+    const FVector Target = Original.CenterCm + Axis * 800.0;
+    TestFalse(TEXT("A cursor inside the footprint cannot copy"),
+        Workshop.DuplicateTowardAxisTarget(Axis, Original.CenterCm + Axis * 100.0));
+    if (!TestTrue(TEXT("Two updates can create two copies without releasing the drag"),
+        Workshop.DuplicateTowardAxisTarget(Axis, Target) && Workshop.DuplicateTowardAxisTarget(Axis, Target)))
+    {
+        return false;
+    }
+    TestTrue(TEXT("Selection advances by two footprints"),
+        Workshop.GetSelectedBlock()->CenterCm.Equals(Original.CenterCm + Axis * 400.0));
+    TestFalse(TEXT("A blocked adjacent cell stops the chain even with a clear target beyond it"),
+        Workshop.DuplicateTowardAxisTarget(Axis, Target));
+    FDesignDocument Saved;
+    TestTrue(TEXT("Copies already exist on disk"), Workshop.GetLibrary().Load(EBuildTargetKind::PlayerDesign,
+        Workshop.GetCurrentName(), Workshop.GetCatalog(), Saved, Error));
+    TestEqual(TEXT("Original, blocker and two copies"), Saved.Parts.Num(), 4);
+    TestTrue(TEXT("Undo removes one copy"), Workshop.Undo(Error));
+    TestEqual(TEXT("Original, blocker and first copy remain"), Workshop.GetSession().GetBlockCount(), 3);
+    return true;
+}
 
 bool FBTBBuildConnectorEditTest::RunTest(const FString& Parameters)
 {

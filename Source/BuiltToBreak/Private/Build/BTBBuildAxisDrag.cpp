@@ -1,4 +1,4 @@
-// Maps projected workshop handles to one grid edit on release; the live ghost does not mutate the design.
+// Projects workshop handles onto the grid. Move and rotate preview until release; Shift copies during the drag.
 #include "Build/BTBBuildPlayerController.h"
 
 #include "Build/BTBBuildAxisHandles.h"
@@ -38,6 +38,7 @@ bool ABTBBuildPlayerController::BeginAxisDrag(const FVector& Origin, const FVect
     FAxisDrag Candidate;
     Candidate.BlockId = Block->Id;
     Candidate.Center = Block->CenterCm;
+    Candidate.InitialCenter = Block->CenterCm;
     Candidate.Rotation = Block->Rotation;
     Candidate.bRotate = Tool == EBuildTool::Rotate;
     const FVector Extent = Workshop->GetSession().GetGeometry().GetBounds(
@@ -86,7 +87,7 @@ void ABTBBuildPlayerController::UpdateAxisDrag()
 {
     using namespace BTB::Build;
     ABTBBuildGameMode* Mode = GetBuildMode();
-    const auto* Workshop = Mode ? Mode->GetWorkshop() : nullptr;
+    auto* Workshop = Mode ? Mode->GetWorkshop() : nullptr;
     const auto* Block = Workshop ? Workshop->GetSelectedBlock() : nullptr;
     const auto Tool = AxisDrag->bRotate ? EBuildTool::Rotate : EBuildTool::Move;
     if (!Block || Block->Id != AxisDrag->BlockId || Workshop->GetTool() != Tool ||
@@ -98,7 +99,7 @@ void ABTBBuildPlayerController::UpdateAxisDrag()
 
     auto& Drag = AxisDrag.GetValue();
     FVector Origin, Direction, Point;
-    if (!GetCursorRay(Origin, Direction) || !AxisHandles::Intersect(Origin, Direction, Drag.Center, Drag.Plane, Point))
+    if (!GetCursorRay(Origin, Direction) || !AxisHandles::Intersect(Origin, Direction, Drag.InitialCenter, Drag.Plane, Point))
     {
         return;
     }
@@ -116,13 +117,28 @@ void ABTBBuildPlayerController::UpdateAxisDrag()
         Steps = FMath::RoundToInt(FMath::Clamp(Cells, -1000.0, 1000.0));
     }
 
-    const bool bDuplicate = !Drag.bRotate && (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift));
+    const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+    Drag.bCopyGesture |= !Drag.bRotate && bShift;
+    if (Drag.bCopyGesture)
+    {
+        if (ABTBBuildStage* Stage = GetStage())
+        {
+            Stage->ClearGhost();
+        }
+        const FVector TargetCenter = Drag.InitialCenter + Drag.Axis * (Steps * Workshop->GetGridSizeCm());
+        if (bShift && Workshop->DuplicateTowardAxisTarget(Drag.Axis, TargetCenter))
+        {
+            // Rebase only the selection guard. The mouse projection stays anchored at the original press.
+            Drag.BlockId = Workshop->GetSelectedBlockId();
+            Drag.Center = Workshop->GetSelectedBlock()->CenterCm;
+        }
+        return;
+    }
     FBuildPreviewResult Preview;
-    if (Workshop->PreviewAxisEdit(Drag.Axis, Steps, Drag.bRotate, bDuplicate, Preview))
+    if (Workshop->PreviewAxisEdit(Drag.Axis, Steps, Drag.bRotate, false, Preview))
     {
         // A blocked position does not discard the last valid pose, as in the Unity drag.
         Drag.Steps = Steps;
-        Drag.bDuplicate = bDuplicate;
     }
     if (ABTBBuildStage* Stage = GetStage())
     {
@@ -149,6 +165,12 @@ void ABTBBuildPlayerController::ReleaseAxisDrag()
         CancelAxisDrag();
         return;
     }
+    if (AxisDrag->bCopyGesture || (!AxisDrag->bRotate &&
+        (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift))))
+    {
+        CancelAxisDrag();
+        return;
+    }
     UpdateAxisDrag();
     if (!AxisDrag.IsSet())
     {
@@ -163,7 +185,7 @@ void ABTBBuildPlayerController::ReleaseAxisDrag()
     auto* Workshop = GetBuildMode()->GetWorkshop();
     FString Error;
     if (!(Drag.bRotate ? Workshop->RotateSelected(Drag.Axis, 90.0f * Drag.Steps, Error)
-                       : Workshop->MoveSelected(Drag.Axis, Drag.Steps, Drag.bDuplicate, Error)))
+                       : Workshop->MoveSelected(Drag.Axis, Drag.Steps, false, Error)))
     {
         ShowError(Error);
     }
