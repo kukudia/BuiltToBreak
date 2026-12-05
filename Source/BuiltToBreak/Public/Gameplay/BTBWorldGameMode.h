@@ -48,6 +48,9 @@ private:
     void StartSelectedMode(BTB::Sim::EGameModeTarget Target);
     bool PrepareSiegeDesign(FString& OutError);
     bool SettleSiegeCargo();
+    bool SettleExplorationCargo(FString& OutError);
+    bool PrepareWritableDesign(const FString& SourcePath, const FString& CopyLabel, FString& OutPath,
+        FString& OutError) const;
     void FailSiegeLoad(const FString& Error);
     void SpawnPlayer();
     void FinishExplorationLoad();
@@ -118,6 +121,7 @@ private:
     FString OpeningScreenshotPath;
     FString CommandStatus;
     FString DesignPath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    FString ExplorationReturnPath;
     FString SiegeDesignPath;
     FString SiegeBasePath;
     FIntVector StartColumn = FIntVector::ZeroValue;

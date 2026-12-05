@@ -17,6 +17,7 @@ void ABTBWorldPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABTBWorldPlayerController::EnterSiegeMode);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &ABTBWorldPlayerController::ExitSiegeMode);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::ReturnToMenu);
+    InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ABTBWorldPlayerController::ReturnExplorationCargo);
     InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &ABTBWorldPlayerController::ZoomOrbit);
 }
 
@@ -143,6 +144,14 @@ void ABTBWorldPlayerController::ExitSiegeMode()
 void ABTBWorldPlayerController::ReturnToMenu()
 {
     if (ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())
+    {
+        Mode->ReturnToMenu();
+    }
+}
+
+void ABTBWorldPlayerController::ReturnExplorationCargo()
+{
+    if (auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>(); Mode && IsValid(Mode->GetPlayerVehicle()))
     {
         Mode->ReturnToMenu();
     }

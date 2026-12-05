@@ -478,6 +478,8 @@ Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `
 
 探索的 [UBTBSalvageSession](Source/BuiltToBreak/Private/Salvage/BTBSalvageSession.cpp) 绑定巡逻舰。部件的致命毁伤提交后可生成掉落，物理残骸到期时按当前位置转换其余部件。换模式时清除探索掉落与残骸。探索与 Meridian 共用掉落 Actor 和 HUD 信标。
 
+探索按 P、Esc 或切攻城时调用 `SettleExplorationCargo`。工坊构型原位保存，随包构型先生成工坊副本。坏档会阻止模式切换并保持飞行现场。正式入口 PIE 注入坏档后修复文件，重试生成备份，攻城部署按构型部件 ID 恢复 19 枚金币。60 项 NullRHI 通过，日志 `Saved/Logs/CI-40e7e393-9bb4-4cf1-aa9c-c77e614125ec.log`。
+
 ```mermaid
 flowchart LR
     A["ABTBVehicle::FractureDestroyedParts"] --> B["OnPartDestroyed"]

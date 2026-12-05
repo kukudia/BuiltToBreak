@@ -272,7 +272,19 @@ bool FCheckBTBExplorationEntry::Update()
         if (!bAfterSiege)
         {
             FString Error;
-            Test->TestTrue(TEXT("Exploration can enter siege"), Mode->EnterSiege(Error));
+            FString ReadableDesign;
+            if (Test->TestTrue(TEXT("Can read the isolated returning design"),
+                FFileHelper::LoadFileToString(ReadableDesign, *DesignFile)))
+            {
+                FFileHelper::SaveStringToFile(TEXT("{broken cargo"), *DesignFile);
+                Test->TestFalse(TEXT("A broken return file keeps exploration active"), Mode->EnterSiege(Error));
+                Test->TestTrue(TEXT("The failed return preserves the carrier and reports the failure"),
+                    IsValid(Mode->GetPlayerVehicle()) && !Error.IsEmpty());
+                FFileHelper::SaveStringToFile(ReadableDesign, *DesignFile, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+            }
+            Test->TestTrue(TEXT("Exploration can retry settlement and enter siege"), Mode->EnterSiege(Error));
+            Test->TestTrue(TEXT("Exploration settlement preserves a backup"),
+                IFileManager::Get().FileExists(*(DesignFile + TEXT(".cargo.bak"))));
         }
     }
     return true;
@@ -773,7 +785,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationCargo(this, MakeShared<bool>(false)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationSalvage(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
-    const auto ExpectedCoins = MakeShared<int32>(SavedCoins);
+    const auto ExpectedCoins = MakeShared<int32>(SavedCoins + 2);
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 1, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 2, ExpectedCoins));

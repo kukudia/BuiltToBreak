@@ -556,7 +556,7 @@ bool ABTBWorldGameMode::EnterSiege(FString& OutError)
         OutError = TEXT("Siege can only start from exploration.");
         return false;
     }
-    if (!PrepareSiegeDesign(OutError))
+    if (!SettleExplorationCargo(OutError) || !PrepareSiegeDesign(OutError))
     {
         return false;
     }
@@ -581,12 +581,19 @@ bool ABTBWorldGameMode::PrepareSiegeDesign(FString& OutError)
     {
         return true;
     }
-    const FString Source = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), DesignPath);
+    return PrepareWritableDesign(ExplorationReturnPath.IsEmpty() ? DesignPath : ExplorationReturnPath,
+        TEXT("Siege"), SiegeDesignPath, OutError);
+}
+
+bool ABTBWorldGameMode::PrepareWritableDesign(const FString& SourcePath, const FString& CopyLabel,
+    FString& OutPath, FString& OutError) const
+{
+    const FString Source = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), SourcePath);
     const BTB::Build::FBuildLibrary Library;
     const auto Kind = BTB::Build::EBuildTargetKind::PlayerDesign;
     if (FPaths::IsUnderDirectory(Source, Library.GetDirectory(Kind)))
     {
-        SiegeDesignPath = Source;
+        OutPath = Source;
         return true;
     }
     const FString Directory = Library.GetDirectory(Kind);
@@ -599,13 +606,43 @@ bool ABTBWorldGameMode::PrepareSiegeDesign(FString& OutError)
     // A bundled example is read-only. Give this run its own named copy in the workshop library.
     FString Name = FPaths::GetCleanFilename(Source);
     Name.RemoveFromEnd(TEXT(".design.json"));
-    const FString Copy = Library.GetPath(Kind, Name + TEXT(" Siege ") + FGuid::NewGuid().ToString(EGuidFormats::Short));
+    const FString Copy = Library.GetPath(Kind, Name + TEXT(" ") + CopyLabel + TEXT(" ") +
+        FGuid::NewGuid().ToString(EGuidFormats::Short));
     if (IFileManager::Get().Copy(*Copy, *Source, false, true) != COPY_OK)
     {
         OutError = TEXT("Could not copy the selected design into the workshop library.");
         return false;
     }
-    SiegeDesignPath = Copy;
+    OutPath = Copy;
+    return true;
+}
+
+bool ABTBWorldGameMode::SettleExplorationCargo(FString& OutError)
+{
+    OutError.Reset();
+    if (bSmoke || !IsValid(Stage) || !IsValid(PlayerVehicle) || Stage->GetSalvage().GetHoldCount() == 0)
+    {
+        return true;
+    }
+    if (ExplorationReturnPath.IsEmpty() &&
+        !PrepareWritableDesign(DesignPath, TEXT("Exploration"), ExplorationReturnPath, OutError))
+    {
+        return false;
+    }
+
+    const auto& Salvage = Stage->GetSalvage();
+    FString Detail;
+    if (!BTB::Salvage::SaveReturnCargo(ExplorationReturnPath, PlayerVehicle->GetCatalog(),
+        Salvage.IsOwnerOperational(), Salvage.CaptureReturnRecords(), OutError, Detail))
+    {
+        if (!Detail.IsEmpty())
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Exploration cargo return: %s"), *Detail);
+        }
+        return false;
+    }
+    // Mode travel must reload the same writable design used by the cargo settlement.
+    DesignPath = ExplorationReturnPath;
     return true;
 }
 
@@ -623,6 +660,12 @@ bool ABTBWorldGameMode::SettleSiegeCargo()
 
 bool ABTBWorldGameMode::ReturnToMenu()
 {
+    FString Error;
+    if (!SettleExplorationCargo(Error))
+    {
+        CommandStatus = Error;
+        return false;
+    }
     if (!SettleSiegeCargo())
     {
         return false;

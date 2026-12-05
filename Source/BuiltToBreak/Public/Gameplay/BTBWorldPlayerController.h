@@ -21,6 +21,7 @@ private:
     void EnterSiegeMode();
     void ExitSiegeMode();
     void ReturnToMenu();
+    void ReturnExplorationCargo();
     void ZoomOrbit(float Scroll);
 
     float CameraYaw = 0.0f;
