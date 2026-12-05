@@ -13,11 +13,33 @@
 inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status)
 {
     auto* SiegeHUD = Controller.GetHUD<ABTBSiegeHUD>();
-    if (SiegeHUD && (Controller.WasInputKeyJustPressed(EKeys::F1) ||
-        (SiegeHUD->IsPropulsionOpen() && Controller.WasInputKeyJustPressed(EKeys::Escape))))
+    if (SiegeHUD)
     {
-        SiegeHUD->TogglePropulsion();
-        return;
+        if (Controller.WasInputKeyJustPressed(EKeys::F1))
+        {
+            SiegeHUD->TogglePropulsion();
+        }
+        else if (Controller.WasInputKeyJustPressed(EKeys::F2))
+        {
+            SiegeHUD->ToggleDiagnostics();
+        }
+        else if (SiegeHUD->AreToolsOpen() && Controller.WasInputKeyJustPressed(EKeys::Escape))
+        {
+            SiegeHUD->CloseTools();
+            return;
+        }
+        if (SiegeHUD->AreToolsOpen())
+        {
+            if (auto* Ship = Stage.GetPilotedShip())
+            {
+                // The vehicle retains the last frame until it receives another one.
+                FVector ViewLocation;
+                FRotator ViewRotation;
+                Controller.GetPlayerViewPoint(ViewLocation, ViewRotation);
+                Ship->ApplyInputFrame({}, ViewRotation.Yaw);
+            }
+            return;
+        }
     }
     if (Controller.WasInputKeyJustPressed(EKeys::Tab))
     {

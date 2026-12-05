@@ -14,7 +14,10 @@ public:
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
     bool IsPropulsionOpen() const { return bPropulsionOpen; }
-    void TogglePropulsion() { bPropulsionOpen = !bPropulsionOpen; }
+    bool AreToolsOpen() const { return bPropulsionOpen || bDiagnosticsOpen; }
+    void TogglePropulsion();
+    void ToggleDiagnostics();
+    void CloseTools();
 
 private:
     struct FNameplate
@@ -31,9 +34,29 @@ private:
         bool bOccluded = false;
     };
     void DrawNameplates(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
-    float DrawCombatFeed(const class ABTBSiegeStage& Stage);
-    void DrawPropulsion(const class ABTBSiegeStage& Stage);
+    FBox2D DrawCombatFeed(const class ABTBSiegeStage& Stage);
+    void DrawPropulsion(const class ABTBSiegeStage& Stage, const FVector2D& Origin);
+    void DrawToolButtons(const class ABTBSiegeStage& Stage);
+    void DrawDiagnostics(const FVector2D& Origin, float Width);
+    void DrawDiagnosticOverlays(const class ABTBSiegeStage& Stage);
+    void DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,
+        TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation);
+    enum class EDiagnostic : uint8
+    {
+        PowerCoverage,
+        PowerConnections,
+        ConnectionStatus,
+        Durability,
+        PowerStatus,
+        FlightRoutes,
+        Count
+    };
+    enum class EDiagnosticTeam : uint8 { All, Friendly, Hostile };
+    bool IsDiagnosticEnabled(EDiagnostic Flag) const { return DiagnosticFlags[static_cast<int32>(Flag)]; }
     bool bPropulsionOpen = false;
+    bool bDiagnosticsOpen = false;
+    bool DiagnosticFlags[static_cast<int32>(EDiagnostic::Count)] = {};
+    EDiagnosticTeam DiagnosticTeam = EDiagnosticTeam::All;
     int32 PropulsionTab = 2;
     int32 PropulsionPage = 0;
     double NextPropulsionSample = 0.0;

@@ -128,6 +128,14 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("A target cannot fire any turret without generation"), CountPoweredTurrets(), 0);
     TestEqual(TEXT("No thrust is applied after the power loss"), Vehicle->GetHull()->GetThrustApplications(),
         ApplicationsBeforeLoss);
+    TArray<FBTBThrusterReading> Thrusters;
+    Vehicle->GatherThrusterReadings(Thrusters);
+    const auto UnpoweredHover = Thrusters.FilterByPredicate([](const FBTBThrusterReading& Reading)
+    {
+        return Reading.Kind == BTB::Flight::EThrusterKind::Hover && Reading.MaximumNewtons > 0.0f &&
+            Reading.CurrentNewtons == 0.0f && Reading.PowerFraction == 0.0f;
+    });
+    TestEqual(TEXT("All Finch hover rows keep their rating and report zero thrust and power"), UnpoweredHover.Num(), 13);
     for (int32 NodeIndex = 0; NodeIndex < Vehicle->GetPowerNodes().Num(); ++NodeIndex)
     {
         if (Vehicle->GetPowerNodes()[NodeIndex].Role == BTB::Power::EPowerRole::Generator)

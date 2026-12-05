@@ -385,7 +385,8 @@ void ABTBVehicle::GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReading
         float Force, float MaxForce, const FVector& LocalMountCm)
     {
         const FString Name = FPaths::GetBaseFilename(Design.Parts[Part].ResourcePath);
-        const float Power = States.IsValidIndex(Node) ? States[Node].SupplyEfficiency : 0.0f;
+        const float Power = States.IsValidIndex(Node) && PowerNodes.IsValidIndex(Node) && PowerNodes[Node].bEnabled
+            ? States[Node].SupplyEfficiency : 0.0f;
         OutReadings.Add({Name.IsEmpty() ? Design.Parts[Part].TypeId : Name, Kind,
             bInFlight ? Force / ForceUnitsPerNewton : 0.0f, MaxForce / ForceUnitsPerNewton, Power, LocalMountCm});
     };
@@ -1172,7 +1173,8 @@ void ABTBVehicle::StepPropulsion()
         Source.ThrustAxis = Hull->GetComponentQuat().RotateVector(Mount.LocalForward);
         Source.NozzleAxis = Source.ThrustAxis;
         Source.MaxThrust = Mount.MaxForceKgCmPerSec2;
-        Source.PowerSupplyEfficiency = States.IsValidIndex(Mount.PowerNodeIndex)
+        Source.PowerSupplyEfficiency = States.IsValidIndex(Mount.PowerNodeIndex) &&
+            PowerNodes.IsValidIndex(Mount.PowerNodeIndex) && PowerNodes[Mount.PowerNodeIndex].bEnabled
             ? States[Mount.PowerNodeIndex].SupplyEfficiency
             : 0.0f;
         Source.bAlignsToDirection = Mount.Kind == BTB::Flight::EThrusterKind::Universal;

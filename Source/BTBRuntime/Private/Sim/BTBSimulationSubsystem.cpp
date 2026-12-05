@@ -229,6 +229,25 @@ TConstArrayView<FPowerNodeState> UBTBSimulationSubsystem::GetPowerStates(FUnitHa
     return Unit ? Unit->PowerNetwork.GetStates() : TConstArrayView<FPowerNodeState>();
 }
 
+TConstArrayView<FPowerNode> UBTBSimulationSubsystem::GetPowerNodes(FUnitHandle Handle) const
+{
+    return IsCurrentHandle(Handle) ? TConstArrayView<FPowerNode>(Units[Handle.Slot].PowerNodes)
+        : TConstArrayView<FPowerNode>();
+}
+
+void UBTBSimulationSubsystem::GatherPowerLinks(FUnitHandle Handle, TArray<FIntPoint>& OutLinks) const
+{
+    if (IsCurrentHandle(Handle))
+    {
+        const FUnit& Unit = Units[Handle.Slot];
+        Unit.PowerNetwork.GatherLinks(Unit.PowerNodes, OutLinks);
+    }
+    else
+    {
+        OutLinks.Reset();
+    }
+}
+
 UBTBSimulationSubsystem::FUnit* UBTBSimulationSubsystem::FindUnit(FUnitHandle Handle)
 {
     return IsCurrentHandle(Handle) ? &Units[Handle.Slot] : nullptr;

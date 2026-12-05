@@ -94,6 +94,7 @@ public:
     const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
     FString GetSpectatorShipName() const;
     void GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& OutTargets) const;
+    bool TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& OutLocation) const;
     TConstArrayView<FBTBSiegeCombatNotice> GetCombatNotices() const { return CombatNotices; }
     const TCHAR* GetSpectatorControlLabel() const;
     ABTBVehicle* GetPilotedShip() const;
@@ -282,6 +283,7 @@ private:
     void UpdateDefenderAI(float DeltaSeconds);
     bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
     bool IsDefenderDocked(const FHangarBay& Bay) const;
+    static FVector GetServiceWaypoint(const FHangarBay& Bay, bool bReturning);
     void TickRecoveryClock(float DeltaSeconds);
     void UpdateAttackerAI(float DeltaSeconds);
     void BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) const;

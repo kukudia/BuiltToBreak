@@ -23,6 +23,9 @@ const FName ConfirmPreviewBox(TEXT("SiegeConfirmPreview"));
 const FName CancelPreviewBox(TEXT("SiegeCancelPreview"));
 const FName PropulsionBox(TEXT("SiegePropulsion"));
 const FName PropulsionPageBox(TEXT("SiegePropulsionPage"));
+const FName DiagnosticsBox(TEXT("SiegeDiagnostics"));
+const FName DiagnosticsTeamBox(TEXT("SiegeDiagnosticsTeam"));
+const FName DiagnosticsClearBox(TEXT("SiegeDiagnosticsClear"));
 const FName SpectatorNextBox(TEXT("SiegeSpectatorNext"));
 const FName RestartSiegeBox(TEXT("SiegeRestart"));
 const FName LeaveSiegeBox(TEXT("SiegeLeave"));
@@ -49,6 +52,25 @@ const TCHAR* PhaseLabel(BTB::Siege::EPhase Phase)
     }
     return TEXT("");
 }
+}
+
+void ABTBSiegeHUD::TogglePropulsion()
+{
+    bPropulsionOpen = !bPropulsionOpen;
+    bDiagnosticsOpen = false;
+    NextPropulsionSample = 0.0;
+}
+
+void ABTBSiegeHUD::ToggleDiagnostics()
+{
+    bDiagnosticsOpen = !bDiagnosticsOpen;
+    bPropulsionOpen = false;
+}
+
+void ABTBSiegeHUD::CloseTools()
+{
+    bPropulsionOpen = false;
+    bDiagnosticsOpen = false;
 }
 
 void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
@@ -112,6 +134,37 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         TogglePropulsion();
         return;
     }
+    if (BoxName == DiagnosticsBox)
+    {
+        ToggleDiagnostics();
+        return;
+    }
+    if (bDiagnosticsOpen)
+    {
+        if (BoxName == DiagnosticsTeamBox)
+        {
+            DiagnosticTeam = static_cast<EDiagnosticTeam>((static_cast<int32>(DiagnosticTeam) + 1) % 3);
+        }
+        else if (BoxName == DiagnosticsClearBox)
+        {
+            for (bool& bEnabled : DiagnosticFlags)
+            {
+                bEnabled = false;
+            }
+        }
+        else
+        {
+            for (int32 Index = 0; Index < UE_ARRAY_COUNT(DiagnosticFlags); ++Index)
+            {
+                if (BoxName == FName(TEXT("SiegeDiagnosticFlag"), Index + 1))
+                {
+                    DiagnosticFlags[Index] = !DiagnosticFlags[Index];
+                    break;
+                }
+            }
+        }
+        return;
+    }
     if (bPropulsionOpen)
     {
         for (int32 Index = 0; Index < 3; ++Index)
@@ -128,6 +181,7 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
             ++PropulsionPage;
             return;
         }
+        return;
     }
     if (BoxName == SpectatorNextBox && PlayerOwner)
     {
@@ -260,17 +314,18 @@ void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Dro
     }
 }
 
-float ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
+FBox2D ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
 {
-    constexpr float Top = 232.0f;
+    const bool bTools = AreToolsOpen();
+    const float Top = bTools ? 232.0f : 264.0f;
     constexpr float Width = 284.0f;
     constexpr float Pitch = 46.0f;
-    if (Canvas->SizeX <= 880 || bPropulsionOpen)
+    const float Left = Canvas->SizeX - Width - 24 - (bTools ? Width + 8 : 0);
+    if (Canvas->SizeX <= 880 || Left < 548.0f)
     {
-        return Top;
+        return FBox2D(ForceInit);
     }
     const double Now = GetWorld()->GetRealTimeSeconds();
-    const float Left = Canvas->SizeX - Width - 24;
     int32 Row = 0;
     for (const auto& Notice : Stage.GetCombatNotices())
     {
@@ -295,7 +350,7 @@ float ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
             FLinearColor(0.48f, 0.86f, 1.0f, Opacity), Left + 10, Y + 23, GEngine->GetSmallFont());
         ++Row;
     }
-    return Top + Row * Pitch;
+    return Row > 0 ? FBox2D(FVector2D(Left, Top), FVector2D(Left + Width, Top + Row * Pitch)) : FBox2D(ForceInit);
 }
 
 void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight, float PanelBottom)
@@ -371,9 +426,11 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
     const float ViewWidth = Canvas->SizeX;
     const FBox2D Commands(FVector2D(24, 24), FVector2D(PanelRight, PanelBottom));
     const FVector2D ObserverOrigin = ViewWidth > 880 ? FVector2D(ViewWidth - 308, 24) : FVector2D(24, 340);
-    const float ObserverBottom = DrawCombatFeed(Stage);
-    const FBox2D Observer(ObserverOrigin, FVector2D(ObserverOrigin.X + 284,
-        bPropulsionOpen ? Canvas->SizeY : FMath::Max(ObserverOrigin.Y + 238, static_cast<double>(ObserverBottom))));
+    const FBox2D Feed = DrawCombatFeed(Stage);
+    const FBox2D Observer(ObserverOrigin, FVector2D(ObserverOrigin.X + 284, ObserverOrigin.Y + 238));
+    const FBox2D Drawer = AreToolsOpen() ? FBox2D(
+        FVector2D(FMath::Max(0.0f, Canvas->SizeX - 308.0f), Canvas->SizeX > 880 ? 232.0f : 24.0f),
+        FVector2D(FMath::Max(0.0f, Canvas->SizeX - 308.0f) + 284.0f, Canvas->SizeY)) : FBox2D(ForceInit);
     TArray<FBox2D, TInlineAllocator<24>> Placed;
     for (auto& Plate : Nameplates)
     {
@@ -394,6 +451,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
         const FBox2D Bounds(FVector2D(X, Y), FVector2D(X + Width, Y + Height));
         if (X < 4 || Y < 4 || Bounds.Max.X > ViewWidth - 4 || Bounds.Max.Y > Canvas->SizeY - 4 ||
             Bounds.Intersect(Commands) || Bounds.Intersect(Observer) ||
+            (Feed.bIsValid && Bounds.Intersect(Feed)) || (Drawer.bIsValid && Bounds.Intersect(Drawer)) ||
             Placed.ContainsByPredicate([&Bounds](const auto& Other) { return Bounds.Intersect(Other); }))
         {
             continue;
@@ -429,17 +487,49 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
     }
 }
 
-void ABTBSiegeHUD::DrawPropulsion(const ABTBSiegeStage& Stage)
+void ABTBSiegeHUD::DrawToolButtons(const ABTBSiegeStage& Stage)
 {
     const bool bWide = Canvas->SizeX > 880;
     const float X = FMath::Max(0.0f, Canvas->SizeX - 308.0f);
-    const float Y = FMath::Clamp(bWide ? 232.0f : 548.0f, 24.0f, FMath::Max(24.0f, Canvas->SizeY - 176.0f));
-    DrawCommandButton(PropulsionBox, bPropulsionOpen ? TEXT("Close propulsion  [F1]") : TEXT("Propulsion  [F1]"),
-        FVector2D(X, Y), 284, true);
-    if (!bPropulsionOpen)
+    const float RequiredHeight = bDiagnosticsOpen ? 307.0f : 176.0f;
+    const float Y = FMath::Clamp(bWide ? 232.0f : 548.0f, 24.0f,
+        FMath::Max(24.0f, Canvas->SizeY - RequiredHeight));
+    DrawCommandButton(PropulsionBox, bPropulsionOpen ? TEXT("Close  [F1]") : TEXT("Propulsion  [F1]"),
+        FVector2D(X, Y), 140, true);
+    DrawCommandButton(DiagnosticsBox, bDiagnosticsOpen ? TEXT("Close  [F2]") : TEXT("Diagnostics  [F2]"),
+        FVector2D(X + 144, Y), 140, true);
+    if (bPropulsionOpen)
     {
-        return;
+        DrawPropulsion(Stage, FVector2D(X, Y + 30));
     }
+    else if (bDiagnosticsOpen)
+    {
+        DrawDiagnostics(FVector2D(X, Y + 30), 284.0f);
+    }
+}
+
+void ABTBSiegeHUD::DrawDiagnostics(const FVector2D& Origin, float Width)
+{
+    static const TCHAR* Labels[] = {TEXT("Power coverage"), TEXT("Power connections"), TEXT("Connection status"),
+        TEXT("Module durability"), TEXT("Power status"), TEXT("Flight trajectories + routes")};
+    const TCHAR* Teams[] = {TEXT("ALL TEAMS"), TEXT("FRIENDLY"), TEXT("HOSTILE")};
+    static_assert(UE_ARRAY_COUNT(Labels) == static_cast<int32>(EDiagnostic::Count));
+    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.94f), Origin.X, Origin.Y, Width, 262);
+    DrawText(TEXT("DIAGNOSTICS"), FLinearColor(0.48f, 0.86f, 1.0f), Origin.X + 10, Origin.Y + 9,
+        GEngine->GetSmallFont());
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Labels); ++Index)
+    {
+        const FString Label = FString::Printf(TEXT("[%s]  %s"), DiagnosticFlags[Index] ? TEXT("x") : TEXT(" "), Labels[Index]);
+        DrawCommandButton(FName(TEXT("SiegeDiagnosticFlag"), Index + 1), Label,
+            Origin + FVector2D(10, 30 + 30 * Index), Width - 20, true);
+    }
+    DrawCommandButton(DiagnosticsTeamBox, Teams[static_cast<int32>(DiagnosticTeam)],
+        Origin + FVector2D(10, 216), 142, true);
+    DrawCommandButton(DiagnosticsClearBox, TEXT("ALL OFF"), Origin + FVector2D(156, 216), 118, true);
+}
+
+void ABTBSiegeHUD::DrawPropulsion(const ABTBSiegeStage& Stage, const FVector2D& Origin)
+{
     const ABTBVehicle* Ship = Stage.IsFreeSpectator() ? nullptr : Stage.GetSpectatorShip();
     if (PropulsionOwner.Get() != Ship)
     {
@@ -457,7 +547,8 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBSiegeStage& Stage)
             Ship->GatherThrusterReadings(ThrusterReadings);
         }
     }
-    const float Top = Y + 30;
+    const float X = Origin.X;
+    const float Top = Origin.Y;
     const float Remaining = Canvas->SizeY - Top - 24;
     if (Remaining < 88)
     {
@@ -627,7 +718,7 @@ void ABTBSiegeHUD::DrawHUD()
     const ABTBSiegeStage* Stage = Mode ? Mode->GetStage() : WorldMode->GetSiegeStage();
     if (WorldMode && !Stage)
     {
-        bPropulsionOpen = false;
+        CloseTools();
         if (WorldMode->IsExplorationLost())
         {
             constexpr float Width = 420.0f;
@@ -684,7 +775,7 @@ void ABTBSiegeHUD::DrawHUD()
     const bool bReady = Stage && Stage->IsStageReady();
     if (!bReady || Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
     {
-        bPropulsionOpen = false;
+        CloseTools();
     }
     if (bReady && Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
     {
@@ -779,9 +870,10 @@ void ABTBSiegeHUD::DrawHUD()
     }
     if (bReady)
     {
+        DrawDiagnosticOverlays(*Stage);
         DrawNameplates(*Stage, 24.0f + CommandPanelWidth, PanelBottom);
         DrawSpectatorPanel(*Stage);
-        DrawPropulsion(*Stage);
+        DrawToolButtons(*Stage);
         DrawWaveClear(*Stage);
     }
 }

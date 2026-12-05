@@ -169,6 +169,43 @@ void FPowerNetwork::Rebuild(TConstArrayView<FPowerNode> Nodes)
     }
 }
 
+void FPowerNetwork::GatherLinks(TConstArrayView<FPowerNode> Nodes, TArray<FIntPoint>& OutLinks) const
+{
+    OutLinks.Reset();
+    if (Nodes.Num() != States.Num())
+    {
+        return;
+    }
+    for (int32 RelayEntry = 0; RelayEntry < RelayIndices.Num(); ++RelayEntry)
+    {
+        const int32 RelayIndex = RelayIndices[RelayEntry];
+        const FPowerNode& Relay = Nodes[RelayIndex];
+        for (const int32 Neighbor : RelayNeighbors[RelayEntry])
+        {
+            if (Neighbor > RelayEntry)
+            {
+                OutLinks.Emplace(RelayIndex, RelayIndices[Neighbor]);
+            }
+        }
+        for (const int32 Generator : RelayGenerators[RelayEntry])
+        {
+            OutLinks.Emplace(RelayIndex, GeneratorIndices[Generator]);
+        }
+        if (States[RelayIndex].AvailableNetworkPower > 0.0f)
+        {
+            for (int32 Index = 0; Index < Nodes.Num(); ++Index)
+            {
+                const FPowerNode& Load = Nodes[Index];
+                if (Load.bEnabled && Load.Role == EPowerRole::Load && (Load.bWorkRequested || Load.bTrackAvailability) &&
+                    IsWithinBoxRange(Load.LocalPositionCm, Relay.LocalPositionCm, Relay.PowerRangeCm))
+                {
+                    OutLinks.Emplace(RelayIndex, Index);
+                }
+            }
+        }
+    }
+}
+
 void FPowerNetwork::Clear()
 {
     for (FPowerNodeState& State : States)

@@ -3,11 +3,13 @@ param(
     [Parameter(Mandatory)][string] $Engine,
     [switch] $LiveCombat,
     [switch] $Render,
-    [switch] $CapturePropulsion
+    [switch] $CapturePropulsion,
+    [switch] $CaptureDiagnostics
 )
 
 $ErrorActionPreference = 'Stop'
-if ($CapturePropulsion -and !$Render) { throw 'CapturePropulsion requires Render' }
+if (($CapturePropulsion -or $CaptureDiagnostics) -and !$Render) { throw 'HUD capture requires Render' }
+if ($CapturePropulsion -and $CaptureDiagnostics) { throw 'Choose one HUD drawer for the focus capture' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $engineRoot = (Resolve-Path -LiteralPath $Engine).Path
 $version = Get-Content (Join-Path $engineRoot 'Build/Build.version') -Raw | ConvertFrom-Json
@@ -30,6 +32,7 @@ $arguments = @(
 )
 if ($LiveCombat) { $arguments += '-BTBSiegeLiveCombat' }
 if ($CapturePropulsion) { $arguments += '-BTBSiegeCapturePropulsion' }
+if ($CaptureDiagnostics) { $arguments += '-BTBSiegeCaptureDiagnostics' }
 if ($Render) {
     $screenshot = [IO.Path]::ChangeExtension($report, '.png')
     $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',

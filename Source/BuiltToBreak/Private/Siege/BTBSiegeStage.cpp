@@ -355,6 +355,30 @@ void ABTBSiegeStage::GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& Ou
     }
 }
 
+bool ABTBSiegeStage::TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& OutLocation) const
+{
+    const auto Phase = Match.GetPhase();
+    if (Phase != BTB::Siege::EPhase::Battle && Phase != BTB::Siege::EPhase::Returning)
+    {
+        return false;
+    }
+    const bool bReturningToDock = Phase == BTB::Siege::EPhase::Returning;
+    for (const auto& Bay : Bays)
+    {
+        if (Bay.Defender.Get() != &Ship)
+        {
+            continue;
+        }
+        if ((!bReturningToDock && Bay.RouteLeg == 2) || (bReturningToDock && IsDefenderDocked(Bay)))
+        {
+            return false;
+        }
+        OutLocation = GetServiceWaypoint(Bay, bReturningToDock);
+        return true;
+    }
+    return false;
+}
+
 void ABTBSiegeStage::TickWeather(double Now)
 {
     WeatherView.Apply(*this, Weather, Weather.Tick(Now, GetBaseFocus()));
@@ -1711,6 +1735,13 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
     }
 }
 
+FVector ABTBSiegeStage::GetServiceWaypoint(const FHangarBay& Bay, bool bReturningToDock)
+{
+    const FVector Station = Bay.Approach + FVector(0.0, 0.0, 1400.0);
+    return bReturningToDock ? (Bay.RouteLeg == 2 ? Bay.Approach : Bay.Dock.GetLocation())
+        : (Bay.RouteLeg == 0 ? Bay.Approach : Station);
+}
+
 bool ABTBSiegeStage::IsDefenderDocked(const FHangarBay& Bay) const
 {
     return Bay.Defender.IsValid() && Bay.RouteLeg == 0 &&
@@ -1797,9 +1828,7 @@ bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBas
             Vehicle->GetHull()->SetSimulatePhysics(false);
             Vehicle->SetActorRotation(Bay.Dock.GetRotation(), ETeleportType::TeleportPhysics);
         }
-        const FVector Target = bReturningToBase
-            ? (Bay.RouteLeg == 2 ? Bay.Approach : Bay.Dock.GetLocation())
-            : (Bay.RouteLeg == 0 ? Bay.Approach : Station);
+        const FVector Target = GetServiceWaypoint(Bay, bReturningToBase);
         const FVector Next = FMath::VInterpConstantTo(Vehicle->GetActorLocation(), Target, DeltaSeconds,
             FMath::Max(100.0f, ServiceSpeedCmPerSec));
         Vehicle->SetActorLocation(Next, false, nullptr, ETeleportType::TeleportPhysics);

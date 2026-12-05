@@ -298,6 +298,18 @@ void ABTBSiegeGameMode::RunSmoke()
                         SiegeHUD->TogglePropulsion();
                     }
                 }
+                else if (FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCaptureDiagnostics")))
+                {
+                    if (auto* SiegeHUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>())
+                    {
+                        SiegeHUD->NotifyHitBoxClick(TEXT("SiegeDiagnostics"));
+                        SiegeHUD->NotifyHitBoxClick(TEXT("SiegeDiagnosticsTeam"));
+                        SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 1));
+                        SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 2));
+                        SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 5));
+                        SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 6));
+                    }
+                }
                 FocusScreenshotAt = Now + 0.20;
             }
             else if (Now >= FocusScreenshotAt && !FScreenshotRequest::IsScreenshotRequested())
@@ -309,9 +321,10 @@ void ABTBSiegeGameMode::RunSmoke()
         else if (FocusScreenshotAt >= 0.0 && !FScreenshotRequest::IsScreenshotRequested())
         {
             if (auto* SiegeHUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>();
-                SiegeHUD && SiegeHUD->IsPropulsionOpen())
+                SiegeHUD && SiegeHUD->AreToolsOpen())
             {
-                SiegeHUD->TogglePropulsion();
+                SiegeHUD->NotifyHitBoxClick(TEXT("SiegeDiagnosticsClear"));
+                SiegeHUD->CloseTools();
             }
             FocusScreenshotAt = -1.0;
         }

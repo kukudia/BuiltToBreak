@@ -21,6 +21,8 @@ public:
     // States follow the node order of the last Rebuild.
     TConstArrayView<FPowerNodeState> GetStates() const { return States; }
     const FPowerNodeState& GetState(int32 NodeIndex) const;
+    // Debug view of live relay/generator edges and the coverage edges of active loads.
+    void GatherLinks(TConstArrayView<FPowerNode> Nodes, TArray<FIntPoint>& OutLinks) const;
 
     // Resolves catalog power metadata for a design. Positions are unit-local; work requests start false.
     // Publishes only after every part resolves.
