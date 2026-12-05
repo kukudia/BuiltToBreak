@@ -27,6 +27,11 @@ FName BayBox(int32 Slot)
     return FName(TEXT("SiegeBay"), Slot + 1);
 }
 
+FName BayDesignBox(int32 Slot)
+{
+    return FName(TEXT("SiegeBayDesign"), Slot + 1);
+}
+
 const TCHAR* PhaseLabel(BTB::Siege::EPhase Phase)
 {
     switch (Phase)
@@ -119,7 +124,7 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     else
     {
         int32 Slot = 0;
-        while (Slot < Stage->GetHangarCount() && BoxName != BayBox(Slot))
+        while (Slot < Stage->GetHangarCount() && BoxName != BayBox(Slot) && BoxName != BayDesignBox(Slot))
         {
             ++Slot;
         }
@@ -127,7 +132,14 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         {
             return;
         }
-        Stage->DeployDefender(Slot, Status);
+        if (BoxName == BayDesignBox(Slot))
+        {
+            Stage->CycleHangarDesign(Slot, Status);
+        }
+        else
+        {
+            Stage->DeployDefender(Slot, Status);
+        }
     }
     if (Mode)
     {
@@ -389,10 +401,16 @@ void ABTBSiegeHUD::DrawHUD()
         const bool bCanRefit = Match.CanRefit();
         for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
         {
+            const FVector2D Position(42.0f + (Slot % 3) * 162.0f, 111.0f + (Slot / 3) * 45.0f);
             DrawCommandButton(BayBox(Slot),
                 FString::Printf(TEXT("%d  %s"), Slot + 1, *Stage->GetHangarLabel(Slot)),
-                FVector2D(42.0f + (Slot % 3) * 162.0f, 111.0f + (Slot / 3) * 45.0f), 154.0f, bCanRefit,
+                Position, bCanRefit ? 126.0f : 154.0f, bCanRefit,
                 Stage->GetHangarStatus(Slot));
+            if (bCanRefit)
+            {
+                DrawCommandButton(BayDesignBox(Slot), TEXT(">"), Position + FVector2D(126.0f, 0.0f), 28.0f,
+                    Stage->CanChangeHangarDesign(Slot));
+            }
         }
         if (bCanRefit)
         {

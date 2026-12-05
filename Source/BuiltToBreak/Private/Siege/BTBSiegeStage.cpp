@@ -2,11 +2,13 @@
 #include "Siege/BTBSiegeStage.h"
 
 #include "BTBAudioSubsystem.h"
+#include "Build/BuildLibrary.h"
 #include "Camera/CameraActor.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
 #include "EngineUtils.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Design/DesignStore.h"
@@ -224,7 +226,7 @@ FString ABTBSiegeStage::GetSpectatorShipName() const
     {
         if (Bay.Defender.Get() == Ship)
         {
-            return FString::Printf(TEXT("ALLY  %s"), *DefenderDisplayName);
+            return FString::Printf(TEXT("ALLY  %s"), *DefenderOptions[Bay.DesignIndex].Name);
         }
     }
     for (const FSiegeAttacker& Attacker : Attackers)
@@ -339,6 +341,7 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
         DefenderDisplayName = FPaths::GetCleanFilename(DefenderDesignFile.FilePath);
         DefenderDisplayName.RemoveFromEnd(TEXT(".design.json"));
     }
+    LoadDefenderOptions(Catalog);
     Status = TEXT("Siege stage ready.");
     MarkMilestone(FString::Printf(TEXT("Loaded authored base and %d hangars"), Bays.Num()));
     return true;
@@ -684,6 +687,74 @@ bool ABTBSiegeStage::ReadBaseLayout(FString& OutError)
     return true;
 }
 
+void ABTBSiegeStage::LoadDefenderOptions(const BTB::Design::FDesignCatalog& Catalog)
+{
+    FString Primary = FPaths::ConvertRelativePathToFull(ResolveSiegeProjectPath(DefenderDesignFile.FilePath));
+    FPaths::NormalizeFilename(Primary);
+    DefenderOptions.Add({Primary, DefenderDisplayName, DefenderBounds, DefenderBody.Parts.Num()});
+
+    const BTB::Build::FBuildLibrary Workshop;
+    const FString Directories[] = {FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures"),
+        Workshop.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign)};
+    for (const FString& Directory : Directories)
+    {
+        TArray<FString> Files;
+        IFileManager::Get().FindFiles(Files, *(Directory / TEXT("*.design.json")), true, false);
+        Files.Sort();
+        for (const FString& File : Files)
+        {
+            FString Path = FPaths::ConvertRelativePathToFull(Directory / File);
+            FPaths::NormalizeFilename(Path);
+            if (Path.Equals(Primary, ESearchCase::IgnoreCase))
+            {
+                continue;
+            }
+            BTB::Design::FDesignDocument Design;
+            BTB::Assembly::FShipBody Body;
+            FString Error;
+            if (!BTB::Design::FDesignStore::Load(Path, Catalog, Design, Error) ||
+                !BTB::Assembly::FShipBody::Build(Design, Catalog, Body, Error) || Body.CockpitPartIndex == INDEX_NONE)
+            {
+                continue;
+            }
+            FString Name = File;
+            Name.RemoveFromEnd(TEXT(".design.json"));
+            DefenderOptions.Add({MoveTemp(Path), MoveTemp(Name), Body.BoundsCm, Body.Parts.Num()});
+        }
+    }
+}
+
+bool ABTBSiegeStage::CanChangeHangarDesign(int32 Slot) const
+{
+    return bInitializedOk && Match.CanRefit() && Bays.IsValidIndex(Slot) &&
+        Bays[Slot].Hangar.IsValid() && !Bays[Slot].Defender.IsValid() &&
+        (!bEnableSalvage || bSalvageInitialized);
+}
+
+bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
+{
+    if (!CanChangeHangarDesign(Slot))
+    {
+        OutStatus = bEnableSalvage && !bSalvageInitialized ? TEXT("Deploy the selected cargo carrier first.") :
+            TEXT("Choose an empty hangar between waves.");
+        return false;
+    }
+    FHangarBay& Bay = Bays[Slot];
+    for (int32 Offset = 1; Offset < DefenderOptions.Num(); ++Offset)
+    {
+        const int32 Candidate = (Bay.DesignIndex + Offset) % DefenderOptions.Num();
+        const auto& Option = DefenderOptions[Candidate];
+        if (BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Option.Bounds.GetSize()))
+        {
+            Bay.DesignIndex = Candidate;
+            OutStatus = FString::Printf(TEXT("%s selected for %s."), *Option.Name, *Bay.Placement.Id);
+            return true;
+        }
+    }
+    OutStatus = TEXT("No other flight design fits this hangar.");
+    return false;
+}
+
 int32 ABTBSiegeStage::GetDefenderPrice() const
 {
     return DefenderBody.Parts.Num() * FMath::Max(1, DeploymentCoinsPerBlock);
@@ -703,23 +774,38 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
         return false;
     }
 
-    TArray<BTB::Siege::FDeploymentSlotState> Slots;
-    for (const FHangarBay& Bay : Bays)
+    if (RequestedSlot < INDEX_NONE || RequestedSlot >= Bays.Num())
     {
-        BTB::Siege::FDeploymentSlotState& Slot = Slots.AddDefaulted_GetRef();
-        Slot.bOccupied = Bay.Defender.IsValid();
-        Slot.bHasHangar = true;
-        Slot.bOperational = Bay.Hangar.IsValid();
-        Slot.HangarSizeM = Bay.Placement.Size;
-    }
-
-    const int32 Slot = BTB::Siege::FindDeploymentSlot(Slots, DefenderBounds.GetSize(), RequestedSlot, OutError);
-    if (Slot == INDEX_NONE)
-    {
+        OutError = TEXT("Unknown deployment position.");
         return false;
     }
 
-    const int64 Price = GetDefenderPrice();
+    int32 Slot = INDEX_NONE;
+    FString Rejection;
+    for (int32 Index = 0; Index < Bays.Num(); ++Index)
+    {
+        if (RequestedSlot != INDEX_NONE && Index != RequestedSlot)
+        {
+            continue;
+        }
+        const auto& Candidate = Bays[Index];
+        const BTB::Siege::FDeploymentSlotState State{Candidate.Defender.IsValid(), true,
+            Candidate.Hangar.IsValid(), Candidate.Placement.Size};
+        const auto& Selected = DefenderOptions[Candidate.DesignIndex];
+        if (BTB::Siege::FindDeploymentSlot(MakeArrayView(&State, 1), Selected.Bounds.GetSize(), 0, Rejection) == 0)
+        {
+            Slot = Index;
+            break;
+        }
+    }
+    if (Slot == INDEX_NONE)
+    {
+        OutError = Rejection.IsEmpty() ? TEXT("No hangar is available.") : Rejection;
+        return false;
+    }
+
+    const auto& Selected = DefenderOptions[Bays[Slot].DesignIndex];
+    const int64 Price = Selected.PartCount * FMath::Max(1, DeploymentCoinsPerBlock);
     if (!Match.CanAfford(Price))
     {
         OutError = TEXT("Insufficient coins.");
@@ -727,8 +813,8 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
     }
 
     const FTransform Dock = BTB::Siege::GetHangarDockTransform(Bays[Slot].Hangar->GetActorTransform(),
-        Bays[Slot].Placement.Size, DefenderBounds);
-    ABTBVehicle* Vehicle = SpawnShip(DefenderDesignFile.FilePath, Dock.GetLocation(), Dock.Rotator(), OutError);
+        Bays[Slot].Placement.Size, Selected.Bounds);
+    ABTBVehicle* Vehicle = SpawnShip(Selected.Path, Dock.GetLocation(), Dock.Rotator(), OutError);
     if (!Vehicle)
     {
         return false;
@@ -750,7 +836,7 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
     {
         InitializeSalvage(Vehicle);
     }
-    Status = FString::Printf(TEXT("Deployed defender in %s for %lld coins"), *Bays[Slot].Placement.Id, Price);
+    Status = FString::Printf(TEXT("Deployed %s in %s for %lld coins"), *Selected.Name, *Bays[Slot].Placement.Id, Price);
     MarkMilestone(Status);
     OutError.Reset();
     return true;
@@ -1094,11 +1180,11 @@ int32 ABTBSiegeStage::GetDockedCount() const
 
 int32 ABTBSiegeStage::GetUsableHangarCount() const
 {
-    const FVector Size = DefenderBounds.GetSize();
     int32 Count = 0;
     for (const FHangarBay& Bay : Bays)
     {
-        if (!Bay.Defender.IsValid() && Bay.Hangar.IsValid() && BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Size))
+        if (!Bay.Defender.IsValid() && Bay.Hangar.IsValid() &&
+            BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, DefenderOptions[Bay.DesignIndex].Bounds.GetSize()))
         {
             ++Count;
         }
@@ -1118,12 +1204,15 @@ FString ABTBSiegeStage::GetHangarStatus(int32 Slot) const
         return TEXT("Unavailable");
     }
     const FHangarBay& Bay = Bays[Slot];
+    const auto& Design = DefenderOptions[Bay.DesignIndex];
     if (Bay.Defender.IsValid())
     {
-        return Bay.RouteLeg == 0 ? TEXT("Docked") : TEXT("In service");
+        return FString::Printf(TEXT("%s  %s"), *Design.Name.Left(14),
+            Bay.RouteLeg == 0 ? TEXT("Docked") : TEXT("In service"));
     }
-    return BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, DefenderBounds.GetSize())
-        ? TEXT("Clear") : TEXT("Does not fit");
+    return BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Design.Bounds.GetSize())
+        ? FString::Printf(TEXT("%s  %d"), *Design.Name.Left(13), Design.PartCount * FMath::Max(1, DeploymentCoinsPerBlock))
+        : FString::Printf(TEXT("%s  Too big"), *Design.Name.Left(11));
 }
 
 int32 ABTBSiegeStage::GetAliveAttackerCount() const

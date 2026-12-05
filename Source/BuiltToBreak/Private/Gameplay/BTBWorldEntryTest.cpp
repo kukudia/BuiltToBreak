@@ -765,6 +765,18 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("A second repair on an intact base does not spend coins"),
                     Stage->GetBaseRepairQuote() == 0 && Stage->GetMatch().GetCoins() == Before - Price);
                 CheckDetachedStructure(*Test, *Stage);
+                const int64 BeforeSelection = Stage->GetMatch().GetCoins();
+                const int32 BeforeDeploy = Stage->GetDeployedCount();
+                const FString OriginalBay = Stage->GetHangarStatus(2);
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBayDesign"), 3));
+                Test->TestTrue(TEXT("Selecting another compatible design changes only the empty bay"),
+                    Stage->GetHangarStatus(2) != OriginalBay && Stage->GetMatch().GetCoins() == BeforeSelection &&
+                    Stage->GetDeployedCount() == BeforeDeploy);
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                Test->TestTrue(TEXT("Deploying the selected ship fills its bay and spends its quote"),
+                    Stage->GetDeployedCount() == BeforeDeploy + 1 &&
+                    Stage->GetMatch().GetCoins() < BeforeSelection &&
+                    !Stage->CanChangeHangarDesign(2));
             }
         }
     }

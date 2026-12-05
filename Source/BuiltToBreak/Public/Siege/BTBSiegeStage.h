@@ -39,6 +39,8 @@ public:
 
     // Attempts one defender deployment. INDEX_NONE picks the first usable bay; a failed attempt spends nothing.
     bool DeployDefender(int32 RequestedSlot, FString& OutError);
+    bool CycleHangarDesign(int32 Slot, FString& OutStatus);
+    bool CanChangeHangarDesign(int32 Slot) const;
     bool BeginWave(FString& OutError);
     int64 GetBaseRepairQuote() const;
     bool NeedsGroundRepair() const;
@@ -211,6 +213,7 @@ private:
         BTB::Siege::FHangarPlacement Placement;
         TWeakObjectPtr<ABTBSiegeHangar> Hangar;
         TWeakObjectPtr<ABTBVehicle> Defender;
+        int32 DesignIndex = 0;
         FTransform Dock = FTransform::Identity;
         FVector Approach = FVector::ZeroVector;
         int32 RouteLeg = 0;
@@ -225,6 +228,15 @@ private:
         double NextShotAt = 0.0;
     };
 
+    struct FDefenderOption
+    {
+        FString Path;
+        FString Name;
+        FBox Bounds;
+        int32 PartCount = 0;
+    };
+
+    void LoadDefenderOptions(const BTB::Design::FDesignCatalog& Catalog);
     bool ReadBaseLayout(FString& OutError);
     bool DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     FVector GetBaseFocus() const;
@@ -275,6 +287,7 @@ private:
     BTB::Siege::FPhaseClock Clock;
     TArray<BTB::Siege::FSiegeShipOption> AttackerOptions;
     TArray<FHangarBay> Bays;
+    TArray<FDefenderOption> DefenderOptions;
     TArray<FSiegeAttacker> Attackers;
     BTB::Assembly::FShipBody DefenderBody;
     FBox DefenderBounds = FBox(ForceInit);

@@ -648,3 +648,13 @@ Source/BuiltToBreak/
 冒烟实测：4 机库/2 可用，槽 0/2 各部署一艘 Finch（475/舰），升库槽 1 以净空拒绝且余额不变；第 1 波 2 艘敌舰在 1.0/2.0 s 生成并被真实武器伤害击毁；返航待结 590，结算后 2,640 且只结算一次；第 2 波核心归零判 `Defeat`，全程 4.17 s。报告见 [siege-smoke.json](Docs/Migration/Results/2026-12-03-p3-rules/siege-smoke.json)。
 
 尚未闭环：正式机库外壳/滑门/改造与返航飞行航线、Meridian 正式关卡与 Additive 模式切换、Unity 运行时逐项对照，以及 40 舰/音频预算/M9/Soak/Trend。P3 出口未签，详见 [P3 状态](Docs/Migration/P3-Status.md)。
+
+Meridian 空机库旁的箭头可切换适配构型，点击同一机库才进行购买和部署。带回收的正式攻城先部署菜单所选货舱载具。换型入口随后开放给空机库，结算仍由首舰负责。
+
+```mermaid
+flowchart LR
+    A["ABTBSiegeHUD::NotifyHitBoxClick"] --> B["CycleHangarDesign"]
+    A --> C["DeployDefender"]
+    B --> D["HangarFitsBlueprint"]
+    C --> E["SpawnShip / TrySpend"]
+```
