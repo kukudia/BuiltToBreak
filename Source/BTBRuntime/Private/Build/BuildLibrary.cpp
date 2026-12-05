@@ -267,7 +267,12 @@ bool FBuildLibrary::Delete(EBuildTargetKind Kind, const FString& Name, FString& 
 bool FBuildLibrary::ImportUnityDesign(EBuildTargetKind Kind, const FString& SourcePath,
     const Design::FDesignCatalog& Catalog, FString& OutError) const
 {
-    const FString Name = FPaths::GetBaseFilename(SourcePath);
+    return ImportUnityDesignAs(Kind, SourcePath, FPaths::GetBaseFilename(SourcePath), Catalog, OutError);
+}
+
+bool FBuildLibrary::ImportUnityDesignAs(EBuildTargetKind Kind, const FString& SourcePath, const FString& Name,
+    const Design::FDesignCatalog& Catalog, FString& OutError) const
+{
     if (!IsValidName(Name, OutError) || !EnsureDirectory(Kind, OutError))
     {
         return false;

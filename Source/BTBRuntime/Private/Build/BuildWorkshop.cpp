@@ -442,7 +442,7 @@ bool FBuildWorkshop::SaveOutpostDefender(int32 Index, const FString& EnemyName, 
             return false;
         }
         Design::FDesignDocument Enemy;
-        if (!Library.Load(EBuildTargetKind::EnemyDesign, EnemyName, Catalog, Enemy, OutError))
+        if (!LoadOutpostEnemy(EnemyName, Enemy, OutError))
         {
             return false;
         }

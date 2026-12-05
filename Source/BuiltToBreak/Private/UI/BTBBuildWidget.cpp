@@ -362,6 +362,15 @@ void UBTBBuildWidget::BuildOutpostPanel()
     OutpostPanel->SetContent(Column);
     OutpostStatus = MakeBuildText(WidgetTree, TEXT("OutpostStatus"), 16, Style.TextColor);
     AddBuildColumnRow(Column, OutpostStatus);
+    auto* Examples = WidgetTree->ConstructWidget<UHorizontalBox>();
+    OutpostBuildingExample = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(),
+        TEXT("OutpostBuildingExample"));
+    AddBuildRow(Examples, OutpostBuildingExample, 8, true);
+    auto* CopyExample = MakeEntry(TEXT("CopyOutpostExample"), TEXT("CopyOutpostExample"), TEXT("COPY EXAMPLE"),
+        Style.PanelColor, 12);
+    CopyExample->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildRow(Examples, CopyExample);
+    AddBuildColumnRow(Column, Examples);
     OutpostDefender = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("OutpostDefender"));
     OutpostDefender->OnSelectionChanged.AddDynamic(this, &UBTBBuildWidget::HandleOutpostSelection);
     AddBuildColumnRow(Column, OutpostDefender);
@@ -395,7 +404,7 @@ void UBTBBuildWidget::BuildOutpostPanel()
         }
     }
     AddBuildColumnRow(Column, Actions, 0);
-    PlacePanel(RootCanvas, OutpostPanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 440, 328), FVector2D(0.5f, 0.5f));
+    PlacePanel(RootCanvas, OutpostPanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 460, 374), FVector2D(0.5f, 0.5f));
     OutpostPanel->SetVisibility(ESlateVisibility::Collapsed);
 }
 
@@ -410,6 +419,15 @@ void UBTBBuildWidget::SetOutpostOpen(bool bOpen)
     {
         SetLibraryOpen(false);
         OutpostTarget = Workshop->GetCurrentName();
+        OutpostBuildingExample->ClearOptions();
+        for (const FString& Name : Workshop->ListOutpostBuildingExamples())
+        {
+            OutpostBuildingExample->AddOption(Name);
+        }
+        if (OutpostBuildingExample->GetOptionCount() > 0)
+        {
+            OutpostBuildingExample->SetSelectedIndex(0);
+        }
         RefreshOutpostPanel();
     }
     else
@@ -428,14 +446,14 @@ void UBTBBuildWidget::RefreshOutpostPanel()
     {
         TGuardValue<bool> Refreshing(bRefreshingOutpost, true);
         OutpostDefender->ClearOptions();
-        OutpostDefender->AddOption(TEXT("Add defender from Enemy Designs"));
+        OutpostDefender->AddOption(TEXT("Add defender"));
         for (int32 Index = 0; Index < Count; ++Index)
         {
             OutpostDefender->AddOption(FString::Printf(TEXT("%d. %s"), Index + 1, *Outpost->Defenders[Index].Name));
         }
         OutpostDefender->SetSelectedIndex(FMath::Clamp(Previous, 0, Count));
         OutpostEnemy->ClearOptions();
-        for (const FString& Name : Workshop->ListTargets(BTB::Build::EBuildTargetKind::EnemyDesign))
+        for (const FString& Name : Workshop->ListOutpostEnemies())
         {
             OutpostEnemy->AddOption(Name);
         }
@@ -716,6 +734,11 @@ void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
     if (Payload == TEXT("OpenOutpost") || Payload == TEXT("CloseOutpost"))
     {
         SetOutpostOpen(Payload == TEXT("OpenOutpost"));
+        return;
+    }
+    if (Payload == TEXT("CopyOutpostExample"))
+    {
+        EmitIntent(FName(*Payload), OutpostBuildingExample->GetSelectedOption());
         return;
     }
     if (Payload == TEXT("OutpostApply") || Payload == TEXT("OutpostRemove") || Payload == TEXT("OutpostToggle"))

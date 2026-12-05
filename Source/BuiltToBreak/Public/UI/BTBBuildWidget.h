@@ -152,6 +152,9 @@ private:
     TObjectPtr<UComboBoxString> OutpostEnemy;
 
     UPROPERTY()
+    TObjectPtr<UComboBoxString> OutpostBuildingExample;
+
+    UPROPERTY()
     TObjectPtr<UTextBlock> OutpostStatus;
 
     UPROPERTY()

@@ -659,6 +659,11 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         bHandled = BuildWidget->ReadOutpostFields(DeploymentCm, Yaw, RangeCm, Error) &&
             Workshop->SaveOutpostDefender(Index, Value, DeploymentCm, Yaw, RangeCm, Error);
     }
+    else if (Intent == TEXT("CopyOutpostExample"))
+    {
+        bHandled = Workshop->CopyOutpostBuildingExample(Value, Error);
+        bRefocus = bHandled;
+    }
     else if (Intent == TEXT("OutpostRemove"))
     {
         bHandled = Workshop->RemoveOutpostDefender(Index, Error);

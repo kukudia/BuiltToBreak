@@ -183,7 +183,9 @@ for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
   const explosion = {
     enabled: number(block.body, ['canExplode']) === 1,
     impulseNs: number(block.body, ['explosionForce']),
-    terrainEnergy: number(block.body, ['explosionDamage']),
+    // Older structural prefabs predate this serialized field; Block.cs supplies 100.
+    terrainEnergy: part.resourcePath.startsWith('Assets/Resources/WorldBlueprints/Parts/') &&
+      !/^  explosionDamage:/m.test(block.body) ? 100 : number(block.body, ['explosionDamage']),
     radiusCm: metersToCm(number(block.body, ['explosionRadius'])),
     disconnectProbability: number(block.body, ['explosionDisconnectProbability']),
   };

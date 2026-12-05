@@ -41,6 +41,8 @@ public:
     bool Delete(EBuildTargetKind Kind, const FString& Name, FString& OutError) const;
     bool ImportUnityDesign(EBuildTargetKind Kind, const FString& SourcePath, const Design::FDesignCatalog& Catalog,
         FString& OutError) const;
+    bool ImportUnityDesignAs(EBuildTargetKind Kind, const FString& SourcePath, const FString& Name,
+        const Design::FDesignCatalog& Catalog, FString& OutError) const;
 
     int64 GetSizeBytes(EBuildTargetKind Kind, const FString& Name) const;
     static FString FormatSize(int64 Bytes);
