@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "ProceduralMeshComponent.h"
+#include "Salvage/BTBSalvageSession.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "World/BTBWorldColumnActor.h"
@@ -14,6 +15,7 @@ ABTBWorldStage::ABTBWorldStage()
     PrimaryActorTick.TickGroup = TG_PrePhysics;
     USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
     SetRootComponent(Root);
+    Salvage = CreateDefaultSubobject<UBTBSalvageSession>(TEXT("Salvage"));
     DistanceMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DistanceTerrain"));
     DistanceMesh->SetupAttachment(Root);
     DistanceMesh->SetAbsolute(true, true, true);
@@ -95,6 +97,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
 
     bReady = true;
     StartedAt = GetWorld() ? static_cast<double>(GetWorld()->GetTimeSeconds()) : 0.0;
+    Salvage->Start(Seed);
     SpawnFarPatrol();
     OutError.Reset();
     return true;
@@ -183,6 +186,7 @@ void ABTBWorldStage::SpawnFarPatrol()
         }
 
         FActorSpawnParameters Params;
+        Params.Owner = this;
         Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         const FVector Location(X, Y, (Surface + 2) * Settings.CellSizeCm);
         ABTBVehicle* Ship = GetWorld()->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), Location,
@@ -206,6 +210,7 @@ void ABTBWorldStage::SpawnFarPatrol()
             Hull->SetSimulatePhysics(false);
         }
         FarPatrol.Add(Ship);
+        Salvage->WatchEnemy(*Ship);
 
         BTB::Sim::FAbstractShipState State;
         State.Id = Index;
@@ -242,13 +247,27 @@ void ABTBWorldStage::TickFarPatrol(float DeltaSeconds)
     {
         return;
     }
+    for (auto& Ship : FarPatrol)
+    {
+        if (IsValid(Ship) && Ship->IsCockpitDestroyed())
+        {
+            Ship->ReleaseDestroyedHull();
+            Ship->Destroy();
+            Ship = nullptr;
+        }
+    }
 
     float MinDistance = TNumericLimits<float>::Max();
-    for (const BTB::Sim::FAbstractShipState& State : FarFleet->GetShips())
+    bool bOffscreen = true;
+    for (int32 Index = 0; Index < FarPatrol.Num(); ++Index)
     {
-        MinDistance = FMath::Min(MinDistance, FVector::Dist2D(Focus, State.PositionCm));
+        if (ABTBVehicle* Ship = FarPatrol[Index]; IsValid(Ship))
+        {
+            const FVector Position = Ship->GetActorLocation();
+            MinDistance = FMath::Min(MinDistance, static_cast<float>(FVector::Dist2D(Focus, Position)));
+            bOffscreen &= IsLocationOffscreen(Position);
+        }
     }
-    const bool bOffscreen = IsLocationOffscreen(FarFleet->GetShips()[0].PositionCm);
 
     if (bFarPatrolAbstracted)
     {

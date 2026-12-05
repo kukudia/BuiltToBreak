@@ -1,4 +1,4 @@
-// One salvage packet in the siege world. The stage owns attraction, delivery and lifetime; this actor only
+// One salvage packet in the playable world. The salvage host owns attraction, delivery and lifetime; this actor only
 // presents the packet and tracks claim/carry state.
 #pragma once
 
@@ -8,7 +8,6 @@
 #include "BTBLootDrop.generated.h"
 
 class ABTBCollectionBot;
-class ABTBSiegeStage;
 class UStaticMeshComponent;
 
 UCLASS(NotBlueprintable)
@@ -20,8 +19,7 @@ public:
     ABTBLootDrop();
     virtual void Tick(float DeltaSeconds) override;
 
-    void Initialize(const BTB::Salvage::FCargoItem& InItem, ABTBSiegeStage* InStage, const FVector& InPosition,
-        int32 InIndex);
+    void Initialize(const BTB::Salvage::FCargoItem& InItem, const FVector& InPosition, int32 InIndex);
     const BTB::Salvage::FCargoItem& GetItem() const { return Item; }
     const FString& GetLabel() const { return Label; }
     FLinearColor GetBeaconColor() const;
@@ -47,7 +45,6 @@ private:
     TObjectPtr<UStaticMeshComponent> Mesh;
 
     BTB::Salvage::FCargoItem Item;
-    TWeakObjectPtr<ABTBSiegeStage> Stage;
     TWeakObjectPtr<AActor> Carrier;
     FString DropId;
     FString Label;

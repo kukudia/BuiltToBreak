@@ -898,6 +898,12 @@ bool ABTBVehicle::FractureDestroyedParts()
     Damage.ClearNewlyDestroyed();
     bOwnedPartsConnected = true;
 
+    for (const int32 PartIndex : Destroyed)
+    {
+        const auto& Part = Design.Parts[PartIndex];
+        OnPartDestroyed.Broadcast(Part.ResourcePath, SourcePose.TransformPosition(Part.LocalTransform.GetLocation()));
+    }
+
     TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureSpawnFragments);
     for (const BTB::Assembly::FFragmentPlan& Fragment : Plan.Fragments)
     {
@@ -1045,16 +1051,18 @@ void ABTBVehicle::SpawnDetachedFragment(TConstArrayView<int32> PartIndices, cons
     }
     Spawned->SetLifeSpan(FragmentLifeSeconds);
     SpawnedFragments.Add(Spawned);
+    OnFragmentSpawned.Broadcast(*Spawned, PartIndices, Design);
 }
 
 void ABTBVehicle::ReleaseDestroyedHull()
 {
     EmitCockpitBurstIfDestroyed();
-    if (!bEnableFracture || !bInitialized || !Hull || !IsCockpitDestroyed())
+    if (bDestroyedHullReleased || !bEnableFracture || !bInitialized || !Hull || !IsCockpitDestroyed())
     {
         return;
     }
 
+    bDestroyedHullReleased = true;
     // Match resolution may precede this vehicle's pre-physics tick. Commit lethal damage before removing it.
     FractureDestroyedParts();
     TArray<int32, TInlineAllocator<128>> WreckParts;

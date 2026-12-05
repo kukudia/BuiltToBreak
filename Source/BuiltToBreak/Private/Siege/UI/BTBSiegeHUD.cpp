@@ -6,9 +6,11 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "GameFramework/PlayerController.h"
 #include "Salvage/BTBLootDrop.h"
+#include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBSiegeGameMode.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Sim/BTBVehicle.h"
+#include "World/BTBWorldStage.h"
 
 namespace
 {
@@ -101,9 +103,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     }
 }
 
-void ABTBSiegeHUD::DrawLootBeacons(const ABTBSiegeStage& Stage, float PanelBottom)
+void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Drops,
+    float PanelRight, float PanelBottom)
 {
-    if (!PlayerOwner || Stage.GetLootDrops().IsEmpty())
+    if (!PlayerOwner || Drops.IsEmpty())
     {
         return;
     }
@@ -111,7 +114,7 @@ void ABTBSiegeHUD::DrawLootBeacons(const ABTBSiegeStage& Stage, float PanelBotto
     FRotator ViewRotation;
     PlayerOwner->GetPlayerViewPoint(Eye, ViewRotation);
     TArray<FBox2D, TInlineAllocator<32>> LabelBounds;
-    for (const ABTBLootDrop* Drop : Stage.GetLootDrops())
+    for (const ABTBLootDrop* Drop : Drops)
     {
         if (!IsValid(Drop) || Drop->IsConsumed() || Drop->IsCarried())
         {
@@ -121,7 +124,7 @@ void ABTBSiegeHUD::DrawLootBeacons(const ABTBSiegeStage& Stage, float PanelBotto
         FVector2D Screen;
         if (!PlayerOwner->ProjectWorldLocationToScreen(Anchor, Screen, true) ||
             Screen.X < 8 || Screen.X > Canvas->SizeX - 8 || Screen.Y < 24 || Screen.Y > Canvas->SizeY - 10 ||
-            (Screen.X < 560 && Screen.Y < PanelBottom + 24))
+            (Screen.X < PanelRight + 16 && Screen.Y < PanelBottom + 24))
         {
             continue;
         }
@@ -149,7 +152,7 @@ void ABTBSiegeHUD::DrawLootBeacons(const ABTBSiegeStage& Stage, float PanelBotto
         for (int32 Row = 0; Row < 4; ++Row)
         {
             const float Y = AnchorY - Row * (Height + 6.0f);
-            if (Y < 4.0f || (X < 548.0f && Y < PanelBottom + 3.0f))
+            if (Y < 4.0f || (X < PanelRight + 4 && Y < PanelBottom + 3.0f))
             {
                 break;
             }
@@ -187,8 +190,12 @@ void ABTBSiegeHUD::DrawHUD()
         const bool bExploring = IsValid(WorldMode->GetPlayerVehicle());
         const FString& WeatherBanner = WorldMode->GetWeatherBanner();
         const bool bShowWeather = bExploring && !WeatherBanner.IsEmpty();
-        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 680,
-            bShowWeather ? 154 : bExploring ? 126 : 102);
+        const float PanelHeight = bShowWeather ? 154 : bExploring ? 126 : 102;
+        if (const auto* WorldStage = WorldMode->GetStage(); bExploring && WorldStage)
+        {
+            DrawLootBeacons(WorldStage->GetSalvage().GetDrops(), 704.0f, 24.0f + PanelHeight);
+        }
+        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 680, PanelHeight);
         DrawText(bExploring ? TEXT("EXPLORATION") : TEXT("PLAY MODE"), FLinearColor(0.48f, 0.86f, 1.0f),
             42, 36, GEngine->GetMediumFont());
         DrawText(bExploring ? TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    M  Siege    Esc  Main menu")
@@ -214,7 +221,7 @@ void ABTBSiegeHUD::DrawHUD()
     const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
     if (bReady)
     {
-        DrawLootBeacons(*Stage, PanelBottom);
+        DrawLootBeacons(Stage->GetLootDrops(), 24.0f + CommandPanelWidth, PanelBottom);
     }
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, CommandPanelWidth, PanelBottom - 24.0f);
     DrawText(bReady ? Stage->GetBaseDisplayName().ToUpper() : FString(TEXT("SIEGE")),

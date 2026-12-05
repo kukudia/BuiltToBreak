@@ -19,6 +19,10 @@
 class ABTBFragment;
 class UBTBHullBody;
 
+DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBPartDestroyed, const FString&, const FVector&);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FBTBFragmentSpawned, ABTBFragment&, TConstArrayView<int32>,
+    const BTB::Design::FDesignDocument&);
+
 UCLASS()
 class BUILTTOBREAK_API ABTBVehicle : public AActor
 {
@@ -64,6 +68,8 @@ public:
     bool FractureDestroyedParts();
     // Converts the surviving body to debris before the match removes a destroyed cockpit's unit.
     void ReleaseDestroyedHull();
+    FBTBPartDestroyed OnPartDestroyed;
+    FBTBFragmentSpawned OnFragmentSpawned;
     bool IsPartAlive(int32 PartIndex) const;
     int32 GetRetainedPartCount() const;
     int32 GetFragmentCount() const { return SpawnedFragments.Num(); }
@@ -195,6 +201,7 @@ private:
     bool bOwnedPartsConnected = false;
     float LastImpactEnergyJ = 0.0f;
     int32 HitEventCount = 0;
+    bool bDestroyedHullReleased = false;
 
     BTB::Input::FInputFrame InputFrame;
     float ViewYawDegrees = 0.0f;

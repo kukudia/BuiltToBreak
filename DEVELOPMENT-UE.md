@@ -476,6 +476,20 @@ Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `
 
 ### 正式入口与构型货舱往返
 
+探索的 [UBTBSalvageSession](Source/BuiltToBreak/Private/Salvage/BTBSalvageSession.cpp) 绑定巡逻舰。部件的致命毁伤提交后可生成掉落，物理残骸到期时按当前位置转换其余部件。换模式时清除探索掉落与残骸。探索与 Meridian 共用掉落 Actor 和 HUD 信标。
+
+```mermaid
+flowchart LR
+    A["ABTBVehicle::FractureDestroyedParts"] --> B["OnPartDestroyed"]
+    A --> C["SpawnDetachedFragment"]
+    D["ReleaseDestroyedHull"] --> C
+    C --> E["ABTBFragment::LifeSpanExpired"]
+    E --> F["UBTBSalvageSession::ConvertModule"]
+    B --> F
+    F --> G["ConvertWreckBlock → ABTBLootDrop"]
+    G --> H["ABTBSiegeHUD::DrawLootBeacons"]
+```
+
 部署时，[ABTBSiegeStage::InitializeSalvage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 用构型部件 ID 建立货舱绑定，并用 [FCargoHold::Restore](Source/BTBRuntime/Private/Salvage/Cargo.cpp) 恢复已保存货物。新货物入仓需要供电，货舱用原部件索引查询断裂后重建的供电节点。每波归队和离开 Meridian 时，[SaveReturnCargo](Source/BTBRuntime/Private/Salvage/CargoPersistence.cpp) 按原 ID 覆盖仍在船上的货舱快照，脱离船体的货舱以空仓写回。
 
 `ABTBLootDrop` 在生成时缓存名称和数量，负责散落和网格悬浮。`DrawLootBeacons` 读取 Stage 的掉落视图，按投影和视线筛选后画分类信标。屏幕文字在掉落附近避让，放不下时保留信标。`run-p3-salvage.ps1 -Render` 使用 DX12 运行攻城回收夹具，并在掉落生成后捕获截图。

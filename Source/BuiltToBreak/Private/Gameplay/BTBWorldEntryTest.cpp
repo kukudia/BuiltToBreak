@@ -25,6 +25,8 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Salvage/BTBLootDrop.h"
+#include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Siege/BTBStructureActor.h"
 #include "Siege/UI/BTBSiegeHUD.h"
@@ -272,6 +274,62 @@ bool FCheckBTBExplorationEntry::Update()
             FString Error;
             Test->TestTrue(TEXT("Exploration can enter siege"), Mode->EnterSiege(Error));
         }
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBExplorationSalvage, FAutomationTestBase*, Test,
+    TSharedRef<int32>, DropCount);
+bool FCheckBTBExplorationSalvage::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    ABTBWorldStage* Stage = Mode ? Mode->GetStage() : nullptr;
+    if (!Test->TestNotNull(TEXT("The salvage fixture uses the live exploration stage"), Stage))
+    {
+        return true;
+    }
+    if (*DropCount == INDEX_NONE)
+    {
+        for (TActorIterator<ABTBVehicle> It(World); It; ++It)
+        {
+            ABTBVehicle& Patrol = **It;
+            if (Patrol.GetOwner() == Stage)
+            {
+                Patrol.FragmentLifeSeconds = 0.25f;
+                const int32 Cockpit = Patrol.GetAssembly().CockpitPartIndex;
+                Patrol.GetDamageModel().ApplyDamage(Cockpit, 1.0e6f, World->GetTimeSeconds());
+                const int32 InitialFragments = Patrol.GetFragmentCount();
+                Patrol.ReleaseDestroyedHull();
+                const int32 ReleasedFragments = Patrol.GetFragmentCount();
+                Patrol.ReleaseDestroyedHull();
+                Test->TestTrue(TEXT("Releasing an enemy cockpit creates its wreck only once"),
+                    ReleasedFragments > InitialFragments && Patrol.GetFragmentCount() == ReleasedFragments);
+                *DropCount = 0;
+                return false;
+            }
+        }
+        Test->AddError(TEXT("No exploration patrol vehicle was available to test salvage."));
+        return true;
+    }
+    const auto& Drops = Stage->GetSalvage().GetDrops();
+    if (Drops.Num() != *DropCount)
+    {
+        *DropCount = Drops.Num();
+        StartTime = FPlatformTime::Seconds();
+        return false;
+    }
+    if (FPlatformTime::Seconds() - StartTime < 0.8)
+    {
+        return false;
+    }
+    Test->TestTrue(TEXT("A wreck produces exploration drop actors"), !Drops.IsEmpty());
+    for (const ABTBLootDrop* Drop : Drops)
+    {
+        const auto& Item = Drop->GetItem();
+        Test->TestTrue(TEXT("Wreck packets retain source coin or part denominations"),
+            (Item.Kind == BTB::Salvage::ECargoKind::Coins && Item.Amount == 2) ||
+            (Item.Kind == BTB::Salvage::ECargoKind::SpecialPart && Item.Amount == 1 && !Item.ResourcePath.IsEmpty()));
     }
     return true;
 }
@@ -672,6 +730,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBEditedAssembly(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationFracture(this, MakeShared<int32>(INDEX_NONE)));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationSalvage(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
     const auto ExpectedCoins = MakeShared<int32>(SavedCoins);
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true, ExpectedCoins));

@@ -8,6 +8,8 @@
 #include "BTBFragment.generated.h"
 
 class UBTBHullBody;
+class ABTBFragment;
+DECLARE_MULTICAST_DELEGATE_OneParam(FBTBFragmentExpired, const ABTBFragment&);
 
 UCLASS()
 class BUILTTOBREAK_API ABTBFragment : public AActor
@@ -26,6 +28,7 @@ public:
     UBTBHullBody* GetHull() const { return Hull; }
     const UInstancedStaticMeshComponent* GetVisualParts() const { return VisualParts; }
     int32 GetPartCount() const { return Body.Parts.Num(); }
+    FBTBFragmentExpired OnFragmentExpired;
 
     UPROPERTY(EditAnywhere, Category = "Fragment")
     float LinearDamping = 0.2f;
@@ -34,6 +37,8 @@ public:
     float AngularDamping = 0.5f;
 
 private:
+    virtual void LifeSpanExpired() override;
+
     UPROPERTY()
     TObjectPtr<UBTBHullBody> Hull;
 

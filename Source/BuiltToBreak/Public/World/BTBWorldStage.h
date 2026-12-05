@@ -12,6 +12,7 @@ class ABTBVehicle;
 class ABTBWorldColumnActor;
 class UMaterialInterface;
 class UProceduralMeshComponent;
+class UBTBSalvageSession;
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBWorldStage : public AActor
@@ -47,6 +48,7 @@ public:
     int32 GetFarPatrolCount() const { return FarPatrol.Num(); }
     bool IsFarPatrolAbstracted() const { return bFarPatrolAbstracted; }
     FVector GetFarPatrolLocation(int32 Index) const;
+    const UBTBSalvageSession& GetSalvage() const { return *Salvage; }
     int64 GetFarPatrolSteps() const;
 
     // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
@@ -105,6 +107,9 @@ private:
 
     UPROPERTY()
     TArray<TObjectPtr<ABTBVehicle>> FarPatrol;
+
+    UPROPERTY(VisibleAnywhere, Category = "World")
+    TObjectPtr<UBTBSalvageSession> Salvage;
 
     UPROPERTY(VisibleAnywhere, Category = "World|Presentation")
     TObjectPtr<UProceduralMeshComponent> DistanceMesh;

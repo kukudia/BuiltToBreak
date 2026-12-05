@@ -6,7 +6,6 @@
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "Engine/StaticMesh.h"
-#include "Siege/BTBSiegeStage.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -31,11 +30,9 @@ ABTBLootDrop::ABTBLootDrop()
     Mesh->SetRelativeScale3D(FVector(0.3f));
 }
 
-void ABTBLootDrop::Initialize(const BTB::Salvage::FCargoItem& InItem, ABTBSiegeStage* InStage,
-    const FVector& InPosition, int32 InIndex)
+void ABTBLootDrop::Initialize(const BTB::Salvage::FCargoItem& InItem, const FVector& InPosition, int32 InIndex)
 {
     Item = InItem;
-    Stage = InStage;
     DropId = FString::Printf(TEXT("loot-%d"), InIndex);
     SetActorLocation(InPosition);
     VisualPhase = static_cast<float>(FMath::Fmod(InIndex * 0.6180339887, 1.0));

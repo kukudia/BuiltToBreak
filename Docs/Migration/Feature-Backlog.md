@@ -108,7 +108,7 @@
   - 实现：`FSiegeEconomySettings` DataAsset（startingCoins 6000、repair 0.03/HP、replacement value）；`FSiegeMatch` 初值可配；`ABTBSiegeStage::RepairBase` 报价/扣费/重 fit；重试保留基地选择。
   - 验收：起始币/修理/替换值与源一致；基地可修；同基地重试。
 
-- [ ] **R01-1 探索残骸→掉落**（缺实现；UE `ConvertWreckBlock` 仅攻城）
+- [~] **R01-1 探索残骸→掉落**（已接通巡逻舰残骸与信标，正式菜单 PIE 注入致命伤害已验）
   - 实现：`FSalvageSession` 监听部件销毁；`BTB::Salvage::ConvertWreckBlock`；`ABTBLootDrop::Initialize`；按阵营/概率。
   - 验收：探索击毁块掉落；8%/30%/2 枚；不重复。
 
@@ -370,7 +370,7 @@ UE 只有攻城路径实现了回收：`ABTBSiegeStage::InitializeSalvage` 建�
 
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
-| R01-1 探索残骸→掉落 | 缺实现 | `DestroyManager.cs:134-137`；`WreckSalvage.cs`；`Settings.asset` | `ConvertWreckBlock` 只在 `BTBSiegeStage.cpp:725` 调用；探索无掉落 | 探索击毁块产生掉落，8%/30%/2 枚与源一致；掉落不重复 |
+| R01-1 探索残骸→掉落 | 部分 | `DestroyManager.cs:134-137`；`WreckSalvage.cs`；`Settings.asset` | 探索 `UBTBSalvageSession` 订阅巡逻舰分裂和残骸到期，复用 8%/30% 转换规则和掉落信标。正式菜单 PIE 注入致命伤害验证真实残骸生成正确面额；玩家武器入口和双端残骸清理时机待对照 | 探索实战击毁块产生掉落，8%/30%/2 枚与源一致；掉落不重复 |
 | R01-2 探索货舱、吸附与采集机 | 缺实现 | `CargoHold.cs:89-154,279-291`；`LootDrop.cs:21-23,295-324` | 探索载具无货舱绑定，无自动吸附/机器人；`BTBSiegeHUD` 探索面板无货物行 | 载具货舱按类型/容量/供电工作；金币科技 100 m 吸附；特殊部件由采集机送达 |
 | R01-3 探索返航结算与写盘 | 缺实现 | `MainUIPanels.cs:294-300`；`CargoPersistence.cs:39-47` | `SettleSiegeCargo` 只认 `SiegeStage`；探索退出不写盘；`CargoPersistence` 在探索路径无调用 | 探索 Exit 走 `SaveReturnCargo`，按部件 ID 写回并保留 `.cargo.bak`；重读数量一致 |
 | R01-4 返航入口、回工坊与现场恢复 | 缺实现 | `InputManager.cs:145-155`；`MainUIButtons.cs:92`；`PlayDraft.cs:55-92` | 探索只有 Esc 回主菜单；不恢复原稿/相机，也不回工坊 | P/退出按钮回建造态并恢复原稿与相机；取消/失败不卸载 |

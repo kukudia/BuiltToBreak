@@ -15,6 +15,12 @@ ABTBFragment::ABTBFragment()
     BTB::Presentation::ConfigureVehicleInstances(*VisualParts);
 }
 
+void ABTBFragment::LifeSpanExpired()
+{
+    OnFragmentExpired.Broadcast(*this);
+    Super::LifeSpanExpired();
+}
+
 bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, const FTransform& SourcePose,
     const FVector& LinearVelocityCmPerSec, const FVector& AngularVelocityRadPerSec,
     const FVector& SourceCenterOfMass, const UInstancedStaticMeshComponent& SourceVisual,

@@ -1030,7 +1030,7 @@ void ABTBSiegeStage::SpawnWreckLoot(ABTBVehicle* Attacker)
             FRotator::ZeroRotator, Params);
         if (Drop)
         {
-            Drop->Initialize(Conversion.Drop, this, Position, ++SalvageDropSerial);
+            Drop->Initialize(Conversion.Drop, Position, ++SalvageDropSerial);
             LootDrops.Add(Drop);
         }
     }
@@ -1321,7 +1321,7 @@ void ABTBSiegeStage::SpawnSalvageDropForTest(const FVector& Position, bool bSpec
         FRotator::ZeroRotator, Params);
     if (Drop)
     {
-        Drop->Initialize(Item, this, Position, ++SalvageDropSerial);
+        Drop->Initialize(Item, Position, ++SalvageDropSerial);
         LootDrops.Add(Drop);
     }
 }
