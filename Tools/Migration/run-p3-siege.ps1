@@ -31,6 +31,11 @@ if ($Render) {
     $screenshot = [IO.Path]::ChangeExtension($report, '.png')
     $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',
         ('-SiegeScreenshot="{0}"' -f $screenshot))
+    $hudCaptures = @('Focus', 'Clear', 'Defeat') | ForEach-Object {
+        $capture = [IO.Path]::ChangeExtension($report, ".$($_.ToLowerInvariant()).png")
+        $arguments += ('-Siege{0}Screenshot="{1}"' -f $_, $capture)
+        $capture
+    }
     if ($LiveCombat) {
         $combatScreenshot = [IO.Path]::ChangeExtension($report, '.burst.png')
         $arguments += ('-SiegeCombatScreenshot="{0}"' -f $combatScreenshot)
@@ -61,6 +66,10 @@ Write-Output "log: $log"
 if ($Render) {
     if (!(Test-Path -LiteralPath $screenshot -PathType Leaf)) { throw "No screenshot was saved. See $log" }
     Write-Output "screenshot: $screenshot"
+    foreach ($capture in $hudCaptures) {
+        if (!(Test-Path -LiteralPath $capture -PathType Leaf)) { throw "No screenshot was saved at $capture. See $log" }
+        Write-Output "screenshot: $capture"
+    }
     if ($LiveCombat) {
         if (!(Test-Path -LiteralPath $combatScreenshot -PathType Leaf)) { throw "No combat screenshot was saved. See $log" }
         Write-Output "combat screenshot: $combatScreenshot"

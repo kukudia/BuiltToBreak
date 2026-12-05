@@ -16,7 +16,7 @@
 
 Win64 编译、Cook、Stage、Pak 和 Archive 成功，IoStore 清单确认五张正式地图均入包。新包在 D3D12 SM6 下从 `L_MeridianSiege` 运行 `-BTBSiegeSmoke -BTBSiegeLiveCombat`，两艘 Finch 出库，实际记录 42 次守卫命中、两次驾驶舱爆炸、两艘敌舰击毁和一次返航结算。脚本在第二波注入核心伤害以测试判负，所以这段运行结果仅支持判负状态可达。对应的包级报告、日志和出库/交战截图在 `Saved/VideoComparison/`。
 
-后续进展（2026-12-05 当前源码，旧对照包未重打）。[Meridian 波内天气](2026-12-05-siege-weather.md) 已从正式菜单 PIE 验证预警、ACTIVE、无敌机时等待事件结束及下一波结算。掉落信标与名称数量已在攻城 HUD 显示。可破坏基地仍待做。
+后续进展（2026-12-05 当前源码，旧对照包未重打）。[Meridian 波内天气](2026-12-05-siege-weather.md) 已从正式菜单 PIE 验证预警、ACTIVE、无敌机时等待事件结束及下一波结算。掉落信标与名称数量已在攻城 HUD 显示。基地模块部署和破坏的验证见下文。
 
 掉落验证使用 `./Tools/Migration/run-p3-salvage.ps1 -Engine <UE 5.9 Engine> -Render`。Standalone DX12 夹具通过，生成 17 处掉落、2 件特殊部件、84 枚金币，完成 2 次交付并写盘。截图 `Saved/BTBSiege/salvage-smoke-bff17b83-385c-414c-894e-b26c0a25fca8.png` 可读到同一残骸上的金币和部件标签，文字分行避让。正式入口的双波回收通过 `BTB.Editor.WorldEntry` 自动化。遮挡、生成瞬间和 Unity 动画未逐项对照。
 
@@ -28,4 +28,4 @@ Unity 固定基线的 `Assets/Siege/Construction/Examples/MeridianAirworks.json`
 
 主菜单现单独列出四座源示例基地与通过校验的工坊基地。正式菜单 PIE 从实际下拉框选择 Twin Foundry 后进入攻城，生成 73 个模块及两座机库。注入核心伤害后触发重试，仍生成 Twin Foundry，核心恢复并从 6000 币开始。UE Editor 构建和 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-be6dc449-b397-4474-8c93-4a40b66c0280.log`。
 
-后续验收关注舰船观战切换、战斗状态与失败结算面板、多舰型编成，以及攻城地形破坏和结构坍塌。
+Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景，V 进入或退出自由相机。正式菜单 PIE 验证切舰、自由相机移动与复原、敌舰失效时回到全景，以及从败北面板重试同一座基地。UE Editor 构建与 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-bdb4af67-d330-4498-b1a1-2b4eb159b5dd.log`。Standalone DX12 LiveCombat 截图确认观察舰名称和 AI 状态、舰体和核心精确耐久、交战计时、CLEAR 与独立败北面板：`Saved/BTBSiege/siege-smoke-99b6888d-189a-4ce0-84b4-f88c103a0347.{focus,clear,defeat}.png`。舰船接管、返航计时、多舰型编成、攻城地形和坍塌仍待对照。

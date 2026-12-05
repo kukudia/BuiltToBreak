@@ -65,11 +65,19 @@ public:
     int32 GetDockedCount() const;
     int32 GetAttackerCount() const { return Attackers.Num(); }
     int32 GetAliveAttackerCount() const;
+    void CycleSpectatorTarget(APlayerController& Controller);
+    void ToggleFreeSpectator(APlayerController& Controller);
+    void MoveFreeSpectator(const FVector& LocalMove, const FVector2D& LookDelta, float DeltaSeconds);
+    bool IsFreeSpectator() const { return FreeSpectatorCamera.IsValid(); }
+    const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
+    FString GetSpectatorShipName() const;
+    const BTB::Siege::FPhaseClock& GetPhaseClock() const { return Clock; }
     int32 GetSpawnedAttackerTotal() const { return SpawnSerial; }
     float GetBaseHealth() const;
     float GetBaseMaxHealth() const;
     bool IsBaseAlive() const { return GetBaseHealth() > 0.0f; }
     int32 GetReturnSettlements() const { return ReturnSettlements; }
+    double GetWaveClearAge() const;
     const FString& GetWeatherBanner() const { return WeatherView.GetBanner(); }
     const FString& GetStatus() const { return Status; }
     const TArray<FString>& GetMilestones() const { return Milestones; }
@@ -214,13 +222,17 @@ private:
     void DestroyAttackerAt(int32 Index);
     void FinalizeDestroyedShip(ABTBVehicle& Vehicle);
     void PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed);
-    void ResolveDefeat();
+    void ResolveDefeat(const TCHAR* Reason);
+    void RestoreOverviewIfFocusLost();
     void TickWeather(double Now);
     void ClearWeather();
     void MarkMilestone(const FString& Text);
     double NowSeconds() const;
 
     TWeakObjectPtr<AActor> CoreActor;
+    TWeakObjectPtr<ABTBVehicle> SpectatorShip;
+    TWeakObjectPtr<AActor> SpectatorOverview;
+    TWeakObjectPtr<class ACameraActor> FreeSpectatorCamera;
     TWeakObjectPtr<ABTBStructureActor> DeployedBase;
     int64 BaseReplacementValue = 0;
     int32 BaseReferenceModuleCount = 0;
@@ -262,7 +274,7 @@ private:
     double StartedAt = 0.0;
     double AutoWaveAt = -1.0;
     bool bReturning = false;
-    double ReturningStartedAt = 0.0;
+    double ReturningStartedAt = -1.0;
     bool bInitialized = false;
     bool bInitializedOk = false;
 };

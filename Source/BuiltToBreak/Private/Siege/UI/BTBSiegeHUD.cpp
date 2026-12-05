@@ -5,6 +5,7 @@
 #include "Engine/Engine.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Salvage/BTBLootDrop.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBSiegeGameMode.h"
@@ -17,6 +18,9 @@ namespace
 const FName AutoDeployBox(TEXT("SiegeAutoDeploy"));
 const FName StartWaveBox(TEXT("SiegeStartWave"));
 const FName RepairBaseBox(TEXT("SiegeRepairBase"));
+const FName SpectatorNextBox(TEXT("SiegeSpectatorNext"));
+const FName RestartSiegeBox(TEXT("SiegeRestart"));
+const FName LeaveSiegeBox(TEXT("SiegeLeave"));
 
 FName BayBox(int32 Slot)
 {
@@ -72,6 +76,30 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     ABTBSiegeStage* Stage = Mode ? Mode->GetStage() : WorldMode ? WorldMode->GetSiegeStage() : nullptr;
     if (!IsValid(Stage) || !Stage->IsStageReady())
     {
+        return;
+    }
+    if (Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
+    {
+        if (BoxName == RestartSiegeBox)
+        {
+            if (WorldMode)
+            {
+                WorldMode->RestartSiege();
+            }
+            else
+            {
+                UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+            }
+        }
+        else if (BoxName == LeaveSiegeBox && WorldMode)
+        {
+            WorldMode->ReturnToMenu();
+        }
+        return;
+    }
+    if (BoxName == SpectatorNextBox && PlayerOwner)
+    {
+        Stage->CycleSpectatorTarget(*PlayerOwner);
         return;
     }
 
@@ -181,6 +209,90 @@ void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Dro
     }
 }
 
+void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
+{
+    const float Width = 284.0f;
+    const float X = Canvas->SizeX > 880 ? Canvas->SizeX - Width - 24.0f : 24.0f;
+    const float Y = Canvas->SizeX > 880 ? 24.0f : 340.0f;
+    const auto& Match = Stage.GetMatch();
+    const auto& Clock = Stage.GetPhaseClock();
+    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), X, Y, Width, 202.0f);
+    DrawText(Stage.GetSpectatorShipName(), FLinearColor(0.48f, 0.86f, 1.0f), X + 14, Y + 10, GEngine->GetSmallFont(), 1.25f);
+    const auto* Ship = Stage.IsFreeSpectator() ? nullptr : Stage.GetSpectatorShip();
+    if (IsValid(Ship))
+    {
+        const auto& Health = Ship->GetDamageModel();
+        DrawText(FString::Printf(TEXT("AI   Hull  %.0f / %.0f"), Health.GetTotalDurability(), Health.GetTotalMaxDurability()),
+            FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
+    }
+    else
+    {
+        DrawText(Stage.IsFreeSpectator() ? TEXT("WASD / Q E    Right drag to look") : TEXT("V  Free camera"),
+            FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
+    }
+    DrawText(FString::Printf(TEXT("CORE   %.0f / %.0f"), Stage.GetBaseHealth(), Stage.GetBaseMaxHealth()),
+        FLinearColor::White, X + 14, Y + 56, GEngine->GetSmallFont());
+    DrawText(FString::Printf(TEXT("PENDING  +%lld    HOSTILES  %d"), Match.GetPendingCoins(),
+        Match.GetPendingAttackers() + Match.GetActiveAttackers()),
+        FLinearColor::White, X + 14, Y + 78, GEngine->GetSmallFont());
+    if (Match.GetPhase() == BTB::Siege::EPhase::Battle)
+    {
+        const bool bPreparing = Clock.GetPreparationRemainingSeconds() > 0.0;
+        const int32 Remaining = FMath::CeilToInt(bPreparing ? Clock.GetPreparationRemainingSeconds()
+            : Clock.GetRemainingSeconds());
+        DrawText(FString::Printf(TEXT("%s  %02d:%02d"), bPreparing ? TEXT("PREPARING") : TEXT("BATTLE"),
+            Remaining / 60, Remaining % 60), FLinearColor::White, X + 14, Y + 101, GEngine->GetSmallFont());
+        if (!bPreparing && Clock.GetStallRemainingSeconds() > 0.0)
+        {
+            DrawText(FString::Printf(TEXT("MOVEMENT CHECK  %.0fs"), Clock.GetStallRemainingSeconds()),
+                FLinearColor(1.0f, 0.72f, 0.32f), X + 14, Y + 122, GEngine->GetSmallFont());
+        }
+    }
+    DrawCommandButton(SpectatorNextBox, TEXT("NEXT SHIP / OVERVIEW  [TAB]"), FVector2D(X + 14, Y + 149), Width - 28, true);
+}
+
+void ABTBSiegeHUD::DrawSiegeDefeat(const ABTBSiegeStage& Stage, bool bCanReturnToMenu)
+{
+    constexpr float Width = 390.0f;
+    constexpr float Height = 184.0f;
+    const float X = FMath::Max(0.0f, (Canvas->SizeX - Width) * 0.5f);
+    const float Y = FMath::Max(0.0f, (Canvas->SizeY - Height) * 0.5f);
+    DrawRect(FLinearColor(0.008f, 0.015f, 0.022f, 0.6f), 0, 0, Canvas->SizeX, Canvas->SizeY);
+    DrawRect(FLinearColor(0.045f, 0.025f, 0.032f, 0.98f), X, Y, Width, Height);
+    DrawRect(FLinearColor(0.92f, 0.37f, 0.31f), X, Y, Width, 3.0f);
+    DrawText(TEXT("SIEGE LOST"), FLinearColor(1.0f, 0.55f, 0.48f), X + 20, Y + 20,
+        GEngine->GetMediumFont(), 1.3f);
+    DrawText(Stage.GetStatus(), FLinearColor::White, X + 20, Y + 54, GEngine->GetSmallFont(), 1.2f);
+    DrawText(Stage.GetBaseDisplayName(), FLinearColor::White, X + 20, Y + 77, GEngine->GetSmallFont(), 1.2f);
+    DrawText(FString::Printf(TEXT("WAVE %d    |    %d CLEARED    |    %lld CREDITS"), Stage.GetMatch().GetWave(),
+        Stage.GetReturnSettlements(), Stage.GetMatch().GetCoins()), FLinearColor::White,
+        X + 20, Y + 103, GEngine->GetSmallFont(), 1.15f);
+    DrawCommandButton(RestartSiegeBox, TEXT("RETRY  [R]"), FVector2D(X + 20, Y + 137), 160.0f, true);
+    if (bCanReturnToMenu)
+    {
+        DrawCommandButton(LeaveSiegeBox, TEXT("MAIN MENU  [ESC]"), FVector2D(X + 190, Y + 137), 180.0f, true);
+    }
+}
+
+void ABTBSiegeHUD::DrawWaveClear(const ABTBSiegeStage& Stage)
+{
+    const float Age = static_cast<float>(Stage.GetWaveClearAge());
+    if (Age < 0.0f || Age >= 1.8f)
+    {
+        return;
+    }
+    const float Alpha = FMath::Clamp((1.8f - Age) * 2.0f, 0.0f, 1.0f);
+    const float Scale = FMath::Lerp(2.5f, 2.0f, FMath::Clamp(Age * 4.0f, 0.0f, 1.0f));
+    float Width = 0.0f;
+    float Height = 0.0f;
+    GetTextSize(TEXT("CLEAR"), Width, Height, GEngine->GetMediumFont(), Scale);
+    const FVector2D Position((Canvas->SizeX - Width) * 0.5f, Canvas->SizeY * 0.40f - Height * 0.5f);
+    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, Alpha * 0.86f),
+        Position.X - 24.0f, Position.Y - 10.0f, Width + 48.0f, Height + 20.0f);
+    DrawText(TEXT("CLEAR"), FLinearColor(0.53f, 0.96f, 0.74f, Alpha),
+        Position.X, Position.Y, GEngine->GetMediumFont(), Scale);
+}
+
 void ABTBSiegeHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -249,6 +361,11 @@ void ABTBSiegeHUD::DrawHUD()
     }
     constexpr float CommandPanelWidth = 520.0f;
     const bool bReady = Stage && Stage->IsStageReady();
+    if (bReady && Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
+    {
+        DrawSiegeDefeat(*Stage, WorldMode != nullptr);
+        return;
+    }
     const bool bShowWaveWeather = bReady && !Stage->GetWeatherBanner().IsEmpty();
     const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) : 105.f;
     const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
@@ -277,11 +394,7 @@ void ABTBSiegeHUD::DrawHUD()
                 FVector2D(42.0f + (Slot % 3) * 162.0f, 111.0f + (Slot / 3) * 45.0f), 154.0f, bCanRefit,
                 Stage->GetHangarStatus(Slot));
         }
-        if (Match.GetPhase() == BTB::Siege::EPhase::Defeat)
-        {
-            DrawText(TEXT("R  Restart siege"), FLinearColor::White, 42, 204, GEngine->GetSmallFont(), 1.15f);
-        }
-        else if (bCanRefit)
+        if (bCanRefit)
         {
             DrawCommandButton(AutoDeployBox, TEXT("D  Auto-deploy"), FVector2D(42, 201), 154.0f, true);
             DrawCommandButton(StartWaveBox, TEXT("Space  Start wave"), FVector2D(204, 201), 154.0f, true);
@@ -317,5 +430,10 @@ void ABTBSiegeHUD::DrawHUD()
             Stage->GetSalvageStoredSpecialCount(), Stage->GetSalvageStoredCoinCount(), Stage->GetSalvageBotCount()),
             FLinearColor::White, 42, 263, GEngine->GetSmallFont(), 1.15f);
         DrawText(TEXT("N  Explore     Esc  Main menu"), FLinearColor::White, 42, 285, GEngine->GetSmallFont(), 1.15f);
+    }
+    if (bReady)
+    {
+        DrawSpectatorPanel(*Stage);
+        DrawWaveClear(*Stage);
     }
 }

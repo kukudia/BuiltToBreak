@@ -46,6 +46,10 @@ private:
     FString OutputPath;
     FString ScreenshotPath;
     FString CombatScreenshotPath;
+    FString FocusScreenshotPath;
+    FString ClearScreenshotPath;
+    FString DefeatScreenshotPath;
+    double FocusScreenshotAt = -1.0;
     FString ReturnDesignPath;
     FString CommandStatus;
 };

@@ -2,9 +2,11 @@
 #include "Siege/BTBSiegeStage.h"
 
 #include "BTBAudioSubsystem.h"
+#include "Camera/CameraActor.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "EngineUtils.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Design/DesignStore.h"
@@ -86,6 +88,10 @@ void ABTBSiegeStage::MarkMilestone(const FString& Text)
 void ABTBSiegeStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     ClearWeather();
+    if (auto* Camera = FreeSpectatorCamera.Get())
+    {
+        Camera->Destroy();
+    }
     if (DeployedBase.IsValid())
     {
         DeployedBase->Destroy();
@@ -104,6 +110,126 @@ void ABTBSiegeStage::ClearWeather()
 {
     Weather.Clear();
     WeatherView.Clear();
+}
+
+void ABTBSiegeStage::CycleSpectatorTarget(APlayerController& Controller)
+{
+    RestoreOverviewIfFocusLost();
+    if (IsFreeSpectator())
+    {
+        ToggleFreeSpectator(Controller);
+    }
+    if (!SpectatorShip.IsValid() && Controller.GetViewTarget() && !Controller.GetViewTarget()->IsA<ABTBVehicle>())
+    {
+        SpectatorOverview = Controller.GetViewTarget();
+    }
+    TArray<ABTBVehicle*, TInlineAllocator<16>> Ships;
+    for (const FHangarBay& Bay : Bays)
+    {
+        if (auto* Ship = Bay.Defender.Get(); Ship && !Ship->IsCockpitDestroyed())
+        {
+            Ships.Add(Ship);
+        }
+    }
+    for (const FSiegeAttacker& Attacker : Attackers)
+    {
+        if (IsValid(Attacker.Vehicle) && !Attacker.Vehicle->IsCockpitDestroyed())
+        {
+            Ships.Add(Attacker.Vehicle);
+        }
+    }
+    const int32 Next = Ships.IndexOfByKey(SpectatorShip.Get()) + 1;
+    SpectatorShip = Ships.IsValidIndex(Next) ? Ships[Next] : nullptr;
+    AActor* Target = SpectatorShip.IsValid() ? static_cast<AActor*>(SpectatorShip.Get()) : SpectatorOverview.Get();
+    Controller.SetViewTarget(Target ? Target : this);
+}
+
+void ABTBSiegeStage::RestoreOverviewIfFocusLost()
+{
+    if (SpectatorShip.IsExplicitlyNull() || (SpectatorShip.IsValid() && !SpectatorShip->IsCockpitDestroyed()))
+    {
+        return;
+    }
+    SpectatorShip.Reset();
+    // A detached hull may survive for salvage, but it no longer has a live flight camera.
+    if (!IsFreeSpectator())
+    {
+        if (auto* Controller = GetWorld()->GetFirstPlayerController())
+        {
+            Controller->SetViewTarget(SpectatorOverview.IsValid() ? SpectatorOverview.Get() : this);
+        }
+    }
+}
+
+void ABTBSiegeStage::ToggleFreeSpectator(APlayerController& Controller)
+{
+    RestoreOverviewIfFocusLost();
+    if (auto* Camera = FreeSpectatorCamera.Get())
+    {
+        AActor* Target = SpectatorShip.IsValid() ? static_cast<AActor*>(SpectatorShip.Get()) : SpectatorOverview.Get();
+        Controller.SetViewTarget(Target ? Target : this);
+        Camera->Destroy();
+        FreeSpectatorCamera.Reset();
+        return;
+    }
+
+    AActor* PreviousTarget = Controller.GetViewTarget();
+    if (!SpectatorShip.IsValid() && IsValid(PreviousTarget) && !PreviousTarget->IsA<ABTBVehicle>())
+    {
+        SpectatorOverview = PreviousTarget;
+    }
+    FVector Position;
+    FRotator Rotation;
+    Controller.GetPlayerViewPoint(Position, Rotation);
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    if (auto* Camera = GetWorld()->SpawnActor<ACameraActor>(Position, Rotation, Params))
+    {
+        FreeSpectatorCamera = Camera;
+        Controller.SetViewTarget(Camera);
+    }
+}
+
+void ABTBSiegeStage::MoveFreeSpectator(const FVector& LocalMove, const FVector2D& LookDelta, float DeltaSeconds)
+{
+    if (auto* Camera = FreeSpectatorCamera.Get())
+    {
+        FRotator Rotation = Camera->GetActorRotation();
+        Rotation.Yaw = FMath::UnwindDegrees(Rotation.Yaw + LookDelta.X * 0.25);
+        Rotation.Pitch = FMath::Clamp(Rotation.Pitch - LookDelta.Y * 0.25, -85.0, 85.0);
+        Rotation.Roll = 0.0;
+        const FVector Move = FRotator(0.0, Rotation.Yaw, 0.0).RotateVector(LocalMove.GetClampedToMaxSize(1.0));
+        Camera->SetActorLocationAndRotation(Camera->GetActorLocation() + Move * 4800.0 * DeltaSeconds, Rotation);
+    }
+}
+
+FString ABTBSiegeStage::GetSpectatorShipName() const
+{
+    if (IsFreeSpectator())
+    {
+        return TEXT("FREE CAMERA");
+    }
+    const auto* Ship = GetSpectatorShip();
+    if (!Ship)
+    {
+        return TEXT("OVERVIEW");
+    }
+    for (const FHangarBay& Bay : Bays)
+    {
+        if (Bay.Defender.Get() == Ship)
+        {
+            return FString::Printf(TEXT("ALLY  %s"), *DefenderDisplayName);
+        }
+    }
+    for (const FSiegeAttacker& Attacker : Attackers)
+    {
+        if (Attacker.Vehicle == Ship)
+        {
+            return FString::Printf(TEXT("ENEMY  %s"), *Attacker.Id);
+        }
+    }
+    return TEXT("OVERVIEW");
 }
 
 void ABTBSiegeStage::TickWeather(double Now)
@@ -610,6 +736,7 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     // Arm the gate before any attacker can resolve; the warning counts as part of the objective.
     TickWeather(Now);
     Clock.BeginBattle(WaveSpawnDelaySeconds);
+    ReturningStartedAt = -1.0;
     bReturning = false;
     for (FHangarBay& Bay : Bays)
     {
@@ -1149,7 +1276,7 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
     }
 }
 
-void ABTBSiegeStage::ResolveDefeat()
+void ABTBSiegeStage::ResolveDefeat(const TCHAR* Reason)
 {
     if (Match.GetPhase() == BTB::Siege::EPhase::Defeat)
     {
@@ -1168,8 +1295,15 @@ void ABTBSiegeStage::ResolveDefeat()
         SaveReturnCargoNow(false);
     }
     bReturning = false;
-    Status = TEXT("Base core destroyed.");
-    MarkMilestone(TEXT("Defeat: base core destroyed"));
+    Status = Reason;
+    MarkMilestone(FString::Printf(TEXT("Defeat: %s"), Reason));
+}
+
+double ABTBSiegeStage::GetWaveClearAge() const
+{
+    const auto Phase = Match.GetPhase();
+    return ReturningStartedAt >= 0.0 && (Phase == BTB::Siege::EPhase::Returning ||
+        Phase == BTB::Siege::EPhase::Intermission) ? NowSeconds() - ReturningStartedAt : -1.0;
 }
 
 void ABTBSiegeStage::ApplyBaseDamage(float Amount)
@@ -1197,7 +1331,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
 
     if (!IsBaseAlive() && Match.GetPhase() != BTB::Siege::EPhase::Defeat)
     {
-        ResolveDefeat();
+        ResolveDefeat(TEXT("Base core destroyed."));
         return;
     }
 
@@ -1274,9 +1408,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
             TArray<BTB::Siege::FPhaseFailure> Failures;
             if (Clock.Tick(Match.GetPhase(), DeltaSeconds, Ships, Failures))
             {
-                Status = TEXT("The battle deadline expired.");
-                MarkMilestone(TEXT("Battle deadline expired"));
-                ResolveDefeat();
+                ResolveDefeat(TEXT("The battle deadline expired."));
             }
         }
         break;
@@ -1330,6 +1462,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     default:
         break;
     }
+    RestoreOverviewIfFocusLost();
 }
 
 int32 ABTBSiegeStage::DestroyAttackers()

@@ -470,6 +470,20 @@ Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `
 
 菜单选中的 Design 用于部署守卫舰。HUD 显示价格、机库净空和占用状态，可点机库部署，也可用 D 自动选库或数字键指定库位。点 Start wave 或按 Space 开波，战败后 R 重试，N 进入探索，Esc 回主菜单。选 `SalvageFinch` 可用货舱和采集机，HUD 显示回收数量。工坊构型结算回原路径，随包构型复制到工坊构型库，副本名称带 `Siege`。写盘失败时显示操作原因并保持攻城会话。
 
+按 Tab 或点 Next Ship 轮转观战盟友、敌舰和场地全景。V 切换自由镜头，WASD/QE 移动，右键拖动转向。焦点舰驾驶舱失效后自动回到全景。HUD 显示焦点舰、核心耐久和战斗时钟。波次完成时短暂显示 CLEAR，败北面板显示失败原因、已结算波次和重试入口。
+
+```mermaid
+flowchart LR
+    A["Tab / Next Ship"] --> B["ABTBSiegeStage::CycleSpectatorTarget"]
+    B --> C["APlayerController::SetViewTarget"]
+    D["ABTBSiegeStage::Tick"] --> E["RestoreOverviewIfFocusLost"]
+    E --> C
+    D --> F["GetWaveClearAge / GetMatch"]
+    F --> G["ABTBSiegeHUD::DrawWaveClear / DrawSiegeDefeat"]
+```
+
+[Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [运行证据](Docs/Migration/Results/2026-12-05-meridian-video-comparison.md)
+
 战间 `Repair` 按钮显示耐久损失和缺件折算的合计费用。修缮检查缺件空间，确认币额后在原位恢复模块。Stage 的 `StartingCoins` 和 `BaseRepairCoinsPerHealth` 可在详情面板调整，默认分别为 6000 和 0.03。
 
 主菜单的 `SIEGE BASE` 与守卫舰构型独立。四个 Unity 示例随项目提供，工坊的 `BaseDesigns` 通过构型校验后也可选择。选择随 OpenLevel 参数传入 Stage，战败重试使用同一基地文件。探索按 M 首次进入攻城时使用地图默认的 Meridian。

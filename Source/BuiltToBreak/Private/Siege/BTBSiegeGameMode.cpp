@@ -101,6 +101,9 @@ void ABTBSiegeGameMode::StartPlay()
         }
         FParse::Value(FCommandLine::Get(), TEXT("SiegeScreenshot="), ScreenshotPath);
         FParse::Value(FCommandLine::Get(), TEXT("SiegeCombatScreenshot="), CombatScreenshotPath);
+        FParse::Value(FCommandLine::Get(), TEXT("SiegeFocusScreenshot="), FocusScreenshotPath);
+        FParse::Value(FCommandLine::Get(), TEXT("SiegeClearScreenshot="), ClearScreenshotPath);
+        FParse::Value(FCommandLine::Get(), TEXT("SiegeDefeatScreenshot="), DefeatScreenshotPath);
     }
 
     if (!Stage)
@@ -283,6 +286,19 @@ void ABTBSiegeGameMode::RunSmoke()
             FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
             ScreenshotPath.Reset();
         }
+        else if (!FocusScreenshotPath.IsEmpty() && Stage->GetLaunchedCount() == 2)
+        {
+            if (FocusScreenshotAt < 0.0)
+            {
+                Stage->CycleSpectatorTarget(*GetWorld()->GetFirstPlayerController());
+                FocusScreenshotAt = Now + 0.20;
+            }
+            else if (Now >= FocusScreenshotAt && !FScreenshotRequest::IsScreenshotRequested())
+            {
+                FScreenshotRequest::RequestScreenshot(FocusScreenshotPath, true, false);
+                FocusScreenshotPath.Reset();
+            }
+        }
         if (bLiveCombatSmoke)
         {
             if (Stage->GetSpawnedAttackerTotal() == 2 && Stage->GetLaunchedCount() == 2 &&
@@ -347,6 +363,13 @@ void ABTBSiegeGameMode::RunSmoke()
     }
     case 3:
     {
+        if (!ClearScreenshotPath.IsEmpty() && Stage->GetWaveClearAge() >= 0.0 &&
+            !FScreenshotRequest::IsScreenshotRequested())
+        {
+            FScreenshotRequest::RequestScreenshot(ClearScreenshotPath, true, false);
+            ClearScreenshotPath.Reset();
+            break;
+        }
         if (Match.GetPhase() == BTB::Siege::EPhase::Intermission)
         {
             const int64 Expected = CoinsAfterDeploy + 2 * 120 + 350;
@@ -394,6 +417,17 @@ void ABTBSiegeGameMode::RunSmoke()
             {
                 FinishSmoke(false, TEXT("Defeat left attackers registered."));
                 return;
+            }
+            if (!DefeatScreenshotPath.IsEmpty())
+            {
+                FScreenshotRequest::RequestScreenshot(DefeatScreenshotPath, true, false);
+                DefeatScreenshotPath.Reset();
+                StepStartedAt = Now;
+                break;
+            }
+            if (FScreenshotRequest::IsScreenshotRequested() || Now - StepStartedAt < 0.20)
+            {
+                break;
             }
             FinishSmoke(true, FString());
         }

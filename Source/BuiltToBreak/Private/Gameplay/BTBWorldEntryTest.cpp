@@ -5,6 +5,7 @@
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildPlayerController.h"
 #include "Build/BuildWorkshop.h"
+#include "Camera/CameraActor.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/ScrollBox.h"
 #include "Components/LineBatchComponent.h"
@@ -449,6 +450,29 @@ bool FCheckBTBSiegeEntry::Update()
                 Stage->GetSalvageHoldCount() > 0 && Stage->GetSalvageBotCount() > 0);
             Test->TestEqual(TEXT("The deployed hold restores exactly the saved coins"),
                 Stage->GetSalvageStoredCoinCount(), *ExpectedCoins);
+            AActor* Overview = Controller->GetViewTarget();
+            HUD->NotifyHitBoxClick(TEXT("SiegeSpectatorNext"));
+            AActor* AllyView = Controller->GetViewTarget();
+            Test->TestTrue(TEXT("Next Ship puts the live ally in the active camera"),
+                AllyView && AllyView != Overview && AllyView == Stage->GetSpectatorShip() &&
+                Stage->GetSpectatorShipName().StartsWith(TEXT("ALLY")));
+            Stage->ToggleFreeSpectator(*Controller);
+            AActor* FreeView = Controller->GetViewTarget();
+            if (Test->TestTrue(TEXT("Free camera starts from the active view"),
+                Stage->IsFreeSpectator() && FreeView && FreeView != AllyView && FreeView != Overview))
+            {
+                const FVector Start = FreeView->GetActorLocation();
+                const FRotator Rotation = FreeView->GetActorRotation();
+                Stage->MoveFreeSpectator(FVector(1, 0, 0), FVector2D(40, 0), 0.1f);
+                Test->TestTrue(TEXT("Free camera can move and turn"),
+                    !FreeView->GetActorLocation().Equals(Start) && !FreeView->GetActorRotation().Equals(Rotation));
+            }
+            Stage->ToggleFreeSpectator(*Controller);
+            Test->TestTrue(TEXT("Exiting free camera restores the ally view"),
+                !Stage->IsFreeSpectator() && Controller->GetViewTarget() == AllyView);
+            HUD->NotifyHitBoxClick(TEXT("SiegeSpectatorNext"));
+            Test->TestTrue(TEXT("After the last ship the camera cycles back to the overview"),
+                Stage->GetSpectatorShip() == nullptr && Controller->GetViewTarget() == Overview);
             if (bPlayWaves)
             {
                 HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
@@ -489,7 +513,14 @@ bool FRetryBTBSelectedBase::Update()
     }
     if (bRestart)
     {
-        Mode->RestartSiege();
+        auto* Controller = World->GetFirstPlayerController();
+        auto* HUD = Controller ? Cast<ABTBSiegeHUD>(Controller->GetHUD()) : nullptr;
+        if (Test->TestNotNull(TEXT("Defeat keeps the siege HUD available"), HUD))
+        {
+            Test->TestEqual(TEXT("The defeat detail reports the damage to the core"),
+                Stage->GetStatus(), FString(TEXT("Base core destroyed.")));
+            HUD->NotifyHitBoxClick(TEXT("SiegeRestart"));
+        }
     }
     else
     {
@@ -537,6 +568,13 @@ bool FSettleBTBSiegeWave::Update()
         return true;
     }
     const auto Phase = Stage->GetMatch().GetPhase();
+    static const FName EnemyViewSelected(TEXT("BTBEnemyViewSelected"));
+    static const FName EnemyViewRestored(TEXT("BTBEnemyViewRestored"));
+    if (Wave == 1 && Stage->ActorHasTag(EnemyViewSelected) && !Stage->ActorHasTag(EnemyViewRestored) &&
+        !Stage->GetSpectatorShip() && Cast<ACameraActor>(World->GetFirstPlayerController()->GetViewTarget()))
+    {
+        Stage->Tags.Add(EnemyViewRestored);
+    }
     if (Stage->GetReturnSettlements() < Wave && Phase != BTB::Siege::EPhase::Defeat &&
         FPlatformTime::Seconds() - StartTime < 45.0)
     {
@@ -555,6 +593,16 @@ bool FSettleBTBSiegeWave::Update()
         }
         if (Stage->GetAliveAttackerCount() > 0)
         {
+            if (Wave == 1 && !Stage->ActorHasTag(EnemyViewSelected))
+            {
+                Stage->Tags.Add(EnemyViewSelected);
+                auto* Controller = World->GetFirstPlayerController();
+                Stage->CycleSpectatorTarget(*Controller);
+                Stage->CycleSpectatorTarget(*Controller);
+                Test->TestTrue(TEXT("A live enemy is reachable from the overview via the ally"),
+                    Stage->GetSpectatorShip() == Controller->GetViewTarget() &&
+                    Stage->GetSpectatorShipName().StartsWith(TEXT("ENEMY")));
+            }
             // Keep combat deterministic, then let production fracture, loot, power and docking tick normally.
             Stage->TeleportAttackersForSalvageTest(Stage->GetSalvageDefenderLocation(), 3500.0f, 700.0f);
             Test->TestTrue(TEXT("Disable a live raider cockpit through weapon damage"), Stage->DestroyAttackers() > 0);
@@ -566,6 +614,8 @@ bool FSettleBTBSiegeWave::Update()
         !Stage->GetMatch().IsWaveObjectivePending() && Stage->GetWeatherBanner().IsEmpty());
     if (Wave == 1)
     {
+        Test->TestTrue(TEXT("Destroyed enemy focus falls back to the overview camera"),
+            Stage->ActorHasTag(EnemyViewRestored));
         Test->TestTrue(TEXT("The test observed the weather gate with no attackers"),
             Stage->ActorHasTag(TEXT("BTBWeatherGateObserved")));
         Test->TestFalse(TEXT("The completed weather event retired its actor"), !!TActorIterator<ABTBTornado>(World));
