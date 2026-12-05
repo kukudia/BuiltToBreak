@@ -22,6 +22,8 @@ public:
     void AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
         UMaterialInterface* Material);
     bool ApplyModuleDamage(UPrimitiveComponent& Component, float Damage);
+    void CaptureModuleHealth(TArray<float>& OutHealth) const;
+    void RestoreModuleHealth(TConstArrayView<float> Health);
     UStaticMeshComponent* GetCoreComponent() const { return Core; }
     float GetCoreHealth() const;
     float GetCoreMaxHealth() const;

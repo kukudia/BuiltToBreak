@@ -301,7 +301,7 @@ bool FCheckBTBExplorationBuildings::Update()
 {
     UWorld* World = EntryTestWorld();
     const auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
-    const auto* Stage = Mode ? Mode->GetStage() : nullptr;
+    auto* Stage = Mode ? Mode->GetStage() : nullptr;
     if ((!Stage || !Stage->IsWorldReady()) && FPlatformTime::Seconds() - StartTime < 20.0)
     {
         return false;
@@ -317,6 +317,70 @@ bool FCheckBTBExplorationBuildings::Update()
         {
             Test->TestTrue(TEXT("The single rotated module and one meter margin determine the footprint"),
                 Entry->FootprintCm.GetSize().Equals(FVector(400, 300, 0)));
+            const auto& Settings = Stage->GetSettings();
+            const BTB::World::FWorldBuildingSites Planner(Settings, Library.GetTemplates());
+            const FVector OriginalFocus = Stage->GetFocus();
+            const auto TickAt = [Stage](const FVector& Location, const TFunctionRef<bool()>& Ready)
+            {
+                Stage->SetFocus(Location);
+                for (int32 Tick = 0; Tick < 128 && !Ready(); ++Tick)
+                {
+                    Stage->Tick(0.0f);
+                }
+            };
+            TOptional<BTB::World::FWorldBuildingSite> Chosen;
+            FIntPoint Column;
+            for (int32 Radius = 1; Radius <= Settings.WorldRadiusInChunks && !Chosen; ++Radius)
+            {
+                for (int32 Y = -Radius; Y <= Radius && !Chosen; ++Y)
+                {
+                    for (int32 X = -Radius; X <= Radius && !Chosen; ++X)
+                    {
+                        const auto Site = Planner.Select(FIntPoint(X, Y));
+                        if (Site && &Library.GetTemplates()[Site->TemplateIndex] == Entry)
+                        {
+                            Chosen = Site;
+                            Column = FIntPoint(X, Y);
+                        }
+                    }
+                }
+            }
+            if (Test->TestTrue(TEXT("Saved building has a deterministic site"), Chosen.IsSet()))
+            {
+                const FVector Center = Chosen->FootprintCm.GetCenter();
+                TickAt(Center, [&] { return Stage->FindStreamedBuilding(Column) != nullptr; });
+                ABTBStructureActor* Building = Stage->FindStreamedBuilding(Column);
+                if (Test->TestNotNull(TEXT("The saved building activates once its terrain loads"), Building))
+                {
+                    TArray<float> Before;
+                    Building->CaptureModuleHealth(Before);
+                    auto* Module = Building->FindComponentByClass<UStaticMeshComponent>();
+                    if (Test->TestNotNull(TEXT("The streamed module owns its collision"), Module) && Before.Num() == 1)
+                    {
+                        Building->ApplyModuleDamage(*Module, 17.0f);
+                        const TArray<FName> SiteTags = Building->Tags;
+                        const double Offset = (Settings.UnloadRadius + 2) * Settings.GetColumnSpanCm();
+                        TickAt(Center + FVector(Column.X > 0 ? -Offset : Offset, 0, 0),
+                            [&] { return Stage->FindStreamedBuilding(Column) == nullptr; });
+                        Test->TestNull(TEXT("Distant building unloads"), Stage->FindStreamedBuilding(Column));
+                        TickAt(Center, [&] { return Stage->FindStreamedBuilding(Column) != nullptr; });
+                        auto* Restored = Stage->FindStreamedBuilding(Column);
+                        if (Test->TestNotNull(TEXT("Returning restores the building"), Restored))
+                        {
+                            TArray<float> Health;
+                            Restored->CaptureModuleHealth(Health);
+                            Test->TestTrue(TEXT("The same building restores its exact damage state"),
+                                Restored->Tags == SiteTags && Health.Num() == 1 &&
+                                FMath::IsNearlyEqual(Health[0], Before[0] - 17.0f));
+                        }
+                    }
+                }
+            }
+            Stage->SetFocus(OriginalFocus);
+            for (int32 Tick = 0; Tick < 64; ++Tick)
+            {
+                Stage->Tick(0.0f);
+            }
         }
         Test->TestTrue(TEXT("The invalid workshop file is skipped and reported"),
             Library.GetErrors().ContainsByPredicate([this](const FString& Error) { return Error.StartsWith(BrokenName); }));

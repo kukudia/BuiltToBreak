@@ -52,6 +52,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
         }
     }
     ColumnActors.Reset();
+    ClearStreamedBuildings();
     DistanceTerrain = {};
     DistanceMesh->ClearAllMeshSections();
     BuildingLibrary = {};
@@ -61,6 +62,10 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
         BuildingCatalog, CatalogError))
     {
         BuildingLibrary.Load(BTB::Build::FBuildLibrary(), BuildingCatalog);
+        for (const auto& Entry : BuildingCatalog)
+        {
+            BuildingPartDurability.Add(Entry.Id, Entry.MaxDurability);
+        }
         for (const FString& Error : BuildingLibrary.GetErrors())
         {
             UE_LOG(LogTemp, Warning, TEXT("Exploration building skipped: %s"), *Error);
@@ -102,6 +107,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     for (const FIntVector& Coordinate : OpeningColumns)
     {
         SpawnColumnActor(Coordinate);
+        RegisterBuildingSite(Coordinate);
     }
     const double RingBuildMs = 1000.0 * (FPlatformTime::Seconds() - RingStartedAt);
     int32 MeshTriangles = 0;
@@ -130,6 +136,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
 
 void ABTBWorldStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    ClearStreamedBuildings();
     for (const TPair<FIntVector, TObjectPtr<ABTBWorldColumnActor>>& Pair : ColumnActors)
     {
         if (IsValid(Pair.Value))
@@ -173,6 +180,7 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
     if (Step.bLoadedWork)
     {
         SpawnColumnActor(Step.LoadedColumn);
+        RegisterBuildingSite(Step.LoadedColumn);
         RefreshColumnSeams(Step.LoadedColumn);
     }
     if (DistanceTerrainViewCm > 0.0f && !Step.bSkipped)
@@ -181,6 +189,7 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
             Step.bLoadedWork || Step.bRetiredWork);
     }
     TickFarPatrol(DeltaSeconds);
+    TickStreamedBuildings(FocusColumn);
     Salvage->UpdateCollection(DeltaSeconds);
 }
 

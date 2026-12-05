@@ -49,6 +49,28 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     return false;
 }
 
+void ABTBStructureActor::CaptureModuleHealth(TArray<float>& OutHealth) const
+{
+    OutHealth.Reset(OrderedModules.Num());
+    for (auto* Module : OrderedModules)
+    {
+        OutHealth.Add(ModuleHealth.FindChecked(Module).Current);
+    }
+}
+
+void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
+{
+    check(Health.Num() == OrderedModules.Num());
+    for (int32 Index = 0; Index < Health.Num(); ++Index)
+    {
+        auto* Module = OrderedModules[Index];
+        auto& State = ModuleHealth.FindChecked(Module);
+        State.Current = FMath::Clamp(Health[Index], 0.0f, State.Maximum);
+        Module->SetVisibility(State.Current > 0.0f);
+        Module->SetCollisionEnabled(State.Current > 0.0f ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    }
+}
+
 bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
     const BTB::Design::FDesignCatalog& Catalog, const ABTBSiegeIsland& Ground, FString& OutError)
 {

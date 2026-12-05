@@ -11,6 +11,7 @@
 #include "BTBWorldStage.generated.h"
 
 class ABTBVehicle;
+class ABTBStructureActor;
 class ABTBWorldColumnActor;
 class UMaterialInterface;
 class UProceduralMeshComponent;
@@ -42,6 +43,7 @@ public:
     bool IsDistanceTerrainCollisionDisabled() const;
     int32 GetColumnActorCount() const { return ColumnActors.Num(); }
     const BTB::World::FWorldBuildingLibrary& GetBuildingLibrary() const { return BuildingLibrary; }
+    ABTBStructureActor* FindStreamedBuilding(FIntPoint Column) const;
     bool HasColumnActor(const FIntVector& Coordinate) const;
     int32 GetStreamingLoadSerial() const;
     int32 GetColumnGenerationSerial(const FIntVector& Coordinate) const;
@@ -99,6 +101,9 @@ public:
     float DistanceTerrainViewCm = 60000.0f;
 
 private:
+    void RegisterBuildingSite(FIntVector Column);
+    void TickStreamedBuildings(FIntVector FocusColumn);
+    void ClearStreamedBuildings();
     void SpawnColumnActor(const FIntVector& Coordinate);
     void RefreshColumnSeams(const FIntVector& Coordinate);
     void DestroyColumnActor(const FIntVector& Coordinate);
@@ -131,6 +136,16 @@ private:
     BTB::World::FWorldGenerationSettings Settings;
     BTB::World::FWorldBuildingLibrary BuildingLibrary;
     TSharedPtr<const BTB::World::FWorldBuildingSites> BuildingSites;
+    struct FStreamedBuilding
+    {
+        BTB::World::FWorldBuildingSite Site;
+        TWeakObjectPtr<ABTBStructureActor> Actor;
+        TArray<float> Health;
+        int32 BuiltModules = 0;
+        bool bReady = false;
+    };
+    TMap<FIntPoint, FStreamedBuilding> StreamedBuildings;
+    TMap<FString, float> BuildingPartDurability;
     FVector Focus = FVector::ZeroVector;
     double StartedAt = 0.0;
     bool bReady = false;
