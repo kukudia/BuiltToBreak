@@ -1631,6 +1631,37 @@ FString ABTBSiegeStage::GetHangarStatus(int32 Slot) const
         : FString::Printf(TEXT("%s  Too big"), *Design.Name.Left(11));
 }
 
+int32 ABTBSiegeStage::FindSceneHangar(const AActor* HitActor) const
+{
+    if (!HitActor || !Match.CanRefit())
+    {
+        return INDEX_NONE;
+    }
+    return Bays.IndexOfByPredicate([HitActor](const FHangarBay& Bay)
+    {
+        return Bay.Hangar.Get() == HitActor || Bay.Defender.Get() == HitActor;
+    });
+}
+
+bool ABTBSiegeStage::TryGetHangarMarker(int32 Slot, FVector& OutLocation, bool& bOccupied) const
+{
+    if (!Match.CanRefit() || !Bays.IsValidIndex(Slot))
+    {
+        return false;
+    }
+    const FHangarBay& Bay = Bays[Slot];
+    const ABTBSiegeHangar* Hangar = Bay.Hangar.Get();
+    if (!Hangar)
+    {
+        return false;
+    }
+    const FVector ShellHalfSize = FVector(Bay.Placement.Size.ToDesignGrid()) * 50.0;
+    const FVector MarkerOffset(Hangar->bRoofEntrance ? 0.0 : ShellHalfSize.X + 80.0, 0.0, ShellHalfSize.Z + 120.0);
+    OutLocation = Hangar->GetActorTransform().TransformPositionNoScale(MarkerOffset);
+    bOccupied = Bay.Defender.IsValid();
+    return true;
+}
+
 int32 ABTBSiegeStage::GetAliveAttackerCount() const
 {
     int32 Count = 0;

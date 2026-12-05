@@ -84,6 +84,8 @@ public:
     int32 GetHangarCount() const { return Bays.Num(); }
     FString GetHangarLabel(int32 Slot) const;
     FString GetHangarStatus(int32 Slot) const;
+    int32 FindSceneHangar(const AActor* HitActor) const;
+    bool TryGetHangarMarker(int32 Slot, FVector& OutLocation, bool& bOccupied) const;
     const FString& GetDefenderDisplayName() const { return DefenderDisplayName; }
     const FString& GetBaseDisplayName() const { return BaseDisplayName; }
     void SetDefenderDisplayName(FString Name) { DefenderDisplayName = MoveTemp(Name); }

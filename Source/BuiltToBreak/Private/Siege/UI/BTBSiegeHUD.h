@@ -77,6 +77,7 @@ private:
     TWeakObjectPtr<const class ABTBSiegeStage> NameplateStage;
     double NextNameplateSample = 0.0;
     void DrawSpectatorPanel(const class ABTBSiegeStage& Stage);
+    void DrawHangarMarkers(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
     void DrawSiegeDefeat(const class ABTBSiegeStage& Stage, bool bCanReturnToMenu);
     void DrawWaveClear(const class ABTBSiegeStage& Stage);
     void DrawPlayerKillNotice(const class ABTBSiegeStage& Stage);

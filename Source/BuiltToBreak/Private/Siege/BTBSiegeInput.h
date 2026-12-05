@@ -64,6 +64,12 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
             if (Controller.GetHitResultUnderCursorByChannel(
                 UEngineTypes::ConvertToTraceType(ECC_Visibility), false, Hit))
             {
+                const int32 Bay = Controller.bShowMouseCursor ? Stage.FindSceneHangar(Hit.GetActor()) : INDEX_NONE;
+                if (Bay != INDEX_NONE)
+                {
+                    Stage.PreviewHangarDesign(Bay, Status);
+                    return;
+                }
                 Ship = Cast<ABTBVehicle>(Hit.GetActor());
             }
         }

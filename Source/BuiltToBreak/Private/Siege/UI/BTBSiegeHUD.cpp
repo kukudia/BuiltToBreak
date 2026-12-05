@@ -45,6 +45,11 @@ FName BayRepairBox(int32 Slot)
     return FName(TEXT("SiegeBayRepair"), Slot + 1);
 }
 
+FName SceneBayBox(int32 Slot)
+{
+    return FName(TEXT("SiegeSceneBay"), Slot + 1);
+}
+
 const TCHAR* PhaseLabel(BTB::Siege::EPhase Phase)
 {
     switch (Phase)
@@ -94,6 +99,58 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
     if (bEnabled)
     {
         AddHitBox(Position, FVector2D(Width, Height), Name, true);
+    }
+}
+
+void ABTBSiegeHUD::DrawHangarMarkers(const ABTBSiegeStage& Stage, float PanelRight, float PanelBottom)
+{
+    if (!Stage.GetMatch().CanRefit() || Stage.GetPreviewHangar() != INDEX_NONE ||
+        !PlayerOwner || !PlayerOwner->bShowMouseCursor || AreToolsOpen())
+    {
+        return;
+    }
+    const FVector2D Size(98.0, 26.0);
+    const FBox2D Panel(FVector2D::ZeroVector, FVector2D(PanelRight, PanelBottom));
+    TArray<FBox2D, TInlineAllocator<6>> Used;
+    for (int32 Slot = 0; Slot < Stage.GetHangarCount(); ++Slot)
+    {
+        FVector Anchor;
+        bool bOccupied = false;
+        FVector2D Screen;
+        if (!Stage.TryGetHangarMarker(Slot, Anchor, bOccupied) ||
+            !PlayerOwner->ProjectWorldLocationToScreen(Anchor, Screen, true))
+        {
+            continue;
+        }
+        if (Screen.X < 0.0 || Screen.Y < 0.0 || Screen.X > Canvas->ClipX || Screen.Y > Canvas->ClipY)
+        {
+            continue;
+        }
+        FVector2D Position(FMath::Clamp(Screen.X - Size.X * 0.5, 0.0, FMath::Max(0.0, Canvas->ClipX - Size.X)),
+            FMath::Clamp(Screen.Y - Size.Y * 0.5, 0.0, FMath::Max(0.0, Canvas->ClipY - Size.Y)));
+        FBox2D Rect(Position, Position + Size);
+        if (Panel.Intersect(Rect))
+        {
+            Position.X = PanelRight + 8.0;
+            Rect = FBox2D(Position, Position + Size);
+        }
+        while (Used.ContainsByPredicate([&Rect](const FBox2D& Entry) { return Entry.Intersect(Rect); }))
+        {
+            Position.Y += Size.Y + 4.0;
+            Rect = FBox2D(Position, Position + Size);
+        }
+        if (Rect.Max.X > Canvas->ClipX || Rect.Max.Y > Canvas->ClipY)
+        {
+            continue;
+        }
+        Used.Add(Rect);
+        if (!Rect.IsInside(Screen))
+        {
+            DrawLine(Screen.X, Screen.Y, Position.X + Size.X * 0.5, Position.Y + Size.Y * 0.5,
+                FLinearColor(0.29f, 0.65f, 0.76f), 1.0f);
+        }
+        DrawCommandButton(SceneBayBox(Slot), FString::Printf(TEXT("%s %d"), bOccupied ? TEXT("Manage") : TEXT("Deploy"),
+            Slot + 1), Position, Size.X, true);
     }
 }
 
@@ -223,7 +280,7 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     {
         int32 Slot = 0;
         while (Slot < Stage->GetHangarCount() && BoxName != BayBox(Slot) &&
-            BoxName != BayDesignBox(Slot) && BoxName != BayRepairBox(Slot))
+            BoxName != BayDesignBox(Slot) && BoxName != BayRepairBox(Slot) && BoxName != SceneBayBox(Slot))
         {
             ++Slot;
         }
@@ -953,6 +1010,7 @@ void ABTBSiegeHUD::DrawHUD()
     if (bReady)
     {
         DrawDiagnosticOverlays(*Stage);
+        DrawHangarMarkers(*Stage, 24.0f + CommandPanelWidth, PanelBottom);
         DrawNameplates(*Stage, 24.0f + CommandPanelWidth, PanelBottom);
         DrawSpectatorPanel(*Stage);
         DrawToolButtons(*Stage);
