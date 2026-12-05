@@ -649,7 +649,7 @@ Source/BuiltToBreak/
 
 尚未闭环：正式机库外壳/滑门/改造与返航飞行航线、Meridian 正式关卡与 Additive 模式切换、Unity 运行时逐项对照，以及 40 舰/音频预算/M9/Soak/Trend。P3 出口未签，详见 [P3 状态](Docs/Migration/P3-Status.md)。
 
-Meridian 空机库旁的箭头可切换适配构型，点击同一机库才进行购买和部署。带回收的正式攻城先部署菜单所选货舱载具。换型入口随后开放给空机库，结算仍由首舰负责。
+Meridian 空机库旁的箭头可切换适配构型，点击机库预览，再按 Enter 或点击 Deploy ship 购买。带回收的正式攻城先部署菜单所选货舱载具。换型入口随后开放给空机库，结算仍由首舰负责。
 
 ```mermaid
 flowchart LR
@@ -664,3 +664,5 @@ Meridian 的攻城观察面板在归队时显示独立的 60 秒返航时限和 
 Meridian 在部署和战间显示敌舰选择。工坊 EnemyDesigns 里有合法舰型时使用这批构型，空库使用打包的 Finch、Pike、Manta。默认构型的 JSON 来自 Unity 固定提交 a07efb538dd96963cad2bf084ca840326cdeeade 中 Combat.asset 引用的 WorldBlueprints/Enemies。三艘分别有 95、120、116 块，精英波选 Pike。常规波可随机或指定舰型，同一时间最多出现 4 艘敌舰。
 
 Meridian 交战中双击出库盟友接管飞行。WASD 平移，Q/E 调高和降低高度，Shift 刹车，空格切换悬浮，炮塔继续自动瞄准。Tab 回到全景。舰船失效或进入返航时自动交还控制。
+
+可按机库数字键切换预览位置。预览期间滑门打开，Backspace 或 Cancel 退出。D 可快速购买并自动分配泊位。

@@ -68,9 +68,22 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         if (Controller.WasInputKeyJustPressed(SlotKeys[Slot]))
         {
-            Stage.DeployDefender(Slot, Status);
+            Stage.PreviewHangarDesign(Slot, Status);
             return;
         }
+    }
+    if (Stage.GetPreviewHangar() != INDEX_NONE)
+    {
+        if (Controller.WasInputKeyJustPressed(EKeys::Enter))
+        {
+            Stage.ConfirmHangarPreview(Status);
+        }
+        else if (Controller.WasInputKeyJustPressed(EKeys::BackSpace))
+        {
+            Stage.CancelHangarPreview();
+            Status.Reset();
+        }
+        return;
     }
     if (Controller.WasInputKeyJustPressed(EKeys::D))
     {

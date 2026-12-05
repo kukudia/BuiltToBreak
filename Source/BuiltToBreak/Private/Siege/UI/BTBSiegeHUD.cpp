@@ -19,6 +19,8 @@ const FName AutoDeployBox(TEXT("SiegeAutoDeploy"));
 const FName StartWaveBox(TEXT("SiegeStartWave"));
 const FName RepairBaseBox(TEXT("SiegeRepairBase"));
 const FName AttackerSelectionBox(TEXT("SiegeAttackerSelection"));
+const FName ConfirmPreviewBox(TEXT("SiegeConfirmPreview"));
+const FName CancelPreviewBox(TEXT("SiegeCancelPreview"));
 const FName SpectatorNextBox(TEXT("SiegeSpectatorNext"));
 const FName RestartSiegeBox(TEXT("SiegeRestart"));
 const FName LeaveSiegeBox(TEXT("SiegeLeave"));
@@ -126,6 +128,14 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     {
         Stage->CycleAttackerOption(Status);
     }
+    else if (BoxName == ConfirmPreviewBox)
+    {
+        Stage->ConfirmHangarPreview(Status);
+    }
+    else if (BoxName == CancelPreviewBox)
+    {
+        Stage->CancelHangarPreview();
+    }
     else
     {
         int32 Slot = 0;
@@ -143,7 +153,7 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         }
         else
         {
-            Stage->DeployDefender(Slot, Status);
+            Stage->PreviewHangarDesign(Slot, Status);
         }
     }
     if (Mode)
@@ -442,8 +452,16 @@ void ABTBSiegeHUD::DrawHUD()
             }
             const FString EnemyLabel = FString::Printf(TEXT("Enemy: %s%s"), *Stage->GetAttackerSelectionName(),
                 Match.IsNextWaveElite() ? TEXT("   |   Elite wave selects the heaviest") : TEXT(""));
-            DrawCommandButton(AttackerSelectionBox, EnemyLabel, FVector2D(42, 231), 478.0f,
-                Stage->GetAttackerOptionCount() > 1);
+            if (Stage->GetPreviewHangar() != INDEX_NONE)
+            {
+                DrawCommandButton(ConfirmPreviewBox, TEXT("Deploy ship  [Enter]"), FVector2D(42, 231), 235.0f, true);
+                DrawCommandButton(CancelPreviewBox, TEXT("Cancel  [Backspace]"), FVector2D(285, 231), 235.0f, true);
+            }
+            else
+            {
+                DrawCommandButton(AttackerSelectionBox, EnemyLabel, FVector2D(42, 231), 478.0f,
+                    Stage->GetAttackerOptionCount() > 1);
+            }
         }
         else
         {

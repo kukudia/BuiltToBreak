@@ -814,10 +814,18 @@ bool FSettleBTBSiegeWave::Update()
                     Stage->GetHangarStatus(2) != OriginalBay && Stage->GetMatch().GetCoins() == BeforeSelection &&
                     Stage->GetDeployedCount() == BeforeDeploy);
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                Test->TestTrue(TEXT("Previewing an empty berth does not buy or spawn a defender"),
+                    Stage->GetPreviewHangar() == 2 && Stage->GetDeployedCount() == BeforeDeploy &&
+                    Stage->GetMatch().GetCoins() == BeforeSelection);
+                HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
+                Test->TestTrue(TEXT("Cancel clears the preview without charging a deposit"),
+                    Stage->GetPreviewHangar() == INDEX_NONE && Stage->GetMatch().GetCoins() == BeforeSelection);
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
                 Test->TestTrue(TEXT("Deploying the selected ship fills its bay and spends its quote"),
                     Stage->GetDeployedCount() == BeforeDeploy + 1 &&
                     Stage->GetMatch().GetCoins() < BeforeSelection &&
-                    !Stage->CanChangeHangarDesign(2));
+                    !Stage->CanChangeHangarDesign(2) && Stage->GetPreviewHangar() == INDEX_NONE);
             }
         }
     }

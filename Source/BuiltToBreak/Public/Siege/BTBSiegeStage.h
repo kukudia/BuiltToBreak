@@ -20,6 +20,7 @@ class ABTBLootDrop;
 class ABTBVehicle;
 class ABTBSiegeHangar;
 class ABTBStructureActor;
+class ABTBDesignPreview;
 class ABTBSiegeIsland;
 class ULineBatchComponent;
 
@@ -80,6 +81,10 @@ public:
     ABTBVehicle* GetPilotedShip() const;
     void RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds);
     bool CycleAttackerOption(FString& OutStatus);
+    bool PreviewHangarDesign(int32 Slot, FString& OutStatus);
+    bool ConfirmHangarPreview(FString& OutStatus);
+    void CancelHangarPreview();
+    int32 GetPreviewHangar() const { return PreviewHangar; }
     FString GetAttackerSelectionName() const;
     int32 GetAttackerOptionCount() const { return AttackerOptions.Num(); }
     const BTB::Siege::FPhaseClock& GetPhaseClock() const { return Clock; }
@@ -265,6 +270,7 @@ private:
     void ResolveDefeat(const TCHAR* Reason);
     void RestoreOverviewIfFocusLost();
     void ReleasePilot(bool bKeepFocus);
+    FTransform GetDeploymentTransform(int32 Slot) const;
     void TickWeather(double Now);
     void ClearWeather();
     void MarkMilestone(const FString& Text);
@@ -272,6 +278,10 @@ private:
 
     TWeakObjectPtr<AActor> CoreActor;
     TWeakObjectPtr<ABTBVehicle> SpectatorShip;
+    TWeakObjectPtr<ABTBDesignPreview> HangarPreview;
+    TWeakObjectPtr<ACameraActor> HangarPreviewCamera;
+    TWeakObjectPtr<AActor> PrePreviewView;
+    int32 PreviewHangar = INDEX_NONE;
     TWeakObjectPtr<ABTBVehicle> PilotedShip;
     TWeakObjectPtr<ABTBVehicle> LastClickedDefender;
     double LastHullClickTime = -1.0;

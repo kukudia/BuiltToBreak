@@ -1,6 +1,7 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
 #include "Input/InputFrame.h"
+#include "Design/BTBDesignPreview.h"
 
 #include "BTBAudioSubsystem.h"
 #include "Build/BuildLibrary.h"
@@ -90,6 +91,7 @@ void ABTBSiegeStage::MarkMilestone(const FString& Text)
 
 void ABTBSiegeStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    CancelHangarPreview();
     ClearWeather();
     if (auto* Ground = Island.Get())
     {
@@ -121,6 +123,7 @@ void ABTBSiegeStage::ClearWeather()
 
 void ABTBSiegeStage::CycleSpectatorTarget(APlayerController& Controller)
 {
+    CancelHangarPreview();
     if (PilotedShip.IsValid())
     {
         ReleasePilot(false);
@@ -175,6 +178,7 @@ void ABTBSiegeStage::RestoreOverviewIfFocusLost()
 
 void ABTBSiegeStage::ToggleFreeSpectator(APlayerController& Controller)
 {
+    CancelHangarPreview();
     ReleasePilot(true);
     RestoreOverviewIfFocusLost();
     if (auto* Camera = FreeSpectatorCamera.Get())
@@ -909,7 +913,13 @@ bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
         const auto& Option = DefenderOptions[Candidate];
         if (BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Option.Bounds.GetSize()))
         {
+            const int32 Previous = Bay.DesignIndex;
             Bay.DesignIndex = Candidate;
+            if (PreviewHangar == Slot && !PreviewHangarDesign(Slot, OutStatus))
+            {
+                Bay.DesignIndex = Previous;
+                return false;
+            }
             OutStatus = FString::Printf(TEXT("%s selected for %s."), *Option.Name, *Bay.Placement.Id);
             return true;
         }
@@ -921,6 +931,103 @@ bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
 int32 ABTBSiegeStage::GetDefenderPrice() const
 {
     return DefenderBody.Parts.Num() * FMath::Max(1, DeploymentCoinsPerBlock);
+}
+
+FTransform ABTBSiegeStage::GetDeploymentTransform(int32 Slot) const
+{
+    const FHangarBay& Bay = Bays[Slot];
+    return BTB::Siege::GetHangarDockTransform(Bay.Hangar->GetActorTransform(), Bay.Placement.Size,
+        DefenderOptions[Bay.DesignIndex].Bounds);
+}
+
+bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
+{
+    if (!bInitializedOk || !Match.CanRefit() || !Bays.IsValidIndex(Slot))
+    {
+        OutStatus = TEXT("Choose a hangar during deployment or refit.");
+        return false;
+    }
+    const FHangarBay& Bay = Bays[Slot];
+    const auto& Option = DefenderOptions[Bay.DesignIndex];
+    const BTB::Siege::FDeploymentSlotState State{Bay.Defender.IsValid(), true, Bay.Hangar.IsValid(), Bay.Placement.Size};
+    if (BTB::Siege::FindDeploymentSlot(MakeArrayView(&State, 1), Option.Bounds.GetSize(), 0, OutStatus) == INDEX_NONE)
+    {
+        return false;
+    }
+    auto* Controller = GetWorld()->GetFirstPlayerController();
+    if (!Controller)
+    {
+        OutStatus = TEXT("No player camera is available.");
+        return false;
+    }
+
+    // Build the replacement before changing the previous preview or its camera.
+    const FTransform Dock = GetDeploymentTransform(Slot);
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    auto* Model = GetWorld()->SpawnActor<ABTBDesignPreview>(ABTBDesignPreview::StaticClass(), Dock, Params);
+    if (!Model)
+    {
+        OutStatus = TEXT("Could not create the deployment preview.");
+        return false;
+    }
+    Model->DesignFile.FilePath = Option.Path;
+    Model->PartCatalogFile.FilePath = CatalogFile.FilePath;
+    if (!Model->TryRebuildPreview(OutStatus))
+    {
+        Model->Destroy();
+        return false;
+    }
+    const FVector Centre = Dock.TransformPosition(Option.Bounds.GetCenter());
+    const FVector CameraPosition = Bay.Hangar->GetApproachLocation(Centre);
+    auto* Camera = GetWorld()->SpawnActor<ACameraActor>(CameraPosition, (Centre - CameraPosition).Rotation(), Params);
+    if (!Camera)
+    {
+        Model->Destroy();
+        OutStatus = TEXT("Could not create the hangar camera.");
+        return false;
+    }
+
+    CancelHangarPreview();
+    PrePreviewView = Controller->GetViewTarget();
+    HangarPreview = Model;
+    HangarPreviewCamera = Camera;
+    PreviewHangar = Slot;
+    Controller->SetViewTarget(Camera);
+    OutStatus = FString::Printf(TEXT("%s in %s  /  %lld coins"), *Option.Name, *Bay.Placement.Id,
+        static_cast<int64>(Option.PartCount) * FMath::Max(1, DeploymentCoinsPerBlock));
+    return true;
+}
+
+void ABTBSiegeStage::CancelHangarPreview()
+{
+    if (auto* Camera = HangarPreviewCamera.Get())
+    {
+        if (auto* Controller = GetWorld()->GetFirstPlayerController(); Controller && Controller->GetViewTarget() == Camera)
+        {
+            Controller->SetViewTarget(PrePreviewView.IsValid() ? PrePreviewView.Get() : this);
+        }
+        Camera->Destroy();
+    }
+    if (auto* Model = HangarPreview.Get())
+    {
+        Model->Destroy();
+    }
+    PrePreviewView.Reset();
+    HangarPreviewCamera.Reset();
+    HangarPreview.Reset();
+    PreviewHangar = INDEX_NONE;
+}
+
+bool ABTBSiegeStage::ConfirmHangarPreview(FString& OutStatus)
+{
+    if (PreviewHangar == INDEX_NONE)
+    {
+        OutStatus = TEXT("Select a hangar to preview first.");
+        return false;
+    }
+    return DeployDefender(PreviewHangar, OutStatus);
 }
 
 bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
@@ -975,8 +1082,7 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
         return false;
     }
 
-    const FTransform Dock = BTB::Siege::GetHangarDockTransform(Bays[Slot].Hangar->GetActorTransform(),
-        Bays[Slot].Placement.Size, Selected.Bounds);
+    const FTransform Dock = GetDeploymentTransform(Slot);
     ABTBVehicle* Vehicle = SpawnShip(Selected.Path, Dock.GetLocation(), Dock.Rotator(), OutError);
     if (!Vehicle)
     {
@@ -1001,6 +1107,7 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
     }
     Status = FString::Printf(TEXT("Deployed %s in %s for %lld coins"), *Selected.Name, *Bays[Slot].Placement.Id, Price);
     MarkMilestone(Status);
+    CancelHangarPreview();
     OutError.Reset();
     return true;
 }
@@ -1038,6 +1145,7 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     }
 
     // A previous wave's snapshot cannot settle cargo picked up or lost in this wave.
+    CancelHangarPreview();
     bReturnCargoSaved = false;
     const double Now = NowSeconds();
     Waves.BeginWave(Now, Match.GetWave());
@@ -1548,7 +1656,8 @@ bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBas
         // A returning ship first descends outside the shell, then moves along the entrance axis.
         const FVector Station = Bay.Approach + FVector(0.0, 0.0, 1400.0);
         const bool bAtDock = IsDefenderDocked(Bay);
-        const bool bNeedsDoor = Vehicle && (bReturningToBase ? !bAtDock : Bay.RouteLeg < 2);
+        const bool bPreviewing = Bays.IsValidIndex(PreviewHangar) && &Bay == &Bays[PreviewHangar];
+        const bool bNeedsDoor = bPreviewing || (Vehicle && (bReturningToBase ? !bAtDock : Bay.RouteLeg < 2));
         Hangar->AdvanceDoor(DeltaSeconds, bNeedsDoor);
         if (!Vehicle || (bReturningToBase && bAtDock) || (!bReturningToBase && Bay.RouteLeg == 2))
         {
@@ -1660,6 +1769,7 @@ void ABTBSiegeStage::ResolveDefeat(const TCHAR* Reason)
     }
 
     Match.LoseBase();
+    CancelHangarPreview();
     ReleasePilot(true);
     Waves.Stop();
     ClearWeather();
@@ -1723,6 +1833,9 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     }
     switch (Match.GetPhase())
     {
+    case BTB::Siege::EPhase::Deployment:
+        UpdateHangarRoutes(DeltaSeconds, true);
+        break;
     case BTB::Siege::EPhase::Battle:
     {
         TickWeather(Now);

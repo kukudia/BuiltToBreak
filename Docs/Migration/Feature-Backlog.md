@@ -259,7 +259,7 @@
   - 初稿实现：`FFleetPilot` + `FNavigationQuery`；敌舰构型从 `EnemyDesigns` 生成；局部规划/接近预测/清障复用现有 C02 核心。
 - [~] **K01 武器/弹体/反馈**：试炼和攻城按可见碰撞点扣耐久。探索实弹、炮型差异和源选敌对照待完成。战报/名牌/威胁由 U01-2..6 承接。
   - 初稿实现：`FTurretTargetSelector` + 弹体 Actor/池；命中类型走 `FDamageModel`；锁定/击毁事件发 `FCombatKillEvent` 给 U01。
-- [~] **S02 机库/基地工坊/战间装配**：空机库可独立选择适配舰型并部署。运行时改建、已部署换装和场景预览待做。
+- [~] **S02 机库/基地工坊/战间装配**：空机库可独立选择适配舰型，打开场景预览后确认部署。运行时改建和已部署换装待做。
   - 初稿实现：`FHangarRules` 运行时尺寸/费用；`ABTBSiegeHangar` 门/净空/泊位；编成/换装走 `FSiegeFleet` + 基地工坊。
 - [ ] **R02 采集/维修机**：移动母舰停靠、维修机、电源/取消；采集机由 R01-2 承接。
   - 初稿实现：`FCollectionMission`/`FBotNavigation`；`ISalvageHost` 提供母舰位姿/电源；维修机复用采集机状态机 + 目标搜索。
