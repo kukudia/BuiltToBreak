@@ -85,6 +85,7 @@ public:
     int32 GetSalvageHoldCount() const { return SalvageHolds.Num(); }
     int32 GetSalvageBotCount() const { return CollectionBots.Num(); }
     int32 GetSalvageDropCount() const;
+    TConstArrayView<TObjectPtr<ABTBLootDrop>> GetLootDrops() const { return LootDrops; }
     int32 GetSalvageStoredSpecialCount() const;
     int32 GetSalvageStoredCoinCount() const;
     int32 GetSalvageDeliveries() const;

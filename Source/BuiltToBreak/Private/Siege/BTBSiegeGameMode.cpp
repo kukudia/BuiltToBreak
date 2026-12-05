@@ -493,6 +493,11 @@ void ABTBSiegeGameMode::RunSalvageSmoke()
     }
     case 2:
     {
+        if (!ScreenshotPath.IsEmpty() && Stage->GetSalvageDropCount() > 0)
+        {
+            FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
+            ScreenshotPath.Reset();
+        }
         if (Match.GetPhase() == BTB::Siege::EPhase::Returning || Match.GetPhase() == BTB::Siege::EPhase::Intermission)
         {
             Step = 3;

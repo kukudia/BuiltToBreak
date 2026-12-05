@@ -180,9 +180,9 @@
   - 实现：`UCargoHoldVisualComponent`：灯 MID（空/半/满/未供电）、液位 mesh、特殊部件 ISM；绑定 `FCargoHold` revision。
   - 验收：灯/液位/模型数量正确。
 
-- [ ] **U01-17 掉落标签/信标**（缺实现；Unity `LootDrop` 标签/信标/爆闪）
-  - 实现：`ABTBLootDrop` 加 `UWidgetComponent`（Screen 或 World）标签 + Niagara beacon/burst；散落/悬浮/自转；100 m 吸附。
-  - 验收：标签/信标/爆闪/遮挡/吸附。
+- [~] **U01-17 掉落标签/信标**（Meridian 已接入并验证拥挤标签，探索与 Unity 动画对照待验）
+  - Meridian 显示名称、数量、分类信标和生成闪光。标签避让，空间不足时保留信标。掉落短时散落，网格悬浮、自转，入仓逻辑沿用既有吸附和采集机。
+  - UE 正式双波回收自动化、攻城 Standalone DX12 回收夹具和截图已验证。遮挡与生成瞬间尚未逐项采样。
 
 ## 表现、对照与产品待定
 
@@ -433,7 +433,7 @@ Unity 的共享战斗 HUD 是 `Assets/Art/CombatHud/SharedCombatHud.prefab`：5 
 | U01-14 货舱视图 | 缺实现 | `CargoHoldView.cs:33-95`；Cargo/Coin/Technology 3 个 Prefab | `VehicleVisuals.cpp` 不显示货物；`BTBLootDrop` 只有世界掉落包 | 空/半/满灯色，未供电变暗；金币/科技液位；特殊部件模型数量与容量对应 |
 | U01-15 F1/F2 工具抽屉与阵营过滤 | 缺实现 | `CombatHudPanels.cs:80-205`；`InputManager.cs:73,165,261` | 无 F1/F2 绑定、无六个调试开关、无阵营过滤；探索控制器只有 Z/X/M/N/Esc | F1/F2 互斥打开；Esc/暂停关闭；打开时释放镜头/光标并接管战斗输入；战报让位；阵营过滤生效 |
 | U01-16 攻城观察 HUD 摘要/失败/CLEAR | 部分 | `SiegeCombatHud.cs:128-227,297-300` | `BTBSiegeHUD.cpp:135-178` 只有阶段/波次/金币/核心%/舰数、机库、D/Space/R、回收；无关注舰摘要/控制状态、精确核心血、PENDING/HOSTILES/MOVEMENT、修基地、下一舰/TAB、失败面板和 CLEAR | 同屏显示核心/关注舰血量与控制状态、PENDING/HOSTILES/MOVEMENT、修基地报价、下一舰/TAB、失败面板和 CLEAR 动画 |
-| U01-17 掉落标签/信标 | 缺实现 | `LootDrop.cs:10-45,327-368`；`Assets/Resources/Salvage/LootDrop.prefab` | `BTBLootDrop.cpp:95-114` 只旋转立方体，无文字/信标/爆闪/散落/悬浮 | 掉落显示名称/数量、信标和爆闪；屏幕内可读、屏幕外/遮挡隐藏，100 m 内自动吸附；散落/悬浮/自转与源一致 |
+| U01-17 掉落标签/信标 | 部分 | `LootDrop.cs:10-45,327-368`；`Assets/Resources/Salvage/LootDrop.prefab` | Meridian HUD 投影标签和信标，避让重叠，掉落散开并悬浮自转。Standalone DX12 截图确认金币、部件文字可读，探索接入和跨引擎动画对照待验 | 掉落显示名称/数量、信标和爆闪；屏幕内可读、屏幕外/遮挡隐藏，100 m 内自动吸附；散落/悬浮/自转与源一致 |
 
 待运行确认：Unity 状态图标只在 F2 打开对应类别时显示，需确认用户是否要默认常显；F1/F2 抽屉是否属于正式玩家功能还是调试工具；24 名牌/12 标记的实际帧成本；推进器面板在移动母舰/攻城观察时的 owner 切换；`SharedCombatHud` 在探索场景的绑定时机。
 

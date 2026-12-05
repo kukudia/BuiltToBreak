@@ -4,6 +4,8 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Gameplay/BTBWorldGameMode.h"
+#include "GameFramework/PlayerController.h"
+#include "Salvage/BTBLootDrop.h"
 #include "Siege/BTBSiegeGameMode.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Sim/BTBVehicle.h"
@@ -94,6 +96,75 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     }
 }
 
+void ABTBSiegeHUD::DrawLootBeacons(const ABTBSiegeStage& Stage, float PanelBottom)
+{
+    if (!PlayerOwner || Stage.GetLootDrops().IsEmpty())
+    {
+        return;
+    }
+    FVector Eye;
+    FRotator ViewRotation;
+    PlayerOwner->GetPlayerViewPoint(Eye, ViewRotation);
+    TArray<FBox2D, TInlineAllocator<32>> LabelBounds;
+    for (const ABTBLootDrop* Drop : Stage.GetLootDrops())
+    {
+        if (!IsValid(Drop) || Drop->IsConsumed() || Drop->IsCarried())
+        {
+            continue;
+        }
+        const FVector Anchor = Drop->GetActorLocation() + FVector(0.0, 0.0, 35.0);
+        FVector2D Screen;
+        if (!PlayerOwner->ProjectWorldLocationToScreen(Anchor, Screen, true) ||
+            Screen.X < 8 || Screen.X > Canvas->SizeX - 8 || Screen.Y < 24 || Screen.Y > Canvas->SizeY - 10 ||
+            (Screen.X < 560 && Screen.Y < PanelBottom + 24))
+        {
+            continue;
+        }
+        FHitResult Hit;
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBLootOcclusion), false, Drop);
+        if (GetWorld()->LineTraceSingleByChannel(Hit, Eye, Anchor, ECC_Visibility, Query))
+        {
+            continue;
+        }
+
+        const FLinearColor Color = Drop->GetBeaconColor();
+        const float Glow = Drop->GetBeaconFlash();
+        const float Radius = 4.0f + 7.0f * Glow;
+        DrawLine(Screen.X, Screen.Y - Radius, Screen.X, Screen.Y + Radius, Color, 2.0f);
+        DrawLine(Screen.X - Radius, Screen.Y, Screen.X + Radius, Screen.Y, Color, 2.0f);
+        float Width = 0.0f;
+        float Height = 0.0f;
+        UFont* Font = GEngine->GetSmallFont();
+        GetTextSize(Drop->GetLabel(), Width, Height, Font);
+        const float X = FMath::Clamp(static_cast<float>(Screen.X) - Width * 0.5f, 3.0f,
+            FMath::Max(3.0f, Canvas->SizeX - Width - 3.0f));
+        const float AnchorY = Screen.Y - Radius - Height - 3.0f;
+        // Keep the beacon on the drop. Stack crowded labels upward, and keep just the
+        // beacon when there is no room near the drop for another readable label.
+        for (int32 Row = 0; Row < 4; ++Row)
+        {
+            const float Y = AnchorY - Row * (Height + 6.0f);
+            if (Y < 4.0f || (X < 548.0f && Y < PanelBottom + 3.0f))
+            {
+                break;
+            }
+            const FBox2D Bounds(FVector2D(X - 4, Y - 3), FVector2D(X + Width + 4, Y + Height + 3));
+            if (LabelBounds.ContainsByPredicate([&Bounds](const FBox2D& Placed) { return Bounds.Intersect(Placed); }))
+            {
+                continue;
+            }
+            LabelBounds.Add(Bounds);
+            if (Row > 0)
+            {
+                DrawLine(Screen.X, Screen.Y - Radius, X + Width * 0.5f, Y + Height + 2, Color, 1.0f);
+            }
+            DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.90f), X - 3, Y - 2, Width + 6, Height + 4);
+            DrawText(Drop->GetLabel(), Color, X, Y, Font);
+            break;
+        }
+    }
+}
+
 void ABTBSiegeHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -136,6 +207,10 @@ void ABTBSiegeHUD::DrawHUD()
     const bool bShowWaveWeather = bReady && !Stage->GetWeatherBanner().IsEmpty();
     const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) : 105.f;
     const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
+    if (bReady)
+    {
+        DrawLootBeacons(*Stage, PanelBottom);
+    }
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, CommandPanelWidth, PanelBottom - 24.0f);
     DrawText(TEXT("MERIDIAN AIRWORKS"), FLinearColor(0.48f, 0.86f, 1.0f), 42, 36, GEngine->GetMediumFont());
     if (Stage && Stage->IsStageReady())

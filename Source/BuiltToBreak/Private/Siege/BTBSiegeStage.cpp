@@ -740,6 +740,7 @@ void ABTBSiegeStage::TickSalvage(float DeltaSeconds)
             continue;
         }
 
+        Drop->StopScatter();
         const FVector Moved = FMath::VInterpConstantTo(Drop->GetActorLocation(), BestPosition, DeltaSeconds, 1200.0f);
         Drop->SetActorLocation(Moved);
         if (FVector::DistSquared(Moved, BestPosition) <= 900.0f)

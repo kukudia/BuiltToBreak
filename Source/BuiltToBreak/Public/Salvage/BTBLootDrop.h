@@ -23,6 +23,10 @@ public:
     void Initialize(const BTB::Salvage::FCargoItem& InItem, ABTBSiegeStage* InStage, const FVector& InPosition,
         int32 InIndex);
     const BTB::Salvage::FCargoItem& GetItem() const { return Item; }
+    const FString& GetLabel() const { return Label; }
+    FLinearColor GetBeaconColor() const;
+    float GetBeaconFlash() const;
+    void StopScatter() { ScatterRemaining = 0.0f; }
     const FString& GetDropId() const { return DropId; }
     bool IsConsumed() const { return bConsumed; }
     bool IsCarried() const { return bCarried; }
@@ -37,6 +41,8 @@ public:
     void DeliverPartial(int32 RemainingAmount);
 
 private:
+    void RefreshLabel();
+
     UPROPERTY(VisibleAnywhere, Category = "Loot")
     TObjectPtr<UStaticMeshComponent> Mesh;
 
@@ -44,6 +50,10 @@ private:
     TWeakObjectPtr<ABTBSiegeStage> Stage;
     TWeakObjectPtr<AActor> Carrier;
     FString DropId;
+    FString Label;
+    FVector ScatterVelocity = FVector::ZeroVector;
+    float ScatterRemaining = 0.0f;
+    double SpawnedAt = 0.0;
     FString ClaimedBy;
     FString DestinationHoldId;
     float VisualPhase = 0.0f;
