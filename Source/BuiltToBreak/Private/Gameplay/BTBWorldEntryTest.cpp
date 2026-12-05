@@ -679,6 +679,15 @@ bool FSettleBTBSiegeWave::Update()
     const auto Phase = Stage->GetMatch().GetPhase();
     static const FName EnemyViewSelected(TEXT("BTBEnemyViewSelected"));
     static const FName EnemyViewRestored(TEXT("BTBEnemyViewRestored"));
+    static const FName RecoveryClockObserved(TEXT("BTBRecoveryClockObserved"));
+    const auto& Clock = Stage->GetPhaseClock();
+    if (Phase == BTB::Siege::EPhase::Returning && Clock.GetObservedPhase() == Phase &&
+        Clock.GetRemainingSeconds() > 0.0 && Clock.GetRemainingSeconds() < 59.0 &&
+        Clock.GetStallRemainingSeconds() > 0.0 && Clock.GetStallRemainingSeconds() <= 15.0 &&
+        Stage->GetReturnSettlements() == Wave - 1)
+    {
+        Stage->Tags.AddUnique(RecoveryClockObserved);
+    }
     if (Wave == 1 && Stage->ActorHasTag(EnemyViewSelected) && !Stage->ActorHasTag(EnemyViewRestored) &&
         !Stage->GetSpectatorShip() && Cast<ACameraActor>(World->GetFirstPlayerController()->GetViewTarget()))
     {
@@ -728,6 +737,9 @@ bool FSettleBTBSiegeWave::Update()
         Stage->NeedsGroundRepair() && bGroundTraced && Crater.ImpactPoint.Z < Stage->GetActorLocation().Z - 100.0);
     if (Wave == 1)
     {
+        Test->TestTrue(TEXT("Recovery starts a fresh countdown before the income settles"),
+            Stage->ActorHasTag(RecoveryClockObserved));
+        Test->TestFalse(TEXT("Recovery clock stops when refit opens"), Clock.IsActive());
         Test->TestTrue(TEXT("Destroyed enemy focus falls back to the overview camera"),
             Stage->ActorHasTag(EnemyViewRestored));
         Test->TestTrue(TEXT("The test observed the weather gate with no attackers"),

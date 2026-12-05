@@ -658,3 +658,5 @@ flowchart LR
     B --> D["HangarFitsBlueprint"]
     C --> E["SpawnShip / TrySpend"]
 ```
+
+Meridian 的攻城观察面板在归队时显示独立的 60 秒返航时限和 15 秒位移检查。时钟只跟踪尚未入库的存活守卫，搁浅或超时会腾出其泊位，正常返航继续结算。

@@ -229,7 +229,7 @@
   - 实现：探索/攻城/试炼控制器绑定 F1/F2；`UCombatToolsWidget` 六个开关 + 阵营下拉；Esc/暂停关闭；打开时释放镜头/光标并接管输入；战报让位。
   - 验收：F1/F2 互斥；六开关/阵营过滤生效；输入不冲突。
 
-- [~] **U01-16 攻城观察 HUD 摘要/失败/CLEAR**（观战、舰船摘要、CLEAR 与独立败北面板已接入；接管与返航计时待做）
+- [~] **U01-16 攻城观察 HUD 摘要/失败/CLEAR**（观战、舰船摘要、CLEAR 与独立败北面板已接入；返航计时已验证，接管待做）
   - 实现：扩展 `ABTBSiegeHUD` 或 UMG：核心/关注舰血量、控制状态、PENDING/HOSTILES/MOVEMENT、修基地报价、下一舰/TAB、失败面板、CLEAR 1.8 s。
   - 验收：同屏信息/按钮/失败重试与源一致。
 
@@ -432,7 +432,7 @@ Unity 的共享战斗 HUD 是 `Assets/Art/CombatHud/SharedCombatHud.prefab`：5 
 | U01-13 悬浮控制器状态灯 | 缺实现 | `HoverControllerStatusLight.cs:26-49`；`HoverFlightController.prefab` | 无控制器镜片/灯光状态 | 未接管红色、接管绿色；镜片自发光和 0.5/1.3 灯光随状态切换 |
 | U01-14 货舱视图 | 缺实现 | `CargoHoldView.cs:33-95`；Cargo/Coin/Technology 3 个 Prefab | `VehicleVisuals.cpp` 不显示货物；`BTBLootDrop` 只有世界掉落包 | 空/半/满灯色，未供电变暗；金币/科技液位；特殊部件模型数量与容量对应 |
 | U01-15 F1/F2 工具抽屉与阵营过滤 | 缺实现 | `CombatHudPanels.cs:80-205`；`InputManager.cs:73,165,261` | 无 F1/F2 绑定、无六个调试开关、无阵营过滤；探索控制器只有 Z/X/M/N/Esc | F1/F2 互斥打开；Esc/暂停关闭；打开时释放镜头/光标并接管战斗输入；战报让位；阵营过滤生效 |
-| U01-16 攻城观察 HUD 摘要/失败/CLEAR | 部分 | `SiegeCombatHud.cs:128-227,297-300` | 正式 PIE 验证盟友、敌舰和全景切换、自由相机移动及复原、敌舰死亡回退与败北后重试同一基地。DX12 确认精确耐久、AI、PENDING/HOSTILES、交战计时、MOVEMENT CHECK、CLEAR 和独立败北面板。战间修缮报价已接入 | 接管与 GUIDANCE 状态、返航计时及 Unity 实时对照待做 |
+| U01-16 攻城观察 HUD 摘要/失败/CLEAR | 部分 | `SiegeCombatHud.cs:128-227,297-300` | 正式 PIE 验证盟友、敌舰和全景切换、自由相机移动及复原、敌舰死亡回退与败北后重试同一基地。DX12 确认精确耐久、AI、PENDING/HOSTILES、交战计时、MOVEMENT CHECK、CLEAR 和独立败北面板。战间修缮报价已接入 | 接管、GUIDANCE 状态及 Unity 实时对照待做。正式 PIE 验证返航计时独立启动且进战间时停止，DX12 确认 RECOVERY 和 MOVEMENT CHECK |
 | U01-17 掉落标签/信标 | 部分 | `LootDrop.cs:10-45,327-368`；`Assets/Resources/Salvage/LootDrop.prefab` | Meridian HUD 投影标签和信标，避让重叠，掉落散开并悬浮自转。Standalone DX12 截图确认金币、部件文字可读，探索接入和跨引擎动画对照待验 | 掉落显示名称/数量、信标和爆闪；屏幕内可读、屏幕外/遮挡隐藏，100 m 内自动吸附；散落/悬浮/自转与源一致 |
 
 待运行确认：Unity 状态图标只在 F2 打开对应类别时显示，需确认用户是否要默认常显；F1/F2 抽屉是否属于正式玩家功能还是调试工具；24 名牌/12 标记的实际帧成本；推进器面板在移动母舰/攻城观察时的 owner 切换；`SharedCombatHud` 在探索场景的绑定时机。

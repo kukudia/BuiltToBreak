@@ -1169,8 +1169,7 @@ int32 ABTBSiegeStage::GetDockedCount() const
     int32 Count = 0;
     for (const FHangarBay& Bay : Bays)
     {
-        if (Bay.Defender.IsValid() && Bay.RouteLeg == 0 &&
-            Bay.Defender->GetActorLocation().Equals(Bay.Dock.GetLocation(), 1.0))
+        if (IsDefenderDocked(Bay))
         {
             ++Count;
         }
@@ -1314,6 +1313,48 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
     }
 }
 
+bool ABTBSiegeStage::IsDefenderDocked(const FHangarBay& Bay) const
+{
+    return Bay.Defender.IsValid() && Bay.RouteLeg == 0 &&
+        Bay.Defender->GetActorLocation().Equals(Bay.Dock.GetLocation(), 1.0);
+}
+
+void ABTBSiegeStage::TickRecoveryClock(float DeltaSeconds)
+{
+    TArray<BTB::Siege::FPhaseShip> Ships;
+    for (int32 Slot = 0; Slot < Bays.Num(); ++Slot)
+    {
+        const FHangarBay& Bay = Bays[Slot];
+        const auto* Ship = Bay.Defender.Get();
+        if (Ship && !Ship->IsCockpitDestroyed() && !IsDefenderDocked(Bay))
+        {
+            // Bay indices stay stable when a different ship docks or is lost.
+            Ships.Add({Slot, true, true, Ship->GetCockpitLocation()});
+        }
+    }
+    TArray<BTB::Siege::FPhaseFailure> Failures;
+    Clock.Tick(BTB::Siege::EPhase::Returning, DeltaSeconds, Ships, Failures);
+    for (const auto& Failure : Failures)
+    {
+        for (const auto& Ship : Ships)
+        {
+            if (Failure.ShipId != INDEX_NONE && Failure.ShipId != Ship.Id)
+            {
+                continue;
+            }
+            FHangarBay& Bay = Bays[Ship.Id];
+            if (ABTBVehicle* Defender = Bay.Defender.Get())
+            {
+                MarkMilestone(FString::Printf(TEXT("Recovery %s in %s"), Failure.ShipId == INDEX_NONE
+                    ? TEXT("time limit exceeded") : TEXT("stalled"), *Bay.Placement.Id));
+                Defender->Destroy();
+                Bay.Defender.Reset();
+                Bay.RouteLeg = 0;
+            }
+        }
+    }
+}
+
 bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase)
 {
     bool bAllDocked = true;
@@ -1338,7 +1379,7 @@ bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBas
         }
         // A returning ship first descends outside the shell, then moves along the entrance axis.
         const FVector Station = Bay.Approach + FVector(0.0, 0.0, 1400.0);
-        const bool bAtDock = Vehicle && Bay.RouteLeg == 0 && Vehicle->GetActorLocation().Equals(Bay.Dock.GetLocation(), 1.0);
+        const bool bAtDock = IsDefenderDocked(Bay);
         const bool bNeedsDoor = Vehicle && (bReturningToBase ? !bAtDock : Bay.RouteLeg < 2);
         Hangar->AdvanceDoor(DeltaSeconds, bNeedsDoor);
         if (!Vehicle || (bReturningToBase && bAtDock) || (!bReturningToBase && Bay.RouteLeg == 2))
@@ -1562,22 +1603,8 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
 
         if (Match.GetPhase() == BTB::Siege::EPhase::Battle)
         {
-            TArray<BTB::Siege::FPhaseShip> Ships;
-            for (const FHangarBay& Bay : Bays)
-            {
-                if (!Bay.Defender.IsValid())
-                {
-                    continue;
-                }
-                BTB::Siege::FPhaseShip& Ship = Ships.AddDefaulted_GetRef();
-                Ship.Id = Ships.Num();
-                Ship.bAlive = !Bay.Defender->IsCockpitDestroyed();
-                Ship.bGuided = true;
-                Ship.PositionCm = Bay.Defender->GetActorLocation();
-            }
-
             TArray<BTB::Siege::FPhaseFailure> Failures;
-            if (Clock.Tick(Match.GetPhase(), DeltaSeconds, Ships, Failures))
+            if (Clock.Tick(Match.GetPhase(), DeltaSeconds, {}, Failures))
             {
                 ResolveDefeat(TEXT("The battle deadline expired."));
             }
@@ -1604,11 +1631,13 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
             MarkMilestone(TEXT("Wave cleared: returning"));
         }
         const bool bSalvageGrace = !bEnableSalvage || Now - ReturningStartedAt >= SalvageReturnGraceSeconds;
+        TickRecoveryClock(DeltaSeconds);
         if (bSalvageGrace && UpdateHangarRoutes(DeltaSeconds, true) && AreSalvageBotsIdle() &&
             Match.CompleteReturn())
         {
             ++ReturnSettlements;
             bReturning = false;
+            Clock.Reset();
             if (bEnableSalvage && !bReturnCargoSaved)
             {
                 SaveReturnCargoNow(true);

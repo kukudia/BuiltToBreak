@@ -244,6 +244,8 @@ private:
     void SpawnWreckLoot(ABTBVehicle* Attacker);
     void UpdateDefenderAI(float DeltaSeconds);
     bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
+    bool IsDefenderDocked(const FHangarBay& Bay) const;
+    void TickRecoveryClock(float DeltaSeconds);
     void UpdateAttackerAI(float DeltaSeconds);
     void BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) const;
     ABTBVehicle* SpawnShip(const FString& DesignPath, const FVector& Location, const FRotator& Rotation,

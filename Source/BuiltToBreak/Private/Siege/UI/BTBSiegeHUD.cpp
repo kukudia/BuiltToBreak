@@ -247,14 +247,18 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
     DrawText(FString::Printf(TEXT("PENDING  +%lld    HOSTILES  %d"), Match.GetPendingCoins(),
         Match.GetPendingAttackers() + Match.GetActiveAttackers()),
         FLinearColor::White, X + 14, Y + 78, GEngine->GetSmallFont());
-    if (Match.GetPhase() == BTB::Siege::EPhase::Battle)
+    const bool bRecovering = Match.GetPhase() == BTB::Siege::EPhase::Returning;
+    if (Clock.IsActive() && Clock.GetObservedPhase() == Match.GetPhase())
     {
         const bool bPreparing = Clock.GetPreparationRemainingSeconds() > 0.0;
         const int32 Remaining = FMath::CeilToInt(bPreparing ? Clock.GetPreparationRemainingSeconds()
             : Clock.GetRemainingSeconds());
-        DrawText(FString::Printf(TEXT("%s  %02d:%02d"), bPreparing ? TEXT("PREPARING") : TEXT("BATTLE"),
-            Remaining / 60, Remaining % 60), FLinearColor::White, X + 14, Y + 101, GEngine->GetSmallFont());
-        if (!bPreparing && Clock.GetStallRemainingSeconds() > 0.0)
+        const TCHAR* Label = bRecovering ? TEXT("RECOVERY") : bPreparing ? TEXT("PREPARING") : TEXT("BATTLE");
+        const FLinearColor TimeColor = !bPreparing && Remaining <= 15
+            ? FLinearColor(1.0f, 0.52f, 0.46f) : FLinearColor::White;
+        DrawText(FString::Printf(TEXT("%s  %02d:%02d"), Label, Remaining / 60, Remaining % 60),
+            TimeColor, X + 14, Y + 101, GEngine->GetSmallFont());
+        if (bRecovering && Remaining > 0)
         {
             DrawText(FString::Printf(TEXT("MOVEMENT CHECK  %.0fs"), Clock.GetStallRemainingSeconds()),
                 FLinearColor(1.0f, 0.72f, 0.32f), X + 14, Y + 122, GEngine->GetSmallFont());
