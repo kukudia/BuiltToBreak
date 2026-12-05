@@ -6,10 +6,12 @@ param(
     [switch] $CapturePropulsion,
     [switch] $CaptureDiagnostics,
     [switch] $CapturePlayerKill,
-    [switch] $CaptureJets
+    [switch] $CaptureJets,
+    [switch] $CapturePartStatus
 )
 
 $ErrorActionPreference = 'Stop'
+if ($CapturePartStatus) { $CaptureDiagnostics = $true }
 if (($CapturePropulsion -or $CaptureDiagnostics -or $CaptureJets) -and !$Render) { throw 'Capture requires Render' }
 if ($CapturePropulsion -and $CaptureDiagnostics) { throw 'Choose one HUD drawer for the focus capture' }
 if ($CapturePlayerKill -and (!$Render -or !$LiveCombat)) { throw 'CapturePlayerKill requires Render and LiveCombat' }
@@ -38,6 +40,7 @@ if ($CapturePropulsion) { $arguments += '-BTBSiegeCapturePropulsion' }
 if ($CaptureDiagnostics) { $arguments += '-BTBSiegeCaptureDiagnostics' }
 if ($CapturePlayerKill) { $arguments += '-BTBSiegeCapturePlayerKill' }
 if ($CaptureJets) { $arguments += '-BTBSiegeCaptureJets' }
+if ($CapturePartStatus) { $arguments += '-BTBSiegeCapturePartStatus' }
 if ($Render) {
     $screenshot = [IO.Path]::ChangeExtension($report, '.png')
     $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',

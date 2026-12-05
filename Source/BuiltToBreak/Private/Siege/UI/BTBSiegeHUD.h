@@ -43,6 +43,9 @@ private:
     void DrawDiagnosticOverlays(const class ABTBSiegeStage& Stage);
     void DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,
         TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation);
+    UPROPERTY(Transient)
+    TObjectPtr<class UBTBPartStatusIcons> PartStatusIcons;
+    bool bTriedLoadingPartStatusIcons = false;
     enum class EDiagnostic : uint8
     {
         PowerCoverage,

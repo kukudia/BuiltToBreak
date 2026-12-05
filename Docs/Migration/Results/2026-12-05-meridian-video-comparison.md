@@ -59,3 +59,5 @@ DX12 实战确认敌舰没有名牌时显示屏内定位框或屏外箭头，击
 Standalone DX12 实战加 `-CapturePlayerKill`，通过与鼠标共用的入口接管 Finch，再由实际致命命中触发中央 Manta DESTROYED / +120 PENDING。同场舰队战报两条，个人计数只有 KILLS 01，见 Saved/BTBSiege/siege-smoke-3879f4d3-2e15-40b7-b452-97cf7f7ad41d.burst.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-8b2aff81-e28f-4aea-a2a0-55ea7470b060.log。队列溢出未实测。
 
 Standalone DX12 实战加 `-CaptureJets`，低角度确认友舰 Finch 和敌舰 Manta 的悬浮喷焰贴合舰体下缘。focus 同时可见 REAR 81 m，补验后方敌舰提示。证据为 Saved/BTBSiege/siege-smoke-4e82cb3f-41cf-4ca5-b5c3-2ddc886b1f97.focus.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-35b0ada2-dd64-4540-ae4e-11e144934685.log。主推与通用喷焰及停泊后画面待验。
+
+参照原版 14:45–15:45 的诊断与战斗画面，F2 使用原版五张状态图标。Standalone DX12 LiveCombat 加 `-CapturePartStatus`，通过正式受击与供电 API 让焦点 Finch 受损、短时切断发电，截图确认黄色受损盾与红色失电闪电显示在舰上部件位置。证据见 `Saved/BTBSiege/siege-smoke-333f17fe-8d66-44ed-bace-189df8d80e64.focus.png`。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-313739b3-4f47-4a55-b28b-9f2d002f06c2.log`。断连、低供电与留在原位的破损部件画面待验。

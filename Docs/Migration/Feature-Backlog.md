@@ -213,9 +213,9 @@
   - 每舰用一个实例批次，按实际推力每 0.05 s 更新喷焰，无推力时清除。可编辑资产与采样方法见 [推进器喷焰资产](Thruster-Jet-Asset.md)。
   - 待验收：主推、通用构型和停泊熄灭的画面。
 
-- [ ] **U01-11 状态图标资源**（缺实现；Unity 5 张图）
-  - 实现：导入 `Broken/Damaged/NoConnection/NoPower/UnderPower` 到 `Content/BTB/UI/Status`；`UDataAsset` 做枚举→Texture 映射；缺图回退文本。
-  - 验收：5 张图与枚举一一对应；UMG/Canvas 可用。
+- [x] **U01-11 状态图标资源**（五张原图已导入）
+  - 可编辑 Data Asset 将五种异常映射到 Texture2D。F2 Canvas 使用 42 px 图标并提供缺图文字回退。参见 [部件诊断图标](Part-Status-Icons.md)。
+  - DX12 采样确认正常战斗路径中的受损与失电图标。断连、低供电及破损留在舰体时的画面待验。
 
 - [ ] **U01-12 方块状态灯**（缺实现；Unity 发电机/采集/维修容器）
   - 实现：发电机/机器人容器加 `UPointLightComponent` + MID 自发光；按输出/机器人状态更新颜色/强度 1.4；工作脉冲。
@@ -427,7 +427,7 @@ Unity 的共享战斗 HUD 是 `Assets/Art/CombatHud/SharedCombatHud.prefab`：5 
 | U01-8 逐台推进器运行数据 | 部分 | `Thruster.cs:13-18,213,286-304` | `BTBVehicle.h:210-219` 的 Hover/Universal 挂点为私有，`BTBVehicle.cpp:971-1007` 只逐帧算命令不保存逐台当前推力；Main 推进器未进入 `PropulsionMounts`（`:295-307`）；`FUnitOutput.HoverForces` 与 `PowerStates` 可提供部分数据 | 暴露只读逐台数据（kind/名称/最大/当前/供电效率/挂点），Main/Universal/Hover 都能列；0.1 s 更新 |
 | U01-9 推进器喷焰 | 缺实现 | `ThrusterVisualEffect.cs:24-45`；`Thruster.cs:286-304`；6 个推进器 Prefab | `VehicleVisuals.cpp:22-47` 只有静态色块，无喷嘴/喷焰/VFX | 6 种推进器按推力比在 0.05 s 间隔驱动喷焰；关闭/失电归零 |
 | U01-10 方块状态图标 | 缺实现 | `StatusIcon.cs:95-181,204-379`；`DebugManager.cs:63-66`；`CombatHudPanels.cs:158-205` | 无世界投影状态图标；`BTBHudWidget` 只有船体条 | F2 开启后按连接/耐久/供电显示；仅非 Normal；世界投影、遮挡、7/s 淡出和脉冲 |
-| U01-11 状态图标资源 | 缺实现 | `Assets/Art/Icons/Status/Broken.png`、`Damaged.png`、`NoConnection.png`、`NoPower.png`、`UnderPower.png`；`IconManager.cs` | UE 没有对应图标/图集/状态名映射 | 5 张图标与枚举/名称一一对应，UMG 或 Canvas 可使用，缺图不崩 |
+| U01-11 状态图标资源 | 完成资源接入 | `Assets/Art/Icons/Status` 五张图；`IconManager.cs` | 可编辑映射用于 F2 Canvas，UMG 可读，缺图回退文字 | Standalone DX12 确认受损与失电。其余状态的画面待验 |
 | U01-12 方块状态灯 | 缺实现 | `BlockStatusLight.cs:20-34`；发电机/采集/维修容器 3 个 Prefab | `VehicleVisuals.cpp:22-47` 只有静态色块，无动态灯 | 发电机无输出熄灭；机器人 Idle/工作用就绪/工作色，强度 1.4，工作脉冲 |
 | U01-13 悬浮控制器状态灯 | 缺实现 | `HoverControllerStatusLight.cs:26-49`；`HoverFlightController.prefab` | 无控制器镜片/灯光状态 | 未接管红色、接管绿色；镜片自发光和 0.5/1.3 灯光随状态切换 |
 | U01-14 货舱视图 | 缺实现 | `CargoHoldView.cs:33-95`；Cargo/Coin/Technology 3 个 Prefab | `VehicleVisuals.cpp` 不显示货物；`BTBLootDrop` 只有世界掉落包 | 空/半/满灯色，未供电变暗；金币/科技液位；特殊部件模型数量与容量对应 |

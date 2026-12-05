@@ -1,10 +1,12 @@
 // Projects live siege telemetry into the existing Canvas HUD.
 #include "Siege/UI/BTBSiegeHUD.h"
 
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Sim/Presentation/BTBPartStatusIcons.h"
 
 namespace
 {
@@ -13,6 +15,7 @@ const FLinearColor WeakPower(1.0f, 0.70f, 0.20f);
 const FLinearColor LostPower(1.0f, 0.32f, 0.22f);
 const FLinearColor RouteColor(0.42f, 0.91f, 1.0f);
 constexpr double MaxDistanceSquared = 22000.0 * 22000.0;
+constexpr float StatusIconSize = 42.0f;
 }
 
 void ABTBSiegeHUD::DrawDiagnosticOverlays(const ABTBSiegeStage& Stage)
@@ -137,13 +140,19 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
     {
         return;
     }
+    if (!bTriedLoadingPartStatusIcons)
+    {
+        bTriedLoadingPartStatusIcons = true;
+        PartStatusIcons = LoadObject<UBTBPartStatusIcons>(nullptr, UBTBPartStatusIcons::PackagePath);
+    }
     TMap<int32, int32> NodeByPart;
     if (bPower)
     {
         for (int32 Index = 0; Index < Nodes.Num(); ++Index)
         {
             if (Nodes[Index].Role == BTB::Power::EPowerRole::Load && Nodes[Index].bWorkRequested &&
-                Nodes[Index].StandardWorkingPower > 0.0f && States.IsValidIndex(Index) && States[Index].SupplyEfficiency < 1.0f)
+                Nodes[Index].StandardWorkingPower > 0.0f && States.IsValidIndex(Index) &&
+                (!States[Index].bWorking || States[Index].SupplyEfficiency < 1.0f))
             {
                 NodeByPart.Add(Nodes[Index].PartIndex, Index);
             }
@@ -190,24 +199,42 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
         {
             continue;
         }
-        const auto DrawStatus = [this, &Screen, Pulse](const TCHAR* Label, const FLinearColor& Color)
+        const int32 StatusCount = int32(bDisconnected) + int32(bDamaged) + int32(NodeIndex != nullptr);
+        Screen.X -= (StatusCount - 1) * (StatusIconSize + 2) * 0.5;
+        const auto DrawStatus = [this, &Screen, Pulse](EBTBPartStatus Status, const TCHAR* Label, const FLinearColor& Color)
         {
-            DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.88f), Screen.X - 21, Screen.Y - 11, 42, 22);
-            DrawText(Label, Color * Pulse, Screen.X - 17, Screen.Y - 7, GEngine->GetSmallFont(), 0.8f);
-            Screen.X += 44;
+            UTexture2D* Icon = PartStatusIcons ? PartStatusIcons->Icons.FindRef(Status).Get() : nullptr;
+            if (Icon && Icon->GetResource())
+            {
+                const FVector2D Size(Icon->GetSizeX(), Icon->GetSizeY());
+                const FVector2D DrawSize = Size * (StatusIconSize / FMath::Max(1.0, Size.GetMax()));
+                FCanvasTileItem Tile(Screen - DrawSize * 0.5, Icon->GetResource(), DrawSize,
+                    FLinearColor(1.0f, 1.0f, 1.0f, Pulse));
+                Tile.BlendMode = SE_BLEND_Translucent;
+                Canvas->DrawItem(Tile);
+            }
+            else
+            {
+                DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.88f), Screen.X - 21, Screen.Y - 11, 42, 22);
+                DrawText(Label, Color * Pulse, Screen.X - 17, Screen.Y - 7, GEngine->GetSmallFont(), 0.8f);
+            }
+            Screen.X += StatusIconSize + 2.0f;
         };
         if (bDisconnected)
         {
-            DrawStatus(TEXT("LINK"), LostPower);
+            DrawStatus(EBTBPartStatus::NoConnection, TEXT("LINK"), LostPower);
         }
         if (bDamaged)
         {
-            DrawStatus(Current > 0.0f ? TEXT("DMG") : TEXT("BRKN"), Current > 0.0f ? WeakPower : LostPower);
+            const bool bBroken = Current <= 0.0f;
+            DrawStatus(bBroken ? EBTBPartStatus::Broken : EBTBPartStatus::Damaged,
+                bBroken ? TEXT("BRKN") : TEXT("DMG"), bBroken ? LostPower : WeakPower);
         }
         if (NodeIndex)
         {
             const bool bWorking = States[*NodeIndex].bWorking;
-            DrawStatus(bWorking ? TEXT("LOW") : TEXT("PWR"), bWorking ? WeakPower : LostPower);
+            DrawStatus(bWorking ? EBTBPartStatus::UnderPower : EBTBPartStatus::NoPower,
+                bWorking ? TEXT("LOW") : TEXT("PWR"), bWorking ? WeakPower : LostPower);
         }
     }
 }

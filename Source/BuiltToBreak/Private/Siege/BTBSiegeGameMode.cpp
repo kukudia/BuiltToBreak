@@ -330,6 +330,33 @@ void ABTBSiegeGameMode::RunSmoke()
                         SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 2));
                         SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 5));
                         SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 6));
+                        if (FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCapturePartStatus")))
+                        {
+                            auto* Ship = Cast<ABTBVehicle>(Controller->GetViewTarget());
+                            const auto* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
+                            if (!Ship || !Sim)
+                            {
+                                FinishSmoke(false, TEXT("Could not stage the part status capture."));
+                                return;
+                            }
+                            DiagnosticCaptureShip = Ship;
+                            // Use the regular combat and power APIs, so the HUD reads the same data as in play.
+                            Ship->ApplyWeaponHit(Ship->GetCockpitLocation(), 15.0f, GetWorld()->GetTimeSeconds());
+                            Ship->SetCameraOrbit(34.0f, 21.0f, 2600.0f);
+                            const auto Nodes = Sim->GetPowerNodes(Ship->GetUnit());
+                            for (int32 Index = 0; Index < Nodes.Num(); ++Index)
+                            {
+                                if (Nodes[Index].Role == BTB::Power::EPowerRole::Generator && Nodes[Index].bEnabled &&
+                                    Ship->SetPowerNodeEnabled(Index, false))
+                                {
+                                    DiagnosticCaptureGenerators.Add(Index);
+                                }
+                            }
+                            SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 1));
+                            SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 2));
+                            SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 4));
+                            SiegeHUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 6));
+                        }
                     }
                 }
                 FocusScreenshotAt = Now + 0.20;
@@ -342,6 +369,15 @@ void ABTBSiegeGameMode::RunSmoke()
         }
         else if (FocusScreenshotAt >= 0.0 && !FScreenshotRequest::IsScreenshotRequested())
         {
+            if (auto* Ship = DiagnosticCaptureShip.Get())
+            {
+                for (const int32 Index : DiagnosticCaptureGenerators)
+                {
+                    Ship->SetPowerNodeEnabled(Index, true);
+                }
+            }
+            DiagnosticCaptureShip.Reset();
+            DiagnosticCaptureGenerators.Reset();
             if (auto* SiegeHUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>();
                 SiegeHUD && SiegeHUD->AreToolsOpen())
             {

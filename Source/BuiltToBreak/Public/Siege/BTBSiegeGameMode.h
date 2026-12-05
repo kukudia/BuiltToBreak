@@ -50,6 +50,8 @@ private:
     FString ClearScreenshotPath;
     FString DefeatScreenshotPath;
     double FocusScreenshotAt = -1.0;
+    TWeakObjectPtr<class ABTBVehicle> DiagnosticCaptureShip;
+    TArray<int32> DiagnosticCaptureGenerators;
     FString ReturnDesignPath;
     FString CommandStatus;
 };
