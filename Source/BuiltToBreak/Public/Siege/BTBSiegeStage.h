@@ -15,7 +15,7 @@
 #include "Weather/WeatherPresentation.h"
 #include "BTBSiegeStage.generated.h"
 
-class ABTBCollectionBot;
+class UBTBSalvageSession;
 class ABTBLootDrop;
 class ABTBVehicle;
 class ABTBSiegeHangar;
@@ -86,26 +86,17 @@ public:
     // destroying the session. Returns false when no path is configured or the write failed.
     bool SaveReturnCargoNow(bool bSurvived);
 
-    int32 GetSalvageHoldCount() const { return SalvageHolds.Num(); }
-    int32 GetSalvageBotCount() const { return CollectionBots.Num(); }
+    int32 GetSalvageHoldCount() const;
+    int32 GetSalvageBotCount() const;
     int32 GetSalvageDropCount() const;
-    TConstArrayView<TObjectPtr<ABTBLootDrop>> GetLootDrops() const { return LootDrops; }
+    TConstArrayView<TObjectPtr<ABTBLootDrop>> GetLootDrops() const;
     int32 GetSalvageStoredSpecialCount() const;
     int32 GetSalvageStoredCoinCount() const;
     int32 GetSalvageDeliveries() const;
-    const FString& GetSalvageOwnerId() const;
-    bool IsSalvageOwnerOperational() const;
-    bool IsBotPowered() const;
     FVector GetSalvageDefenderLocation() const;
     // True when every drone has no mission and is docked. The return waits for salvage so a wave cannot settle
     // before collected cargo is written back.
     bool AreSalvageBotsIdle() const;
-    void BuildBotMissionViews(const FString& BotId, TArray<BTB::Bots::FBotLootView>& OutLoot,
-        TArray<BTB::Bots::FBotHoldView>& OutHolds) const;
-    bool TryClaimLoot(const FString& DropId, const FString& HoldId, const FString& BotId);
-    void ReleaseBotClaims(const FString& BotId);
-    void CarryLoot(const FString& DropId, AActor* Carrier);
-    int32 DeliverBotCargo(const FString& DropId, const FString& HoldId);
     // Test/smoke helper: moves the current attackers into salvage range without changing their damage path.
     void TeleportAttackersForSalvageTest(const FVector& Center, float RadiusCm, float HeightCm);
     // Test/smoke helper: places one authored packet through the normal drop/claim/deliver path.
@@ -212,11 +203,7 @@ private:
     bool DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     FVector GetBaseFocus() const;
     void InitializeSalvage(ABTBVehicle* Defender);
-    void TickSalvage(float DeltaSeconds);
     void SpawnWreckLoot(ABTBVehicle* Attacker);
-    void ApplySalvagePower();
-    ABTBVehicle* FindSalvageDefender() const;
-    ABTBLootDrop* FindLootDrop(const FString& DropId) const;
     void UpdateDefenderAI(float DeltaSeconds);
     bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
     void UpdateAttackerAI(float DeltaSeconds);
@@ -238,25 +225,10 @@ private:
     int64 BaseReplacementValue = 0;
     int32 BaseReferenceModuleCount = 0;
 
-    struct FSalvageHoldBinding
-    {
-        FString PartId;
-        TUniquePtr<BTB::Salvage::FCargoHold> Hold;
-        FVector LocalOffset = FVector::ZeroVector;
-        int32 PartIndex = INDEX_NONE;
-    };
-
-    TArray<FSalvageHoldBinding> SalvageHolds;
-    TArray<TObjectPtr<ABTBLootDrop>> LootDrops;
-    TArray<TObjectPtr<ABTBCollectionBot>> CollectionBots;
+    UPROPERTY(VisibleAnywhere, Category = "Siege")
+    TObjectPtr<UBTBSalvageSession> Salvage;
     BTB::Salvage::FSalvageSettings SalvageSettings;
-    BTB::Design::FDesignCatalog SalvageCatalog;
     FRandomStream SalvageRandom{14741};
-    int32 SalvageDropSerial = 0;
-    int32 SalvageDeliveries = 0;
-    static int32 FindSalvagePowerNode(const ABTBVehicle& Vehicle, int32 PartIndex);
-    int32 CountRetainedCargo(BTB::Salvage::ECargoKind Kind) const;
-    int32 BotPartIndex = INDEX_NONE;
     bool bSalvageInitialized = false;
     bool bReturnCargoSaved = false;
     FString ReturnCargoFailure;

@@ -19,6 +19,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Salvage/BTBSalvageSession.h"
 #include "Serialization/JsonSerializer.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Siege/UI/BTBSiegeHUD.h"
@@ -942,6 +943,7 @@ void ABTBWorldGameMode::SpawnPlayer()
         return;
     }
     PlayerVehicle->SetHoverRequested(true);
+    Stage->GetSalvage().BindCarrier(*PlayerVehicle, 10000.0f);
 }
 
 void ABTBWorldGameMode::Tick(float DeltaSeconds)

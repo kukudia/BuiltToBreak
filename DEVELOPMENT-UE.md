@@ -490,7 +490,7 @@ flowchart LR
     G --> H["ABTBSiegeHUD::DrawLootBeacons"]
 ```
 
-部署时，[ABTBSiegeStage::InitializeSalvage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 用构型部件 ID 建立货舱绑定，并用 [FCargoHold::Restore](Source/BTBRuntime/Private/Salvage/Cargo.cpp) 恢复已保存货物。新货物入仓需要供电，货舱用原部件索引查询断裂后重建的供电节点。每波归队和离开 Meridian 时，[SaveReturnCargo](Source/BTBRuntime/Private/Salvage/CargoPersistence.cpp) 按原 ID 覆盖仍在船上的货舱快照，脱离船体的货舱以空仓写回。
+探索启动与 Meridian 首次部署都调用 `UBTBSalvageSession::BindCarrier`。组件从已装配的构型恢复货舱，用原部件索引查询断裂后重建的供电节点。正式菜单 PIE 验证探索恢复 17 枚金币，吸附后为 19 枚，采集机额外送达 1 件特殊部件。同一轮 60 项 NullRHI 通过，日志为 `Saved/Logs/CI-7930e70f-d55f-4013-8658-1d815cac4d62.log`。每波归队和离开 Meridian 时，`SaveReturnCargo` 按原 ID 覆盖仍在船上的货舱快照，脱离船体的货舱以空仓写回。
 
 `ABTBLootDrop` 在生成时缓存名称和数量，负责散落和网格悬浮。`DrawLootBeacons` 读取 Stage 的掉落视图，按投影和视线筛选后画分类信标。屏幕文字在掉落附近避让，放不下时保留信标。`run-p3-salvage.ps1 -Render` 使用 DX12 运行攻城回收夹具，并在掉落生成后捕获截图。
 
@@ -498,7 +498,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    A["Meridian HUD 部署"] --> B["ABTBSiegeStage::InitializeSalvage"]
+    A["Meridian HUD 部署 / 探索 SpawnPlayer"] --> B["UBTBSalvageSession::BindCarrier"]
     B --> C["FDesignStore::Load → FCargoHold::Restore"]
     C --> I["BeginWave → DestroyAttackerAt → SpawnWreckLoot"]
     I --> J["TickSalvage → 预留货位 → 供电后入仓"]

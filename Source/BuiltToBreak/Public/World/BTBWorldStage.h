@@ -49,6 +49,7 @@ public:
     bool IsFarPatrolAbstracted() const { return bFarPatrolAbstracted; }
     FVector GetFarPatrolLocation(int32 Index) const;
     const UBTBSalvageSession& GetSalvage() const { return *Salvage; }
+    UBTBSalvageSession& GetSalvage() { return *Salvage; }
     int64 GetFarPatrolSteps() const;
 
     // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.

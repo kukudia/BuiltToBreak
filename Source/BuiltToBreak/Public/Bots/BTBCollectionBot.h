@@ -7,7 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "BTBCollectionBot.generated.h"
 
-class ABTBSiegeStage;
+class UBTBSalvageSession;
 class UStaticMeshComponent;
 
 UCLASS(NotBlueprintable)
@@ -19,7 +19,7 @@ public:
     ABTBCollectionBot();
     virtual void Tick(float DeltaSeconds) override;
 
-    void Initialize(ABTBSiegeStage* InStage, AActor* InHome, const FVector& InHomeOffsetLocal,
+    void Initialize(UBTBSalvageSession* InSalvage, AActor* InHome, const FVector& InHomeOffsetLocal,
         const BTB::Bots::FCollectionBotConfig& InConfig, const FString& InBotId);
 
     const FString& GetBotId() const { return BotId; }
@@ -34,7 +34,7 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Bot")
     TObjectPtr<UStaticMeshComponent> Mesh;
 
-    TWeakObjectPtr<ABTBSiegeStage> Stage;
+    TWeakObjectPtr<UBTBSalvageSession> Salvage;
     TWeakObjectPtr<AActor> Home;
     FVector HomeOffsetLocal = FVector::ZeroVector;
     FString BotId;

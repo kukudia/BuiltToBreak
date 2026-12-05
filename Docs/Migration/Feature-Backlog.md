@@ -112,7 +112,7 @@
   - 实现：`FSalvageSession` 监听部件销毁；`BTB::Salvage::ConvertWreckBlock`；`ABTBLootDrop::Initialize`；按阵营/概率。
   - 验收：探索击毁块掉落；8%/30%/2 枚；不重复。
 
-- [ ] **R01-2 探索货舱、吸附与采集机**（缺实现；UE 探索无货舱/机器人）
+- [~] **R01-2 探索货舱、吸附与采集机**（探索与 Meridian 共用组件，正式菜单 PIE 验证金币入仓和采集机送达）
   - 实现：`FSalvageSession` 从设计部件建 `FCargoHold`（类型/容量/供电节点）；`ABTBLootDrop` 自动吸附；`ABTBCollectionBot` 改为 `ISalvageHost` 接口（OwnerId/Location/Power/Return），探索/攻城共用。
   - 验收：货舱供电/预订/吸附/机器人送达；探索 HUD 计数。
 
@@ -371,7 +371,7 @@ UE 只有攻城路径实现了回收：`ABTBSiegeStage::InitializeSalvage` 建�
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
 | R01-1 探索残骸→掉落 | 部分 | `DestroyManager.cs:134-137`；`WreckSalvage.cs`；`Settings.asset` | 探索 `UBTBSalvageSession` 订阅巡逻舰分裂和残骸到期，复用 8%/30% 转换规则和掉落信标。正式菜单 PIE 注入致命伤害验证真实残骸生成正确面额；玩家武器入口和双端残骸清理时机待对照 | 探索实战击毁块产生掉落，8%/30%/2 枚与源一致；掉落不重复 |
-| R01-2 探索货舱、吸附与采集机 | 缺实现 | `CargoHold.cs:89-154,279-291`；`LootDrop.cs:21-23,295-324` | 探索载具无货舱绑定，无自动吸附/机器人；`BTBSiegeHUD` 探索面板无货物行 | 载具货舱按类型/容量/供电工作；金币科技 100 m 吸附；特殊部件由采集机送达 |
+| R01-2 探索货舱、吸附与采集机 | 部分 | `CargoHold.cs:89-154,279-291`；`LootDrop.cs:21-23,295-324` | 共用货舱、回收和采集机组件，探索 HUD 显示数量。正式菜单 PIE 验证金币与特殊部件入仓，100 m 边界、科技和无电失败路径待单独验证 | 载具货舱按类型/容量/供电工作；金币科技 100 m 吸附；特殊部件由采集机送达 |
 | R01-3 探索返航结算与写盘 | 缺实现 | `MainUIPanels.cs:294-300`；`CargoPersistence.cs:39-47` | `SettleSiegeCargo` 只认 `SiegeStage`；探索退出不写盘；`CargoPersistence` 在探索路径无调用 | 探索 Exit 走 `SaveReturnCargo`，按部件 ID 写回并保留 `.cargo.bak`；重读数量一致 |
 | R01-4 返航入口、回工坊与现场恢复 | 缺实现 | `InputManager.cs:145-155`；`MainUIButtons.cs:92`；`PlayDraft.cs:55-92` | 探索只有 Esc 回主菜单；不恢复原稿/相机，也不回工坊 | P/退出按钮回建造态并恢复原稿与相机；取消/失败不卸载 |
 | R01-5 死亡、重生与清货 | 缺实现 | `DestroyManager.cs:203-206`；`MainUIPanels.cs:323-349`；`WorldReturnPlayerChecks.cs:127-134` | `ABTBWorldGameMode` 不检查 `IsCockpitDestroyed`；探索无死亡/重生/清货 | 驾驶舱被毁→死亡面板→重生→存档 cargo 清空，原模块保留 |

@@ -2,10 +2,13 @@
 #pragma once
 
 #include "Components/ActorComponent.h"
+#include "Bots/CollectionMission.h"
+#include "Salvage/CargoPersistence.h"
 #include "Salvage/WreckSalvage.h"
 #include "BTBSalvageSession.generated.h"
 
 class ABTBFragment;
+class ABTBCollectionBot;
 class ABTBLootDrop;
 class ABTBVehicle;
 namespace BTB::Design
@@ -21,17 +24,56 @@ class BUILTTOBREAK_API UBTBSalvageSession : public UActorComponent
 public:
     void Start(int32 Seed);
     void WatchEnemy(ABTBVehicle& Vehicle);
+    void BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeCm);
+    void UpdateCollection(float DeltaSeconds);
+    ABTBLootDrop* SpawnDrop(const BTB::Salvage::FCargoItem& Item, const FVector& Position);
     const TArray<TObjectPtr<ABTBLootDrop>>& GetDrops() const { return Drops; }
+    ABTBVehicle* GetCarrier() const { return Carrier.Get(); }
+    int32 GetHoldCount() const { return Holds.Num(); }
+    int32 GetBotCount() const { return Bots.Num(); }
+    int32 GetDropCount() const;
+    int32 GetDeliveries() const;
+    int32 CountRetainedCargo(BTB::Salvage::ECargoKind Kind) const;
+    bool IsOwnerOperational() const;
+    const FString& GetOwnerId() const { return OwnerId; }
+    bool IsBotPowered(const FString& BotId) const;
+    bool AreBotsIdle() const;
+    void BuildBotMissionViews(const FString& BotId, TArray<BTB::Bots::FBotLootView>& OutLoot,
+        TArray<BTB::Bots::FBotHoldView>& OutHolds) const;
+    bool TryClaimLoot(const FString& DropId, const FString& HoldId, const FString& BotId);
+    void ReleaseBotClaims(const FString& BotId);
+    void CarryLoot(const FString& DropId, AActor* Collector);
+    int32 DeliverBotCargo(const FString& DropId, const FString& HoldId);
+    TArray<BTB::Salvage::FCargoOwnerRecord> CaptureReturnRecords() const;
 
 private:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     void ConvertModule(const FString& ResourcePath, const FVector& Position);
     void TrackFragment(ABTBFragment& Fragment, TConstArrayView<int32> Parts,
         const BTB::Design::FDesignDocument& Design);
+    void ApplyPower();
+    ABTBLootDrop* FindLootDrop(const FString& DropId) const;
+    static int32 FindPowerNode(const ABTBVehicle& Vehicle, int32 PartIndex);
+
+    struct FHoldBinding
+    {
+        FString PartId;
+        TUniquePtr<BTB::Salvage::FCargoHold> Hold;
+        FVector LocalOffset = FVector::ZeroVector;
+        int32 PartIndex = INDEX_NONE;
+    };
 
     UPROPERTY()
     TArray<TObjectPtr<ABTBLootDrop>> Drops;
 
+    UPROPERTY()
+    TArray<TObjectPtr<ABTBCollectionBot>> Bots;
+
+    TWeakObjectPtr<ABTBVehicle> Carrier;
+    TArray<FHoldBinding> Holds;
+    TMap<FString, int32> BotParts;
+    FString OwnerId = TEXT("salvage-carrier");
+    float AttractRangeCm = 10000.0f;
     TArray<TWeakObjectPtr<ABTBFragment>> Fragments;
     BTB::Salvage::FSalvageSettings Settings = BTB::Salvage::FSalvageSettings::FromUnityDefaults();
     FRandomStream Random;

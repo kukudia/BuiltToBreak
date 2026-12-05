@@ -4,7 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Salvage/BTBLootDrop.h"
-#include "Siege/BTBSiegeStage.h"
+#include "Salvage/BTBSalvageSession.h"
 #include "UObject/ConstructorHelpers.h"
 
 using namespace BTB::Bots;
@@ -25,10 +25,10 @@ ABTBCollectionBot::ABTBCollectionBot()
     Mesh->SetRelativeScale3D(FVector(0.24f));
 }
 
-void ABTBCollectionBot::Initialize(ABTBSiegeStage* InStage, AActor* InHome, const FVector& InHomeOffsetLocal,
+void ABTBCollectionBot::Initialize(UBTBSalvageSession* InSalvage, AActor* InHome, const FVector& InHomeOffsetLocal,
     const FCollectionBotConfig& InConfig, const FString& InBotId)
 {
-    Stage = InStage;
+    Salvage = InSalvage;
     Home = InHome;
     HomeOffsetLocal = InHomeOffsetLocal;
     BotId = InBotId;
@@ -78,8 +78,8 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     AActor* HomeActor = Home.Get();
-    ABTBSiegeStage* StageActor = Stage.Get();
-    if (!HomeActor || !StageActor)
+    UBTBSalvageSession* Session = Salvage.Get();
+    if (!HomeActor || !Session)
     {
         return;
     }
@@ -92,23 +92,23 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
     FCollectionMissionInput Input;
     Input.TimeSeconds = Now;
     Input.bHomeValid = true;
-    Input.bOwnerOperational = StageActor->IsSalvageOwnerOperational();
-    Input.bPowerAvailable = StageActor->IsBotPowered();
+    Input.bOwnerOperational = Session->IsOwnerOperational();
+    Input.bPowerAvailable = Session->IsBotPowered(BotId);
     Input.bDocked = bDocked;
     Input.BotPosition = GetActorLocation();
     Input.HomePosition = HomePosition;
-    Input.HomeOwnerId = StageActor->GetSalvageOwnerId();
-    StageActor->BuildBotMissionViews(BotId, Input.Loot, Input.Holds);
-    Input.TryClaim = [StageActor, this](const FString& DropId, const FString& HoldId)
+    Input.HomeOwnerId = Session->GetOwnerId();
+    Session->BuildBotMissionViews(BotId, Input.Loot, Input.Holds);
+    Input.TryClaim = [Session, this](const FString& DropId, const FString& HoldId)
     {
-        return StageActor->TryClaimLoot(DropId, HoldId, BotId);
+        return Session->TryClaimLoot(DropId, HoldId, BotId);
     };
 
     FCollectionMissionOutput Output;
     Mission.Tick(Input, Output);
     if (Output.bAbandoned)
     {
-        StageActor->ReleaseBotClaims(BotId);
+        Session->ReleaseBotClaims(BotId);
     }
 
     switch (Output.Command)
@@ -118,7 +118,7 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
         NavigateTo(Output.TargetPosition, DeltaSeconds);
         break;
     case EBotCommand::Pickup:
-        StageActor->CarryLoot(Output.DropId, this);
+        Session->CarryLoot(Output.DropId, this);
         break;
     case EBotCommand::ReturnHome:
         if (bDocked)
@@ -142,7 +142,7 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
             DockTo(HomePosition, HomeRotation, DeltaSeconds);
             break;
         }
-        if (StageActor->DeliverBotCargo(Output.DropId, Output.HoldId) > 0)
+        if (Session->DeliverBotCargo(Output.DropId, Output.HoldId) > 0)
         {
             ++Deliveries;
             Mission.NotifyDelivered(Now);

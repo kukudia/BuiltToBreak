@@ -334,6 +334,46 @@ bool FCheckBTBExplorationSalvage::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBExplorationCargo, FAutomationTestBase*, Test,
+    TSharedRef<bool>, Seeded);
+bool FCheckBTBExplorationCargo::Update()
+{
+    UWorld* World = EntryTestWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Stage = Mode ? Mode->GetStage() : nullptr;
+    auto* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
+    if (!Stage || !Vehicle)
+    {
+        Test->AddError(TEXT("Exploration cargo requires the live player carrier."));
+        return true;
+    }
+    auto& Salvage = Stage->GetSalvage();
+    using BTB::Salvage::ECargoKind;
+    if (!*Seeded)
+    {
+        Test->TestEqual(TEXT("Exploration restores the saved coin hold by design part ID"),
+            Salvage.CountRetainedCargo(ECargoKind::Coins), SavedCoins);
+        Test->TestTrue(TEXT("The player carrier has a collector"), Salvage.GetBotCount() > 0);
+        const FVector Origin = Vehicle->GetActorLocation();
+        Salvage.SpawnDrop({ECargoKind::Coins, FString(), 2}, Origin + FVector(2500.0, 0.0, 100.0));
+        Salvage.SpawnDrop({ECargoKind::SpecialPart, TEXT("Blocks/Turret"), 1}, Origin + FVector(1400.0, 0.0, 250.0));
+        *Seeded = true;
+    }
+    if (Salvage.CountRetainedCargo(ECargoKind::Coins) == SavedCoins + 2 &&
+        Salvage.CountRetainedCargo(ECargoKind::SpecialPart) == 1 && Salvage.GetDeliveries() == 1)
+    {
+        return true;
+    }
+    if (FPlatformTime::Seconds() - StartTime < 15.0)
+    {
+        return false;
+    }
+    Test->AddError(FString::Printf(TEXT("Exploration cargo got %d coins and %d special modules after %d deliveries."),
+        Salvage.CountRetainedCargo(ECargoKind::Coins), Salvage.CountRetainedCargo(ECargoKind::SpecialPart),
+        Salvage.GetDeliveries()));
+    return true;
+}
+
 DEFINE_LATENT_AUTOMATION_COMMAND_FOUR_PARAMETER(FCheckBTBSiegeEntry, FAutomationTestBase*, Test,
     FString, DesignFile, bool, bPlayWaves, TSharedRef<int32>, ExpectedCoins);
 bool FCheckBTBSiegeEntry::Update()
@@ -730,6 +770,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBEditedAssembly(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationFracture(this, MakeShared<int32>(INDEX_NONE)));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationCargo(this, MakeShared<bool>(false)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationSalvage(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
     const auto ExpectedCoins = MakeShared<int32>(SavedCoins);

@@ -28,7 +28,7 @@ public:
     const FString& GetDropId() const { return DropId; }
     bool IsConsumed() const { return bConsumed; }
     bool IsCarried() const { return bCarried; }
-    bool IsClaimedBy(const FString& BotId) const { return bCarried || ClaimedBy == BotId; }
+    bool IsClaimedBy(const FString& BotId) const { return ClaimedBy == BotId; }
     bool IsAvailable() const { return !bConsumed && !bCarried && ClaimedBy.IsEmpty(); }
 
     // Claims are the drop-side half of a hold reservation; the stage performs both or neither.

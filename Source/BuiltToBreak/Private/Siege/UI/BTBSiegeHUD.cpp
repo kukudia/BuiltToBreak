@@ -190,7 +190,7 @@ void ABTBSiegeHUD::DrawHUD()
         const bool bExploring = IsValid(WorldMode->GetPlayerVehicle());
         const FString& WeatherBanner = WorldMode->GetWeatherBanner();
         const bool bShowWeather = bExploring && !WeatherBanner.IsEmpty();
-        const float PanelHeight = bShowWeather ? 154 : bExploring ? 126 : 102;
+        const float PanelHeight = bShowWeather ? 180 : bExploring ? 152 : 102;
         if (const auto* WorldStage = WorldMode->GetStage(); bExploring && WorldStage)
         {
             DrawLootBeacons(WorldStage->GetSalvage().GetDrops(), 704.0f, 24.0f + PanelHeight);
@@ -211,6 +211,15 @@ void ABTBSiegeHUD::DrawHUD()
         if (bShowWeather)
         {
             DrawText(WeatherBanner, FLinearColor(1.0f, 0.72f, 0.32f), 42, 143, GEngine->GetSmallFont(), 1.3f);
+        }
+        if (const auto* WorldStage = WorldMode->GetStage(); bExploring && WorldStage)
+        {
+            using BTB::Salvage::ECargoKind;
+            const auto& Salvage = WorldStage->GetSalvage();
+            DrawText(FString::Printf(TEXT("Cargo   %d coins  |  %d tech  |  %d parts"),
+                Salvage.CountRetainedCargo(ECargoKind::Coins), Salvage.CountRetainedCargo(ECargoKind::Technology),
+                Salvage.CountRetainedCargo(ECargoKind::SpecialPart)), FLinearColor::White, 42,
+                bShowWeather ? 169 : 143, GEngine->GetSmallFont(), 1.2f);
         }
         return;
     }

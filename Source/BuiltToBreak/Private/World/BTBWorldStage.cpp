@@ -155,6 +155,7 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
             Step.bLoadedWork || Step.bRetiredWork);
     }
     TickFarPatrol(DeltaSeconds);
+    Salvage->UpdateCollection(DeltaSeconds);
 }
 
 void ABTBWorldStage::SpawnFarPatrol()
