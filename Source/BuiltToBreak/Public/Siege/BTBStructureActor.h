@@ -23,6 +23,9 @@ public:
     float GetCoreHealth() const;
     float GetCoreMaxHealth() const;
     int32 GetModuleCount() const { return ModuleHealth.Num(); }
+    int64 GetRepairQuote(float CoinsPerHealth, int64 ReplacementValue, int32 ReferenceModuleCount) const;
+    bool HasSpaceToRepair() const;
+    void RestoreModules();
 
 private:
     struct FModuleHealth
@@ -32,7 +35,7 @@ private:
     };
 
     // Components remain registered with the actor as stable identities for damage and future repairs.
-    TMap<const UPrimitiveComponent*, FModuleHealth> ModuleHealth;
+    TMap<UStaticMeshComponent*, FModuleHealth> ModuleHealth;
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> Core;
 };

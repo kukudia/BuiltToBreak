@@ -104,7 +104,7 @@
   - 实现：`FSiegeEnemyRoster` 从 `EnemyDesigns` + `Config/SiegeEnemies.json` 读 3+ 蓝图；HUD 选择；`FWaveDirector` 用 roster；`MaximumActiveEnemies=4`；精英选最重。
   - 验收：HUD 可选；同波敌编成/上限与源一致。
 
-- [~] **S01-7 经济、修缮与重试**（部分；UE 起始 3000、核心 50000、无基地修缮）
+- [~] **S01-7 经济、修缮与重试**（6000 起始币和战间基地修缮已接入）
   - 实现：`FSiegeEconomySettings` DataAsset（startingCoins 6000、repair 0.03/HP、replacement value）；`FSiegeMatch` 初值可配；`ABTBSiegeStage::RepairBase` 报价/扣费/重 fit；重试保留基地选择。
   - 验收：起始币/修理/替换值与源一致；基地可修；同基地重试。
 
@@ -355,7 +355,7 @@ UE 目前只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写�
 | S01-4 浮岛地形与刷怪环 | 缺实现 | `SiegeGameplayStage.cs:179`；`SiegeIsland.cs` 按地基包围盒生成 | 固定 Arena Ground；不随基地 footprint 改变 | 基地 footprint 决定浮岛尺寸、地面高度和刷怪环半径 |
 | S01-5 机库数量/净空 | 部分 | 示例 1/1/2/4 座，上限 6；`HangarRules.cs:8-17` | 固定 4 座；B04 已有净空/占用校验 | 1/2/4/6 座基地的泊位、可部署舰型与拒绝原因正确 |
 | S01-6 敌编成与波次选择 | 部分 | `SiegeGameplayStage.cs:140-159,412-418`；`Combat.asset` | 单攻方 `Raider`；最大在场 6（Unity 4）；无 HUD 攻方选择 | 至少 3 个攻方蓝图、HUD 可选、精英选最重；在场上限与源一致 |
-| S01-7 经济、修缮与重试 | 部分 | `Combat.asset:30-34,40`；`SiegeBase.cs:123-175` | 起始 3000、核心 50000、无基地修缮/重建；R 重开永远同一图 | 起始币/部署价/修缮报价随配置；基地损毁可报价修缮；同基地重试保留选择 |
+| S01-7 经济、修缮与重试 | 部分 | `Combat.asset:30-34,40`；`SiegeBase.cs:123-175` | 起始 6000，战间按损失耐久和缺件报价。正式 HUD PIE 验证两波后扣 36 币并恢复屋面，不重复扣费 | 实测占位拒绝与两端报价，验证自选基地重试 |
 | S01-8 基地工坊编辑与保存 | 部分 | `SiegeBaseWorkshop.cs`；`BuildingOutpostEditor.cs` | 工坊 BASE 页可建/存，但无机库/核心/驻军编辑，攻城不消费 | 工坊改基地后保存、菜单选中、攻城部署三步闭环 |
 
 待运行确认：4 个示例的实际部署（本机只读 JSON 计数）；`baseSpawn` 位姿；Unity 失败面板与下拉控件序列化；UE `BaseDesigns` 能否在无 UI 情况下保存核心 ID 需运行验证。

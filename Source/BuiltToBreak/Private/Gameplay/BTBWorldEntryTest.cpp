@@ -277,6 +277,7 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestTrue(TEXT("Stage is initialized and salvage is enabled"), Stage->IsStageReady() && Stage->IsSalvageEnabled());
         Test->TestFalse(TEXT("The exploration backdrop is absent during siege"), HasExplorationBackdrop(*World));
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
+        Test->TestEqual(TEXT("The Meridian match uses the source starting balance"), Stage->GetMatch().GetCoins(), 6000LL);
         const TActorIterator<ABTBStructureActor> Base(World);
         if (Test->TestTrue(TEXT("The streamed base is generated from Meridian's design"),
             Base && Base->GetLevel() == Stage->GetLevel() && Base->GetModuleCount() == 608 &&
@@ -331,6 +332,10 @@ bool FCheckBTBSiegeEntry::Update()
                 Test->TestTrue(TEXT("The wave immediately shows a tornado warning and arms its objective"),
                     Stage->GetWeatherBanner() == TEXT("TORNADO  /  IN 01s") &&
                     Stage->GetMatch().IsWaveObjectivePending());
+                const int64 Before = Stage->GetMatch().GetCoins();
+                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+                Test->TestTrue(TEXT("Repair cannot spend coins during a wave"),
+                    Stage->GetMatch().GetCoins() == Before && Stage->GetBaseRepairQuote() > 0);
             }
         }
         if (!bPlayWaves)
@@ -419,6 +424,23 @@ bool FSettleBTBSiegeWave::Update()
         Test->TestTrue(TEXT("A destroyed roof module stays absent across waves"),
             MissingRoof && !(*MissingRoof)->IsVisible() &&
             (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+        if (Wave == 2 && MissingRoof)
+        {
+            auto* Controller = World->GetFirstPlayerController();
+            auto* HUD = Controller ? Cast<ABTBSiegeHUD>(Controller->GetHUD()) : nullptr;
+            if (Test->TestNotNull(TEXT("The repair action uses the official siege HUD"), HUD))
+            {
+                const int64 Price = Stage->GetBaseRepairQuote();
+                const int64 Before = Stage->GetMatch().GetCoins();
+                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+                Test->TestTrue(TEXT("Repair restores the missing roof and debits exactly the quote"),
+                    Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && (*MissingRoof)->IsVisible() &&
+                    (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+                Test->TestTrue(TEXT("A second repair on an intact base does not spend coins"),
+                    Stage->GetBaseRepairQuote() == 0 && Stage->GetMatch().GetCoins() == Before - Price);
+            }
+        }
     }
     Test->TestTrue(TEXT("Automatic wave return saved cargo"), Stage->WasReturnCargoSaved());
     const int32 CollectedCoins = Stage->GetSalvageStoredCoinCount();

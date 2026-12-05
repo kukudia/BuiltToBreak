@@ -238,8 +238,7 @@ void ABTBSiegeGameMode::RunSmoke()
         }
 
         CoinsAfterDeploy = Match.GetCoins();
-        // 3000 start minus two 95-block Finch hulls at 5 coins per block.
-        if (CoinsAfterDeploy != 2050)
+        if (CoinsAfterDeploy != static_cast<int64>(Stage->StartingCoins) - 2 * Stage->GetDefenderPrice())
         {
             FinishSmoke(false, FString::Printf(TEXT("Unexpected coins after deployment: %lld."), CoinsAfterDeploy));
             return;
@@ -444,7 +443,7 @@ void ABTBSiegeGameMode::RunSalvageSmoke()
         }
         CoinsAfterDeploy = Match.GetCoins();
         SalvageDropOrigin = Stage->GetSalvageDefenderLocation();
-        if (CoinsAfterDeploy != 2050)
+        if (CoinsAfterDeploy != static_cast<int64>(Stage->StartingCoins) - 2 * Stage->GetDefenderPrice())
         {
             FinishSmoke(false, FString::Printf(TEXT("Unexpected coins after deployment: %lld."), CoinsAfterDeploy));
             return;

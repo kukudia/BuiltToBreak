@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "Bots/BTBCollectionBot.h"
 #include "Design/DesignStore.h"
+#include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "Engine/StaticMeshActor.h"
 #include "Materials/MaterialInterface.h"
@@ -35,6 +36,21 @@ UBTBAudioSubsystem* FindCombatAudio(const UWorld& World)
 FString ResolveSiegeProjectPath(const FString& Path)
 {
     return FPaths::IsRelative(Path) ? FPaths::ProjectDir() / Path : Path;
+}
+
+// Structural material prices from the Unity BlockMaterials asset. Legacy modules
+// without a material use the construction setting's 5 coins per cubic metre.
+int32 BaseCoinsPerCell(const BTB::Design::FDesignPart& Part)
+{
+    FString Material;
+    if (Part.SourceFields)
+    {
+        Part.SourceFields->TryGetStringField(TEXT("materialId"), Material);
+    }
+    if (Material == TEXT("metal")) return 8;
+    if (Material == TEXT("wood")) return 3;
+    if (Material == TEXT("glass")) return 6;
+    return 5;
 }
 
 }
@@ -139,7 +155,7 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     DefenderBounds = DefenderBody.BoundsCm;
 
     BTB::Siege::FSiegeMatchSettings MatchSettings;
-    MatchSettings.InitialCoins = 3000;
+    MatchSettings.InitialCoins = StartingCoins;
     MatchSettings.FirstWaveSize = 2;
     MatchSettings.WaveGrowth = 1;
     MatchSettings.MaximumWaveSize = 48;
@@ -215,6 +231,47 @@ float ABTBSiegeStage::GetBaseMaxHealth() const
     return DeployedBase.IsValid() ? DeployedBase->GetCoreMaxHealth() : BaseMaxHealth;
 }
 
+int64 ABTBSiegeStage::GetBaseRepairQuote() const
+{
+    const ABTBStructureActor* Base = DeployedBase.Get();
+    return Base && IsBaseAlive()
+        ? Base->GetRepairQuote(BaseRepairCoinsPerHealth, BaseReplacementValue, BaseReferenceModuleCount) : 0;
+}
+
+bool ABTBSiegeStage::RepairBase(FString& OutStatus)
+{
+    ABTBStructureActor* Base = DeployedBase.Get();
+    if (!Base || !IsBaseAlive() || !Match.CanRefit())
+    {
+        OutStatus = TEXT("Base repair requires a surviving core and a break between waves.");
+        return false;
+    }
+    const int64 Price = GetBaseRepairQuote();
+    if (Price == 0)
+    {
+        OutStatus = TEXT("The base does not need repairs.");
+        return false;
+    }
+    if (!Match.CanAfford(Price))
+    {
+        OutStatus = FString::Printf(TEXT("Base repair needs %lld coins."), Price);
+        return false;
+    }
+    if (!Base->HasSpaceToRepair())
+    {
+        OutStatus = TEXT("Clear ships or wreckage from the damaged modules before repair.");
+        return false;
+    }
+    if (!Match.TrySpend(Price))
+    {
+        return false;
+    }
+    Base->RestoreModules();
+    OutStatus = FString::Printf(TEXT("Base repaired for %lld coins."), Price);
+    MarkMilestone(OutStatus);
+    return true;
+}
+
 bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError)
 {
     BTB::Design::FDesignDocument Design;
@@ -267,6 +324,8 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         }
     }
     const FTransform BasePose(GetActorQuat(), GetActorLocation());
+    int64 ReplacementValue = 0;
+    int32 ReferenceModuleCount = 0;
     for (const BTB::Design::FDesignPart& Part : Design.Parts)
     {
         const auto* Placement = Hangars.FindByPredicate([&Part](const auto& Hangar)
@@ -275,6 +334,9 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         });
         if (!Placement)
         {
+            const FVector Size = Part.LocalTransform.GetScale3D();
+            ReplacementValue += FMath::RoundToInt64(Size.X * Size.Y * Size.Z * BaseCoinsPerCell(Part));
+            ++ReferenceModuleCount;
             const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
             const bool bCore = Part.Id.Equals(Design.CorePartId, ESearchCase::CaseSensitive);
             UMaterialInterface* Finish = bCore ? CoreMaterial : ModuleMaterial;
@@ -295,6 +357,8 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
             Base->AddModule(Part.LocalTransform, Definition->MaxDurability, bCore, *Mesh, Finish);
             continue;
         }
+        ReplacementValue += BTB::Siege::HangarShellCost(*Placement);
+        ReferenceModuleCount += 1 + BTB::Siege::HangarTileCount(Placement->Size, Placement->Entrance);
         const FTransform Pose = FTransform(Part.LocalTransform.GetRotation(), Part.LocalTransform.GetLocation()) * BasePose;
         Params.bDeferConstruction = true;
         auto* Hangar = GetWorld()->SpawnActor<ABTBSiegeHangar>(ABTBSiegeHangar::StaticClass(), Pose, Params);
@@ -344,6 +408,8 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     }
 
     DeployedBase = Base;
+    BaseReplacementValue = ReplacementValue;
+    BaseReferenceModuleCount = ReferenceModuleCount;
     Bays = MoveTemp(NewBays);
     MarkMilestone(FString::Printf(TEXT("Deployed base %s with %d modules"), *Design.Id, Base->GetModuleCount()));
     return true;

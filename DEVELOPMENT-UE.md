@@ -468,6 +468,8 @@ Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `
 
 菜单选中的 Design 用于部署守卫舰。HUD 显示价格、机库净空和占用状态，可点机库部署，也可用 D 自动选库或数字键指定库位。点 Start wave 或按 Space 开波，战败后 R 重试，N 进入探索，Esc 回主菜单。选 `SalvageFinch` 可用货舱和采集机，HUD 显示回收数量。工坊构型结算回原路径，随包构型复制到工坊构型库，副本名称带 `Siege`。写盘失败时显示操作原因并保持攻城会话。
 
+战间 `Repair` 按钮显示耐久损失和缺件折算的合计费用。修缮检查缺件空间，确认币额后在原位恢复模块。Stage 的 `StartingCoins` 和 `BaseRepairCoinsPerHealth` 可在详情面板调整，默认分别为 6000 和 0.03。
+
 ### 正式入口与构型货舱往返
 
 部署时，[ABTBSiegeStage::InitializeSalvage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 用构型部件 ID 建立货舱绑定，并用 [FCargoHold::Restore](Source/BTBRuntime/Private/Salvage/Cargo.cpp) 恢复已保存货物。新货物入仓需要供电，货舱用原部件索引查询断裂后重建的供电节点。每波归队和离开 Meridian 时，[SaveReturnCargo](Source/BTBRuntime/Private/Salvage/CargoPersistence.cpp) 按原 ID 覆盖仍在船上的货舱快照，脱离船体的货舱以空仓写回。

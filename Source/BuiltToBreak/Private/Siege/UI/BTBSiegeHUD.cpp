@@ -14,6 +14,7 @@ namespace
 {
 const FName AutoDeployBox(TEXT("SiegeAutoDeploy"));
 const FName StartWaveBox(TEXT("SiegeStartWave"));
+const FName RepairBaseBox(TEXT("SiegeRepairBase"));
 
 FName BayBox(int32 Slot)
 {
@@ -72,6 +73,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     else if (BoxName == StartWaveBox)
     {
         Stage->BeginWave(Status);
+    }
+    else if (BoxName == RepairBaseBox)
+    {
+        Stage->RepairBase(Status);
     }
     else
     {
@@ -239,6 +244,12 @@ void ABTBSiegeHUD::DrawHUD()
         {
             DrawCommandButton(AutoDeployBox, TEXT("D  Auto-deploy"), FVector2D(42, 201), 154.0f, true);
             DrawCommandButton(StartWaveBox, TEXT("Space  Start wave"), FVector2D(204, 201), 154.0f, true);
+            const int64 RepairQuote = Stage->GetBaseRepairQuote();
+            if (RepairQuote > 0)
+            {
+                DrawCommandButton(RepairBaseBox, FString::Printf(TEXT("Repair  %lld coins"), RepairQuote),
+                    FVector2D(366, 201), 154.0f, Match.CanAfford(RepairQuote));
+            }
         }
         else
         {

@@ -39,6 +39,8 @@ public:
     // Attempts one defender deployment. INDEX_NONE picks the first usable bay; a failed attempt spends nothing.
     bool DeployDefender(int32 RequestedSlot, FString& OutError);
     bool BeginWave(FString& OutError);
+    int64 GetBaseRepairQuote() const;
+    bool RepairBase(FString& OutStatus);
 
     // Test/host entry: damages the base through the same path attackers use. Defeat is latched.
     void ApplyBaseDamage(float Amount);
@@ -121,6 +123,12 @@ public:
     // Set on arenas prepared for a data driven base. Legacy arena previews can leave it blank.
     UPROPERTY(EditAnywhere, Category = "Siege|Base")
     FFilePath BaseDesignFile;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Economy", meta = (ClampMin = "0"))
+    int32 StartingCoins = 6000;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Economy", meta = (ClampMin = "0"))
+    float BaseRepairCoinsPerHealth = 0.03f;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     int32 DeploymentCoinsPerBlock = 5;
@@ -226,6 +234,8 @@ private:
 
     TWeakObjectPtr<AActor> CoreActor;
     TWeakObjectPtr<ABTBStructureActor> DeployedBase;
+    int64 BaseReplacementValue = 0;
+    int32 BaseReferenceModuleCount = 0;
 
     struct FSalvageHoldBinding
     {

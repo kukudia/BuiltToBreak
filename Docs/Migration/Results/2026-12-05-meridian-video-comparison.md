@@ -24,4 +24,6 @@ Unity 固定基线的 `Assets/Siege/Construction/Examples/MeridianAirworks.json`
 
 正式 Meridian 现从构型生成 608 个模块和四座机库。正式菜单的 `BTB.Editor.WorldEntry` 运行向核心的视线检测，确认屋面遮挡。向拦截模块注入致命伤害后，其可见面与碰撞关闭，核心耐久保持，两波结算后同一模块仍缺失。60 项 NullRHI 自动化通过，日志为 `Saved/Logs/CI-c1dfde0a-8f44-4f3e-8ee0-61a49949adbc.log`。最终材质保留调整另用 `./Tools/Migration/run-p3-siege.ps1 -Engine <UE 5.9 Engine> -LiveCombat -Render` 验证。报告与截图位于 `Saved/BTBSiege/siege-smoke-5504ca0b-9abf-4658-9b19-4a7c29653685.*`。截图可见原核心顶盖标色和机库外观。本次判负使用脚本注入核心伤害，攻击节奏、攻城地形、坍塌和修缮待验。
 
-以重现录像中的守波体验为目标，先做基地破坏、修缮与下一波的闭环，并用舰船切换和战斗 HUD 让玩家读懂伤害与结算，再接入波内天气和多舰型编成。验收场景至少跨两波，保留第一波造成的基地损伤，展示修复前后状态和费用，并在防守失败时给出可操作的结算界面。
+战间修缮现显示在攻城 HUD。正式菜单 PIE 验证起始 6000 币、战斗中拒绝修理、屋面损伤跨两波存在，以及战间扣除报价 36 币并恢复模块表面和碰撞。再次点击不扣费。60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-62c16473-4cca-4fb1-b025-86456f0e6496.log`。Standalone DX12 LiveCombat 按新起始金额通过，报告为 `Saved/BTBSiege/siege-smoke-6fb11425-cfdb-4a5d-8324-b9e849f0b121.json`。修缮界面画面、占位拦截、自然交战造成的损伤和 Unity 实时报价仍待对照。
+
+后续验收关注舰船观战切换、战斗状态与失败结算面板、多舰型编成，以及攻城地形破坏和结构坍塌。
