@@ -2,8 +2,8 @@
 #include "Gameplay/BTBWorldPlayerController.h"
 
 #include "Engine/World.h"
+#include "Gameplay/BTBFlightInput.h"
 #include "Gameplay/BTBWorldGameMode.h"
-#include "Input/InputFrame.h"
 #include "InputCoreTypes.h"
 #include "Siege/BTBSiegeInput.h"
 #include "Sim/BTBVehicle.h"
@@ -71,18 +71,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     const float FrameDistance = FMath::Max(3200.0f, static_cast<float>(FMath::Max(Extent.X, Extent.Y) * 3.5));
     Vehicle->SetCameraOrbit(CameraYaw, CameraPitch, FrameDistance * OrbitScale);
 
-    BTB::Input::FInputFrame Frame;
-    Frame.MoveX = BTB::Input::FInputFrame::Quantize(
-        static_cast<float>(IsInputKeyDown(EKeys::W)) - static_cast<float>(IsInputKeyDown(EKeys::S)));
-    Frame.MoveY = BTB::Input::FInputFrame::Quantize(
-        static_cast<float>(IsInputKeyDown(EKeys::D)) - static_cast<float>(IsInputKeyDown(EKeys::A)));
-    Frame.Throttle = 255;
-    Frame.Mode = static_cast<uint8>(BTB::Input::EInputMode::Gameplay);
-    Frame.SetButton(BTB::Input::EInputButton::Hover, IsInputKeyDown(EKeys::SpaceBar));
-    Frame.SetButton(BTB::Input::EInputButton::LiftUp, IsInputKeyDown(EKeys::Q));
-    Frame.SetButton(BTB::Input::EInputButton::LiftDown, IsInputKeyDown(EKeys::E));
-    Frame.SetButton(BTB::Input::EInputButton::Brake, IsInputKeyDown(EKeys::LeftShift));
-    Vehicle->ApplyInputFrame(Frame, CameraYaw);
+    Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), CameraYaw);
 }
 
 void ABTBWorldPlayerController::ZoomOrbit(float Scroll)

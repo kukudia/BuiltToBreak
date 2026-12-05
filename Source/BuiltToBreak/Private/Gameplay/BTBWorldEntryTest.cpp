@@ -728,10 +728,27 @@ bool FSettleBTBSiegeWave::Update()
                 Stage->Tags.Add(EnemyViewSelected);
                 auto* Controller = World->GetFirstPlayerController();
                 Stage->CycleSpectatorTarget(*Controller);
+                auto* Ally = Cast<ABTBVehicle>(Controller->GetViewTarget());
                 Stage->CycleSpectatorTarget(*Controller);
+                auto* Enemy = Cast<ABTBVehicle>(Controller->GetViewTarget());
                 Test->TestTrue(TEXT("A live enemy is reachable from the overview via the ally"),
                     Stage->GetSpectatorShip() == Controller->GetViewTarget() &&
                     Stage->GetSpectatorShipName().StartsWith(TEXT("ENEMY  Manta-")));
+                Stage->RegisterHullClick(*Controller, Enemy, 1.0);
+                Stage->RegisterHullClick(*Controller, Enemy, 1.2);
+                Test->TestNull(TEXT("An enemy hull cannot be piloted"), Stage->GetPilotedShip());
+                Stage->RegisterHullClick(*Controller, Ally, 1.4);
+                Test->TestNull(TEXT("One allied hull click leaves control with AI"), Stage->GetPilotedShip());
+                Stage->RegisterHullClick(*Controller, Ally, 1.6);
+                Test->TestTrue(TEXT("Two allied clicks transfer flight and camera control"),
+                    Ally && Stage->GetPilotedShip() == Ally && Controller->GetViewTarget() == Ally &&
+                    FString(Stage->GetSpectatorControlLabel()) == TEXT("PILOT"));
+                Stage->CycleSpectatorTarget(*Controller);
+                Test->TestTrue(TEXT("The Tab action releases controls and restores overview"),
+                    !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() &&
+                    Cast<ACameraActor>(Controller->GetViewTarget()));
+                Stage->CycleSpectatorTarget(*Controller);
+                Stage->CycleSpectatorTarget(*Controller);
             }
             // Keep combat deterministic, then let production fracture, loot, power and docking tick normally.
             Stage->TeleportAttackersForSalvageTest(Stage->GetSalvageDefenderLocation(), 3500.0f, 700.0f);

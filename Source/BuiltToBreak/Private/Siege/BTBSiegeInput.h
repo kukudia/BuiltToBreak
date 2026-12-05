@@ -2,9 +2,12 @@
 #pragma once
 
 #include "Engine/World.h"
+#include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
+#include "Gameplay/BTBFlightInput.h"
 #include "InputCoreTypes.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Sim/BTBVehicle.h"
 
 inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status)
 {
@@ -16,6 +19,32 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     if (Controller.WasInputKeyJustPressed(EKeys::V))
     {
         Stage.ToggleFreeSpectator(Controller);
+        return;
+    }
+    if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    {
+        ABTBVehicle* Ship = nullptr;
+        float X = 0.0f;
+        float Y = 0.0f;
+        const AHUD* HUD = Controller.GetHUD();
+        if (Controller.GetMousePosition(X, Y) &&
+            (!HUD || !HUD->GetHitBoxAtCoordinates(FVector2D(X, Y), true)))
+        {
+            FHitResult Hit;
+            if (Controller.GetHitResultUnderCursorByChannel(
+                UEngineTypes::ConvertToTraceType(ECC_Visibility), false, Hit))
+            {
+                Ship = Cast<ABTBVehicle>(Hit.GetActor());
+            }
+        }
+        Stage.RegisterHullClick(Controller, Ship, FPlatformTime::Seconds());
+    }
+    if (auto* Ship = Stage.GetPilotedShip())
+    {
+        FVector ViewLocation;
+        FRotator ViewRotation;
+        Controller.GetPlayerViewPoint(ViewLocation, ViewRotation);
+        Ship->ApplyInputFrame(ReadBTBFlightInput(Controller), ViewRotation.Yaw);
         return;
     }
     if (Stage.IsFreeSpectator())

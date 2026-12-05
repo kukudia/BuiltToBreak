@@ -39,3 +39,5 @@ Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景�
 返航现在在 HUD 显示独立的 60 秒 RECOVERY 时限和 15 秒逐舰 MOVEMENT CHECK。正式菜单 PIE 验证进入返航后先启动时钟、后结算奖励，进入战间停止计时。UE Editor 构建和 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-df5a5467-0efb-48fc-8371-037b748e0840.log`。Standalone DX12 LiveCombat 复核 CLEAR 同帧的计时，见 `Saved/BTBSiege/siege-smoke-36cd2612-341c-4643-a0d4-d3f0b4e20ea6.clear.png`。超时和停滞由 PhaseClock 自动化覆盖，正式地图未制造超时。
 
 默认敌舰编成已替换为 Unity Combat.asset 指向的 Finch、Pike、Manta。正式菜单 PIE 通过 HUD 轮换后选择 Manta，确认两波生成 2 艘和 3 艘 Manta，并正常结算。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-647e78b3-4d72-455e-8e82-5e869f4aea68.log`。Standalone DX12 LiveCombat 实际摧毁两艘 Manta 后归队，报告 `Saved/BTBSiege/siege-smoke-f2ebfde1-16a2-478b-9220-e0dbfe09d74e.json`。UE 同屏上限为 4，精英波按块数选择 Pike。正式地图的蜂群并发与精英波待继续采样。
+
+观战时双击已出库的盟友舰船可接管，Tab 回到全景。HUD 区分 PILOT、GUIDANCE 和 AI。正式菜单 PIE 通过与鼠标路径共用的接管入口验证第一次点击不接管、双击敌舰无效、双击盟友转移视角与控制，以及 Tab 恢复全景。60 项 NullRHI 自动化通过，日志为 Saved/Logs/CI-d036895c-9989-44a4-9895-9d3de2e4fafb.log。该测试直接调用接管入口，实际鼠标拾取和飞行体感仍待 DX12 手动验证。

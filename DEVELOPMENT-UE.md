@@ -662,3 +662,5 @@ flowchart LR
 Meridian 的攻城观察面板在归队时显示独立的 60 秒返航时限和 15 秒位移检查。时钟只跟踪尚未入库的存活守卫，搁浅或超时会腾出其泊位，正常返航继续结算。
 
 Meridian 在部署和战间显示敌舰选择。工坊 EnemyDesigns 里有合法舰型时使用这批构型，空库使用打包的 Finch、Pike、Manta。默认构型的 JSON 来自 Unity 固定提交 a07efb538dd96963cad2bf084ca840326cdeeade 中 Combat.asset 引用的 WorldBlueprints/Enemies。三艘分别有 95、120、116 块，精英波选 Pike。常规波可随机或指定舰型，同一时间最多出现 4 艘敌舰。
+
+Meridian 交战中双击出库盟友接管飞行。WASD 平移，Q/E 调高和降低高度，Shift 刹车，空格切换悬浮，炮塔继续自动瞄准。Tab 回到全景。舰船失效或进入返航时自动交还控制。

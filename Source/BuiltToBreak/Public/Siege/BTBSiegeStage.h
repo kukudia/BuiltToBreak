@@ -76,6 +76,9 @@ public:
     bool IsFreeSpectator() const { return FreeSpectatorCamera.IsValid(); }
     const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
     FString GetSpectatorShipName() const;
+    const TCHAR* GetSpectatorControlLabel() const;
+    ABTBVehicle* GetPilotedShip() const;
+    void RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds);
     bool CycleAttackerOption(FString& OutStatus);
     FString GetAttackerSelectionName() const;
     int32 GetAttackerOptionCount() const { return AttackerOptions.Num(); }
@@ -261,6 +264,7 @@ private:
     void PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed);
     void ResolveDefeat(const TCHAR* Reason);
     void RestoreOverviewIfFocusLost();
+    void ReleasePilot(bool bKeepFocus);
     void TickWeather(double Now);
     void ClearWeather();
     void MarkMilestone(const FString& Text);
@@ -268,6 +272,9 @@ private:
 
     TWeakObjectPtr<AActor> CoreActor;
     TWeakObjectPtr<ABTBVehicle> SpectatorShip;
+    TWeakObjectPtr<ABTBVehicle> PilotedShip;
+    TWeakObjectPtr<ABTBVehicle> LastClickedDefender;
+    double LastHullClickTime = -1.0;
     TWeakObjectPtr<AActor> SpectatorOverview;
     TWeakObjectPtr<class ACameraActor> FreeSpectatorCamera;
     TWeakObjectPtr<ABTBStructureActor> DeployedBase;

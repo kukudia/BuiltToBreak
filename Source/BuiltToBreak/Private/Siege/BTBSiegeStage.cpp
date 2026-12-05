@@ -1,5 +1,6 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
+#include "Input/InputFrame.h"
 
 #include "BTBAudioSubsystem.h"
 #include "Build/BuildLibrary.h"
@@ -120,6 +121,11 @@ void ABTBSiegeStage::ClearWeather()
 
 void ABTBSiegeStage::CycleSpectatorTarget(APlayerController& Controller)
 {
+    if (PilotedShip.IsValid())
+    {
+        ReleasePilot(false);
+        return;
+    }
     RestoreOverviewIfFocusLost();
     if (IsFreeSpectator())
     {
@@ -169,6 +175,7 @@ void ABTBSiegeStage::RestoreOverviewIfFocusLost()
 
 void ABTBSiegeStage::ToggleFreeSpectator(APlayerController& Controller)
 {
+    ReleasePilot(true);
     RestoreOverviewIfFocusLost();
     if (auto* Camera = FreeSpectatorCamera.Get())
     {
@@ -195,6 +202,88 @@ void ABTBSiegeStage::ToggleFreeSpectator(APlayerController& Controller)
         FreeSpectatorCamera = Camera;
         Controller.SetViewTarget(Camera);
     }
+}
+
+ABTBVehicle* ABTBSiegeStage::GetPilotedShip() const
+{
+    auto* Ship = PilotedShip.Get();
+    return Ship && !Ship->IsCockpitDestroyed() && Match.GetPhase() == BTB::Siege::EPhase::Battle ? Ship : nullptr;
+}
+
+void ABTBSiegeStage::RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds)
+{
+    const bool bEligible = Match.GetPhase() == BTB::Siege::EPhase::Battle && IsValid(Ship) &&
+        !Ship->IsCockpitDestroyed() && Bays.ContainsByPredicate([Ship](const FHangarBay& Bay)
+        {
+            return Bay.Defender.Get() == Ship && Bay.RouteLeg == 2;
+        });
+    if (!bEligible)
+    {
+        LastClickedDefender.Reset();
+        return;
+    }
+    const double Interval = RealTimeSeconds - LastHullClickTime;
+    if (LastClickedDefender.Get() != Ship || Interval < 0.0 || Interval > 0.35)
+    {
+        LastClickedDefender = Ship;
+        LastHullClickTime = RealTimeSeconds;
+        return;
+    }
+    LastClickedDefender.Reset();
+    ReleasePilot(true);
+    if (IsFreeSpectator())
+    {
+        ToggleFreeSpectator(Controller);
+    }
+    if (AActor* Current = Controller.GetViewTarget(); Current && !Current->IsA<ABTBVehicle>())
+    {
+        SpectatorOverview = Current;
+    }
+    PilotedShip = Ship;
+    SpectatorShip = Ship;
+    Controller.SetViewTarget(Ship);
+}
+
+void ABTBSiegeStage::ReleasePilot(bool bKeepFocus)
+{
+    LastClickedDefender.Reset();
+    if (auto* Ship = PilotedShip.Get(); Ship && !Ship->IsCockpitDestroyed())
+    {
+        // Clear held flight axes before AI or a hangar route resumes ownership.
+        BTB::Input::FInputFrame Neutral;
+        Neutral.SetButton(BTB::Input::EInputButton::Brake, true);
+        Ship->ApplyInputFrame(Neutral, Ship->GetActorRotation().Yaw);
+        Ship->SetHoverRequested(true);
+        Ship->SetTargetHeightCm(Ship->GetActorLocation().Z);
+    }
+    if (!bKeepFocus)
+    {
+        SpectatorShip.Reset();
+        if (auto* Controller = GetWorld()->GetFirstPlayerController())
+        {
+            Controller->SetViewTarget(SpectatorOverview.IsValid() ? SpectatorOverview.Get() : this);
+        }
+    }
+    PilotedShip.Reset();
+}
+
+const TCHAR* ABTBSiegeStage::GetSpectatorControlLabel() const
+{
+    const auto* Ship = SpectatorShip.Get();
+    if (Ship && Ship == GetPilotedShip())
+    {
+        return TEXT("PILOT");
+    }
+    if (Ship && Bays.ContainsByPredicate([this, Ship](const FHangarBay& Bay)
+        {
+            return Bay.Defender.Get() == Ship &&
+                ((Match.GetPhase() == BTB::Siege::EPhase::Battle && Bay.RouteLeg < 2) ||
+                 (Match.GetPhase() == BTB::Siege::EPhase::Returning && !IsDefenderDocked(Bay)));
+        }))
+    {
+        return TEXT("GUIDANCE");
+    }
+    return TEXT("AI");
 }
 
 void ABTBSiegeStage::MoveFreeSpectator(const FVector& LocalMove, const FVector2D& LookDelta, float DeltaSeconds)
@@ -1571,6 +1660,7 @@ void ABTBSiegeStage::ResolveDefeat(const TCHAR* Reason)
     }
 
     Match.LoseBase();
+    ReleasePilot(true);
     Waves.Stop();
     ClearWeather();
     for (int32 Index = Attackers.Num() - 1; Index >= 0; --Index)
@@ -1695,6 +1785,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     {
         if (!bReturning)
         {
+            ReleasePilot(true);
             bReturning = true;
             ReturningStartedAt = Now;
             for (const FHangarBay& Bay : Bays)
@@ -1741,6 +1832,10 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     }
     default:
         break;
+    }
+    if (!GetPilotedShip() && !PilotedShip.IsExplicitlyNull())
+    {
+        ReleasePilot(true);
     }
     RestoreOverviewIfFocusLost();
 }

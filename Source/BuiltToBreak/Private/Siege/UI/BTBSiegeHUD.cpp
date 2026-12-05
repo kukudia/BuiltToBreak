@@ -239,7 +239,8 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
     if (IsValid(Ship))
     {
         const auto& Health = Ship->GetDamageModel();
-        DrawText(FString::Printf(TEXT("AI   Hull  %.0f / %.0f"), Health.GetTotalDurability(), Health.GetTotalMaxDurability()),
+        DrawText(FString::Printf(TEXT("%s   Hull  %.0f / %.0f"), Stage.GetSpectatorControlLabel(),
+            Health.GetTotalDurability(), Health.GetTotalMaxDurability()),
             FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
     }
     else
@@ -269,7 +270,14 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
                 FLinearColor(1.0f, 0.72f, 0.32f), X + 14, Y + 122, GEngine->GetSmallFont());
         }
     }
-    DrawCommandButton(SpectatorNextBox, TEXT("NEXT SHIP / OVERVIEW  [TAB]"), FVector2D(X + 14, Y + 149), Width - 28, true);
+    const bool bPiloting = Stage.GetPilotedShip() != nullptr;
+    DrawCommandButton(SpectatorNextBox, bPiloting ? TEXT("RETURN TO OVERVIEW  [TAB]") : TEXT("NEXT SHIP / OVERVIEW  [TAB]"),
+        FVector2D(X + 14, Y + 149), Width - 28, true);
+    if (Match.GetPhase() == BTB::Siege::EPhase::Battle)
+    {
+        DrawText(bPiloting ? TEXT("WASD Fly   Q/E Lift   Shift Brake") : TEXT("Double-click an allied ship to fly"),
+            FLinearColor::White, X + 14, Y + 181, GEngine->GetSmallFont());
+    }
 }
 
 void ABTBSiegeHUD::DrawSiegeDefeat(const ABTBSiegeStage& Stage, bool bCanReturnToMenu)
