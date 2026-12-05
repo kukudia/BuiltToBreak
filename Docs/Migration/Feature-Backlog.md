@@ -46,9 +46,9 @@
   - 实现：`FStructureSnapshot {Parts, Durability, Cargo, Anchored, Velocity, AngularVelocity}`；`ABTBStructureActor::Capture/Restore`；重访按 footprint 列就绪后分帧恢复。
   - 验收：损坏/货物/锚定/速度保持；不重复生成。
 
-- [ ] **S01-2 基地设计契约**（缺实现；Unity `SiegeConstructionSettings.cs:47-79`）
-  - 实现：`DesignParts.json` 增 Hangar role/尺寸/门/容量；`FDesignDocument` 增 typed `CorePartId`、`HangarPartIds`；`FBaseDesignValidator` 校验唯一 core/1–6 库/地基；`BTBBuildWidget` 基地页加核心选择。
-  - 验收：基地 JSON 往返；坏数据拒绝；旧 `siegeCoreId` 兼容。
+- [~] **S01-2 基地设计契约**（Unity Meridian 构型已往返，运行时接入与机库编辑待做）
+  - 基地工坊可选择核心，保存带地基的草稿。构型读写保存核心、地基和机库入口，部署校验检查唯一核心、非据点、地基和 1–6 座有效机库。
+  - 在 UE commandlet 中导入 Unity 原版 Meridian，保存再读后比对全部 612 个部件，以及核心、地基和四座机库入口。将核心 ID 改为不存在的值后拒绝校验。
 
 - [ ] **S01-3 运行时基地部署**（缺实现；Unity `SiegeGameplayStage.cs:161-187`/`SiegeBase.cs:88-121`）
   - 实现：新增 `ABTBStructureActor`（部件/碰撞/耐久/货舱），`ABTBSiegeStage::DeployBase(const FDesignDocument&)` 按设计生成基地与核心；机库部件生成本地 `ABTBSiegeHangar`/`FHangarBay`；复用地基支撑校验。
@@ -350,7 +350,7 @@ UE 目前只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写�
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
 | S01-1 菜单基地目录与选择 | 缺实现 | `MainMenuController.cs:109-121,201,316-318`；`MenuBlueprintLibrary.cs:49-71` | 菜单只列 PlayerDesign/Fixtures；固定按钮与固定地图，无基地下拉/选中态/启动参数 | 菜单列出示例与 `BaseDesigns`，标明来源；选中 Meridian 或另一基地能启动不同基地 |
-| S01-2 基地设计契约 | 缺实现 | `SiegeConstructionSettings.cs:47-79`；`SiegeBase.cs:88-112` | BaseDesign 可存但无 Hangar 部件/机库块、无核心 ID UI、无基地级校验；`siegeCoreId` 仅作不透明字段保留 | 基地 JSON 能表达唯一核心、1–6 座机库、地基；坏档给出原因且不启动 |
+| S01-2 基地设计契约 | 部分 | `SiegeConstructionSettings.cs:47-79`；`SiegeBase.cs:88-112` | 工坊可选核心，Meridian 原始样本通过基地校验和 JSON 往返。机库尺寸与入口编辑、运行时接入待做 | 基地 JSON 能表达唯一核心、1–6 座机库、地基；坏档给出原因且不启动 |
 | S01-3 运行时基地部署与核心 | 缺实现 | `SiegeGameplayStage.cs:161-179,207-235`；`SiegeBase.cs:88-121` | 只发现关卡预放 Actor；核心是 `SiegeCore` tag + 抽象 `CoreHealth`，不是可破坏建筑模块 | 按设计生成基地模块/核心/机库，核心被摧毁才判负；布局与设计一致 |
 | S01-4 浮岛地形与刷怪环 | 缺实现 | `SiegeGameplayStage.cs:179`；`SiegeIsland.cs` 按地基包围盒生成 | 固定 Arena Ground；不随基地 footprint 改变 | 基地 footprint 决定浮岛尺寸、地面高度和刷怪环半径 |
 | S01-5 机库数量/净空 | 部分 | 示例 1/1/2/4 座，上限 6；`HangarRules.cs:8-17` | 固定 4 座；B04 已有净空/占用校验 | 1/2/4/6 座基地的泊位、可部署舰型与拒绝原因正确 |

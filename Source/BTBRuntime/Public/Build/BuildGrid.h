@@ -20,6 +20,7 @@ struct FPlacedBlock
     FString DesignPartId;
     TOptional<TArray<Salvage::FCargoItem>> Cargo;
     TSharedPtr<const FJsonObject> SourceFields;
+    TOptional<Siege::EHangarEntrance> HangarEntrance;
 };
 
 // Unity BuildPlacementGeometry. Placement, move and rotate share one integer anchor so a turned block keeps
@@ -86,6 +87,8 @@ public:
     Design::FDesignDocument ExportDesign(const FString& DesignId) const;
     // Replaces the construct and clears history. Fails without publishing on unknown parts or multiple cockpits.
     bool ImportDesign(const Design::FDesignDocument& Design, FString& OutError);
+    const FString& GetCorePartId() const { return CorePartId; }
+    void SetCorePartId(const FString& Id) { CorePartId = Id; }
 
 private:
     struct FAction
@@ -108,6 +111,9 @@ private:
     FBuildGeometry Geometry;
     TArray<FPlacedBlock> Blocks;
     TSharedPtr<const FJsonObject> DesignSourceFields;
+    FString CorePartId;
+    TOptional<Design::FDesignFoundation> Foundation;
+    bool bOutpost = false;
     TArray<FAction> UndoStack;
     TArray<FAction> RedoStack;
     int32 NextBlockId = 0;

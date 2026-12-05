@@ -129,6 +129,9 @@ private:
     TObjectPtr<UBTBBuildEntryButton> DeleteBlockButton;
 
     UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> SetBaseCoreButton;
+
+    UPROPERTY()
     TArray<TObjectPtr<UBTBBuildEntryButton>> HotbarButtons;
 
     UPROPERTY()

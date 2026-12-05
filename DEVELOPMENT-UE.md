@@ -17,6 +17,8 @@
 
 主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，右键按住 0.18 秒后暂时进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
 
+基地页选中可破坏模块后可按 **SET BASE CORE**，将其构型实例 ID 写入草稿。新草稿没有地基时，保存会按模块范围生成地基；导入地基保留已有尺寸与偏移。`BTBMigrateDesign -Base` 调用 [ValidateBaseDesign](Source/BTBRuntime/Private/Siege/BaseDesign.cpp)，检查核心、机库和地基。攻城模块的部署与支撑仍走后续阶段。
+
 ```text
 Source/
 ├── BTBRuntime/Public/Build/{BuildTypes.h,BuildLibrary.h,BuildWorkshop.h,BuildGrid.h}

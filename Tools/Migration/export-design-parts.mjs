@@ -57,13 +57,28 @@ const componentWithScript = (records, guid) => [...records.values()]
 
 for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
   const part = catalog.parts[partIndex];
-  const read = path => execFileSync('git', ['-C', unity, 'show', `${revision}:${path}`], { encoding: 'utf8' });
+  const read = path => execFileSync('git', ['-C', unity, 'show', `${revision}:${path}`],
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (field(read(`${part.resourcePath}.meta`), 'guid', '') !== part.partId) throw new Error(part.resourcePath);
   const records = new Map([...read(part.resourcePath).matchAll(/^--- !u!(\d+) &(-?\d+)\r?\n([\s\S]*?)(?=^--- !u!|(?![\s\S]))/gm)]
     .map(([, kind, id, body]) => [id, { kind, body }]));
   const block = [...records.values()].find(record => record.kind === '114' && record.body.includes('  connectors:'));
   const collider = records.get(fileId(block.body, 'raycastCollider'));
-  if (field(block.body, 'canSpawnConnector') !== '0' || collider.kind !== '65' ||
+  if (part.role === 'hangar') {
+    // This block defines reserved bay volume; the generated shell supplies physical geometry.
+    const durability = componentWithScript(records, durabilityScript)[0];
+    catalog.parts[partIndex] = {
+      partId: part.partId,
+      resourcePath: part.resourcePath,
+      role: part.role,
+      gridSizeCells: axes(['x', 'y', 'z'].map(name => number(block.body, [name]))),
+      massKg: number(block.body, ['mass']),
+      durability: number(durability.body, ['maxDurability']),
+    };
+    continue;
+  }
+  const generatesConnectors = field(block.body, 'canSpawnConnector') === '1';
+  if (collider.kind !== '65' ||
       field(collider.body, 'm_Enabled') !== '1' || field(collider.body, 'm_IsTrigger') !== '0' ||
       [...records.values()].some(record => record.kind === '1001')) {
     throw new Error(`Unsupported connection geometry in ${part.resourcePath}`);
@@ -93,8 +108,8 @@ for (let partIndex = 0; partIndex < catalog.parts.length; partIndex++) {
       ? [{ positionCm: axes(add(vector(body, 'localPos', '    '), connectorOffset), 100),
           normal: axes(vector(body, 'normal', '    ')) }]
       : []);
-  if (connectors.length === 0) throw new Error(`No enabled connectors in ${part.resourcePath}`);
-  part.connection = {
+  if (connectors.length === 0 && !generatesConnectors) throw new Error(`No enabled connectors in ${part.resourcePath}`);
+  part.connection = generatesConnectors ? undefined : {
     probeCenterCm: axes(add(vector(collider.body, 'm_Center'), colliderOffset), 100),
     ...(field(block.body, 'canRotate') === '1' &&
       /^    canConnect: 0\r?$/m.test(block.body) ? { autoOrient: true } : {}),

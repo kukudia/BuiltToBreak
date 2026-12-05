@@ -5,6 +5,7 @@
 #include "Flight/ThrustModel.h"
 #include "Power/PowerTypes.h"
 #include "Salvage/Cargo.h"
+#include "Siege/HangarRules.h"
 
 class FJsonObject;
 
@@ -22,6 +23,16 @@ struct FDesignPart
     // this document owns typed contents and the encoder rewrites the array.
     TOptional<TArray<Salvage::FCargoItem>> Cargo;
     TSharedPtr<const FJsonObject> SourceFields;
+    TOptional<Siege::EHangarEntrance> HangarEntrance;
+};
+
+// Dimensions and offsets follow Unity's width (X) / length (Z) convention, in meters.
+struct FDesignFoundation
+{
+    double WidthM = 0.0;
+    double LengthM = 0.0;
+    double OffsetXM = 0.0;
+    double OffsetZM = 0.0;
 };
 
 struct FDesignDocument
@@ -29,6 +40,9 @@ struct FDesignDocument
     FString Id;
     TArray<FDesignPart> Parts;
     TSharedPtr<const FJsonObject> SourceFields;
+    FString CorePartId;
+    TOptional<FDesignFoundation> Foundation;
+    bool bOutpost = false;
 };
 
 struct FDesignConnector
@@ -104,6 +118,7 @@ struct FDesignPartDefinition
     TOptional<Power::FPowerPartDefinition> Power;
     TOptional<FDesignThrustDefinition> Thrust;
     TOptional<FDesignHoverDefinition> Hover;
+    bool bHangar = false;
 };
 
 using FDesignCatalog = TArray<FDesignPartDefinition>;

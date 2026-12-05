@@ -141,6 +141,10 @@ TArray<FString> FBuildWorkshop::GetPartIds() const
     Ids.Reserve(Catalog.Num());
     for (const Design::FDesignPartDefinition& Definition : Catalog)
     {
+        if (Definition.bHangar && Target.Kind != EBuildTargetKind::BaseDesign)
+        {
+            continue;
+        }
         Ids.Add(Definition.Id);
     }
     return Ids;
@@ -155,7 +159,7 @@ FString FBuildWorkshop::PartDisplayName(const Design::FDesignPartDefinition& Def
 bool FBuildWorkshop::SetPendingPart(const FString& PartTypeId, FString& OutError)
 {
     const Design::FDesignPartDefinition* Definition = FindPart(PartTypeId);
-    if (!Definition)
+    if (!Definition || (Definition->bHangar && Target.Kind != EBuildTargetKind::BaseDesign))
     {
         OutError = FString::Printf(TEXT("Unknown part type: %s"), *PartTypeId);
         return false;
@@ -371,7 +375,23 @@ bool FBuildWorkshop::SaveInternal(FString& OutError)
         OutError = TEXT("No design is open.");
         return false;
     }
-    const Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
+    Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
+    if (Target.Kind == EBuildTargetKind::BaseDesign && !Document.Foundation.IsSet() && !Document.Parts.IsEmpty())
+    {
+        // New workshop bases use a meter-aligned footprint that encloses their modules.
+        // Imported footprints stay fixed so editing a sample cannot silently move its foundation.
+        FBox Bounds(ForceInit);
+        for (const FPlacedBlock& Block : Session->GetBlocks())
+        {
+            Bounds += Session->GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
+        }
+        const double OffsetX = FMath::FloorToDouble(Bounds.Min.Y / 100.0);
+        const double OffsetZ = FMath::FloorToDouble(Bounds.Min.X / 100.0);
+        Document.Foundation = Design::FDesignFoundation{
+            FMath::CeilToDouble(Bounds.Max.Y / 100.0) - OffsetX,
+            FMath::CeilToDouble(Bounds.Max.X / 100.0) - OffsetZ,
+            OffsetX, OffsetZ};
+    }
     return Library.Save(Target.Kind, Target.Name, Catalog, Document, OutError);
 }
 
@@ -799,6 +819,28 @@ bool FBuildWorkshop::DeleteSelected(FString& OutError)
     Autosave();
     Status = FString::Printf(TEXT("Deleted block %d (%d left)"), BlockId, Session->GetBlockCount());
     Broadcast(EBuildAction::Deleted, BlockId);
+    return true;
+}
+
+bool FBuildWorkshop::SetSelectedAsBaseCore(FString& OutError)
+{
+    const FPlacedBlock* Block = GetSelectedBlock();
+    const auto* Definition = Block ? FindPart(Block->PartTypeId) : nullptr;
+    if (Target.Kind != EBuildTargetKind::BaseDesign || !Definition || Definition->bHangar ||
+        Definition->bCockpit || Definition->MaxDurability <= 0.0f)
+    {
+        OutError = TEXT("Select a destructible module in a base design.");
+        return false;
+    }
+    const FString PreviousCore = Session->GetCorePartId();
+    Session->SetCorePartId(Block->DesignPartId);
+    if (!SaveInternal(OutError))
+    {
+        Session->SetCorePartId(PreviousCore);
+        return false;
+    }
+    Status = FString::Printf(TEXT("Base core: %s"), *Block->DesignPartId);
+    OnChanged.Broadcast();
     return true;
 }
 

@@ -4,6 +4,7 @@
 #include "Design/DesignStore.h"
 #include "Design/DesignTopology.h"
 #include "Misc/Paths.h"
+#include "Siege/BaseDesign.h"
 
 #if WITH_EDITOR
 #include "Components/StaticMeshComponent.h"
@@ -86,7 +87,7 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
     FString CatalogPath = FPaths::ProjectConfigDir() / TEXT("DesignParts.json");
     if (!FParse::Value(*Params, TEXT("Input="), Input) || Input.IsEmpty())
     {
-        UE_LOG(LogBTBDesign, Error, TEXT("Usage: -run=BTBMigrateDesign -Input=<path> [-Output=<path>] [-Catalog=<path>] [-Topology] [-PreviewMap=/Game/<new map>]"));
+        UE_LOG(LogBTBDesign, Error, TEXT("Usage: -run=BTBMigrateDesign -Input=<path> [-Output=<path>] [-Catalog=<path>] [-Base] [-Topology] [-PreviewMap=/Game/<new map>]"));
         return 1;
     }
     FParse::Value(*Params, TEXT("Output="), Output);
@@ -95,9 +96,12 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
     FDesignCatalog Catalog;
     FDesignDocument Design;
     FBlockGraph Graph;
+    TArray<BTB::Siege::FHangarPlacement> Hangars;
     FString Error;
     const bool bReportTopology = FParse::Param(*Params, TEXT("Topology"));
+    const bool bBase = FParse::Param(*Params, TEXT("Base"));
     if (!FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) || !FDesignStore::Load(Input, Catalog, Design, Error) ||
+        (bBase && !BTB::Siege::ValidateBaseDesign(Design, Catalog, Hangars, Error)) ||
         (bReportTopology && !FBlockGraph::Build(Design, Catalog, Graph, Error)) ||
         (!Output.IsEmpty() && !FDesignStore::Save(Output, Catalog, Design, Error)))
     {
@@ -123,6 +127,10 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
     }
     UE_LOG(LogBTBDesign, Display, TEXT("Design %s: %d parts, %d types, %d turrets"),
         *Design.Id, Design.Parts.Num(), Types.Num(), Turrets);
+    if (bBase)
+    {
+        UE_LOG(LogBTBDesign, Display, TEXT("Base core %s; %d authored hangars"), *Design.CorePartId, Hangars.Num());
+    }
     if (bReportTopology)
     {
         const TArray<TArray<int32>> Components = Graph.FindComponents();

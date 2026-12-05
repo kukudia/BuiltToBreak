@@ -223,10 +223,10 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
         AddError(Error);
         return false;
     }
-    TestEqual(TEXT("Only power parts carry a definition"), Catalog.FilterByPredicate([](const FDesignPartDefinition& Entry)
+    TestEqual(TEXT("The pinned catalog includes the repair bot container power load"), Catalog.FilterByPredicate([](const FDesignPartDefinition& Entry)
     {
         return Entry.Power.IsSet();
-    }).Num(), 15);
+    }).Num(), 16);
 
     const FDesignPartDefinition* Generator = FindPart(Catalog, TEXT("PowerGeneratingUnit.prefab"));
     const FDesignPartDefinition* Relay = FindPart(Catalog, TEXT("PowerTransmissionDevice.prefab"));

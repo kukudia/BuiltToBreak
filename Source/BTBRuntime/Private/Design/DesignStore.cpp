@@ -348,12 +348,22 @@ bool ResolvePart(FDesignPart& Part, const FDesignCatalog* Catalog, bool bLegacy,
         return true;
     }
 
-    const FDesignPartDefinition* Definition = Catalog->FindByPredicate([&Part, bLegacy](const auto& Entry)
+    FString ResourcePath = Part.ResourcePath;
+    if (bLegacy && !ResourcePath.StartsWith(TEXT("Assets/Resources/"), ESearchCase::CaseSensitive))
     {
-        return bLegacy ? Entry.UnityPath.Equals(Part.ResourcePath, ESearchCase::CaseSensitive)
+        // Unity saves Resources-relative aliases, whereas the catalog records prefab asset paths.
+        ResourcePath = TEXT("Assets/Resources/") + ResourcePath;
+        if (!ResourcePath.EndsWith(TEXT(".prefab"), ESearchCase::CaseSensitive))
+        {
+            ResourcePath += TEXT(".prefab");
+        }
+    }
+    const FDesignPartDefinition* Definition = Catalog->FindByPredicate([&Part, &ResourcePath, bLegacy](const auto& Entry)
+    {
+        return bLegacy ? Entry.UnityPath.Equals(ResourcePath, ESearchCase::CaseSensitive)
                        : Entry.Id.Equals(Part.TypeId, ESearchCase::CaseSensitive);
     });
-    if (!Definition || (!Part.ResourcePath.IsEmpty() && !Definition->UnityPath.Equals(Part.ResourcePath, ESearchCase::CaseSensitive)))
+    if (!Definition || (!ResourcePath.IsEmpty() && !Definition->UnityPath.Equals(ResourcePath, ESearchCase::CaseSensitive)))
     {
         Error = FString::Printf(TEXT("Unknown or conflicting part on instance %s (partId=%s, resourcePath=%s)"),
             *Part.Id, *Part.TypeId, *Part.ResourcePath);
@@ -362,7 +372,8 @@ bool ResolvePart(FDesignPart& Part, const FDesignCatalog* Catalog, bool bLegacy,
     Part.TypeId = Definition->Id;
     Part.ResourcePath = Definition->UnityPath;
     Part.bTurret = Definition->bTurret;
-    return true;}
+    return true;
+}
 
 bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
     const FString& LegacyId, FDesignDocument& Out, FString& Error, bool bAllowEmpty = false)
@@ -391,6 +402,32 @@ bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
     if (bLegacy)
     {
         Candidate.Id = LegacyId;
+    }
+
+    // An unset core is legal in workshop drafts. The deployment validator requires a resolvable ID.
+    if (const auto Core = Root->TryGetField(TEXT("siegeCoreId")); Core && Core->Type != EJson::Null &&
+        (Core->Type != EJson::String || !Core->TryGetString(Candidate.CorePartId)))
+    {
+        Error = TEXT("Invalid siege core ID");
+        return false;
+    }
+    const TSharedPtr<FJsonObject>* Foundation = nullptr;
+    if (Root->TryGetObjectField(TEXT("foundation"), Foundation) && *Foundation)
+    {
+        FDesignFoundation Footprint;
+        // Keep incomplete legacy metadata editable. Deployment requires a complete typed footprint.
+        if (ReadNumber(**Foundation, TEXT("width"), Footprint.WidthM) &&
+            ReadNumber(**Foundation, TEXT("length"), Footprint.LengthM) &&
+            ReadNumber(**Foundation, TEXT("offsetX"), Footprint.OffsetXM) &&
+            ReadNumber(**Foundation, TEXT("offsetZ"), Footprint.OffsetZM))
+        {
+            Candidate.Foundation = Footprint;
+        }
+    }
+    const TSharedPtr<FJsonObject>* Outpost = nullptr;
+    if (Root->TryGetObjectField(TEXT("outpost"), Outpost) && *Outpost)
+    {
+        (*Outpost)->TryGetBoolField(TEXT("enabled"), Candidate.bOutpost);
     }
 
     if (Catalog)
@@ -456,6 +493,17 @@ bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
         {
             return false;
         }
+        const auto Entrance = (*Block)->TryGetField(TEXT("hangarEntrance"));
+        if (Entrance)
+        {
+            double EntranceCode = 0;
+            if (!ReadNumber(**Block, TEXT("hangarEntrance"), EntranceCode) || (EntranceCode != 0 && EntranceCode != 1))
+            {
+                Error = FString::Printf(TEXT("Invalid hangar entrance on instance %s"), *Part.Id);
+                return false;
+            }
+            Part.HangarEntrance = static_cast<Siege::EHangarEntrance>(static_cast<uint8>(EntranceCode));
+        }
         if (Catalog)
         {
             Part.SourceFields = *Block;
@@ -484,6 +532,29 @@ TSharedRef<FJsonObject> Encode(const FDesignDocument& Design)
     auto Root = CopyFields(Design.SourceFields);
     Root->SetNumberField(TEXT("schemaVersion"), 1);
     Root->SetStringField(TEXT("designId"), Design.Id);
+    if (!Design.CorePartId.IsEmpty())
+    {
+        Root->SetStringField(TEXT("siegeCoreId"), Design.CorePartId);
+    }
+    else
+    {
+        Root->RemoveField(TEXT("siegeCoreId"));
+    }
+    if (Design.Foundation.IsSet())
+    {
+        const FDesignFoundation& Footprint = Design.Foundation.GetValue();
+        auto Foundation = MakeShared<FJsonObject>();
+        const TSharedPtr<FJsonObject>* Previous = nullptr;
+        if (Root->TryGetObjectField(TEXT("foundation"), Previous) && *Previous)
+        {
+            Foundation->Values = (*Previous)->Values;
+        }
+        Foundation->SetNumberField(TEXT("width"), Footprint.WidthM);
+        Foundation->SetNumberField(TEXT("length"), Footprint.LengthM);
+        Foundation->SetNumberField(TEXT("offsetX"), Footprint.OffsetXM);
+        Foundation->SetNumberField(TEXT("offsetZ"), Footprint.OffsetZM);
+        Root->SetObjectField(TEXT("foundation"), Foundation);
+    }
     TArray<TSharedPtr<FJsonValue>> Blocks;
     Blocks.Reserve(Design.Parts.Num());
     for (const FDesignPart& Part : Design.Parts)
@@ -516,6 +587,10 @@ TSharedRef<FJsonObject> Encode(const FDesignDocument& Design)
         if (Part.Cargo.IsSet())
         {
             Block->SetArrayField(TEXT("cargo"), Salvage::CargoArrayToJson(Part.Cargo.GetValue()));
+        }
+        if (Part.HangarEntrance.IsSet())
+        {
+            Block->SetNumberField(TEXT("hangarEntrance"), static_cast<int32>(Part.HangarEntrance.GetValue()));
         }
         Blocks.Add(MakeShared<FJsonValueObject>(Block));
     }
@@ -575,7 +650,7 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
         FIntVector GridSizeCells = FIntVector::ZeroValue;
         if (!Value->TryGetObject(Row) || !*Row || !ReadString(**Row, TEXT("partId"), Part.Id) ||
             !ReadString(**Row, TEXT("resourcePath"), Part.UnityPath) || !ReadString(**Row, TEXT("role"), Role) ||
-            (Role != TEXT("block") && Role != TEXT("turret") && Role != TEXT("cockpit")) ||
+            (Role != TEXT("block") && Role != TEXT("turret") && Role != TEXT("cockpit") && Role != TEXT("hangar")) ||
             Ids.Contains(Part.Id) || Paths.Contains(Part.UnityPath) ||
             !ReadNumber(**Row, TEXT("massKg"), MassKg) || MassKg <= 0 || MassKg > 1.0e9 ||
             !ReadNumber(**Row, TEXT("durability"), Durability) || Durability <= 0 || Durability > 1.0e9 ||
@@ -605,6 +680,7 @@ bool FDesignStore::LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, 
         }
         Part.bTurret = Role == TEXT("turret");
         Part.bCockpit = Role == TEXT("cockpit");
+        Part.bHangar = Role == TEXT("hangar");
         Ids.Add(Part.Id);
         Paths.Add(Part.UnityPath);
         Candidate.Add(MoveTemp(Part));

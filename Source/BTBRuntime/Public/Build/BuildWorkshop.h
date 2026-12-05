@@ -129,6 +129,7 @@ public:
     bool PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRotate, bool bDuplicate,
         FBuildPreviewResult& Out) const;
     bool DeleteSelected(FString& OutError);
+    bool SetSelectedAsBaseCore(FString& OutError);
     // Duplicates instead of moving when bDuplicate is set (Unity Shift+move).
     bool MoveSelected(const FVector& WorldAxis, int32 Steps, bool bDuplicate, FString& OutError);
     // Applies a snapped quarter turn around a world axis (Unity rotate axis handle).

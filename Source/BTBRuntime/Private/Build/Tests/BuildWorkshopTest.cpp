@@ -365,6 +365,15 @@ bool FBTBBuildWorkshopTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Place a base block"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
     TestTrue(TEXT("The base file is created"), Workshop.GetLibrary().Exists(EBuildTargetKind::BaseDesign,
         TEXT("Fort Test")));
+    const int32 BaseBlockId = Workshop.GetSession().GetBlocks().Last().Id;
+    Workshop.SelectBlock(BaseBlockId);
+    TestTrue(TEXT("Designate an existing base module as core"), Workshop.SetSelectedAsBaseCore(Error));
+    FDesignDocument SavedBase;
+    TestTrue(TEXT("Reload the base draft"), Workshop.GetLibrary().Load(EBuildTargetKind::BaseDesign, TEXT("Fort Test"),
+        Workshop.GetCatalog(), SavedBase, Error));
+    TestTrue(TEXT("The base core references the same saved instance"), SavedBase.Parts.Num() == 1 &&
+        SavedBase.CorePartId == SavedBase.Parts[0].Id);
+    TestTrue(TEXT("The new draft has a foundation footprint"), SavedBase.Foundation.IsSet());
 
     // Switching back reloads the player file rather than the last edited structure.
     TestTrue(TEXT("Return to the player design"), Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign,

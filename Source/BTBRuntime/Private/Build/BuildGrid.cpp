@@ -383,6 +383,9 @@ Design::FDesignDocument FBuildSession::ExportDesign(const FString& DesignId) con
     Design::FDesignDocument Design;
     Design.Id = DesignId;
     Design.SourceFields = DesignSourceFields;
+    Design.CorePartId = CorePartId;
+    Design.Foundation = Foundation;
+    Design.bOutpost = bOutpost;
     Design.Parts.Reserve(Blocks.Num());
     for (const FPlacedBlock& Block : Blocks)
     {
@@ -390,6 +393,7 @@ Design::FDesignDocument FBuildSession::ExportDesign(const FString& DesignId) con
         Part.Id = Block.DesignPartId;
         Part.Cargo = Block.Cargo;
         Part.SourceFields = Block.SourceFields;
+        Part.HangarEntrance = Block.HangarEntrance;
         Part.TypeId = Block.PartTypeId;
         if (const Design::FDesignPartDefinition* Definition = FindDefinition(Block.PartTypeId))
         {
@@ -448,6 +452,7 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
         Block.DesignPartId = Part.Id;
         Block.Cargo = Part.Cargo;
         Block.SourceFields = Part.SourceFields;
+        Block.HangarEntrance = Part.HangarEntrance;
         Block.Dimensions = Dimensions;
         Block.CenterCm = Part.LocalTransform.GetLocation();
         Block.Rotation = FBuildGeometry::SnapRotationToGrid(Part.LocalTransform.GetRotation());
@@ -455,6 +460,9 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
 
     Blocks = MoveTemp(Candidate);
     DesignSourceFields = Design.SourceFields;
+    CorePartId = Design.CorePartId;
+    Foundation = Design.Foundation;
+    bOutpost = Design.bOutpost;
     NextBlockId = Blocks.Num();
     ClearHistory();
     OutError.Reset();

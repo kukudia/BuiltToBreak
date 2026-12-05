@@ -268,6 +268,11 @@ void UBTBBuildWidget::BuildLayout()
     }
     AddBuildColumnRow(RightColumn, ActionRow, 10.0f);
 
+    SetBaseCoreButton = MakeEntry(TEXT("SetBaseCore"), TEXT("SetBaseCore"), TEXT("SET BASE CORE"),
+        FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+    SetBaseCoreButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildColumnRow(RightColumn, SetBaseCoreButton, 8.0f);
+
     UHorizontalBox* DebugRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         TEXT("BuildDebugRow"));
     DebugCheck = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass(), TEXT("BuildDebugCheck"));
@@ -469,6 +474,8 @@ void UBTBBuildWidget::Refresh()
         bUpdatingDebugCheck = false;
     }
     DeleteBlockButton->SetVisibility(Workshop->GetSelectedBlock() ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+    SetBaseCoreButton->SetVisibility(Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BaseDesign &&
+        Workshop->GetSelectedBlock() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     RefreshHotbar();
     if (LibraryPanel->IsVisible())
     {

@@ -2,6 +2,108 @@
   "schemaVersion": 1,
   "parts": [
     {
+      "partId": "c473fbae9f156cc40a67441afa0e8d0c",
+      "resourcePath": "Assets/Resources/Blocks/2x1x1.prefab",
+      "role": "block",
+      "connection": {
+        "probeCenterCm": [0, 0, 0],
+        "connectors": [
+          {"positionCm": [0, -50, 50], "normal": [0, 0, 1]},
+          {"positionCm": [0, 50, 50], "normal": [0, 0, 1]},
+          {"positionCm": [0, -50, -50], "normal": [0, 0, -1]},
+          {"positionCm": [0, 50, -50], "normal": [0, 0, -1]},
+          {"positionCm": [50, -50, 0], "normal": [1, 0, 0]},
+          {"positionCm": [50, 50, 0], "normal": [1, 0, 0]},
+          {"positionCm": [-50, -50, 0], "normal": [-1, 0, 0]},
+          {"positionCm": [-50, 50, 0], "normal": [-1, 0, 0]},
+          {"positionCm": [0, -100, 0], "normal": [0, -1, 0]},
+          {"positionCm": [0, 100, 0], "normal": [0, 1, 0]}
+        ]
+      },
+      "gridSizeCells": [1, 2, 1],
+      "massKg": 2,
+      "durability": 150,
+      "collision": {"sizeCm": [90, 190, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375}
+    },
+    {
+      "partId": "8adb48362f432f445899a8b2d69440bb",
+      "resourcePath": "Assets/Resources/Blocks/2x2x1.prefab",
+      "role": "block",
+      "connection": {
+        "probeCenterCm": [0, 0, 0],
+        "connectors": [
+          {"positionCm": [0, -50, 100], "normal": [0, 0, 1]},
+          {"positionCm": [0, 50, 100], "normal": [0, 0, 1]},
+          {"positionCm": [0, -50, -100], "normal": [0, 0, -1]},
+          {"positionCm": [0, 50, -100], "normal": [0, 0, -1]},
+          {"positionCm": [50, -50, -50], "normal": [1, 0, 0]},
+          {"positionCm": [50, -50, 50], "normal": [1, 0, 0]},
+          {"positionCm": [50, 50, -50], "normal": [1, 0, 0]},
+          {"positionCm": [50, 50, 50], "normal": [1, 0, 0]},
+          {"positionCm": [-50, -50, -50], "normal": [-1, 0, 0]},
+          {"positionCm": [-50, -50, 50], "normal": [-1, 0, 0]},
+          {"positionCm": [-50, 50, -50], "normal": [-1, 0, 0]},
+          {"positionCm": [-50, 50, 50], "normal": [-1, 0, 0]},
+          {"positionCm": [0, -100, -50], "normal": [0, -1, 0]},
+          {"positionCm": [0, -100, 50], "normal": [0, -1, 0]},
+          {"positionCm": [0, 100, -50], "normal": [0, 1, 0]},
+          {"positionCm": [0, 100, 50], "normal": [0, 1, 0]}
+        ]
+      },
+      "gridSizeCells": [1, 2, 2],
+      "massKg": 4,
+      "durability": 200,
+      "collision": {"sizeCm": [90, 190, 190], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375}
+    },
+    {
+      "partId": "07aaa41de6235304296f0222c9415f99",
+      "resourcePath": "Assets/Resources/Blocks/CombatStructures/Armor12x6x2.prefab",
+      "role": "block",
+      "gridSizeCells": [2, 12, 6],
+      "massKg": 144,
+      "durability": 400,
+      "collision": {"sizeCm": [190, 1190, 590], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 100, "radiusCm": 500, "disconnectProbability": 0.375}
+    },
+    {
+      "partId": "31d2d9f7f1bb4f848bad5be5c38a8025",
+      "resourcePath": "Assets/Resources/Blocks/CombatStructures/Armor2x6x16.prefab",
+      "role": "block",
+      "gridSizeCells": [16, 2, 6],
+      "massKg": 192,
+      "durability": 400,
+      "collision": {"sizeCm": [1590, 190, 590], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 100, "radiusCm": 500, "disconnectProbability": 0.375}
+    },
+    {
+      "partId": "8874a998f663cb5489cc7df61a95430e",
+      "resourcePath": "Assets/Resources/Blocks/RepairBotContianer.prefab",
+      "role": "block",
+      "connection": {
+        "probeCenterCm": [0, 0, 0],
+        "autoOrient": true,
+        "connectors": [
+          {"positionCm": [0, 0, -50], "normal": [0, 0, -1]}
+        ]
+      },
+      "gridSizeCells": [1, 1, 1],
+      "massKg": 1,
+      "durability": 100,
+      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": false, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 100, "standardWorkingPower": 100}
+    },
+    {
+      "partId": "72308182e6adf6946bac9b7fa5fb861f",
+      "resourcePath": "Assets/Resources/Hangars/Hangar.prefab",
+      "role": "hangar",
+      "gridSizeCells": [24, 20, 10],
+      "massKg": 800,
+      "durability": 1200
+    },
+    {
       "partId": "330999dca4fa22a48b04ae70b152aee1",
       "resourcePath": "Assets/Resources/Blocks/1x1x1.prefab",
       "role": "block",

@@ -647,6 +647,10 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     {
         bHandled = Workshop->SaveCurrent(Error);
     }
+    else if (Intent == TEXT("SetBaseCore"))
+    {
+        bHandled = Workshop->SetSelectedAsBaseCore(Error);
+    }
     else if (Intent == TEXT("ToggleDebug"))
     {
         Stage->SetDebugDrawEnabled(Index != 0);
