@@ -36,6 +36,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     Settings.WorldRadiusInChunks = WorldRadiusInChunks;
     Settings.LoadRadius = LoadRadius;
     Settings.UnloadRadius = UnloadRadius;
+    Settings.BuildingChance = FMath::Clamp(BuildingChance, 0.0f, 1.0f);
     Settings.SpawnClearanceCm = SpawnClearanceCm;
     Settings.bRandomizeSeed = false;
     if (!Settings.Validate(OutError))
@@ -53,9 +54,6 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     ColumnActors.Reset();
     DistanceTerrain = {};
     DistanceMesh->ClearAllMeshSections();
-    Session = MakeUnique<BTB::World::FWorldSession>(Settings, Seed);
-    Streaming = MakeUnique<BTB::World::FRegionStreaming>(*Session, Settings);
-    Focus = Session->GetSpawnPositionCm();
     BuildingLibrary = {};
     BTB::Design::FDesignCatalog BuildingCatalog;
     FString CatalogError;
@@ -72,6 +70,16 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     {
         UE_LOG(LogTemp, Warning, TEXT("Exploration building catalog unavailable: %s"), *CatalogError);
     }
+    BuildingSites = MakeShared<BTB::World::FWorldBuildingSites>(Settings, BuildingLibrary.GetTemplates());
+    BTB::World::FWorldSession::FHeightSampler HeightSampler;
+    if (!BuildingLibrary.GetTemplates().IsEmpty() && Settings.BuildingChance > 0)
+    {
+        HeightSampler = [Sites = BuildingSites](int32 X, int32 Y) { return Sites->SampleHeight(X, Y); };
+    }
+    Session = MakeUnique<BTB::World::FWorldSession>(Settings, Seed, BTB::World::FWorldSession::FColumnProfile(),
+        MoveTemp(HeightSampler));
+    Streaming = MakeUnique<BTB::World::FRegionStreaming>(*Session, Settings);
+    Focus = Session->GetSpawnPositionCm();
 
     // Generate all neighbor data first. Building collision while the ring is still growing bakes temporary
     // walls and recooks each seam when the next column is generated.
@@ -143,6 +151,7 @@ void ABTBWorldStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
     bFarPatrolAbstracted = false;
     Streaming.Reset();
     Session.Reset();
+    BuildingSites.Reset();
     Super::EndPlay(EndPlayReason);
 }
 

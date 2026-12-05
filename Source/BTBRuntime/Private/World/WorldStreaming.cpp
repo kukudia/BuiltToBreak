@@ -53,11 +53,13 @@ bool FWorldGenerationSettings::Validate(FString& OutError) const
     return true;
 }
 
-FWorldSession::FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed, FColumnProfile InProfile)
+FWorldSession::FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed, FColumnProfile InProfile,
+    FHeightSampler InHeightSampler)
     : Settings(InSettings)
     , Seed(InSeed)
     , Noise(FTerrainNoise::FromSeed(InSeed))
     , Profile(MoveTemp(InProfile))
+    , HeightSampler(MoveTemp(InHeightSampler))
 {
 }
 
@@ -127,7 +129,7 @@ FWorldColumn& FWorldSession::EnsureColumn(FIntVector Column)
             }
             else
             {
-                Height = Noise.SurfaceHeight(WorldX, WorldY, Settings.WorldHeight);
+                Height = SampleSurfaceCell(WorldX, WorldY);
             }
             for (int32 Z = FMath::Max(0, Bottom); Z <= FMath::Min(Height, Settings.WorldHeight - 1); ++Z)
             {
@@ -297,7 +299,12 @@ int32 FWorldSession::FindSurface(int32 WorldX, int32 WorldY, uint8& OutMaterial)
 
 float FWorldSession::SampleBaseHeightCm(int32 WorldX, int32 WorldY) const
 {
-    return (Noise.SurfaceHeight(WorldX, WorldY, Settings.WorldHeight) + 1) * Settings.CellSizeCm;
+    return (SampleSurfaceCell(WorldX, WorldY) + 1) * Settings.CellSizeCm;
+}
+
+int32 FWorldSession::SampleSurfaceCell(int32 WorldX, int32 WorldY) const
+{
+    return HeightSampler ? HeightSampler(WorldX, WorldY) : Noise.SurfaceHeight(WorldX, WorldY, Settings.WorldHeight);
 }
 
 TArray<FIntVector> FWorldSession::GetLoadedColumns() const
@@ -315,7 +322,7 @@ TArray<FIntVector> FWorldSession::GetLoadedColumns() const
 
 FVector FWorldSession::GetSpawnPositionCm() const
 {
-    const int32 Height = Noise.SurfaceHeight(0, 0, Settings.WorldHeight);
+    const int32 Height = SampleSurfaceCell(0, 0);
     return FVector(0.0f, 0.0f, (Height + 1) * Settings.CellSizeCm + Settings.SpawnClearanceCm);
 }
 

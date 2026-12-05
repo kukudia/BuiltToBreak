@@ -6,6 +6,7 @@
 #include "Sim/FleetAbstraction.h"
 #include "World/Terrain/DistanceTerrain.h"
 #include "World/WorldBuildingLibrary.h"
+#include "World/WorldBuildingSites.h"
 #include "World/WorldStreaming.h"
 #include "BTBWorldStage.generated.h"
 
@@ -85,6 +86,9 @@ public:
     UPROPERTY(EditAnywhere, Category = "World")
     int32 UnloadRadius = 5;
 
+    UPROPERTY(EditAnywhere, Category = "World|Buildings", meta = (ClampMin = "0", ClampMax = "1"))
+    float BuildingChance = 0.2f;
+
     UPROPERTY(EditAnywhere, Category = "World")
     float SpawnClearanceCm = 600.0f;
 
@@ -126,6 +130,7 @@ private:
     TUniquePtr<BTB::World::FRegionStreaming> Streaming;
     BTB::World::FWorldGenerationSettings Settings;
     BTB::World::FWorldBuildingLibrary BuildingLibrary;
+    TSharedPtr<const BTB::World::FWorldBuildingSites> BuildingSites;
     FVector Focus = FVector::ZeroVector;
     double StartedAt = 0.0;
     bool bReady = false;

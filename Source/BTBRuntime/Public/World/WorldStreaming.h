@@ -47,7 +47,9 @@ class BTBRUNTIME_API FWorldSession
 public:
     // Optional finite generator returns the first and last solid layers, or false for air.
     using FColumnProfile = TFunction<bool(FIntPoint, int32&, int32&)>;
-    FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed, FColumnProfile InProfile = {});
+    using FHeightSampler = TFunction<int32(int32, int32)>;
+    FWorldSession(const FWorldGenerationSettings& InSettings, int32 InSeed, FColumnProfile InProfile = {},
+        FHeightSampler InHeightSampler = {});
 
     const FWorldGenerationSettings& GetSettings() const { return Settings; }
     int32 GetSeed() const { return Seed; }
@@ -88,12 +90,14 @@ public:
     FBox GetWorldBoundsCm() const;
 
 private:
+    int32 SampleSurfaceCell(int32 WorldX, int32 WorldY) const;
     TMap<FIntVector, FWorldColumn> Columns;
     TMap<FIntVector, double> CellDamage;
     FWorldGenerationSettings Settings;
     int32 Seed = 0;
     FTerrainNoise Noise;
     FColumnProfile Profile;
+    FHeightSampler HeightSampler;
     int32 LoadedCount = 0;
     int32 ColumnVersion = 0;
     int32 LoadSerial = 0;
