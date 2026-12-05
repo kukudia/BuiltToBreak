@@ -162,6 +162,18 @@ bool FDamageModel::ApplyDamage(int32 PartIndex, float Amount, double TimeSeconds
     return true;
 }
 
+bool FDamageModel::RepairPart(int32 PartIndex, float Amount)
+{
+    FEntry* Entry = FindEntry(PartIndex);
+    if (!Entry || !Entry->bEnabled || Entry->CurrentDurability <= 0.0f ||
+        Entry->CurrentDurability >= Entry->MaxDurability || !FMath::IsFinite(Amount) || Amount <= 0.0f)
+    {
+        return false;
+    }
+    Entry->CurrentDurability = FMath::Min(Entry->MaxDurability, Entry->CurrentDurability + Amount);
+    return true;
+}
+
 bool FDamageModel::ApplyCollisionEnergy(int32 PartIndex, float ReducedMassKg, float NormalSpeedCmPerSec, float Share,
     double TimeSeconds)
 {

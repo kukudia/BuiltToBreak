@@ -1,6 +1,8 @@
 // Builds a vehicle from its design and routes commands through the world simulation subsystem.
 #include "Sim/BTBVehicle.h"
 
+#include "Bots/BTBRepairBot.h"
+
 #include "Design/DesignTopology.h"
 #include "Camera/CameraComponent.h"
 #include "BTBAudioSubsystem.h"
@@ -179,7 +181,30 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
     }
     bInitialized = true;
     InitializeStatusLamps(CatalogById);
+    SpawnRepairBots();
     return true;
+}
+
+void ABTBVehicle::SpawnRepairBots()
+{
+    for (int32 Index = 0; Index < Design.Parts.Num(); ++Index)
+    {
+        if (!Design.Parts[Index].ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"), ESearchCase::IgnoreCase))
+        {
+            continue;
+        }
+        FActorSpawnParameters Params;
+        Params.Owner = this;
+        Params.OverrideLevel = GetLevel();
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        const FTransform Bay = GetPartWorldTransform(Index);
+        UClass* BotClass = RepairBotClass ? RepairBotClass.Get() : ABTBRepairBot::StaticClass();
+        if (auto* Bot = GetWorld()->SpawnActor<ABTBRepairBot>(BotClass, Bay.GetLocation(), Bay.Rotator(), Params))
+        {
+            Bot->Initialize(*this, Index);
+            RepairBots.Add(Bot);
+        }
+    }
 }
 
 bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
@@ -365,6 +390,13 @@ void ABTBVehicle::BeginPlay()
 
 void ABTBVehicle::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    for (const auto& Bot : RepairBots)
+    {
+        if (Bot.IsValid())
+        {
+            Bot->Destroy();
+        }
+    }
     if (Unit.Slot != INDEX_NONE)
     {
         if (UBTBSimulationSubsystem* Sim = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr)

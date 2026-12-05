@@ -86,6 +86,8 @@ public:
 
     // Negative amounts are ignored, matching ApplyDamage. Returns true when health changed.
     bool ApplyDamage(int32 PartIndex, float Amount, double TimeSeconds);
+    // Repairs surviving parts without changing collision cooldown or the destruction queue.
+    bool RepairPart(int32 PartIndex, float Amount);
     // Returns true when collision damage was applied; below the speed threshold nothing happens.
     bool ApplyCollisionEnergy(int32 PartIndex, float ReducedMassKg, float NormalSpeedCmPerSec, float Share,
         double TimeSeconds);

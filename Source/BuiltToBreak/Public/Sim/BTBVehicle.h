@@ -17,6 +17,7 @@
 #include "BTBVehicle.generated.h"
 
 class ABTBFragment;
+class ABTBRepairBot;
 class UBTBHullBody;
 
 struct FBTBThrusterReading
@@ -155,6 +156,9 @@ public:
     UPROPERTY(EditAnywhere, Category = "Combat")
     float FragmentLifeSeconds = 30.0f;
 
+    UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Repair")
+    TSubclassOf<ABTBRepairBot> RepairBotClass;
+
     UPROPERTY(EditAnywhere, Category = "Combat")
     bool bIsPlayerVehicle = false;
 
@@ -171,6 +175,7 @@ private:
         const FVector& LinearVelocity, const FVector& AngularVelocity, const FVector& WorldCenterOfMass);
     bool InitializeResolvedDesign(FString& OutError, bool bAllowNoHover);
     bool RegisterSimulationUnit(FString& OutError, bool bAllowNoHover = false);
+    void SpawnRepairBots();
     void SubmitSimulationInput();
     float GetHullMassKg() const;
     void StepPropulsion();
@@ -246,6 +251,7 @@ private:
     BTB::Sim::FUnitHandle Unit;
     TBitArray<> bPartAlive;
     TArray<TObjectPtr<ABTBFragment>> SpawnedFragments;
+    TArray<TWeakObjectPtr<ABTBRepairBot>> RepairBots;
     bool bOwnedPartsConnected = false;
     float LastImpactEnergyJ = 0.0f;
     int32 HitEventCount = 0;

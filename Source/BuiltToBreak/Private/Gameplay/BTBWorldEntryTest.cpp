@@ -2,6 +2,7 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Build/BuildLibrary.h"
+#include "Bots/BTBRepairBot.h"
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildPlayerController.h"
 #include "Build/BuildWorkshop.h"
@@ -1468,6 +1469,139 @@ bool FBTBExplorationPointerTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FLaunchBTBPointerTest(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationPointer(this, MakeShared<int32>(0)));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBRepairSortie, FAutomationTestBase*, Test,
+    TSharedRef<int32>, Phase, TSharedRef<double>, PhaseStart);
+bool FCheckBTBRepairSortie::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
+    if (!IsValid(Vehicle))
+    {
+        if (FPlatformTime::Seconds() - StartTime < 20.0)
+        {
+            return false;
+        }
+        Test->AddError(TEXT("Exploration did not deploy the repair fixture"));
+        return true;
+    }
+    const int32 Bay = Vehicle->GetDesign().Parts.IndexOfByPredicate([](const auto& Part)
+    {
+        return Part.ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"));
+    });
+    const int32 Node = Vehicle->GetPowerNodes().IndexOfByPredicate([Bay](const auto& Power)
+    {
+        return Power.PartIndex == Bay && Power.Role == BTB::Power::EPowerRole::Load;
+    });
+    ABTBRepairBot* Bot = nullptr;
+    for (TActorIterator<ABTBRepairBot> It(World); It; ++It)
+    {
+        if (It->GetOwner() == Vehicle)
+        {
+            Bot = *It;
+            break;
+        }
+    }
+    if (!Test->TestTrue(TEXT("Authored bay has its own drone and load"), Bay != INDEX_NONE && Node != INDEX_NONE && IsValid(Bot)))
+    {
+        return true;
+    }
+    auto& Damage = Vehicle->GetDamageModel();
+    const float MaxHealth = Damage.GetMaxDurability(Bay);
+    const double Now = World->GetTimeSeconds();
+    const FVector Home = Vehicle->GetPartWorldTransform(Bay).TransformPositionNoScale(FVector(0, 0, 10));
+    const auto IsDocked = [Bot, &Home]() { return FVector::DistSquared(Bot->GetActorLocation(), Home) < 100.0; };
+    auto* Sim = World->GetSubsystem<UBTBSimulationSubsystem>();
+    switch (*Phase)
+    {
+    case 0:
+        Test->TestTrue(TEXT("Healthy bay starts with the bot docked and no load request"),
+            IsDocked() && !Sim->GetPowerNodes(Vehicle->GetUnit())[Node].bWorkRequested);
+        Vehicle->SetPowerNodeEnabled(Node, false);
+        Damage.ApplyDamage(Bay, 25.f, Now);
+        *PhaseStart = Now;
+        ++*Phase;
+        return false;
+    case 1:
+        if (Now - *PhaseStart < 1.5)
+        {
+            return false;
+        }
+        Test->TestTrue(TEXT("An unpowered bay remains docked with no repair"), IsDocked());
+        Test->TestEqual(TEXT("Unpowered durability"), Damage.GetDurability(Bay), MaxHealth - 25.f);
+        Vehicle->SetPowerNodeEnabled(Node, true);
+        *PhaseStart = Now;
+        ++*Phase;
+        return false;
+    default:
+        if (Damage.GetDurability(Bay) == MaxHealth && IsDocked() &&
+            !Sim->GetPowerNodes(Vehicle->GetUnit())[Node].bWorkRequested)
+        {
+            return true;
+        }
+        if (Now - *PhaseStart < 12.0 && FPlatformTime::Seconds() - StartTime < 40.0)
+        {
+            return false;
+        }
+        Test->AddError(FString::Printf(TEXT("Repair sortie did not finish: HP %.1f/%.1f, dock distance %.1f cm"),
+            Damage.GetDurability(Bay), MaxHealth, FVector::Dist(Bot->GetActorLocation(), Home)));
+        return true;
+    }
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FDeleteBTBRepairFixture, FString, DesignFile);
+bool FDeleteBTBRepairFixture::Update()
+{
+    IFileManager::Get().Delete(*DesignFile);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBRepairSortieTest, "BTB.Editor.RepairSortie",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBRepairSortieTest::RunTest(const FString& Parameters)
+{
+    const BTB::Build::FBuildLibrary Library;
+    const auto Kind = BTB::Build::EBuildTargetKind::PlayerDesign;
+    const FString DesignFile = Library.GetPath(Kind, TEXT("BTB Test Repair ") + FGuid::NewGuid().ToString());
+    IFileManager::Get().MakeDirectory(*Library.GetDirectory(Kind), true);
+    BTB::Design::FDesignCatalog Catalog;
+    BTB::Design::FDesignDocument Design;
+    FString Error;
+    if (!TestTrue(TEXT("Read the isolated repair fixture source"),
+        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+        BTB::Design::FDesignStore::Load(FPaths::ProjectDir() /
+            TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json"), Catalog, Design, Error)))
+    {
+        return false;
+    }
+    auto* Bay = Design.Parts.FindByPredicate([](const auto& Part)
+    {
+        return Part.ResourcePath.EndsWith(TEXT("/CollectionBotContainer.prefab"));
+    });
+    const auto* Definition = Catalog.FindByPredicate([](const auto& Part)
+    {
+        return Part.UnityPath.EndsWith(TEXT("/RepairBotContianer.prefab"));
+    });
+    if (!TestTrue(TEXT("Fixture and catalog provide a compatible bay"), Bay && Definition))
+    {
+        return false;
+    }
+    Bay->TypeId = Definition->Id;
+    Bay->ResourcePath = Definition->UnityPath;
+    if (!TestTrue(TEXT("Save a temporary workshop design"), BTB::Design::FDesignStore::Save(DesignFile, Catalog, Design, Error)))
+    {
+        return false;
+    }
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBRepairSortie(this, MakeShared<int32>(0), MakeShared<double>(0.0)));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    ADD_LATENT_AUTOMATION_COMMAND(FDeleteBTBRepairFixture(DesignFile));
     return true;
 }
 
