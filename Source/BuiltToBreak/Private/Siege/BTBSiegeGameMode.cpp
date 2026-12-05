@@ -294,6 +294,13 @@ void ABTBSiegeGameMode::RunSmoke()
             {
                 auto* Controller = GetWorld()->GetFirstPlayerController();
                 Stage->CycleSpectatorTarget(*Controller);
+                if (FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCaptureJets")))
+                {
+                    if (auto* Ship = Cast<ABTBVehicle>(Controller->GetViewTarget()))
+                    {
+                        Ship->SetCameraOrbit(34.0f, 21.0f, 3100.0f);
+                    }
+                }
                 if (bCapturePlayerKill)
                 {
                     auto* Ship = Cast<ABTBVehicle>(Controller->GetViewTarget());

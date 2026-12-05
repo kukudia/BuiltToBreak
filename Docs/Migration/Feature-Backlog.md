@@ -209,9 +209,9 @@
   - 实现：保留“币在货舱、无钱包”的源语义；科技在据点编辑/建造中提供实际消费；明确特殊部件/科技/金币的边界。
   - 验收：三类货物往返不串；科技有可见用途。
 
-- [ ] **U01-9 推进器喷焰**（缺实现；Unity 6 种推进器/0.05 s）
-  - 实现：每个喷嘴 `UNiagaraComponent` 或一个带 per-instance intensity 的 Niagara 系统；按 `CurrentN/MaxN` 在 0.05 s 更新；失电/关闭归零。
-  - 验收：6 种推进器喷焰随推力变化；关闭/失电熄灭。
+- [~] **U01-9 推进器喷焰**（六种规格已接入，DX12 核验悬浮）
+  - 每舰用一个实例批次，按实际推力每 0.05 s 更新喷焰，无推力时清除。可编辑资产与采样方法见 [推进器喷焰资产](Thruster-Jet-Asset.md)。
+  - 待验收：主推、通用构型和停泊熄灭的画面。
 
 - [ ] **U01-11 状态图标资源**（缺实现；Unity 5 张图）
   - 实现：导入 `Broken/Damaged/NoConnection/NoPower/UnderPower` 到 `Content/BTB/UI/Status`；`UDataAsset` 做枚举→Texture 映射；缺图回退文本。

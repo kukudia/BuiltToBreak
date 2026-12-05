@@ -57,3 +57,5 @@ Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景�
 DX12 实战确认敌舰没有名牌时显示屏内定位框或屏外箭头，击毁后立即移除相应标记。见 Saved/BTBSiege/siege-smoke-868e2a6d-35a6-44a7-8ef7-d64e121b2731 的 focus 与 burst 截图。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-a5edfacd-3bc2-48ca-844e-0ede27dede02.log。后方、精英与多目标聚合待画面复核。
 
 Standalone DX12 实战加 `-CapturePlayerKill`，通过与鼠标共用的入口接管 Finch，再由实际致命命中触发中央 Manta DESTROYED / +120 PENDING。同场舰队战报两条，个人计数只有 KILLS 01，见 Saved/BTBSiege/siege-smoke-3879f4d3-2e15-40b7-b452-97cf7f7ad41d.burst.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-8b2aff81-e28f-4aea-a2a0-55ea7470b060.log。队列溢出未实测。
+
+Standalone DX12 实战加 `-CaptureJets`，低角度确认友舰 Finch 和敌舰 Manta 的悬浮喷焰贴合舰体下缘。focus 同时可见 REAR 81 m，补验后方敌舰提示。证据为 Saved/BTBSiege/siege-smoke-4e82cb3f-41cf-4ca5-b5c3-2ddc886b1f97.focus.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-35b0ada2-dd64-4540-ae4e-11e144934685.log。主推与通用喷焰及停泊后画面待验。

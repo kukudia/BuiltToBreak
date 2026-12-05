@@ -49,6 +49,12 @@ ABTBVehicle::ABTBVehicle()
     static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> HullFinish(
         TEXT("/Game/BTB/Vehicles/Materials/M_HullFinish.M_HullFinish"));
     VisualParts->SetMaterial(0, HullFinish.Get());
+    ThrusterJets = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ThrusterJets"));
+    ThrusterJets->SetupAttachment(Hull);
+    ThrusterJets->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ThrusterJets->SetGenerateOverlapEvents(false);
+    ThrusterJets->SetCanEverAffectNavigation(false);
+    ThrusterJets->SetCastShadow(false);
     CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
     CameraBoom->SetupAttachment(Hull);
     CameraBoom->TargetArmLength = 1800.0f;
@@ -139,6 +145,10 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
         VisualBatch.Add(Part, Tint);
     }
     VisualBatch.Submit(*VisualParts);
+    if (FApp::CanEverRender())
+    {
+        ThrusterJets->SetStaticMesh(ThrusterJetMesh.LoadSynchronous());
+    }
     SetActorTransform(SpawnPose);
     Hull->SetLinearDamping(GroupLinearDamping);
     Hull->SetAngularDamping(GroupAngularDamping);
@@ -388,7 +398,7 @@ void ABTBVehicle::GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReading
         const float Power = States.IsValidIndex(Node) && PowerNodes.IsValidIndex(Node) && PowerNodes[Node].bEnabled
             ? States[Node].SupplyEfficiency : 0.0f;
         OutReadings.Add({Name.IsEmpty() ? Design.Parts[Part].TypeId : Name, Kind,
-            bInFlight ? Force / ForceUnitsPerNewton : 0.0f, MaxForce / ForceUnitsPerNewton, Power, LocalMountCm});
+            bInFlight ? Force / ForceUnitsPerNewton : 0.0f, MaxForce / ForceUnitsPerNewton, Power, LocalMountCm, Part});
     };
     for (int32 Index = 0; Index < HoverThrusters.Num(); ++Index)
     {
@@ -1235,6 +1245,7 @@ void ABTBVehicle::Tick(float DeltaSeconds)
     {
         Damage.ClearNewlyDestroyed();
     }
+    UpdateThrusterJets(DeltaSeconds);
     if (Unit.Slot == INDEX_NONE)
     {
         return;

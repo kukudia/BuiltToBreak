@@ -27,6 +27,7 @@ struct FBTBThrusterReading
     float MaximumNewtons = 0;
     float PowerFraction = 0;
     FVector LocalMountCm = FVector::ZeroVector;
+    int32 PartIndex = INDEX_NONE;
 };
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBPartDestroyed, const FString&, const FVector&);
@@ -171,6 +172,7 @@ private:
     void SubmitSimulationInput();
     float GetHullMassKg() const;
     void StepPropulsion();
+    void UpdateThrusterJets(float DeltaSeconds);
     void ApplyThrusterForce(const FVector& WorldForce, const FVector& LocalPositionCm);
     void RebuildVisuals(TConstArrayView<int32> PartIndices);
     bool ApplyRetainedParts(TConstArrayView<int32> PartIndices);
@@ -190,6 +192,18 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category = "Vehicle|Visual")
     TObjectPtr<UInstancedStaticMeshComponent> VisualParts;
+
+    UPROPERTY(VisibleAnywhere, Category = "Vehicle|Visual")
+    TObjectPtr<UInstancedStaticMeshComponent> ThrusterJets;
+
+    UPROPERTY(EditAnywhere, Category = "Vehicle|Visual")
+    TSoftObjectPtr<UStaticMesh> ThrusterJetMesh = TSoftObjectPtr<UStaticMesh>(
+        FSoftObjectPath(TEXT("/Game/BTB/Vehicles/FX/SM_ThrusterJet.SM_ThrusterJet")));
+
+    UPROPERTY(EditAnywhere, Category = "Vehicle|Visual", meta = (ClampMin = "0.0"))
+    float ThrusterJetLengthScale = 1.0f;
+
+    float TimeUntilJetSample = 0.0f;
 
     UPROPERTY(VisibleAnywhere, Category = "Vehicle|Camera")
     TObjectPtr<USpringArmComponent> CameraBoom;
