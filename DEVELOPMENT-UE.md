@@ -482,6 +482,8 @@ Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `
 
 探索返航命令把构型名称传给 `L_BuildWorkshop`。工坊从玩家库打开同名构型并以构型为中心聚焦。正式入口 PIE 验证带 Unicode 名称的原构型被重新打开，60 项 NullRHI 通过。日志 `Saved/Logs/CI-106b189c-41d9-4081-92b3-8b145879ab5e.log`。
 
+探索驾驶舱被毁后，`ABTBWorldGameMode::Tick` 保留原构型引用、释放残骸并停止飞行控制。死亡面板支持 R 或重生按钮。它先保存空货舱，再打开同一构型的新探索会话。正式菜单 PIE 验证全部原模块恢复、三类货舱均为空，之后从同一文件部署攻城时金币仍为零。60 项 NullRHI 通过，日志 `Saved/Logs/CI-58d56051-fdf1-40ed-9ff2-5bb65726c35f.log`。
+
 ```mermaid
 flowchart LR
     A["ABTBVehicle::FractureDestroyedParts"] --> B["OnPartDestroyed"]

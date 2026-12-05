@@ -769,6 +769,54 @@ bool FReturnBTBExplorationToWorkshop::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FRespawnBTBExploration, FAutomationTestBase*, Test);
+bool FRespawnBTBExploration::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    if ((!Mode || !Mode->IsExplorationLost()) && FPlatformTime::Seconds() - StartTime < 5.0)
+    {
+        return false;
+    }
+    if (Test->TestTrue(TEXT("A destroyed exploration cockpit triggers the death state"),
+        Mode && Mode->IsExplorationLost()))
+    {
+        auto* Controller = World->GetFirstPlayerController();
+        auto* HUD = Controller ? Cast<ABTBSiegeHUD>(Controller->GetHUD()) : nullptr;
+        if (Test->TestNotNull(TEXT("The respawn button has a HUD"), HUD))
+        {
+            HUD->NotifyHitBoxClick(TEXT("ExplorationRespawn"));
+        }
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckBTBExplorationRespawn, FAutomationTestBase*, Test);
+bool FCheckBTBExplorationRespawn::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    if ((!Mode || Mode->IsExplorationLost() || !Mode->GetPlayerVehicle()) &&
+        FPlatformTime::Seconds() - StartTime < 20.0)
+    {
+        return false;
+    }
+    if (Test->TestTrue(TEXT("Respawn starts a new exploration carrier"),
+        Mode && !Mode->IsExplorationLost() && Mode->GetPlayerVehicle() && Mode->GetStage()))
+    {
+        const auto* Vehicle = Mode->GetPlayerVehicle();
+        Test->TestTrue(TEXT("Respawn restores every authored module"),
+            Vehicle->GetDesign().Parts.Num() > 0 && Vehicle->GetRetainedPartCount() == Vehicle->GetDesign().Parts.Num());
+        using BTB::Salvage::ECargoKind;
+        const auto& Salvage = Mode->GetStage()->GetSalvage();
+        Test->TestTrue(TEXT("The respawned carrier reads an empty cargo inventory"),
+            Salvage.CountRetainedCargo(ECargoKind::Coins) == 0 &&
+            Salvage.CountRetainedCargo(ECargoKind::SpecialPart) == 0 &&
+            Salvage.CountRetainedCargo(ECargoKind::Technology) == 0);
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorldEntryTest, "BTB.Editor.WorldEntry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -829,10 +877,12 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationCockpitBurst(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FRespawnBTBExploration(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationRespawn(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("SiegeButton"), DesignFile));
-    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, false, ExpectedCoins));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, false, MakeShared<int32>(0)));
     ADD_LATENT_AUTOMATION_COMMAND(FRetryBTBSelectedBase(this, true));
     ADD_LATENT_AUTOMATION_COMMAND(FRetryBTBSelectedBase(this, false));
     ADD_LATENT_AUTOMATION_COMMAND(FCleanupBTBWorldEntry(this, DesignFile));

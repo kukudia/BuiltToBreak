@@ -29,6 +29,14 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     {
         return;
     }
+    if (Mode->IsExplorationLost())
+    {
+        if (WasInputKeyJustPressed(EKeys::R))
+        {
+            Mode->RestartExploration();
+        }
+        return;
+    }
     if (ABTBSiegeStage* Siege = Mode->GetSiegeStage(); Siege && Siege->IsStageReady())
     {
         if (Siege->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)

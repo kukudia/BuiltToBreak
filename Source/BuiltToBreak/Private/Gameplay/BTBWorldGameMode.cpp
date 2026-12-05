@@ -551,6 +551,11 @@ void ABTBWorldGameMode::RunWeatherSmoke()
 
 bool ABTBWorldGameMode::EnterSiege(FString& OutError)
 {
+    if (bExplorationLost)
+    {
+        OutError = TEXT("Respawn or return to the workshop first.");
+        return false;
+    }
     if (ModeFlow.GetState() != BTB::Sim::EGameModeState::Exploring)
     {
         OutError = TEXT("Siege can only start from exploration.");
@@ -696,6 +701,22 @@ bool ABTBWorldGameMode::ReturnToWorkshop()
     Name.RemoveFromEnd(TEXT(".design.json"));
     UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/BTB/Maps/L_BuildWorkshop")), true,
         TEXT("game=/Script/BuiltToBreak.BTBBuildGameMode?BTBWorkshopDesign=") + FBase64::Encode(Name, EBase64Mode::UrlSafe));
+    return true;
+}
+
+bool ABTBWorldGameMode::RestartExploration()
+{
+    if (!bExplorationLost)
+    {
+        return false;
+    }
+    FString Error;
+    if (!SettleExplorationCargo(Error))
+    {
+        CommandStatus = Error;
+        return false;
+    }
+    OpenFromMenu(this, DesignPath, BTB::Sim::EGameModeTarget::Exploration, SiegeBasePath);
     return true;
 }
 
@@ -1057,7 +1078,28 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
         // Level instances report loaded before their actors finish registering; retry until the stage is there.
         HandleSiegeLevelLoaded();
     }
-    if (Stage && IsValid(PlayerVehicle))
+    if (!bSmoke && !bExplorationLost && IsValid(PlayerVehicle) && PlayerVehicle->IsCockpitDestroyed())
+    {
+        bExplorationLost = true;
+        CommandStatus.Reset();
+        PlayerVehicle->ReleaseDestroyedHull();
+        PlayerVehicle->SetActorHiddenInGame(true);
+        PlayerVehicle->SetActorEnableCollision(false);
+        PlayerVehicle->SetActorTickEnabled(false);
+        if (auto* Hull = PlayerVehicle->GetHull())
+        {
+            Hull->SetSimulatePhysics(false);
+        }
+        Weather.Clear();
+        WeatherView.Clear();
+        if (auto* Controller = GetWorld()->GetFirstPlayerController())
+        {
+            Controller->bShowMouseCursor = true;
+            Controller->bEnableClickEvents = true;
+            Controller->SetInputMode(FInputModeGameAndUI());
+        }
+    }
+    if (Stage && IsValid(PlayerVehicle) && !bExplorationLost)
     {
         UBTBHullBody* Hull = PlayerVehicle->GetHull();
         const FVector Position = PlayerVehicle->GetActorLocation();
@@ -1158,7 +1200,7 @@ void ABTBWorldGameMode::TeleportPlayer(const FVector& Location)
 
 bool ABTBWorldGameMode::EditTerrainAtVehicle(bool bBuild)
 {
-    if (!IsValid(PlayerVehicle) || !Stage)
+    if (bExplorationLost || !IsValid(PlayerVehicle) || !Stage)
     {
         return false;
     }

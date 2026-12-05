@@ -30,6 +30,8 @@ public:
         const FString& BasePath = FString());
     bool ReturnToMenu();
     bool ReturnToWorkshop();
+    bool RestartExploration();
+    bool IsExplorationLost() const { return bExplorationLost; }
     void RestartSiege();
 
     ABTBWorldStage* GetStage() const { return Stage; }
@@ -95,6 +97,7 @@ private:
     bool bSmoke = false;
     bool bWeatherSmoke = false;
     bool bModeSmoke = false;
+    bool bExplorationLost = false;
     bool bM9Smoke = false;
     bool bFinished = false;
     int32 Step = 0;

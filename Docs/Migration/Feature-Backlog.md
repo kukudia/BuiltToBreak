@@ -120,7 +120,7 @@
   - 实现：`ABTBWorldGameMode::ReturnToWorkshop`：结算→写盘→打开 `L_BuildWorkshop` 并传 `DesignPath`；若现有入口只支持从主菜单进工坊，则先回 `L_FinchPreview` 再带启动参数自动打开；失败提示且不卸载。
   - 验收：P/Esc 回工坊；原稿/相机/货物恢复。
 
-- [ ] **R01-5 死亡、重生与清货**（缺实现；探索无死亡分支）
+- [x] **R01-5 死亡、重生与清货**（正式菜单 PIE 验证死亡状态、HUD 重生动作、清货和恢复原模块）
   - 实现：`ABTBWorldGameMode::Tick` 检 `PlayerVehicle->IsCockpitDestroyed()`；死亡 UI；重生按钮→`RestartExploration`，`SaveReturnCargo(false)` 清货；保留模块。
   - 验收：驾驶舱毁→死亡→重生→cargo 空。
 
@@ -374,7 +374,7 @@ UE 只有攻城路径实现了回收：`ABTBSiegeStage::InitializeSalvage` 建�
 | R01-2 探索货舱、吸附与采集机 | 部分 | `CargoHold.cs:89-154,279-291`；`LootDrop.cs:21-23,295-324` | 共用货舱、回收和采集机组件，探索 HUD 显示数量。正式菜单 PIE 验证金币与特殊部件入仓，100 m 边界、科技和无电失败路径待单独验证 | 载具货舱按类型/容量/供电工作；金币科技 100 m 吸附；特殊部件由采集机送达 |
 | R01-3 探索返航结算与写盘 | 部分 | `MainUIPanels.cs:294-300`；`CargoPersistence.cs:39-47` | 探索退出和切攻城共用 `SettleExplorationCargo`。正式入口 PIE 验证坏档阻止切换，恢复原文件后重试成功并生成备份。P 独立入口待验 | 探索 Exit 走 `SaveReturnCargo`，按部件 ID 写回并保留 `.cargo.bak`；重读数量一致 |
 | R01-4 返航入口、回工坊与现场恢复 | 部分 | `InputManager.cs:145-155`；`MainUIButtons.cs:92`；`PlayDraft.cs:55-92` | P/Esc 调用 `ReturnToWorkshop`，PIE 验证返回后加载原 Unicode 构型。镜头聚焦构型，原相机姿态待接 | P/退出按钮回建造态并恢复原稿与相机；取消/失败不卸载 |
-| R01-5 死亡、重生与清货 | 缺实现 | `DestroyManager.cs:203-206`；`MainUIPanels.cs:323-349`；`WorldReturnPlayerChecks.cs:127-134` | `ABTBWorldGameMode` 不检查 `IsCockpitDestroyed`；探索无死亡/重生/清货 | 驾驶舱被毁→死亡面板→重生→存档 cargo 清空，原模块保留 |
+| R01-5 死亡、重生与清货 | 已验 | `DestroyManager.cs:203-206`；`MainUIPanels.cs:323-349`；`WorldReturnPlayerChecks.cs:127-134` | `ABTBWorldGameMode` 检测驾驶舱死亡并进入失事状态。重生前原位保存空货舱，读取同一构型。正式 PIE 验证 HUD 动作和完整模块 | 驾驶舱被毁→死亡面板→重生→存档 cargo 清空，原模块保留 |
 | R01-6 M 进攻城的货物交接 | 已验 | Unity 无此路径，必须先 `PlayEnd` 存盘再选攻城（`GameModeController.cs:188,214-218`） | `EnterSiege` 先保存探索货舱，攻城从同一构型重读。正式入口 PIE 确认攻城部署继承探索结束时的 19 枚金币 | 切攻城前先结算并写盘；攻城货舱初值等于探索结束时值 |
 | R01-7 据点/建筑货仓回收 | 缺实现 | `CargoHold.cs:253-277`；`OutpostSalvagePlayerChecks.cs:19-37` | 探索无建筑/据点，无 authored cargo 可掉；静态地标无货舱 | 据点被摧毁后货舱内容掉落并可被采集机回收 |
 | R01-8 货物类型、币种与科技消费者 | 部分 / 范围另议 | 货舱三种类型；`CoinManager.cs:5-15` 空壳；科技只进据点编辑 | UE 已有 `ECargoKind` 与货舱核心；无独立钱包；科技消费随 W01/S01 缺 | 记录“币在货舱、无钱包”的等价性；科技在据点编辑/建造中有实际用途 |

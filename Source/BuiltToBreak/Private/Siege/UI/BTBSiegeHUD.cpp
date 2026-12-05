@@ -58,6 +58,14 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
 
 void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
 {
+    if (BoxName == TEXT("ExplorationRespawn"))
+    {
+        if (auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())
+        {
+            Mode->RestartExploration();
+        }
+        return;
+    }
     Super::NotifyHitBoxClick(BoxName);
     auto* Mode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>();
     auto* WorldMode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
@@ -187,6 +195,22 @@ void ABTBSiegeHUD::DrawHUD()
     const ABTBSiegeStage* Stage = Mode ? Mode->GetStage() : WorldMode->GetSiegeStage();
     if (WorldMode && !Stage)
     {
+        if (WorldMode->IsExplorationLost())
+        {
+            constexpr float Width = 420.0f;
+            const float X = (Canvas->SizeX - Width) * 0.5f;
+            const float Y = Canvas->SizeY * 0.32f;
+            DrawRect(FLinearColor(0.04f, 0.025f, 0.030f, 0.95f), X, Y, Width, 155.0f);
+            DrawText(TEXT("COCKPIT DESTROYED"), FLinearColor(1.0f, 0.39f, 0.32f),
+                X + 20.0f, Y + 16.0f, GEngine->GetMediumFont());
+            DrawText(TEXT("Cargo is lost. Esc returns to Workshop."), FLinearColor::White,
+                X + 20.0f, Y + 50.0f, GEngine->GetSmallFont());
+            DrawCommandButton(TEXT("ExplorationRespawn"), TEXT("RESPAWN  [R]"),
+                FVector2D(X + 20.0f, Y + 75.0f), Width - 40.0f, true);
+            DrawText(WorldMode->GetCommandStatus(), FLinearColor(1.0f, 0.72f, 0.45f),
+                X + 20.0f, Y + 126.0f, GEngine->GetSmallFont());
+            return;
+        }
         const bool bExploring = IsValid(WorldMode->GetPlayerVehicle());
         const FString& WeatherBanner = WorldMode->GetWeatherBanner();
         const bool bShowWeather = bExploring && !WeatherBanner.IsEmpty();
