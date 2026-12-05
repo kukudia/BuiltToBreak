@@ -14,6 +14,23 @@ public:
     virtual void NotifyHitBoxClick(FName BoxName) override;
 
 private:
+    struct FNameplate
+    {
+        TWeakObjectPtr<const class ABTBVehicle> Ship;
+        FString Title;
+        FLinearColor Accent;
+        float Health = 0.0f;
+        float MaxHealth = 0.0f;
+        float Core = 0.0f;
+        float MaxCore = 0.0f;
+        float Trail = 0.0f;
+        double DamageAt = 0.0;
+        bool bOccluded = false;
+    };
+    void DrawNameplates(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
+    TArray<FNameplate> Nameplates;
+    TWeakObjectPtr<const class ABTBSiegeStage> NameplateStage;
+    double NextNameplateSample = 0.0;
     void DrawSpectatorPanel(const class ABTBSiegeStage& Stage);
     void DrawSiegeDefeat(const class ABTBSiegeStage& Stage, bool bCanReturnToMenu);
     void DrawWaveClear(const class ABTBSiegeStage& Stage);

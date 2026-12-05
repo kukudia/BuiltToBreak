@@ -24,6 +24,14 @@ class ABTBDesignPreview;
 class ABTBSiegeIsland;
 class ULineBatchComponent;
 
+struct FBTBSiegeNameplateTarget
+{
+    const ABTBVehicle* Ship = nullptr;
+    FString Name;
+    bool bFriendly = false;
+    bool bElite = false;
+};
+
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBSiegeStage : public AActor
 {
@@ -77,6 +85,7 @@ public:
     bool IsFreeSpectator() const { return FreeSpectatorCamera.IsValid(); }
     const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
     FString GetSpectatorShipName() const;
+    void GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& OutTargets) const;
     const TCHAR* GetSpectatorControlLabel() const;
     ABTBVehicle* GetPilotedShip() const;
     void RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds);

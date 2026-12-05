@@ -236,6 +236,135 @@ void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Dro
     }
 }
 
+void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight, float PanelBottom)
+{
+    if (!PlayerOwner)
+    {
+        return;
+    }
+    FVector Eye;
+    FRotator View;
+    PlayerOwner->GetPlayerViewPoint(Eye, View);
+    constexpr double RangeSq = FMath::Square(22000.0);
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const auto* Focus = Stage.GetSpectatorShip();
+    if (NameplateStage.Get() != &Stage)
+    {
+        NameplateStage = &Stage;
+        Nameplates.Reset();
+        NextNameplateSample = 0.0;
+    }
+    if (Now >= NextNameplateSample)
+    {
+        NextNameplateSample = Now + 0.1;
+        TArray<FBTBSiegeNameplateTarget> Targets;
+        Stage.GatherNameplateTargets(Targets);
+        Targets.Sort([&Eye, Focus](const auto& A, const auto& B)
+        {
+            if (A.Ship == Focus || B.Ship == Focus)
+            {
+                return A.Ship == Focus && B.Ship != Focus;
+            }
+            return FVector::DistSquared(Eye, A.Ship->GetActorLocation()) <
+                FVector::DistSquared(Eye, B.Ship->GetActorLocation());
+        });
+        auto Previous = MoveTemp(Nameplates);
+        Nameplates.Reset();
+        for (const auto& Target : Targets)
+        {
+            if (Nameplates.Num() >= 24)
+            {
+                break;
+            }
+            const auto& Ship = *Target.Ship;
+            const FVector Anchor = Ship.GetCockpitLocation() + FVector(0, 0, 300);
+            if (FVector::DistSquared(Eye, Anchor) > RangeSq)
+            {
+                continue;
+            }
+            const FNameplate* Old = Previous.FindByPredicate(
+                [&Ship](const auto& Entry) { return Entry.Ship.Get() == &Ship; });
+            FNameplate& Plate = Nameplates.AddDefaulted_GetRef();
+            const auto& Damage = Ship.GetDamageModel();
+            Plate.Ship = &Ship;
+            const TCHAR* Team = Target.bFriendly ? TEXT("ALLY") : Target.bElite ? TEXT("ELITE") : TEXT("HOSTILE");
+            Plate.Title = FString::Printf(TEXT("%s / %s"), Team, *Target.Name.Left(18));
+            Plate.Accent = Target.bFriendly ? FLinearColor(0.40f, 0.86f, 1.0f) : Target.bElite
+                ? FLinearColor(1.0f, 0.76f, 0.35f) : FLinearColor(1.0f, 0.47f, 0.38f);
+            Plate.Health = Damage.GetTotalDurability();
+            Plate.MaxHealth = FMath::Max(Damage.GetTotalMaxDurability(), Old ? Old->MaxHealth : 0.0f);
+            Plate.Core = Damage.GetDurability(Ship.GetAssembly().CockpitPartIndex);
+            Plate.MaxCore = Damage.GetMaxDurability(Ship.GetAssembly().CockpitPartIndex);
+            Plate.Trail = Old ? Old->Trail : Plate.Health;
+            Plate.DamageAt = Old && Plate.Health < Old->Health ? Now : Old ? Old->DamageAt : Now;
+            // Ignore the camera carrier and the labelled ship, but respect the terrain and hangar shells.
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeNameplate), false, &Ship);
+            Query.AddIgnoredActor(PlayerOwner->GetViewTarget());
+            Plate.bOccluded = GetWorld()->LineTraceTestByChannel(Eye, Anchor, ECC_Visibility, Query);
+        }
+    }
+
+    constexpr float Width = 174;
+    constexpr float Height = 45;
+    const float ViewWidth = Canvas->SizeX;
+    const FBox2D Commands(FVector2D(24, 24), FVector2D(PanelRight, PanelBottom));
+    const FVector2D ObserverOrigin = ViewWidth > 880 ? FVector2D(ViewWidth - 308, 24) : FVector2D(24, 340);
+    const FBox2D Observer(ObserverOrigin, ObserverOrigin + FVector2D(284, 202));
+    TArray<FBox2D, TInlineAllocator<24>> Placed;
+    for (auto& Plate : Nameplates)
+    {
+        const auto* Ship = Plate.Ship.Get();
+        if (!Ship || Ship->IsCockpitDestroyed() || Plate.bOccluded)
+        {
+            continue;
+        }
+        const FVector Anchor = Ship->GetCockpitLocation() + FVector(0, 0, 300);
+        FVector2D Screen;
+        if (FVector::DistSquared(Eye, Anchor) > RangeSq ||
+            !PlayerOwner->ProjectWorldLocationToScreen(Anchor, Screen, true))
+        {
+            continue;
+        }
+        const float X = Screen.X - Width * 0.5f;
+        const float Y = Screen.Y - Height;
+        const FBox2D Bounds(FVector2D(X, Y), FVector2D(X + Width, Y + Height));
+        if (X < 4 || Y < 4 || Bounds.Max.X > ViewWidth - 4 || Bounds.Max.Y > Canvas->SizeY - 4 ||
+            Bounds.Intersect(Commands) || Bounds.Intersect(Observer) ||
+            Placed.ContainsByPredicate([&Bounds](const auto& Other) { return Bounds.Intersect(Other); }))
+        {
+            continue;
+        }
+        Placed.Add(Bounds);
+        const bool bDetailed = Ship == Focus || FVector::DistSquared(Eye, Anchor) < FMath::Square(8000.0);
+        Plate.Trail = FMath::Max(Plate.Health, Plate.Trail);
+        if (Now - Plate.DamageAt > 0.3)
+        {
+            Plate.Trail = FMath::FInterpConstantTo(Plate.Trail, Plate.Health, GetWorld()->GetDeltaSeconds(),
+                Plate.MaxHealth * 1.5f);
+        }
+        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.88f), X, Y, Width, Height);
+        DrawText(Plate.Title, Plate.Accent, X + 5, Y + 2, GEngine->GetSmallFont());
+        const auto DrawBar = [this, X](float Top, float Value, float Maximum, FLinearColor Color)
+        {
+            if (Maximum > 0 && Value > 0)
+            {
+                DrawRect(Color, X + 5, Top, (Width - 10) * FMath::Clamp(Value / Maximum, 0.0f, 1.0f), 2);
+            }
+        };
+        DrawBar(Y + 26, Plate.Trail, Plate.MaxHealth, FLinearColor(0.93f, 0.68f, 0.32f));
+        DrawBar(Y + 26, Plate.Health, Plate.MaxHealth, Plate.Accent);
+        DrawBar(Y + 42, Plate.Core, Plate.MaxCore, Plate.Accent);
+        if (bDetailed)
+        {
+            DrawText(FString::Printf(TEXT("%.0f / %.0f"), Plate.Health, Plate.MaxHealth),
+                FLinearColor::White, X + 5, Y + 13, GEngine->GetSmallFont(), 0.86f);
+        }
+        const FString CoreLabel = bDetailed
+            ? FString::Printf(TEXT("CORE  %.0f / %.0f"), Plate.Core, Plate.MaxCore) : FString(TEXT("CORE"));
+        DrawText(CoreLabel, Plate.Accent, X + 5, Y + 29, GEngine->GetSmallFont(), 0.86f);
+    }
+}
+
 void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
 {
     const float Width = 284.0f;
@@ -493,6 +622,7 @@ void ABTBSiegeHUD::DrawHUD()
     }
     if (bReady)
     {
+        DrawNameplates(*Stage, 24.0f + CommandPanelWidth, PanelBottom);
         DrawSpectatorPanel(*Stage);
         DrawWaveClear(*Stage);
     }

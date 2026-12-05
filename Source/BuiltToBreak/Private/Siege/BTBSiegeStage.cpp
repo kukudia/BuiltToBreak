@@ -331,6 +331,30 @@ FString ABTBSiegeStage::GetSpectatorShipName() const
     return TEXT("OVERVIEW");
 }
 
+void ABTBSiegeStage::GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& OutTargets) const
+{
+    OutTargets.Reset();
+    const auto Phase = Match.GetPhase();
+    if (Phase != BTB::Siege::EPhase::Battle && Phase != BTB::Siege::EPhase::Returning)
+    {
+        return;
+    }
+    for (const auto& Bay : Bays)
+    {
+        if (const auto* Ship = Bay.Defender.Get(); Ship && !Ship->IsCockpitDestroyed())
+        {
+            OutTargets.Add({Ship, DefenderOptions[Bay.DeployedDesignIndex].Name, true, false});
+        }
+    }
+    for (const auto& Attacker : Attackers)
+    {
+        if (IsValid(Attacker.Vehicle) && !Attacker.Vehicle->IsCockpitDestroyed())
+        {
+            OutTargets.Add({Attacker.Vehicle, Attacker.Id, false, Match.IsEliteWave()});
+        }
+    }
+}
+
 void ABTBSiegeStage::TickWeather(double Now)
 {
     WeatherView.Apply(*this, Weather, Weather.Tick(Now, GetBaseFocus()));
