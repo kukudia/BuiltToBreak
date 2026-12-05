@@ -14,7 +14,7 @@ void FWeatherPresentation::Apply(AActor& Owner, const FWeatherDirector& Director
 {
     if (!Director.HasEvent())
     {
-        Clear();
+        RetireEvent(false);
         return;
     }
 
@@ -59,14 +59,25 @@ void FWeatherPresentation::Apply(AActor& Owner, const FWeatherDirector& Director
 
 void FWeatherPresentation::Clear()
 {
-    for (const TWeakObjectPtr<ABTBMeteor>& Entry : Meteors)
+    RetireEvent(true);
+}
+
+void FWeatherPresentation::RetireEvent(bool bDestroyRemnants)
+{
+    Meteors.RemoveAll([bDestroyRemnants](const TWeakObjectPtr<ABTBMeteor>& Entry)
     {
-        if (auto* Meteor = Entry.Get())
+        auto* Meteor = Entry.Get();
+        if (!Meteor)
+        {
+            return true;
+        }
+        if (bDestroyRemnants || !Meteor->HasImpacted())
         {
             Meteor->Destroy();
+            return true;
         }
-    }
-    Meteors.Reset();
+        return false;
+    });
     if (auto* Actor = Tornado.Get())
     {
         Actor->Destroy();

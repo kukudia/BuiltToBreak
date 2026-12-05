@@ -1,12 +1,17 @@
 // Meteor presentation, physics and impact cleanup.
 #include "Weather/BTBMeteor.h"
 
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Weather/WeatherDirector.h"
+#include "World/BTBWorldColumnActor.h"
+#include "World/BTBWorldStage.h"
 
 ABTBMeteor::ABTBMeteor()
 {
@@ -22,6 +27,13 @@ ABTBMeteor::ABTBMeteor()
     Mesh->SetCollisionObjectType(ECC_PhysicsBody);
     Mesh->SetCollisionResponseToAllChannels(ECR_Block);
     Mesh->SetNotifyRigidBodyCollision(true);
+    Mesh->SetEnableGravity(false);
+    Mesh->BodyInstance.bUseCCD = true;
+    FlightGlow = CreateDefaultSubobject<UPointLightComponent>(TEXT("FlightGlow"));
+    FlightGlow->SetupAttachment(Mesh);
+    FlightGlow->SetLightColor(FLinearColor(1.0f, 0.32f, 0.07f));
+    FlightGlow->SetIntensity(1600.0f);
+    FlightGlow->SetCastShadows(false);
     if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
     {
@@ -36,6 +48,7 @@ ABTBMeteor::ABTBMeteor()
 void ABTBMeteor::Initialize(const BTB::Weather::FMeteorSpawn& Spawn, float LifetimeSeconds)
 {
     SetActorScale3D(FVector(Spawn.Scale));
+    FlightGlow->SetAttenuationRadius(250.0f * Spawn.Scale);
     Mesh->OnComponentHit.AddDynamic(this, &ABTBMeteor::HandleHit);
     Mesh->SetSimulatePhysics(true);
     Mesh->SetMassOverrideInKg(NAME_None, FMath::Max(1.0f, Spawn.MassKg), true);
@@ -47,6 +60,30 @@ void ABTBMeteor::Initialize(const BTB::Weather::FMeteorSpawn& Spawn, float Lifet
 void ABTBMeteor::HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent,
     FVector NormalImpulse, const FHitResult& Hit)
 {
-    // The source meteor is a short-lived physical projectile; the impact ends it.
-    SetLifeSpan(0.1f);
+    if (bImpacted)
+    {
+        return;
+    }
+    bImpacted = true;
+    FlightGlow->SetVisibility(false);
+    // Only end the flight presentation. The same body remains physical and can bounce.
+    SetLifeSpan(5.0f);
+
+    const auto* Column = Cast<ABTBWorldColumnActor>(OtherActor);
+    if (auto* Stage = Column ? Cast<ABTBWorldStage>(Column->GetOwner()) : nullptr)
+    {
+        const float CellSizeCm = Stage->GetSettings().CellSizeCm;
+        // The contact lies on the surface, while terrain damage samples the interior of each cell.
+        const FVector Impact = Hit.ImpactPoint - Hit.ImpactNormal * (CellSizeCm * 0.5f);
+        const double RadiusCm = FMath::Max<double>(CellSizeCm * 1.5f, Mesh->Bounds.SphereRadius);
+        // Rebuild collision after Chaos has finished dispatching this batch of hits.
+        GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
+            [WorldStage = TWeakObjectPtr<ABTBWorldStage>(Stage), Impact, RadiusCm]()
+            {
+                if (auto* ActiveStage = WorldStage.Get())
+                {
+                    ActiveStage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
+                }
+            }));
+    }
 }

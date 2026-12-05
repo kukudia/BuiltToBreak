@@ -425,9 +425,11 @@ flowchart LR
 ```mermaid
 flowchart LR
     A["FWeatherDirector::Tick → Finish"] --> B["FWeatherPresentation::Apply"]
-    B --> C["FWeatherPresentation::Clear"]
-    D["ReleaseExplorationWorld"] --> C
+    B --> C["RetireEvent(false)：回收在途流星和龙卷"]
+    D["ReleaseExplorationWorld"] --> F["FWeatherPresentation::Clear：回收全部天气 Actor"]
     D --> E["FWeatherDirector::Clear"]
+    G["ABTBMeteor::HandleHit"] --> H["关灯，刚体保留 5 s"]
+    G -->|探索地形| I["下一帧 DamageTerrainSphere"]
 ```
 
 Meridian 的 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 在开波时将天气计入目标，Battle 中更新天气；敌舰清空且事件结束才能返回。判负和离场同步清除天气。

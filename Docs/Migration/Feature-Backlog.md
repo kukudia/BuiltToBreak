@@ -80,7 +80,7 @@
   - 实现：`ABTBSiegeStage` 持 `FWeatherDirector`；`BeginWave` 调 `BeginWave(Now)`，`Tick` 以 `CoreActor` 为焦点，`Match.SetWaveObjectivePending(Weather.HasEvent())`；退出 `Clear`。
   - 验收：每波 15 s 预警/ACTIVE/结束；敌清空但天气未完不 Returning。
 
-- [~] **T01-2 流星重力、命中与残留**（部分；UE 未关重力、0.1 s 销毁）
+- [~] **T01-2 流星重力、命中与残留**（部分；已验证无重力、探索地形命中及约 5 s 残留，双端表现待对照）
   - 实现：`ABTBMeteor` `SetEnableGravity(false)`；命中 `ApplyMeteorImpact`（Niagara 拖尾/爆闪/灯/音效/镜头震动）+ `FWorldSession::DamageSphere`（仅地形）；命中后 5 s 销毁；保留通用碰撞伤害，不另加范围扣血。
   - 验收：1.7 s/50 m/s 落点；无重力；撞击表现/残留 5 s。
 
@@ -333,7 +333,7 @@ Unity 的 `WeatherEventDirector` 同时存在于 `Exploration` 与 `SiegeGamepla
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
 | T01-1 攻城波次天气与闸门 | 缺实现 | `SiegeGameplayStage.cs:276-288,381-392`；`SiegeMatch.cs:162-169` | `BTBSiegeStage.cpp` 与 `BTBSiegeGameMode.cpp` 无天气引用；`SetWaveObjectivePending` 只有核心/测试调用，正式波次从不置位 | 每波 15 s 预警、事件开始/ACTIVE/结束；天气未结束时敌舰清空也停在 Battle，结束后才 Returning |
-| T01-2 流星重力、命中与残留 | 部分 | `WeatherEventDirector.cs:118-147`；`Meteor.cs:26-68`；`WeatherEventAuthoring.cs:76-80` | `BTBMeteor.cpp:36-52` 未关闭重力，命中 0.1 s 销毁；无拖尾/灯光/撞击 VFX/镜头震动/5 s 残留 | 1.7 s 跨越、50 m/s 下落、无重力；命中表现和 5 s 物理残留与源一致 |
+| T01-2 流星重力、命中与残留 | 部分 | `WeatherEventDirector.cs:118-147`；`Meteor.cs:26-68`；`WeatherEventAuthoring.cs:76-80` | `ABTBMeteor` 无重力，首次命中关闭灯光并保留物理，探索列在命中后移除地形；DX12 验证见 [流星命中](Results/2026-12-05-meteor-impact.md)。拖尾、撞击 VFX、音效及镜头震动待补 | 1.7 s 跨越、50 m/s 下落、无重力；命中表现和 5 s 物理残留与源一致 |
 | T01-3 龙卷路径、范围与力 | 部分 | `WeatherTornado.cs:10-24,31-91` | `BTBTornado.h:24-32` 半径 40 m；`BTBTornado.cpp:39-73` 静止在焦点上方、只作用于玩家 Hull、无向内拉力/高度判定；`AddForce(..., true)` 把 650000/260000 cm/s² 当加速度，约 6500/2600 m/s²，对比源 18/24/11，疑似量级错误 | 45 m/70 m 内所有非 kinematic 刚体；起点焦点后方 72 m、5 m/s 扫过；切向/向内/向上加速度与源同量级 |
 | T01-4 探索天气结束清理 | UE 已验收 | `WeatherEventDirector.cs:174-198` | `ProcessWeatherFrame` 和 `ReleaseExplorationWorld` 共用 `ReleaseWeatherActors`。攻城由 T01-1 接入 | [结束当帧与切攻城清理证据](Results/2026-12-05-weather-cleanup.md) |
 | T01-5 探索预警与 ACTIVE 横幅 | UE 已验收 | `WeatherEventDirector.cs:154-181`；探索场景引用 `Weather Events.prefab` | `ProcessWeatherFrame` 根据已有三态更新横幅；正式 Canvas HUD 将天气与操作反馈分行。攻城由 T01-1 接入 | [DX12 运行与正式入口证据](Results/2026-12-05-weather-banner.md) |

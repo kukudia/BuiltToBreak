@@ -105,6 +105,9 @@ private:
     double ModeLoadStartedAt = 0.0;
     int32 MeteorSpawnBaseline = 0;
     int32 MeteorPeak = 0;
+    TWeakObjectPtr<ABTBMeteor> WeatherImpactProbe;
+    FVector WeatherImpactSurface = FVector::ZeroVector;
+    double WeatherImpactObservedAt = 0.0;
     BTB::Weather::FWeatherPresentation WeatherView;
     bool bWarningObserved = false;
     bool bTornadoSpawned = false;

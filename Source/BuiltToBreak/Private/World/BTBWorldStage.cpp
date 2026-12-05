@@ -334,6 +334,7 @@ void ABTBWorldStage::SpawnColumnActor(const FIntVector& Coordinate)
     }
 
     FActorSpawnParameters Params;
+    Params.Owner = this;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     ABTBWorldColumnActor* Actor = GetWorld()->SpawnActor<ABTBWorldColumnActor>(ABTBWorldColumnActor::StaticClass(),
         Session->ColumnToWorldOriginCm(Coordinate), FRotator::ZeroRotator, Params);

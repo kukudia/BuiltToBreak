@@ -82,7 +82,7 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 ### 天气场景（`ABTBWorldGameMode` + `ABTBMeteor`/`ABTBTornado`）
 
 - 调度仍由 `FWeatherDirector` 负责；新增 `BeginEvent` 供脚本/场景强制流星或龙卷，保留同一套预警、时长与流星间隔。
-- 流星：`ABTBMeteor` 为物理球体，按 `FMeteorSpawn` 的发射点、速度、角速度、缩放与质量初始化，7 s 生命周期，命中立即结束。
+- 流星：`ABTBMeteor` 按 `FMeteorSpawn` 无重力飞行，未命中寿命为 7 s。首次命中关闭发光，刚体继续保留约 5 s。天气结束时立即清除在途流星。探索地形命中与残留见 [DX12 验证](Results/2026-12-05-meteor-impact.md)。
 - 龙卷：`ABTBTornado` 为旋转圆柱漏斗，事件开始时在玩家焦点生成；对 40 m 内的玩家刚体施加切向与上升风力，事件结束销毁。
 - 预警：`WarningSeconds` 为正时在屏幕显示倒计时，0 表示事件进行中；世界冒烟记录到 1 s 预警。
 - 冒烟：`-BTBWeatherSmoke` 先强制流星（1 s 预警、2 s 事件），验证生成与清理；再强制龙卷，验证生成、风力与结束清理。

@@ -6,6 +6,7 @@
 #include "BTBMeteor.generated.h"
 
 class UStaticMeshComponent;
+class UPointLightComponent;
 namespace BTB::Weather
 {
 struct FMeteorSpawn;
@@ -19,6 +20,7 @@ class BUILTTOBREAK_API ABTBMeteor : public AActor
 public:
     ABTBMeteor();
     void Initialize(const BTB::Weather::FMeteorSpawn& Spawn, float LifetimeSeconds);
+    bool HasImpacted() const { return bImpacted; }
 
 private:
     UFUNCTION()
@@ -27,4 +29,9 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category = "Weather")
     TObjectPtr<UStaticMeshComponent> Mesh;
+
+    UPROPERTY(VisibleAnywhere, Category = "Weather")
+    TObjectPtr<UPointLightComponent> FlightGlow;
+
+    bool bImpacted = false;
 };

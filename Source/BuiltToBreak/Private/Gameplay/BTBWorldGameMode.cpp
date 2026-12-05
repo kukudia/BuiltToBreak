@@ -3,6 +3,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Build/BuildLibrary.h"
+#include "Components/PrimitiveComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
 #include "Engine/Level.h"
@@ -395,6 +396,32 @@ void ABTBWorldGameMode::RunWeatherSmoke()
                 FinishSmoke(false, TEXT("The meteor shower spawned no meteors."));
                 return;
             }
+            FHitResult Surface;
+            const FVector ProbeOrigin = Focus + FVector(1600.0, 0.0, 0.0);
+            const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBMeteorImpactSmoke), false, PlayerVehicle);
+            if (!GetWorld()->LineTraceSingleByChannel(Surface, ProbeOrigin + FVector(0.0, 0.0, 1000.0),
+                    ProbeOrigin - FVector(0.0, 0.0, 15000.0), ECC_Visibility, Query) ||
+                !Cast<ABTBWorldColumnActor>(Surface.GetActor()))
+            {
+                FinishSmoke(false, TEXT("No streamed terrain surface for a controlled meteor impact."));
+                return;
+            }
+            BTB::Weather::FWeatherFrame ImpactFrame;
+            WeatherImpactSurface = Surface.ImpactPoint;
+            ImpactFrame.WarningSeconds = 0;
+            BTB::Weather::FMeteorSpawn& Spawn = ImpactFrame.Meteors.AddDefaulted_GetRef();
+            Spawn.LaunchCm = Surface.ImpactPoint + FVector(0.0, 0.0, 1400.0);
+            Spawn.VelocityCmPerSec = FVector(0.0, 0.0, -4500.0);
+            Spawn.MassKg = 25.0f;
+            ProcessWeatherFrame(ImpactFrame);
+            WeatherImpactProbe = WeatherView.GetLastMeteor();
+            const auto* Body = WeatherImpactProbe.IsValid()
+                ? Cast<UPrimitiveComponent>(WeatherImpactProbe->GetRootComponent()) : nullptr;
+            if (!Body || Body->IsGravityEnabled())
+            {
+                FinishSmoke(false, TEXT("The meteor probe must launch with no gravity."));
+                return;
+            }
             WeatherStep = 2;
             StepStartedAt = Now;
         }
@@ -405,6 +432,16 @@ void ABTBWorldGameMode::RunWeatherSmoke()
         const int32 LiveMeteorsBeforeTick = GetMeteorCount();
         const TWeakObjectPtr<ABTBMeteor> MeteorBeforeTick = WeatherView.GetLastMeteor();
         ProcessWeatherFrame(Weather.Tick(Now, MeteorFocus));
+        if (WeatherImpactObservedAt == 0.0 && WeatherImpactProbe.IsValid() && WeatherImpactProbe->HasImpacted())
+        {
+            const auto* Body = CastChecked<UPrimitiveComponent>(WeatherImpactProbe->GetRootComponent());
+            if (!Body->IsSimulatingPhysics() || WeatherImpactProbe->GetLifeSpan() < 4.7f)
+            {
+                FinishSmoke(false, TEXT("A first impact must leave a physical body for five seconds."));
+                return;
+            }
+            WeatherImpactObservedAt = Now;
+        }
         if (!Weather.HasEvent())
         {
             if (!GetWeatherBanner().IsEmpty())
@@ -412,13 +449,25 @@ void ABTBWorldGameMode::RunWeatherSmoke()
                 FinishSmoke(false, TEXT("The exploration HUD retained the finished meteor banner."));
                 return;
             }
-            if (LiveMeteorsBeforeTick == 0 || GetMeteorCount() != 0 || MeteorBeforeTick.IsValid())
+            if (LiveMeteorsBeforeTick < 2 || GetMeteorCount() != 1 || MeteorBeforeTick.IsValid() ||
+                !WeatherImpactProbe.IsValid() || WeatherImpactObservedAt == 0.0)
             {
-                FinishSmoke(false, TEXT("Live meteors must be destroyed on the event-ending tick."));
+                FinishSmoke(false, TEXT("Event end must retire in-flight meteors and keep the impact remnant."));
                 return;
             }
+            // The remnant can block a trace, so exclude it when checking the rebuilt terrain.
+            FHitResult Crater;
+            const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBMeteorCraterSmoke), false, WeatherImpactProbe.Get());
+            GetWorld()->LineTraceSingleByChannel(Crater, WeatherImpactSurface + FVector(0.0, 0.0, 50.0),
+                WeatherImpactSurface - FVector(0.0, 0.0, 600.0), ECC_Visibility, Query);
+            if (Crater.bBlockingHit && FMath::Abs(Crater.ImpactPoint.Z - WeatherImpactSurface.Z) < 50.0)
+            {
+                FinishSmoke(false, TEXT("The meteor impact did not remove the original terrain surface."));
+                return;
+            }
+            UE_LOG(LogTemp, Display, TEXT("BTBWeatherImpact: removed the streamed terrain surface at the impact."));
             UE_LOG(LogTemp, Display, TEXT("BTBWeatherCleanup: retired %d live meteors on the ending tick."),
-                LiveMeteorsBeforeTick);
+                LiveMeteorsBeforeTick - 1);
             if (!Weather.BeginEvent(BTB::Weather::EWeatherEvent::Tornado, Now))
             {
                 FinishSmoke(false, TEXT("The forced tornado event did not start."));
@@ -470,8 +519,12 @@ void ABTBWorldGameMode::RunWeatherSmoke()
         if (!Weather.HasEvent() && bHadTornado && !TornadoBeforeTick.IsValid() && !IsValid(WeatherView.GetTornado()))
         {
             const bool bBannerCleared = GetWeatherBanner().IsEmpty();
-            FinishSmoke(bBannerCleared, bBannerCleared ? FString()
-                : TEXT("The exploration HUD retained the finished tornado banner."));
+            if (!bBannerCleared)
+            {
+                FinishSmoke(false, TEXT("The exploration HUD retained the finished tornado banner."));
+                return;
+            }
+            WeatherStep = 5;
         }
         else if (Now - StepStartedAt > 8.0)
         {
@@ -479,6 +532,17 @@ void ABTBWorldGameMode::RunWeatherSmoke()
         }
         break;
     }
+    case 5:
+        if (!WeatherImpactProbe.IsValid() || Now - WeatherImpactObservedAt > 5.5)
+        {
+            const bool bExpiredOnTime = !WeatherImpactProbe.IsValid() &&
+                Now - WeatherImpactObservedAt >= 4.7 && Now - WeatherImpactObservedAt <= 5.5;
+            UE_LOG(LogTemp, Display, TEXT("BTBWeatherImpact: simulated remnant expired %.2fs after impact."),
+                Now - WeatherImpactObservedAt);
+            FinishSmoke(bExpiredOnTime, bExpiredOnTime ? FString()
+                : TEXT("The meteor remnant did not expire five seconds after impact."));
+        }
+        break;
     default:
         break;
     }

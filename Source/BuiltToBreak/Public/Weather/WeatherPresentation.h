@@ -24,6 +24,8 @@ public:
     ABTBTornado* GetTornado() const;
 
 private:
+    void RetireEvent(bool bDestroyRemnants);
+
     TArray<TWeakObjectPtr<ABTBMeteor>> Meteors;
     TWeakObjectPtr<ABTBTornado> Tornado;
     FString Banner;
