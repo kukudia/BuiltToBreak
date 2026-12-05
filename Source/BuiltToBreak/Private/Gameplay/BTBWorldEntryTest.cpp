@@ -295,6 +295,39 @@ bool FCheckBTBExplorationEntry::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBExplorationBuildings, FAutomationTestBase*, Test,
+    FString, ValidName, FString, BrokenName);
+bool FCheckBTBExplorationBuildings::Update()
+{
+    UWorld* World = EntryTestWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    const auto* Stage = Mode ? Mode->GetStage() : nullptr;
+    if ((!Stage || !Stage->IsWorldReady()) && FPlatformTime::Seconds() - StartTime < 20.0)
+    {
+        return false;
+    }
+    if (Test->TestNotNull(TEXT("Formal exploration initializes with both workshop files present"), Stage))
+    {
+        const auto& Library = Stage->GetBuildingLibrary();
+        const auto* Entry = Library.GetTemplates().FindByPredicate([this](const auto& Value)
+        {
+            return Value.Design.Id == ValidName;
+        });
+        if (Test->TestNotNull(TEXT("The world reads the saved workshop building"), Entry))
+        {
+            Test->TestTrue(TEXT("The single rotated module and one meter margin determine the footprint"),
+                Entry->FootprintCm.GetSize().Equals(FVector(400, 300, 0)));
+        }
+        Test->TestTrue(TEXT("The invalid workshop file is skipped and reported"),
+            Library.GetErrors().ContainsByPredicate([this](const FString& Error) { return Error.StartsWith(BrokenName); }));
+    }
+    const BTB::Build::FBuildLibrary Workshop;
+    constexpr auto Kind = BTB::Build::EBuildTargetKind::BuildingDesign;
+    IFileManager::Get().Delete(*Workshop.GetPath(Kind, ValidName));
+    IFileManager::Get().Delete(*Workshop.GetPath(Kind, BrokenName));
+    return true;
+}
+
 DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBExplorationSalvage, FAutomationTestBase*, Test,
     TSharedRef<int32>, DropCount);
 bool FCheckBTBExplorationSalvage::Update()
@@ -1105,11 +1138,29 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     {
         return false;
     }
+    constexpr auto BuildingKind = BTB::Build::EBuildTargetKind::BuildingDesign;
+    const FString BuildingName = TEXT("BTB Test 建筑 ") + FGuid::NewGuid().ToString();
+    const FString BrokenBuildingName = BuildingName + TEXT(" Broken");
+    BTB::Design::FDesignDocument Building;
+    auto& Module = Building.Parts.AddDefaulted_GetRef();
+    Module.Id = TEXT("ground-block");
+    Module.TypeId = TEXT("c473fbae9f156cc40a67441afa0e8d0c");
+    Module.LocalTransform = FTransform(FRotator(0, 90, 0), FVector(0, 50, 50), FVector(1, 2, 1));
+    if (!TestTrue(TEXT("Prepare isolated workshop building fixtures"),
+        Library.Save(BuildingKind, BuildingName, Catalog, Building, Error) &&
+        FFileHelper::SaveStringToFile(TEXT("{broken building"), *Library.GetPath(BuildingKind, BrokenBuildingName))))
+    {
+        IFileManager::Get().Delete(*Library.GetPath(BuildingKind, BuildingName));
+        IFileManager::Get().Delete(*Library.GetPath(BuildingKind, BrokenBuildingName));
+        IFileManager::Get().Delete(*DesignFile);
+        return false;
+    }
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("WorkshopButton"), DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FEditBTBWorkshopDesign(this, DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationBuildings(this, BuildingName, BrokenBuildingName));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBEditedAssembly(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationFracture(this, MakeShared<int32>(INDEX_NONE)));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationCargo(this, MakeShared<bool>(false)));

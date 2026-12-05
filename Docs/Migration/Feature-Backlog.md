@@ -128,6 +128,9 @@
   - 实现：`ABTBStructureActor` 暴露货舱部件；毁件 `FSalvageSession::ReleasePartCargo`；据点 authored cargo 掉落；`ABTBCollectionBot` 回收。
   - 验收：据点货舱掉落/回收；与 Unity 样本一致。
 
+- [x] **W01-1 探索建筑模板库**（正式菜单 PIE 已验证）
+  - 本次探索从工坊建筑目录读取已保存模板，按模块实配计算占地。无效文件独立跳过并记录文件名和原因。
+
 - [ ] **W01-2 站点选择与地形平台**（缺实现；`BuildingChance` 死字段）
   - 实现：`FStructureSiteSelector::Select(Seed, Column)` 用 `FCrc`/hash 选模板；`BuildingChance` 0.2；`FWorldSession::FlattenCells` 压平 footprint；避开 `SpawnClearRadius`；同种子稳定。
   - 验收：同种子同列同模板/姿态/平台；不同种子不串位。
@@ -393,7 +396,7 @@ UE 正式探索只有体素列流送：`ABTBWorldStage` 持 `ColumnActors`，`Sp
 
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
-| W01-1 模板库读取与校验 | 缺实现 | `SaveManager.cs:84-87`；`BlueprintStructureLibrary.cs:19-49` | 探索启动只读地形种子与玩家舰船设计；不读 BuildingDesigns | 正式探索启动建模板库；坏档跳过并给出原因，不阻断世界 |
+| W01-1 模板库读取与校验 | 已验证 | `SaveManager.cs:84-87`；`BlueprintStructureLibrary.cs:19-49` | 探索启动读取 BuildingDesigns，单文件限制 4 MB | 正式探索启动建模板库；坏档跳过并给出原因，不阻断世界 |
 | W01-2 站点选择与地形平台 | 缺实现 | `BlueprintStructureStreaming.cs:34-59`；`StreamingWorldTerrain.cs:85-137` | `BuildingChance` 死字段；无 seed+列哈希、间距、出生圈避让、压平/blend | 同种子同列同模板/姿态/平台；不同种子不串位 |
 | W01-3 注册、活动实例与休眠流送 | 缺实现 | `BlueprintStructureStreaming.cs:61-144`；`WorldRegionStreaming.cs:32-98` | `FStreamingStep` 只有列；`BTBWorldStage` 无建筑容器；无 dormant 快照 | 跨区卸载→重载实例数不增长；同 instanceId 恢复；每帧预算可测 |
 | W01-4 快照恢复 | 缺实现 | `BlueprintStructureStreaming.cs:105-144`；`BlueprintStructureRuntime.cs:182-230` | 无 `Capture/Restore` 建筑路径；无耐久/货物/anchored/速度恢复 | 重访后损坏、货物、锚定与速度保持；不重复生成 |

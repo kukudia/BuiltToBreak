@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "Sim/FleetAbstraction.h"
 #include "World/Terrain/DistanceTerrain.h"
+#include "World/WorldBuildingLibrary.h"
 #include "World/WorldStreaming.h"
 #include "BTBWorldStage.generated.h"
 
@@ -39,6 +40,7 @@ public:
     int32 GetDistanceTerrainTriangles() const;
     bool IsDistanceTerrainCollisionDisabled() const;
     int32 GetColumnActorCount() const { return ColumnActors.Num(); }
+    const BTB::World::FWorldBuildingLibrary& GetBuildingLibrary() const { return BuildingLibrary; }
     bool HasColumnActor(const FIntVector& Coordinate) const;
     int32 GetStreamingLoadSerial() const;
     int32 GetColumnGenerationSerial(const FIntVector& Coordinate) const;
@@ -123,6 +125,7 @@ private:
     TUniquePtr<BTB::World::FWorldSession> Session;
     TUniquePtr<BTB::World::FRegionStreaming> Streaming;
     BTB::World::FWorldGenerationSettings Settings;
+    BTB::World::FWorldBuildingLibrary BuildingLibrary;
     FVector Focus = FVector::ZeroVector;
     double StartedAt = 0.0;
     bool bReady = false;

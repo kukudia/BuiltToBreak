@@ -3,6 +3,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Sim/BTBHullBody.h"
@@ -55,6 +56,22 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     Session = MakeUnique<BTB::World::FWorldSession>(Settings, Seed);
     Streaming = MakeUnique<BTB::World::FRegionStreaming>(*Session, Settings);
     Focus = Session->GetSpawnPositionCm();
+    BuildingLibrary = {};
+    BTB::Design::FDesignCatalog BuildingCatalog;
+    FString CatalogError;
+    if (BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"),
+        BuildingCatalog, CatalogError))
+    {
+        BuildingLibrary.Load(BTB::Build::FBuildLibrary(), BuildingCatalog);
+        for (const FString& Error : BuildingLibrary.GetErrors())
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Exploration building skipped: %s"), *Error);
+        }
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Exploration building catalog unavailable: %s"), *CatalogError);
+    }
 
     // Generate all neighbor data first. Building collision while the ring is still growing bakes temporary
     // walls and recooks each seam when the next column is generated.
