@@ -7,10 +7,18 @@
 #include "Gameplay/BTBFlightInput.h"
 #include "InputCoreTypes.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 
 inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status)
 {
+    auto* SiegeHUD = Controller.GetHUD<ABTBSiegeHUD>();
+    if (SiegeHUD && (Controller.WasInputKeyJustPressed(EKeys::F1) ||
+        (SiegeHUD->IsPropulsionOpen() && Controller.WasInputKeyJustPressed(EKeys::Escape))))
+    {
+        SiegeHUD->TogglePropulsion();
+        return;
+    }
     if (Controller.WasInputKeyJustPressed(EKeys::Tab))
     {
         Stage.CycleSpectatorTarget(Controller);

@@ -2,10 +2,12 @@
 param(
     [Parameter(Mandatory)][string] $Engine,
     [switch] $LiveCombat,
-    [switch] $Render
+    [switch] $Render,
+    [switch] $CapturePropulsion
 )
 
 $ErrorActionPreference = 'Stop'
+if ($CapturePropulsion -and !$Render) { throw 'CapturePropulsion requires Render' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $engineRoot = (Resolve-Path -LiteralPath $Engine).Path
 $version = Get-Content (Join-Path $engineRoot 'Build/Build.version') -Raw | ConvertFrom-Json
@@ -27,6 +29,7 @@ $arguments = @(
     ('-SiegeReport="{0}"' -f $report), ('-abslog="{0}"' -f $log)
 )
 if ($LiveCombat) { $arguments += '-BTBSiegeLiveCombat' }
+if ($CapturePropulsion) { $arguments += '-BTBSiegeCapturePropulsion' }
 if ($Render) {
     $screenshot = [IO.Path]::ChangeExtension($report, '.png')
     $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',

@@ -58,9 +58,9 @@
   - 实现：新增 `UBTBProductionHudWidget`（UUserWidget）或 `ABTBHudLayer`，在探索/攻城控制器创建；`UOverlay` 分区（状态/战报/名牌/抽屉）；数据走扩展 `FBTBHudSnapshot`；试炼 UMG 不直接当生产 HUD。
   - 验收：探索和攻城都有命名区域；试炼仍可用；输入不冲突。
 
-- [~] **U01-8 逐台推进器运行数据**（部分；UE 只私有 Hover/Universal 挂点，无逐台当前推力）
-  - 实现：`ABTBVehicle` 增 `TArray<FThrusterRuntimeState>`（Kind/Name/MaxN/CurrentN/Efficiency/Mount/PartIndex），在 `RebuildBindings` 填 Hover/Universal/Main，`StepPropulsion`/`StepHover` 每帧更新；提供 const getter；Main 推进器登记到 `PropulsionMounts` 或独立列表。
-  - 验收：三页签数据完整；0.1 s 刷新；失电效率 0；Main 样本可列。
+- [~] **U01-8 逐台推进器运行数据**（三类读数已接入，DX12 已核验悬浮页）
+  - `ABTBVehicle::GatherThrusterReadings` 输出名称、类别、当前与额定 N、供电效率、局部挂点。悬浮读模拟输出，主推与通用推进读取实际施力，停泊后的当前推力归零。
+  - 待验收：选用有主推与通用推进的构型，检查各页与部分失电读数。
 
 ## 玩法闭环
 
@@ -168,9 +168,9 @@
   - 实现：`UThreatMarkerLayer` + 12 个 `UThreatMarkerWidget`；视口内 bracket、视口外 clamp 箭头；64 px 聚合；150 ms 文本。
   - 验收：12 个/方向/聚合/后方/精英/距离。
 
-- [ ] **U01-7 F1 推进器面板**（缺实现；Unity 三页签/0.1 s）
-  - 实现：`UThrusterPanelWidget`（3 tabs + `UVerticalBox` 行池）；0.1 s 读 `ABTBVehicle::GetThrusterStates`；N/PWR/颜色/owner；F1 绑定。
-  - 验收：三页签/0.1 s/空态/owner。
+- [~] **U01-7 F1 推进器面板**（已接入攻城 Canvas）
+  - F1 或右侧按钮开关，Esc 关闭。三个页签以 0.1 s 间隔刷新焦点舰、控制状态和逐台读数，长列表分页。
+  - DX12 实战确认 Finch / AI、Hover 列表和实时 N/PWR。正式入口实键、切页与空态实测待验证。
 
 - [ ] **U01-10 方块状态图标**（缺实现；Unity 3 类/42 px/F2 门控）
   - 实现：`UStatusIconLayer` + `UStatusIconWidget` 池（42 px）；`FStatusIconModel` 每部件；world-to-screen；`LineTrace` 遮挡；7/s 淡出；F2 flags。

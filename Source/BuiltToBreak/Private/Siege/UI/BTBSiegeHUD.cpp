@@ -21,6 +21,8 @@ const FName RepairBaseBox(TEXT("SiegeRepairBase"));
 const FName AttackerSelectionBox(TEXT("SiegeAttackerSelection"));
 const FName ConfirmPreviewBox(TEXT("SiegeConfirmPreview"));
 const FName CancelPreviewBox(TEXT("SiegeCancelPreview"));
+const FName PropulsionBox(TEXT("SiegePropulsion"));
+const FName PropulsionPageBox(TEXT("SiegePropulsionPage"));
 const FName SpectatorNextBox(TEXT("SiegeSpectatorNext"));
 const FName RestartSiegeBox(TEXT("SiegeRestart"));
 const FName LeaveSiegeBox(TEXT("SiegeLeave"));
@@ -104,6 +106,28 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
             WorldMode->ReturnToMenu();
         }
         return;
+    }
+    if (BoxName == PropulsionBox)
+    {
+        TogglePropulsion();
+        return;
+    }
+    if (bPropulsionOpen)
+    {
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            if (BoxName == FName(TEXT("SiegePropulsionTab"), Index + 1))
+            {
+                PropulsionTab = Index;
+                PropulsionPage = 0;
+                return;
+            }
+        }
+        if (BoxName == PropulsionPageBox)
+        {
+            ++PropulsionPage;
+            return;
+        }
     }
     if (BoxName == SpectatorNextBox && PlayerOwner)
     {
@@ -241,7 +265,7 @@ float ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
     constexpr float Top = 232.0f;
     constexpr float Width = 284.0f;
     constexpr float Pitch = 46.0f;
-    if (Canvas->SizeX <= 880)
+    if (Canvas->SizeX <= 880 || bPropulsionOpen)
     {
         return Top;
     }
@@ -349,7 +373,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
     const FVector2D ObserverOrigin = ViewWidth > 880 ? FVector2D(ViewWidth - 308, 24) : FVector2D(24, 340);
     const float ObserverBottom = DrawCombatFeed(Stage);
     const FBox2D Observer(ObserverOrigin, FVector2D(ObserverOrigin.X + 284,
-        FMath::Max(ObserverOrigin.Y + 202, static_cast<double>(ObserverBottom))));
+        bPropulsionOpen ? Canvas->SizeY : FMath::Max(ObserverOrigin.Y + 238, static_cast<double>(ObserverBottom))));
     TArray<FBox2D, TInlineAllocator<24>> Placed;
     for (auto& Plate : Nameplates)
     {
@@ -402,6 +426,94 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
         const FString CoreLabel = bDetailed
             ? FString::Printf(TEXT("CORE  %.0f / %.0f"), Plate.Core, Plate.MaxCore) : FString(TEXT("CORE"));
         DrawText(CoreLabel, Plate.Accent, X + 5, Y + 29, GEngine->GetSmallFont(), 0.86f);
+    }
+}
+
+void ABTBSiegeHUD::DrawPropulsion(const ABTBSiegeStage& Stage)
+{
+    const bool bWide = Canvas->SizeX > 880;
+    const float X = FMath::Max(0.0f, Canvas->SizeX - 308.0f);
+    const float Y = FMath::Clamp(bWide ? 232.0f : 548.0f, 24.0f, FMath::Max(24.0f, Canvas->SizeY - 176.0f));
+    DrawCommandButton(PropulsionBox, bPropulsionOpen ? TEXT("Close propulsion  [F1]") : TEXT("Propulsion  [F1]"),
+        FVector2D(X, Y), 284, true);
+    if (!bPropulsionOpen)
+    {
+        return;
+    }
+    const ABTBVehicle* Ship = Stage.IsFreeSpectator() ? nullptr : Stage.GetSpectatorShip();
+    if (PropulsionOwner.Get() != Ship)
+    {
+        PropulsionOwner = Ship;
+        PropulsionPage = 0;
+        NextPropulsionSample = 0.0;
+    }
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (Now >= NextPropulsionSample)
+    {
+        NextPropulsionSample = Now + 0.1;
+        ThrusterReadings.Reset();
+        if (Ship)
+        {
+            Ship->GatherThrusterReadings(ThrusterReadings);
+        }
+    }
+    const float Top = Y + 30;
+    const float Remaining = Canvas->SizeY - Top - 24;
+    if (Remaining < 88)
+    {
+        return;
+    }
+    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.94f), X, Top, 284, Remaining);
+    const FString OwnerLabel = Ship ? Stage.GetSpectatorShipName() + TEXT(" / ") + Stage.GetSpectatorControlLabel()
+        : FString(TEXT("NO SHIP IN FOCUS"));
+    DrawText(OwnerLabel.Left(34), FLinearColor::White, X + 10, Top + 8, GEngine->GetSmallFont());
+    if (!Ship)
+    {
+        DrawText(TEXT("Use Tab to select a ship"), FLinearColor::White, X + 10, Top + 29, GEngine->GetSmallFont());
+        return;
+    }
+    using BTB::Flight::EThrusterKind;
+    const EThrusterKind Kinds[] = {EThrusterKind::Main, EThrusterKind::Universal, EThrusterKind::Hover};
+    const TCHAR* Labels[] = {TEXT("MAIN"), TEXT("VECTOR"), TEXT("HOVER")};
+    for (int32 Index = 0; Index < 3; ++Index)
+    {
+        DrawCommandButton(FName(TEXT("SiegePropulsionTab"), Index + 1), Labels[Index],
+            FVector2D(X + 10 + Index * 88, Top + 29), 84, PropulsionTab != Index);
+    }
+    TArray<const FBTBThrusterReading*, TInlineAllocator<24>> Rows;
+    for (const auto& Reading : ThrusterReadings)
+    {
+        if (Reading.Kind == Kinds[PropulsionTab])
+        {
+            Rows.Add(&Reading);
+        }
+    }
+    if (Rows.IsEmpty())
+    {
+        DrawText(TEXT("No thrusters in this category"), FLinearColor::White, X + 10, Top + 68, GEngine->GetSmallFont());
+        return;
+    }
+    const int32 PerPage = FMath::Max(1, FMath::FloorToInt((Remaining - 86) / 36));
+    const int32 Pages = FMath::DivideAndRoundUp(Rows.Num(), PerPage);
+    PropulsionPage %= Pages;
+    for (int32 Index = 0; Index < PerPage && Index + PropulsionPage * PerPage < Rows.Num(); ++Index)
+    {
+        const auto& Row = *Rows[Index + PropulsionPage * PerPage];
+        const float LineY = Top + 60 + Index * 36;
+        DrawText(Row.Name, FLinearColor(0.48f, 0.86f, 1.0f), X + 10, LineY, GEngine->GetSmallFont());
+        DrawText(FString::Printf(TEXT("%.0f / %.0f N  /  PWR %.0f%%"), Row.CurrentNewtons, Row.MaximumNewtons,
+            Row.PowerFraction * 100), FLinearColor::White, X + 10, LineY + 13, GEngine->GetSmallFont());
+        DrawRect(FLinearColor(0.10f, 0.23f, 0.30f), X + 10, LineY + 28, 264, 3);
+        if (Row.MaximumNewtons > 0)
+        {
+            DrawRect(FLinearColor(0.48f, 0.86f, 1.0f), X + 10, LineY + 28,
+                264 * FMath::Clamp(Row.CurrentNewtons / Row.MaximumNewtons, 0.0f, 1.0f), 3);
+        }
+    }
+    if (Pages > 1)
+    {
+        DrawCommandButton(PropulsionPageBox, FString::Printf(TEXT("Page %d / %d   >"), PropulsionPage + 1, Pages),
+            FVector2D(X + 10, Top + Remaining - 26), 264, true);
     }
 }
 
@@ -515,6 +627,7 @@ void ABTBSiegeHUD::DrawHUD()
     const ABTBSiegeStage* Stage = Mode ? Mode->GetStage() : WorldMode->GetSiegeStage();
     if (WorldMode && !Stage)
     {
+        bPropulsionOpen = false;
         if (WorldMode->IsExplorationLost())
         {
             constexpr float Width = 420.0f;
@@ -569,6 +682,10 @@ void ABTBSiegeHUD::DrawHUD()
     }
     constexpr float CommandPanelWidth = 520.0f;
     const bool bReady = Stage && Stage->IsStageReady();
+    if (!bReady || Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
+    {
+        bPropulsionOpen = false;
+    }
     if (bReady && Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
     {
         DrawSiegeDefeat(*Stage, WorldMode != nullptr);
@@ -664,6 +781,7 @@ void ABTBSiegeHUD::DrawHUD()
     {
         DrawNameplates(*Stage, 24.0f + CommandPanelWidth, PanelBottom);
         DrawSpectatorPanel(*Stage);
+        DrawPropulsion(*Stage);
         DrawWaveClear(*Stage);
     }
 }

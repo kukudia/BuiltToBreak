@@ -306,6 +306,7 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
         {
             FPropulsionMount& Mount = PropulsionMounts.AddDefaulted_GetRef();
             Mount.PowerNodeIndex = *Remapped;
+            Mount.PartIndex = PartIndex;
             Mount.LocalPositionCm = MountCm;
             Mount.LocalForward = Design.Parts[PartIndex].LocalTransform.GetUnitAxis(EAxis::X);
             Mount.Kind = Thrust.Kind;
@@ -371,6 +372,35 @@ bool ABTBVehicle::IsHoverPowered() const
     const UBTBSimulationSubsystem* Sim = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
     const BTB::Sim::FUnitOutput* Output = Sim ? Sim->FindOutput(Unit) : nullptr;
     return Output && Output->bHoverPowered;
+}
+
+void ABTBVehicle::GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReadings) const
+{
+    OutReadings.Reset();
+    const auto* Sim = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
+    const auto States = Sim ? Sim->GetPowerStates(Unit) : TConstArrayView<BTB::Power::FPowerNodeState>();
+    const auto* Output = Sim ? Sim->FindOutput(Unit) : nullptr;
+    const bool bInFlight = Hull && Hull->IsSimulatingPhysics() && !IsCockpitDestroyed();
+    const auto Add = [this, &OutReadings, States, bInFlight](int32 Part, int32 Node, BTB::Flight::EThrusterKind Kind,
+        float Force, float MaxForce, const FVector& LocalMountCm)
+    {
+        const FString Name = FPaths::GetBaseFilename(Design.Parts[Part].ResourcePath);
+        const float Power = States.IsValidIndex(Node) ? States[Node].SupplyEfficiency : 0.0f;
+        OutReadings.Add({Name.IsEmpty() ? Design.Parts[Part].TypeId : Name, Kind,
+            bInFlight ? Force / ForceUnitsPerNewton : 0.0f, MaxForce / ForceUnitsPerNewton, Power, LocalMountCm});
+    };
+    for (int32 Index = 0; Index < HoverThrusters.Num(); ++Index)
+    {
+        const auto& Mount = HoverThrusters[Index];
+        const float Force = Output && Output->HoverForces.IsValidIndex(Index) ? Output->HoverForces[Index] : 0.0f;
+        Add(HoverThrusterPartIndices[Index], Mount.PowerNodeIndex, BTB::Flight::EThrusterKind::Hover, Force,
+            Mount.MaxForce, Mount.LocalPositionCm);
+    }
+    for (const auto& Mount : PropulsionMounts)
+    {
+        Add(Mount.PartIndex, Mount.PowerNodeIndex, Mount.Kind, Mount.CurrentForceKgCmPerSec2,
+            Mount.MaxForceKgCmPerSec2, Mount.LocalPositionCm);
+    }
 }
 
 bool ABTBVehicle::SetPowerNodeEnabled(int32 NodeIndex, bool bEnabled)
@@ -1134,8 +1164,9 @@ void ABTBVehicle::StepPropulsion()
     // Capacity is evaluated for the heading the controller asks about, so build the sources from the live nodes.
     TArray<BTB::Flight::FThrustSource> Sources;
     Sources.Reserve(PropulsionMounts.Num());
-    for (const FPropulsionMount& Mount : PropulsionMounts)
+    for (FPropulsionMount& Mount : PropulsionMounts)
     {
+        Mount.CurrentForceKgCmPerSec2 = 0.0f;
         BTB::Flight::FThrustSource& Source = Sources.AddDefaulted_GetRef();
         Source.Kind = Mount.Kind;
         Source.ThrustAxis = Hull->GetComponentQuat().RotateVector(Mount.LocalForward);
@@ -1167,6 +1198,7 @@ void ABTBVehicle::StepPropulsion()
         const double Alignment = bMain ? FMath::Max(0.0, FVector::DotProduct(ForceAxis, PropulsionCommand.Direction)) : 1.0;
         const double Force = PropulsionCommand.Throttle * Alignment * Source.MaxThrust *
             FMath::Clamp(Source.PowerSupplyEfficiency, 0.0f, 1.0f);
+        PropulsionMounts[Index].CurrentForceKgCmPerSec2 = Force;
         ApplyThrusterForce(ForceAxis * Force, PropulsionMounts[Index].LocalPositionCm);
     }
 }

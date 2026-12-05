@@ -49,3 +49,5 @@ Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景�
 参照用户提供的 12:00–15:45 原版拼图，正式攻城在友舰、普通敌舰及精英上方显示按阵营着色的名牌。220 m 内按视角可见性显示，80 m 内或当前关注舰补充耐久数值。DX12 LiveCombat 的 Saved/BTBSiege/siege-smoke-ddb94240-2760-4ae1-a78a-21dfe1a315cd.focus.png 显示盟友与敌舰名牌，.burst.png 确认被摧毁的目标名牌移除。同轮 UE Editor 构建和 60 项 NullRHI 自动化通过，见 Saved/Logs/CI-4cbe86a0-c834-4490-9df5-0683f39015da.log。精英与密集遮挡待场景实测。
 
 参照 12:15 和 13:15 原版画面，在右侧观察面板下方显示最近 5 条击杀，含攻击者、被击毁舰和待结奖励。DX12 LiveCombat 截图可见 Finch 对两艘 Manta 各生成一条 +120 PENDING，见 Saved/BTBSiege/siege-smoke-76d97cd7-4fe0-49ed-827c-6d0b2f970f84.clear.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-4c2cf4f9-9d2e-4033-83fb-98bb390f96a7.log。窄视口、中央玩家击杀提示和工具面板让位待做。
+
+参照 15:00–15:45 原版画面，攻城的 F1 推进器抽屉显示焦点舰和控制状态、MAIN/VECTOR/HOVER 页签，以及逐台当前推力、额定推力和供电比例。Standalone DX12 实战使用 `Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -LiveCombat -Render -CapturePropulsion`，确认 Finch / AI 的 HoverThrusterBig 行显示 153 / 1600 N、PWR 100%。截图见 `Saved/BTBSiege/siege-smoke-5ed67731-91c7-459a-b21d-9c0ef33681bf.focus.png`。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-6505a519-fe68-4c69-8827-e84d817eedf3.log`。采样由脚本打开抽屉，正式入口实键、切页、失电与无焦点空态待验。

@@ -19,6 +19,16 @@
 class ABTBFragment;
 class UBTBHullBody;
 
+struct FBTBThrusterReading
+{
+    FString Name;
+    BTB::Flight::EThrusterKind Kind;
+    float CurrentNewtons = 0;
+    float MaximumNewtons = 0;
+    float PowerFraction = 0;
+    FVector LocalMountCm = FVector::ZeroVector;
+};
+
 DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBPartDestroyed, const FString&, const FVector&);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FBTBFragmentSpawned, ABTBFragment&, TConstArrayView<int32>,
     const BTB::Design::FDesignDocument&);
@@ -44,6 +54,7 @@ public:
     // Command entry points. Player input and AI sit above this actor.
     void SetHoverRequested(bool bRequested) { bHoverRequested = bRequested; }
     bool IsHoverRequested() const { return bHoverRequested; }
+    void GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReadings) const;
     void SetTargetHeightCm(float HeightCm) { TargetHeightCm = HeightCm; }
     void AdjustTargetHeightCm(float DeltaCm) { TargetHeightCm += DeltaCm; }
     float GetTargetHeightCm() const { return TargetHeightCm; }
@@ -217,14 +228,16 @@ private:
     TArray<int32> TurretPartIndices;
     TArray<BTB::Sim::FHoverThrusterBinding> HoverThrusters;
     TArray<int32> HoverThrusterPartIndices;
-    // Every universal thruster's mount and maximum force in UE units.
+    // The displayed force is the same force applied by StepPropulsion.
     struct FPropulsionMount
     {
         int32 PowerNodeIndex = INDEX_NONE;
+        int32 PartIndex = INDEX_NONE;
         FVector LocalPositionCm = FVector::ZeroVector;
         FVector LocalForward = FVector::ForwardVector;
         BTB::Flight::EThrusterKind Kind = BTB::Flight::EThrusterKind::Universal;
         float MaxForceKgCmPerSec2 = 0.0f;
+        float CurrentForceKgCmPerSec2 = 0.0f;
     };
     TArray<FPropulsionMount> PropulsionMounts;
 

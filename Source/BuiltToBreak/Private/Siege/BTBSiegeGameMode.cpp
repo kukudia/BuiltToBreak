@@ -291,6 +291,13 @@ void ABTBSiegeGameMode::RunSmoke()
             if (FocusScreenshotAt < 0.0)
             {
                 Stage->CycleSpectatorTarget(*GetWorld()->GetFirstPlayerController());
+                if (FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCapturePropulsion")))
+                {
+                    if (auto* SiegeHUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>())
+                    {
+                        SiegeHUD->TogglePropulsion();
+                    }
+                }
                 FocusScreenshotAt = Now + 0.20;
             }
             else if (Now >= FocusScreenshotAt && !FScreenshotRequest::IsScreenshotRequested())
@@ -298,6 +305,15 @@ void ABTBSiegeGameMode::RunSmoke()
                 FScreenshotRequest::RequestScreenshot(FocusScreenshotPath, true, false);
                 FocusScreenshotPath.Reset();
             }
+        }
+        else if (FocusScreenshotAt >= 0.0 && !FScreenshotRequest::IsScreenshotRequested())
+        {
+            if (auto* SiegeHUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>();
+                SiegeHUD && SiegeHUD->IsPropulsionOpen())
+            {
+                SiegeHUD->TogglePropulsion();
+            }
+            FocusScreenshotAt = -1.0;
         }
         if (bLiveCombatSmoke)
         {

@@ -140,6 +140,11 @@ void ABTBWorldPlayerController::ExitSiegeMode()
 
 void ABTBWorldPlayerController::ReturnToMenu()
 {
+    // The siege input reader closes the drawer before Escape can change the scene.
+    if (const auto* SiegeHUD = GetHUD<ABTBSiegeHUD>(); SiegeHUD && SiegeHUD->IsPropulsionOpen())
+    {
+        return;
+    }
     if (ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())
     {
         if (IsValid(Mode->GetPlayerVehicle()))

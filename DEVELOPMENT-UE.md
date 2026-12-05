@@ -672,3 +672,5 @@ Meridian 交战中双击出库盟友接管飞行。WASD 平移，Q/E 调高和�
 攻城 Canvas 名牌按 0.1 秒刷新阵营、舰体与驾驶舱耐久以及遮挡，逐帧投影到视口并避让其他名牌和攻城面板。近距离及关注舰显示数值，摧毁后立刻隐藏。
 
 攻城战报来自 WaveDirector 接受的击杀结算，每条保留五秒。守卫致命命中记录其舰型，其他来源只显示被击毁的敌舰和待结奖励。宽屏右侧最多显示五条，并为舰船名牌保留排除区。
+
+攻城的 F1 抽屉跟随焦点舰，以 0.1 秒间隔读取 `ABTBVehicle::GatherThrusterReadings`。Hover 读取固定步的悬浮输出，主推与通用推进读取 `StepPropulsion` 实际施加的力，供电比例读取同一推进器的节点状态。抽屉打开时右侧优先显示推进数据。可用 P3 DX12 冒烟的 `-CapturePropulsion` 采样，命令与现场读数见 [Meridian 录像对照](Docs/Migration/Results/2026-12-05-meridian-video-comparison.md)。
