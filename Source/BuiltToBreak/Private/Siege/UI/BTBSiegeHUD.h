@@ -34,6 +34,8 @@ private:
         bool bOccluded = false;
     };
     void DrawNameplates(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
+    void DrawThreatMarkers(const class ABTBSiegeStage& Stage, TConstArrayView<const ABTBVehicle*> VisibleNameplates,
+        TConstArrayView<FBox2D> Reserved);
     FBox2D DrawCombatFeed(const class ABTBSiegeStage& Stage);
     void DrawPropulsion(const class ABTBSiegeStage& Stage, const FVector2D& Origin);
     void DrawToolButtons(const class ABTBSiegeStage& Stage);
@@ -63,6 +65,12 @@ private:
     TWeakObjectPtr<const ABTBVehicle> PropulsionOwner;
     TArray<FBTBThrusterReading> ThrusterReadings;
     TArray<FNameplate> Nameplates;
+    struct FThreatDistance
+    {
+        int32 Meters = 0;
+        double RefreshAt = 0.0;
+    };
+    TMap<TWeakObjectPtr<const ABTBVehicle>, FThreatDistance> ThreatDistanceSamples;
     TWeakObjectPtr<const class ABTBSiegeStage> NameplateStage;
     double NextNameplateSample = 0.0;
     void DrawSpectatorPanel(const class ABTBSiegeStage& Stage);

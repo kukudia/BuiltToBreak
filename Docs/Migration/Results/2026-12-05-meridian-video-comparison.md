@@ -53,3 +53,5 @@ Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景�
 参照 15:00–15:45 原版画面，攻城的 F1 推进器抽屉显示焦点舰和控制状态、MAIN/VECTOR/HOVER 页签，以及逐台当前推力、额定推力和供电比例。Standalone DX12 实战使用 `Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine' -LiveCombat -Render -CapturePropulsion`，确认 Finch / AI 的 HoverThrusterBig 行显示 153 / 1600 N、PWR 100%。截图见 `Saved/BTBSiege/siege-smoke-5ed67731-91c7-459a-b21d-9c0ef33681bf.focus.png`。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-6505a519-fe68-4c69-8827-e84d817eedf3.log`。采样由脚本打开抽屉，正式入口实键、切页、失电与无焦点空态待验。
 
 参照 14:45 原版画面，攻城接入 F2 六项诊断、全体/友舰/敌舰筛选及全部关闭。Standalone DX12 LiveCombat 加 `-CaptureDiagnostics`，截图确认 FRIENDLY、开关状态以及 Finch 供电范围和节点连线，见 `Saved/BTBSiege/siege-smoke-4d31debd-23ba-4f31-baa3-c32c920b2a36.focus.png`。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-1d1cf57d-ee08-4442-a8f1-ac4030ab23e6.log`。其中载具测试确认关闭两台发电机后，Finch 13 个悬浮推进器保留额定值，当前力与供电均为零。异常标签和敌舰过滤的场景截图待验。
+
+DX12 实战确认敌舰没有名牌时显示屏内定位框或屏外箭头，击毁后立即移除相应标记。见 Saved/BTBSiege/siege-smoke-868e2a6d-35a6-44a7-8ef7-d64e121b2731 的 focus 与 burst 截图。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-a5edfacd-3bc2-48ca-844e-0ede27dede02.log。后方、精英与多目标聚合待画面复核。

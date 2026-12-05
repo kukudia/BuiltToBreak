@@ -164,9 +164,9 @@
   - 实现：`UNameplateLayer` + `UNameplateWidget` 池（24）；`NativeTick` world-to-screen；`LineTraceSingleByChannel` 遮挡；`FSlateRect` 排除区/重叠；三条 bar。
   - 验收：24/220 m/遮挡/避让/核心条。
 
-- [ ] **U01-6 威胁标记**（缺实现；Unity 12 个/64 px 聚合）
-  - 实现：`UThreatMarkerLayer` + 12 个 `UThreatMarkerWidget`；视口内 bracket、视口外 clamp 箭头；64 px 聚合；150 ms 文本。
-  - 验收：12 个/方向/聚合/后方/精英/距离。
+- [~] **U01-6 威胁标记**（攻城已接入）
+  - 没有可见名牌的敌舰显示屏内框或屏外箭头。上限 12，屏外邻近点按 64 px 合并，距离每 150 ms 刷新，后方和精英另作标记。
+  - DX12 已确认屏内框、屏外箭头和击毁后消失。后方、精英和密集聚合画面待验。
 
 - [~] **U01-7 F1 推进器面板**（已接入攻城 Canvas）
   - F1 或右侧按钮开关，Esc 关闭。三个页签以 0.1 s 间隔刷新焦点舰、控制状态和逐台读数，长列表分页。

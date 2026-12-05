@@ -369,6 +369,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
     {
         NameplateStage = &Stage;
         Nameplates.Reset();
+        ThreatDistanceSamples.Reset();
         NextNameplateSample = 0.0;
     }
     if (Now >= NextNameplateSample)
@@ -432,6 +433,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
         FVector2D(FMath::Max(0.0f, Canvas->SizeX - 308.0f), Canvas->SizeX > 880 ? 232.0f : 24.0f),
         FVector2D(FMath::Max(0.0f, Canvas->SizeX - 308.0f) + 284.0f, Canvas->SizeY)) : FBox2D(ForceInit);
     TArray<FBox2D, TInlineAllocator<24>> Placed;
+    TArray<const ABTBVehicle*, TInlineAllocator<24>> VisibleShipNameplates;
     for (auto& Plate : Nameplates)
     {
         const auto* Ship = Plate.Ship.Get();
@@ -457,6 +459,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
             continue;
         }
         Placed.Add(Bounds);
+        VisibleShipNameplates.Add(Ship);
         const bool bDetailed = Ship == Focus || FVector::DistSquared(Eye, Anchor) < FMath::Square(8000.0);
         Plate.Trail = FMath::Max(Plate.Health, Plate.Trail);
         if (Now - Plate.DamageAt > 0.3)
@@ -485,6 +488,8 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
             ? FString::Printf(TEXT("CORE  %.0f / %.0f"), Plate.Core, Plate.MaxCore) : FString(TEXT("CORE"));
         DrawText(CoreLabel, Plate.Accent, X + 5, Y + 29, GEngine->GetSmallFont(), 0.86f);
     }
+    Placed.Append({Commands, Observer, Feed, Drawer});
+    DrawThreatMarkers(Stage, VisibleShipNameplates, Placed);
 }
 
 void ABTBSiegeHUD::DrawToolButtons(const ABTBSiegeStage& Stage)
