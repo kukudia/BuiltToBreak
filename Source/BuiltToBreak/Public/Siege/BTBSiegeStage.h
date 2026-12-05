@@ -294,7 +294,9 @@ private:
         FString Path;
         FString Name;
         FBox Bounds;
-        int32 PartCount = 0;
+        TArray<BTB::Assembly::FPartBox> PartBoxes;
+
+        FDefenderOption(FString InPath, FString InName, const BTB::Assembly::FShipBody& Body);
     };
 
     void LoadDefenderOptions(const BTB::Design::FDesignCatalog& Catalog);
@@ -322,6 +324,7 @@ private:
     void RestoreOverviewIfFocusLost();
     void ReleasePilot(bool bKeepFocus);
     FTransform GetDeploymentTransform(int32 Slot) const;
+    bool IsDeploymentClear(int32 Slot, const AActor* OutgoingShip, FString& OutError) const;
     bool CanReplaceDefender(const FHangarBay& Bay) const;
     int64 GetDefenderTradeIn(const FHangarBay& Bay) const;
     void TickWeather(double Now);
@@ -368,7 +371,6 @@ private:
     TArray<FDefenderOption> DefenderOptions;
     TArray<FSiegeAttacker> Attackers;
     BTB::Assembly::FShipBody DefenderBody;
-    FBox DefenderBounds = FBox(ForceInit);
     FString DefenderDisplayName;
     FString BaseDisplayName = TEXT("Meridian Airworks");
     UPROPERTY(Transient)

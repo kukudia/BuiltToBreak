@@ -427,7 +427,6 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
         Status = OutError;
         return false;
     }
-    DefenderBounds = DefenderBody.BoundsCm;
 
     BTB::Siege::FSiegeMatchSettings MatchSettings;
     MatchSettings.InitialCoins = StartingCoins;
@@ -828,11 +827,22 @@ bool ABTBSiegeStage::ReadBaseLayout(FString& OutError)
     return true;
 }
 
+ABTBSiegeStage::FDefenderOption::FDefenderOption(FString InPath, FString InName,
+    const BTB::Assembly::FShipBody& Body)
+    : Path(MoveTemp(InPath)), Name(MoveTemp(InName)), Bounds(Body.BoundsCm)
+{
+    PartBoxes.Reserve(Body.Parts.Num());
+    for (const auto& Part : Body.Parts)
+    {
+        PartBoxes.Add(Part.Box);
+    }
+}
+
 void ABTBSiegeStage::LoadDefenderOptions(const BTB::Design::FDesignCatalog& Catalog)
 {
     FString Primary = FPaths::ConvertRelativePathToFull(ResolveSiegeProjectPath(DefenderDesignFile.FilePath));
     FPaths::NormalizeFilename(Primary);
-    DefenderOptions.Add({Primary, DefenderDisplayName, DefenderBounds, DefenderBody.Parts.Num()});
+    DefenderOptions.Emplace(Primary, DefenderDisplayName, DefenderBody);
 
     const BTB::Build::FBuildLibrary Workshop;
     const FString Directories[] = {FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures"),
@@ -860,7 +870,7 @@ void ABTBSiegeStage::LoadDefenderOptions(const BTB::Design::FDesignCatalog& Cata
             }
             FString Name = File;
             Name.RemoveFromEnd(TEXT(".design.json"));
-            DefenderOptions.Add({MoveTemp(Path), MoveTemp(Name), Body.BoundsCm, Body.Parts.Num()});
+            DefenderOptions.Emplace(MoveTemp(Path), MoveTemp(Name), Body);
         }
     }
 }
@@ -1016,6 +1026,25 @@ FTransform ABTBSiegeStage::GetDeploymentTransform(int32 Slot) const
         DefenderOptions[Bay.DesignIndex].Bounds);
 }
 
+bool ABTBSiegeStage::IsDeploymentClear(int32 Slot, const AActor* OutgoingShip, FString& OutError) const
+{
+    const FHangarBay& Bay = Bays[Slot];
+    const FTransform Dock = GetDeploymentTransform(Slot);
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBSiegeDeploymentSpace), false, OutgoingShip);
+    // A docked hull touches the floor. Use the source game's 6 cm inset for each part.
+    for (const auto& Box : DefenderOptions[Bay.DesignIndex].PartBoxes)
+    {
+        const FVector Half = (Box.SizeCm * 0.5 - FVector(6)).ComponentMax(FVector(1));
+        if (GetWorld()->OverlapBlockingTestByProfile(Dock.TransformPosition(Box.CenterCm),
+            Dock.GetRotation() * Box.Rotation, TEXT("PhysicsActor"), FCollisionShape::MakeBox(Half), Query))
+        {
+            OutError = FString::Printf(TEXT("%s is blocked. Clear the hangar before deploying."), *Bay.Placement.Id);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
 {
     if (!bInitializedOk || !Match.CanRefit() || !Bays.IsValidIndex(Slot))
@@ -1081,7 +1110,7 @@ bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
         Bay.Defender->SetActorHiddenInGame(true);
     }
     Controller->SetViewTarget(Camera);
-    const int64 Price = static_cast<int64>(Option.PartCount) * FMath::Max(1, DeploymentCoinsPerBlock);
+    const int64 Price = static_cast<int64>(Option.PartBoxes.Num()) * FMath::Max(1, DeploymentCoinsPerBlock);
     OutStatus = bReplacing ? FString::Printf(TEXT("%s  /  %lld coins  /  Trade-in %lld"), *Option.Name,
         Price, GetDefenderTradeIn(Bay)) :
         FString::Printf(TEXT("%s in %s  /  %lld coins"), *Option.Name, *Bay.Placement.Id, Price);
@@ -1132,7 +1161,11 @@ bool ABTBSiegeStage::ConfirmHangarPreview(FString& OutStatus)
         OutStatus = TEXT("The replacement no longer fits the hangar.");
         return false;
     }
-    const int64 Price = static_cast<int64>(Option.PartCount) * FMath::Max(1, DeploymentCoinsPerBlock);
+    if (!IsDeploymentClear(PreviewHangar, Bay.Defender.Get(), OutStatus))
+    {
+        return false;
+    }
+    const int64 Price = static_cast<int64>(Option.PartBoxes.Num()) * FMath::Max(1, DeploymentCoinsPerBlock);
     const int64 Credit = GetDefenderTradeIn(Bay);
     if (!Match.CanExchange(Price, Credit))
     {
@@ -1187,6 +1220,7 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
 
     int32 Slot = INDEX_NONE;
     FString Rejection;
+    FString Obstruction;
     for (int32 Index = 0; Index < Bays.Num(); ++Index)
     {
         if (RequestedSlot != INDEX_NONE && Index != RequestedSlot)
@@ -1199,18 +1233,22 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
         const auto& Selected = DefenderOptions[Candidate.DesignIndex];
         if (BTB::Siege::FindDeploymentSlot(MakeArrayView(&State, 1), Selected.Bounds.GetSize(), 0, Rejection) == 0)
         {
-            Slot = Index;
-            break;
+            if (IsDeploymentClear(Index, nullptr, Obstruction))
+            {
+                Slot = Index;
+                break;
+            }
         }
     }
     if (Slot == INDEX_NONE)
     {
-        OutError = Rejection.IsEmpty() ? TEXT("No hangar is available.") : Rejection;
+        OutError = !Obstruction.IsEmpty() ? Obstruction :
+            (Rejection.IsEmpty() ? TEXT("No hangar is available.") : Rejection);
         return false;
     }
 
     const auto& Selected = DefenderOptions[Bays[Slot].DesignIndex];
-    const int64 Price = Selected.PartCount * FMath::Max(1, DeploymentCoinsPerBlock);
+    const int64 Price = static_cast<int64>(Selected.PartBoxes.Num()) * FMath::Max(1, DeploymentCoinsPerBlock);
     if (!Match.CanAfford(Price))
     {
         OutError = TEXT("Insufficient coins.");
@@ -1627,7 +1665,7 @@ FString ABTBSiegeStage::GetHangarStatus(int32 Slot) const
             Bay.RouteLeg == 0 ? TEXT("Docked") : TEXT("In service"));
     }
     return BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Design.Bounds.GetSize())
-        ? FString::Printf(TEXT("%s  %d"), *Design.Name.Left(13), Design.PartCount * FMath::Max(1, DeploymentCoinsPerBlock))
+        ? FString::Printf(TEXT("%s  %d"), *Design.Name.Left(13), Design.PartBoxes.Num() * FMath::Max(1, DeploymentCoinsPerBlock))
         : FString::Printf(TEXT("%s  Too big"), *Design.Name.Left(11));
 }
 

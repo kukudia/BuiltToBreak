@@ -1,9 +1,13 @@
 // Uses the projected Meridian deployment control to exercise selection and confirmation in PIE.
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
+#include "Components/BoxComponent.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
+#include "Components/StaticMeshComponent.h"
+#include "Design/BTBDesignPreview.h"
 #include "Editor.h"
+#include "EngineUtils.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/HUDHitBox.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
@@ -113,6 +117,36 @@ bool FCheckBTBSiegeSceneHangar::Update()
             Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == Overview &&
             Stage->GetMatch().GetCoins() == Balance);
         HUD->NotifyHitBoxClick(MarkerName);
+        ABTBDesignPreview* Preview = nullptr;
+        for (TActorIterator<ABTBDesignPreview> Model(World); Model; ++Model)
+        {
+            if (Model->GetOwner() == Stage)
+            {
+                Preview = *Model;
+                break;
+            }
+        }
+        if (!Test->TestNotNull(TEXT("Deployment preview geometry"), Preview))
+        {
+            return true;
+        }
+        const auto* Mesh = Preview->FindComponentByClass<UStaticMeshComponent>();
+        if (!Test->TestNotNull(TEXT("A preview part supplies an obstacle location"), Mesh))
+        {
+            return true;
+        }
+        auto* Obstacle = World->SpawnActor<AActor>();
+        auto* Box = NewObject<UBoxComponent>(Obstacle);
+        Obstacle->SetRootComponent(Box);
+        Box->InitBoxExtent(FVector(30.0));
+        Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->RegisterComponent();
+        Box->SetWorldLocation(Mesh->Bounds.Origin);
+        HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
+        Test->TestTrue(TEXT("A dock obstruction preserves the preview, roster and coins"),
+            Stage->GetPreviewHangar() == Slot && Stage->GetDeployedCount() == 0 &&
+            Stage->GetMatch().GetCoins() == Balance && Mode->GetCommandStatus().Contains(TEXT("blocked")));
+        Obstacle->Destroy();
         HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
         Test->TestTrue(TEXT("Confirmation alone purchases the selected ship"),
             Stage->GetDeployedCount() == 1 && Stage->GetPreviewHangar() == INDEX_NONE &&
