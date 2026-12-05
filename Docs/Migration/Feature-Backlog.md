@@ -217,13 +217,13 @@
   - 可编辑 Data Asset 将五种异常映射到 Texture2D。F2 Canvas 使用 42 px 图标并提供缺图文字回退。参见 [部件诊断图标](Part-Status-Icons.md)。
   - DX12 采样确认正常战斗路径中的受损与失电图标。断连、低供电及破损留在舰体时的画面待验。
 
-- [ ] **U01-12 方块状态灯**（缺实现；Unity 发电机/采集/维修容器）
-  - 实现：发电机/机器人容器加 `UPointLightComponent` + MID 自发光；按输出/机器人状态更新颜色/强度 1.4；工作脉冲。
-  - 验收：无输出熄灭；工作/待机颜色正确。
+- [~] **U01-12 方块状态灯**（发电机与机器人容器已接入载具）
+  - 发电机按可用输出点亮，采集容器以任务请求显示青色待机或绿色工作脉冲。维修容器已有待机灯，维修任务接入依赖 R02。材质与点光源强度缩放可编辑。
+  - DX12 确认发电机输出开关与灯同步。采集容器工作和待机画面待验。
 
-- [ ] **U01-13 悬浮控制器状态灯**（缺实现；Unity 红/绿镜片+灯光）
-  - 实现：控制器镜片 MID 自发光 + `UPointLightComponent`；未接管红 0.5、接管绿 1.3。
-  - 验收：状态切换颜色/亮度正确。
+- [~] **U01-13 悬浮控制器状态灯**（载具已接入）
+  - 按原版控制器绑定当前载具的条件切换，停用红 0.5，当前载具实际使用该控制器时绿 1.3，含 AI。镜片自发光和点光源共用该状态。
+  - 状态切换的专门近景待验。
 
 - [~] **U01-15 F1/F2 工具抽屉与阵营过滤**（攻城已接入）
   - F1/F2 互斥，Esc 关闭。抽屉打开时暂停攻城键鼠操控，宽屏让出右侧战报位置。F2 提供六个开关、阵营切换和全部关闭。DX12 已核验友舰供电覆盖与连接线。
@@ -428,8 +428,10 @@ Unity 的共享战斗 HUD 是 `Assets/Art/CombatHud/SharedCombatHud.prefab`：5 
 | U01-9 推进器喷焰 | 缺实现 | `ThrusterVisualEffect.cs:24-45`；`Thruster.cs:286-304`；6 个推进器 Prefab | `VehicleVisuals.cpp:22-47` 只有静态色块，无喷嘴/喷焰/VFX | 6 种推进器按推力比在 0.05 s 间隔驱动喷焰；关闭/失电归零 |
 | U01-10 方块状态图标 | 缺实现 | `StatusIcon.cs:95-181,204-379`；`DebugManager.cs:63-66`；`CombatHudPanels.cs:158-205` | 无世界投影状态图标；`BTBHudWidget` 只有船体条 | F2 开启后按连接/耐久/供电显示；仅非 Normal；世界投影、遮挡、7/s 淡出和脉冲 |
 | U01-11 状态图标资源 | 完成资源接入 | `Assets/Art/Icons/Status` 五张图；`IconManager.cs` | 可编辑映射用于 F2 Canvas，UMG 可读，缺图回退文字 | Standalone DX12 确认受损与失电。其余状态的画面待验 |
-| U01-12 方块状态灯 | 缺实现 | `BlockStatusLight.cs:20-34`；发电机/采集/维修容器 3 个 Prefab | `VehicleVisuals.cpp:22-47` 只有静态色块，无动态灯 | 发电机无输出熄灭；机器人 Idle/工作用就绪/工作色，强度 1.4，工作脉冲 |
-| U01-13 悬浮控制器状态灯 | 缺实现 | `HoverControllerStatusLight.cs:26-49`；`HoverFlightController.prefab` | 无控制器镜片/灯光状态 | 未接管红色、接管绿色；镜片自发光和 0.5/1.3 灯光随状态切换 |
+| U01-12 方块状态灯 | 部分 | `BlockStatusLight.cs` | 发电机与机器人容器已接入 | DX12 确认发电机供电与断电，机器人任务画面待验 |
+
+| U01-13 悬浮控制器状态灯 | 部分 | `HoverControllerStatusLight.cs` | 按控制器和载具绑定切换红/绿 | 专门近景待验 |
+
 | U01-14 货舱视图 | 缺实现 | `CargoHoldView.cs:33-95`；Cargo/Coin/Technology 3 个 Prefab | `VehicleVisuals.cpp` 不显示货物；`BTBLootDrop` 只有世界掉落包 | 空/半/满灯色，未供电变暗；金币/科技液位；特殊部件模型数量与容量对应 |
 | U01-15 F1/F2 工具抽屉与阵营过滤 | 缺实现 | `CombatHudPanels.cs:80-205`；`InputManager.cs:73,165,261` | 无 F1/F2 绑定、无六个调试开关、无阵营过滤；探索控制器只有 Z/X/M/N/Esc | F1/F2 互斥打开；Esc/暂停关闭；打开时释放镜头/光标并接管战斗输入；战报让位；阵营过滤生效 |
 | U01-16 攻城观察 HUD 摘要/失败/CLEAR | 部分 | `SiegeCombatHud.cs:128-227,297-300` | 正式 PIE 验证盟友、敌舰和全景切换、自由相机移动及复原、敌舰死亡回退与败北后重试同一基地。DX12 确认精确耐久、AI、PENDING/HOSTILES、交战计时、MOVEMENT CHECK、CLEAR 和独立败北面板。战间修缮报价已接入 | 正式 PIE 验证双击接管、拒绝敌舰及 Tab 交还。HUD 区分 PILOT、GUIDANCE、AI。DX12 确认 RECOVERY 和 MOVEMENT CHECK。实际鼠标输入及 Unity 实时对照待验 |

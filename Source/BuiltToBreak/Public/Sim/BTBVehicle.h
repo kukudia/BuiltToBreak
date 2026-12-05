@@ -173,6 +173,8 @@ private:
     float GetHullMassKg() const;
     void StepPropulsion();
     void UpdateThrusterJets(float DeltaSeconds);
+    void InitializeStatusLamps(const TMap<FString, const BTB::Design::FDesignPartDefinition*>& CatalogById);
+    void UpdateStatusLamps(float DeltaSeconds);
     void ApplyThrusterForce(const FVector& WorldForce, const FVector& LocalPositionCm);
     void RebuildVisuals(TConstArrayView<int32> PartIndices);
     bool ApplyRetainedParts(TConstArrayView<int32> PartIndices);
@@ -204,6 +206,25 @@ private:
     float ThrusterJetLengthScale = 1.0f;
 
     float TimeUntilJetSample = 0.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Vehicle|Visual")
+    TSoftObjectPtr<class UMaterialInterface> StatusLampMaterial = TSoftObjectPtr<UMaterialInterface>(
+        FSoftObjectPath(TEXT("/Game/BTB/Vehicles/FX/M_StatusLamp.M_StatusLamp")));
+
+    UPROPERTY(EditAnywhere, Category = "Vehicle|Visual", meta = (ClampMin = "0.0"))
+    float StatusLampLightScale = 16.0f;
+
+    enum class EStatusLamp : uint8 { Generator, Bot, Hover };
+    struct FStatusLamp
+    {
+        int32 PartIndex;
+        EStatusLamp Kind;
+        TWeakObjectPtr<class UStaticMeshComponent> Lens;
+        TWeakObjectPtr<class UPointLightComponent> Glow;
+        TWeakObjectPtr<class UMaterialInstanceDynamic> Finish;
+    };
+    TArray<FStatusLamp> StatusLamps;
+    float TimeUntilLampSample = 0.0f;
 
     UPROPERTY(VisibleAnywhere, Category = "Vehicle|Camera")
     TObjectPtr<USpringArmComponent> CameraBoom;

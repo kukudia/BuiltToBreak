@@ -61,3 +61,5 @@ Standalone DX12 实战加 `-CapturePlayerKill`，通过与鼠标共用的入口�
 Standalone DX12 实战加 `-CaptureJets`，低角度确认友舰 Finch 和敌舰 Manta 的悬浮喷焰贴合舰体下缘。focus 同时可见 REAR 81 m，补验后方敌舰提示。证据为 Saved/BTBSiege/siege-smoke-4e82cb3f-41cf-4ca5-b5c3-2ddc886b1f97.focus.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-35b0ada2-dd64-4540-ae4e-11e144934685.log。主推与通用喷焰及停泊后画面待验。
 
 参照原版 14:45–15:45 的诊断与战斗画面，F2 使用原版五张状态图标。Standalone DX12 LiveCombat 加 `-CapturePartStatus`，通过正式受击与供电 API 让焦点 Finch 受损、短时切断发电，截图确认黄色受损盾与红色失电闪电显示在舰上部件位置。证据见 `Saved/BTBSiege/siege-smoke-333f17fe-8d66-44ed-bace-189df8d80e64.focus.png`。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-313739b3-4f47-4a55-b28b-9f2d002f06c2.log`。断连、低供电与留在原位的破损部件画面待验。
+
+载具已接入原版方块和悬浮控制器状态灯规则。DX12 LiveCombat 加 `-CaptureLamps` 看到 Finch 发电机的青色双灯（`Saved/BTBSiege/siege-smoke-63fb1158-e5c0-4002-a2cc-f1b59680b380.focus.png`）。叠加 `-CapturePartStatus` 的断电采样确认双灯熄灭（`Saved/BTBSiege/siege-smoke-1c4c3e55-b5dc-47b0-be3c-ec07e234428d.focus.png`）。材质用 `-run=BTBBakeStatusLamp` 补建，车辆 Details 提供替换材质及调节灯光强度的入口。构建与 60 项 NullRHI 自动化通过（`Saved/Logs/CI-b79acca4-3a0f-4a13-ab4f-2a6fe7c60c2a.log`）。采集和悬浮灯的颜色切换待单独取景，维修容器任务依赖 R02。

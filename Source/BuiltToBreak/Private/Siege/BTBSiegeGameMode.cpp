@@ -294,6 +294,13 @@ void ABTBSiegeGameMode::RunSmoke()
             {
                 auto* Controller = GetWorld()->GetFirstPlayerController();
                 Stage->CycleSpectatorTarget(*Controller);
+                if (FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCaptureLamps")))
+                {
+                    if (auto* Ship = Cast<ABTBVehicle>(Controller->GetViewTarget()))
+                    {
+                        Ship->SetCameraOrbit(43.0f, -36.0f, 2300.0f);
+                    }
+                }
                 if (FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCaptureJets")))
                 {
                     if (auto* Ship = Cast<ABTBVehicle>(Controller->GetViewTarget()))
@@ -342,7 +349,10 @@ void ABTBSiegeGameMode::RunSmoke()
                             DiagnosticCaptureShip = Ship;
                             // Use the regular combat and power APIs, so the HUD reads the same data as in play.
                             Ship->ApplyWeaponHit(Ship->GetCockpitLocation(), 15.0f, GetWorld()->GetTimeSeconds());
-                            Ship->SetCameraOrbit(34.0f, 21.0f, 2600.0f);
+                            if (!FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeCaptureLamps")))
+                            {
+                                Ship->SetCameraOrbit(34.0f, 21.0f, 2600.0f);
+                            }
                             const auto Nodes = Sim->GetPowerNodes(Ship->GetUnit());
                             for (int32 Index = 0; Index < Nodes.Num(); ++Index)
                             {

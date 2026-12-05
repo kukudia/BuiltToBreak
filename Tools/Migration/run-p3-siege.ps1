@@ -7,12 +7,13 @@ param(
     [switch] $CaptureDiagnostics,
     [switch] $CapturePlayerKill,
     [switch] $CaptureJets,
-    [switch] $CapturePartStatus
+    [switch] $CapturePartStatus,
+    [switch] $CaptureLamps
 )
 
 $ErrorActionPreference = 'Stop'
 if ($CapturePartStatus) { $CaptureDiagnostics = $true }
-if (($CapturePropulsion -or $CaptureDiagnostics -or $CaptureJets) -and !$Render) { throw 'Capture requires Render' }
+if (($CapturePropulsion -or $CaptureDiagnostics -or $CaptureJets -or $CaptureLamps) -and !$Render) { throw 'Capture requires Render' }
 if ($CapturePropulsion -and $CaptureDiagnostics) { throw 'Choose one HUD drawer for the focus capture' }
 if ($CapturePlayerKill -and (!$Render -or !$LiveCombat)) { throw 'CapturePlayerKill requires Render and LiveCombat' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -41,6 +42,7 @@ if ($CaptureDiagnostics) { $arguments += '-BTBSiegeCaptureDiagnostics' }
 if ($CapturePlayerKill) { $arguments += '-BTBSiegeCapturePlayerKill' }
 if ($CaptureJets) { $arguments += '-BTBSiegeCaptureJets' }
 if ($CapturePartStatus) { $arguments += '-BTBSiegeCapturePartStatus' }
+if ($CaptureLamps) { $arguments += '-BTBSiegeCaptureLamps' }
 if ($Render) {
     $screenshot = [IO.Path]::ChangeExtension($report, '.png')
     $arguments += @('-d3d12', '-RenderOffscreen', '-Windowed', '-ResX=1280', '-ResY=720', '-ForceRes',

@@ -173,6 +173,7 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
         return false;
     }
     bInitialized = true;
+    InitializeStatusLamps(CatalogById);
     return true;
 }
 
@@ -1246,6 +1247,7 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         Damage.ClearNewlyDestroyed();
     }
     UpdateThrusterJets(DeltaSeconds);
+    UpdateStatusLamps(DeltaSeconds);
     if (Unit.Slot == INDEX_NONE)
     {
         return;
