@@ -236,6 +236,44 @@ void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Dro
     }
 }
 
+float ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
+{
+    constexpr float Top = 232.0f;
+    constexpr float Width = 284.0f;
+    constexpr float Pitch = 46.0f;
+    if (Canvas->SizeX <= 880)
+    {
+        return Top;
+    }
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const float Left = Canvas->SizeX - Width - 24;
+    int32 Row = 0;
+    for (const auto& Notice : Stage.GetCombatNotices())
+    {
+        const double Age = Now - Notice.ShownAt;
+        if (Age >= 5.0)
+        {
+            break;
+        }
+        const float Y = Top + Row * Pitch;
+        if (Y + Pitch > Canvas->SizeY)
+        {
+            break;
+        }
+        const float Opacity = FMath::Clamp(FMath::Min((Age + 0.03) * 10.0, (5.0 - Age) * 3.0), 0.0, 1.0);
+        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, Opacity * 0.9f), Left, Y, Width, Pitch - 4);
+        const FString Title = Notice.Killer.IsEmpty()
+            ? Notice.Victim.Left(22) + TEXT(" / DESTROYED")
+            : Notice.Killer.Left(16) + TEXT("  >  ") + Notice.Victim.Left(22);
+        DrawText(Title, FLinearColor(0.85f, 0.93f, 1.0f, Opacity),
+            Left + 10, Y + 5, GEngine->GetSmallFont());
+        DrawText(FString::Printf(TEXT("ENEMY DOWN  /  +%d PENDING"), Notice.Reward),
+            FLinearColor(0.48f, 0.86f, 1.0f, Opacity), Left + 10, Y + 23, GEngine->GetSmallFont());
+        ++Row;
+    }
+    return Top + Row * Pitch;
+}
+
 void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight, float PanelBottom)
 {
     if (!PlayerOwner)
@@ -309,7 +347,9 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage& Stage, float PanelRight,
     const float ViewWidth = Canvas->SizeX;
     const FBox2D Commands(FVector2D(24, 24), FVector2D(PanelRight, PanelBottom));
     const FVector2D ObserverOrigin = ViewWidth > 880 ? FVector2D(ViewWidth - 308, 24) : FVector2D(24, 340);
-    const FBox2D Observer(ObserverOrigin, ObserverOrigin + FVector2D(284, 202));
+    const float ObserverBottom = DrawCombatFeed(Stage);
+    const FBox2D Observer(ObserverOrigin, FVector2D(ObserverOrigin.X + 284,
+        FMath::Max(ObserverOrigin.Y + 202, static_cast<double>(ObserverBottom))));
     TArray<FBox2D, TInlineAllocator<24>> Placed;
     for (auto& Plate : Nameplates)
     {

@@ -47,3 +47,5 @@ Meridian 现可用 Tab 或 HUD 按钮依次观战存活盟友、敌舰和全景�
 战间可预览并换购已停泊的备用舰。正式 PIE 验证取消恢复原舰，确认同价健康舰换购后编成数量与余额保持。60 项 NullRHI 检查通过，见 Saved/Logs/CI-20e3d3a0-412f-48b9-95d6-d9cc8ba249a4.log。回收主舰及受损折价未做实战换购对照。
 
 参照用户提供的 12:00–15:45 原版拼图，正式攻城在友舰、普通敌舰及精英上方显示按阵营着色的名牌。220 m 内按视角可见性显示，80 m 内或当前关注舰补充耐久数值。DX12 LiveCombat 的 Saved/BTBSiege/siege-smoke-ddb94240-2760-4ae1-a78a-21dfe1a315cd.focus.png 显示盟友与敌舰名牌，.burst.png 确认被摧毁的目标名牌移除。同轮 UE Editor 构建和 60 项 NullRHI 自动化通过，见 Saved/Logs/CI-4cbe86a0-c834-4490-9df5-0683f39015da.log。精英与密集遮挡待场景实测。
+
+参照 12:15 和 13:15 原版画面，在右侧观察面板下方显示最近 5 条击杀，含攻击者、被击毁舰和待结奖励。DX12 LiveCombat 截图可见 Finch 对两艘 Manta 各生成一条 +120 PENDING，见 Saved/BTBSiege/siege-smoke-76d97cd7-4fe0-49ed-827c-6d0b2f970f84.clear.png。60 项 NullRHI 自动化通过，见 Saved/Logs/CI-4c2cf4f9-9d2e-4033-83fb-98bb390f96a7.log。窄视口、中央玩家击杀提示和工具面板让位待做。

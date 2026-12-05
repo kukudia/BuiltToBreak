@@ -148,7 +148,7 @@
   - 实现：`UOutpostHudView`（UMG）显示距离/剩余/总数/炮台/清剿；退出/切攻城 `FOutpostEncounterDirector::Clear`；`FPlayerStreamingGuard` 加入结构 footprint 就绪。
   - 验收：HUD 正确；退出无泄漏；未就绪不落建筑。
 
-- [ ] **U01-2 战报 Feed**（缺实现；Unity 5 行/5 s/62 px）
+- [~] **U01-2 战报 Feed**（攻城宽屏已接入 5 条和 5 秒淡出）
   - 实现：`UCombatFeedWidget` + 5 个 `UCombatFeedItemWidget` 环形缓冲；`NativeTick` 按 `unscaledTime` 淡入/补位；F1/F2 打开时整体偏移。
   - 验收：5 行/5 s/62 px；工具打开让位。
 
@@ -156,7 +156,7 @@
   - 实现：`UCombatNoticeWidget` + `TQueue<FCombatKillMessage>`（4）+ `CombinedCount`；2.8 s 播放；动画用 UMG animation。
   - 验收：队列/合并/击杀计数。
 
-- [ ] **U01-4 击杀事件接入**（缺实现；UE 只有命中/爆舱计数）
+- [~] **U01-4 击杀事件接入**（正式攻城已显示击杀方、目标和待结奖励）
   - 实现：`ABTBVehicle`/`ABTBSiegeStage` 发 `FCombatKillEvent{Victim,Attacker,Reward,bPlayerCredit}`；玩家击杀/AttackerResolved 各一次；HUD 订阅。
   - 验收：名称/奖励/PENDING 正确；不重复。
 
@@ -418,9 +418,9 @@ Unity 的共享战斗 HUD 是 `Assets/Art/CombatHud/SharedCombatHud.prefab`：5 
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
 | U01-1 正式 HUD 容器与图层 | 缺实现 | `MainUIPanels.cs:29-35`；`SharedCombatHud.prefab`；`CombatHud.cs:67-88` | 探索/攻城用 `ABTBSiegeHUD` Canvas 文本（`BTBWorldGameMode.cpp:84`；`BTBSiegeGameMode.cpp:52`）；UMG 只在飞行试炼创建（`BTBPlayablePlayerController.cpp:32`），没有承载战报/名牌/抽屉的正式图层 | 探索与攻城有可命名区域的 HUD 层，能同时承载状态卡、战报、名牌和抽屉；飞行试炼的 UMG 不直接当生产 HUD |
-| U01-2 战报 Feed | 缺实现 | `CombatNotifications.cs:60-88`；`CombatFeedItem.cs:45-60`；prefab feed 5 条 | `BTBHudWidget.cpp:54-69` 与 `BTBSiegeHUD.cpp:135-178` 都没有逐条战报 | 5 行、5 s、62 px 行距、补位和淡入淡出；F1/F2 打开时整体让位 |
+| U01-2 战报 Feed | 部分 | `CombatNotifications.cs:60-88`；`CombatFeedItem.cs:45-60`；prefab feed 5 条 | `BTBHudWidget.cpp:54-69` 与 `BTBSiegeHUD.cpp:135-178` 原有聚合计数之外，攻城 HUD 已显示 5 条带淡出的战报 | 5 行、5 s、62 px 行距、补位和淡入淡出；F1/F2 打开时整体让位 |
 | U01-3 中央击杀提示与计数 | 缺实现 | `CombatNotifications.cs:112-145`；`CombatHud.cs:116-138`；`CombatHudTheme.cs:17-33` | 无中央提示、无 `KILLS nn`、无队列/合并 | 2.8 s 提示；队列 4，溢出合并为“N ADDITIONAL TARGETS”；玩家击杀计数正确 |
-| U01-4 击杀事件接入 | 缺实现 | `DestroyManager.cs:194-198`；`SiegeSession.cs:240-243`；`SiegeCombatHud.cs:114-117` | `BTBSiegeStage.cpp:1236` 只加 `DefenderHitCount`，`:445` 只加 `CockpitBurstCount`；没有 victim/attacker/reward 事件 | 玩家击毁敌舰、攻城 `AttackerResolved` 都产生一条带名称/奖励/待结标记的消息；同一击杀只记一次 |
+| U01-4 击杀事件接入 | 部分 | `DestroyManager.cs:194-198`；`SiegeSession.cs:240-243`；`SiegeCombatHud.cs:114-117` | `BTBSiegeStage.cpp:1236` 只加 `DefenderHitCount`，`:445` 只加 `CockpitBurstCount`；攻城按最终命中归属记录击杀方、目标和奖励，探索待接 | 玩家击毁敌舰、攻城 `AttackerResolved` 都产生一条带名称/奖励/待结标记的消息；同一击杀只记一次 |
 | U01-5 敌舰名牌 | 部分 | `CombatHud.cs:174-298`；`CombatNameplate.cs:47-82`；`Theme.asset` 24/220 m | 正式攻城显示盟友及敌舰名牌，舰体、延迟损伤和驾驶舱耐久条按距离与焦点采样，DX12 验证颜色、数值及击毁后消失 | 最多 24 个、220 m；整舰/延迟损伤/核心三条；遮挡、互斥避让和 UI 排除区生效 |
 | U01-6 威胁标记 | 缺实现 | `CombatThreatMarkers.cs:35-168`；`CombatThreatView.cs:50-101`；Theme 12 个 | 无屏内框/屏外箭头/聚合 | 最多 12 个；屏外箭头按方向、后方/精英/距离，64 px 同向聚合，150 ms 文本限频 |
 | U01-7 F1 推进器面板 | 缺实现 | `ThrusterInfoPanel.cs:102-175`；`CombatHudPanels.cs:124-127`；`SiegeCombatHud.cs:201` | 无 F1、无面板；`BTBHudWidget` 没有推进器页签 | F1 打开/关闭，三页签，0.1 s 刷新；每行名称、N 值、PWR 百分比和填充条；owner 与 PILOT/GUIDANCE/AI 状态；空态 |

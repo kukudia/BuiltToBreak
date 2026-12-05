@@ -1628,6 +1628,8 @@ void ABTBSiegeStage::BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) 
         }
 
         Snapshot.bDefeated = Attacker.Vehicle->IsCockpitDestroyed();
+        Snapshot.Killer = Attacker.Killer;
+        Snapshot.bPlayerCredit = Attacker.bPlayerCredit;
         Snapshot.bAlive = !Snapshot.bDefeated;
         Snapshot.bBareHull = Attacker.Vehicle->GetRetainedPartCount() <= 1;
         Snapshot.bCanAct = Snapshot.bAlive;
@@ -1693,6 +1695,15 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
             if (NearestTarget->ApplyWeaponHit(ImpactPoint, 24.0f, Now))
             {
                 ++DefenderHitCount;
+                if (NearestTarget->IsCockpitDestroyed())
+                {
+                    if (auto* Victim = Attackers.FindByPredicate([NearestTarget](const auto& Entry)
+                        { return Entry.Vehicle == NearestTarget; }))
+                    {
+                        Victim->Killer = DefenderOptions[Bay.DeployedDesignIndex].Name;
+                        Victim->bPlayerCredit = Defender == GetPilotedShip();
+                    }
+                }
                 PlayShotFeedback(Mount, ImpactPoint, true,
                     NearestTarget->GetDamageModel().GetNewlyDestroyed().Num() > DestroyedBefore);
             }
@@ -1974,6 +1985,16 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
             });
             if (Index != INDEX_NONE)
             {
+                if (!Resolution.bStranded)
+                {
+                    // The wave director publishes after the match accepts the kill and queues its reward.
+                    CombatNotices.Insert({Resolution.Id, Resolution.Killer, Resolution.Reward,
+                        GetWorld()->GetRealTimeSeconds()}, 0);
+                    if (CombatNotices.Num() > 5)
+                    {
+                        CombatNotices.Pop(EAllowShrinking::No);
+                    }
+                }
                 DestroyAttackerAt(Index);
             }
         }

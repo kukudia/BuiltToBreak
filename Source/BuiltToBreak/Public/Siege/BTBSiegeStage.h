@@ -32,6 +32,14 @@ struct FBTBSiegeNameplateTarget
     bool bElite = false;
 };
 
+struct FBTBSiegeCombatNotice
+{
+    FString Victim;
+    FString Killer;
+    int32 Reward = 0;
+    double ShownAt = 0.0;
+};
+
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBSiegeStage : public AActor
 {
@@ -86,6 +94,7 @@ public:
     const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
     FString GetSpectatorShipName() const;
     void GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& OutTargets) const;
+    TConstArrayView<FBTBSiegeCombatNotice> GetCombatNotices() const { return CombatNotices; }
     const TCHAR* GetSpectatorControlLabel() const;
     ABTBVehicle* GetPilotedShip() const;
     void RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds);
@@ -249,8 +258,11 @@ private:
     {
         FString Id;
         ABTBVehicle* Vehicle = nullptr;
+        FString Killer;
+        bool bPlayerCredit = false;
         double NextShotAt = 0.0;
     };
+    TArray<FBTBSiegeCombatNotice> CombatNotices;
 
     struct FDefenderOption
     {

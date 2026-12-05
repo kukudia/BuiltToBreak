@@ -28,6 +28,7 @@ private:
         bool bOccluded = false;
     };
     void DrawNameplates(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
+    float DrawCombatFeed(const class ABTBSiegeStage& Stage);
     TArray<FNameplate> Nameplates;
     TWeakObjectPtr<const class ABTBSiegeStage> NameplateStage;
     double NextNameplateSample = 0.0;
