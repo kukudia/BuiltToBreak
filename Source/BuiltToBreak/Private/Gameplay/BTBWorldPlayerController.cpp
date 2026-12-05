@@ -145,7 +145,14 @@ void ABTBWorldPlayerController::ReturnToMenu()
 {
     if (ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())
     {
-        Mode->ReturnToMenu();
+        if (IsValid(Mode->GetPlayerVehicle()))
+        {
+            Mode->ReturnToWorkshop();
+        }
+        else
+        {
+            Mode->ReturnToMenu();
+        }
     }
 }
 
@@ -153,6 +160,6 @@ void ABTBWorldPlayerController::ReturnExplorationCargo()
 {
     if (auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>(); Mode && IsValid(Mode->GetPlayerVehicle()))
     {
-        Mode->ReturnToMenu();
+        Mode->ReturnToWorkshop();
     }
 }

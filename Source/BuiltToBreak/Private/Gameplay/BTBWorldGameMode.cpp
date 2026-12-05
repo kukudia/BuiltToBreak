@@ -674,6 +674,31 @@ bool ABTBWorldGameMode::ReturnToMenu()
     return true;
 }
 
+bool ABTBWorldGameMode::ReturnToWorkshop()
+{
+    if (!IsValid(Stage) || !IsValid(PlayerVehicle))
+    {
+        return false;
+    }
+    FString Error;
+    if (!SettleExplorationCargo(Error))
+    {
+        CommandStatus = Error;
+        return false;
+    }
+    FString WorkshopPath;
+    if (!PrepareWritableDesign(DesignPath, TEXT("Exploration"), WorkshopPath, Error))
+    {
+        CommandStatus = Error;
+        return false;
+    }
+    FString Name = FPaths::GetCleanFilename(WorkshopPath);
+    Name.RemoveFromEnd(TEXT(".design.json"));
+    UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/BTB/Maps/L_BuildWorkshop")), true,
+        TEXT("game=/Script/BuiltToBreak.BTBBuildGameMode?BTBWorkshopDesign=") + FBase64::Encode(Name, EBase64Mode::UrlSafe));
+    return true;
+}
+
 void ABTBWorldGameMode::RestartSiege()
 {
     if (SettleSiegeCargo())

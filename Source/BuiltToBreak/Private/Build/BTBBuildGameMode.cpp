@@ -17,6 +17,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/Base64.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -83,7 +84,14 @@ void ABTBBuildGameMode::StartPlay()
     EnsureEnvironment();
 
     FString SwitchError;
-    if (!Workshop->SwitchTargetKind(BTB::Build::EBuildTargetKind::PlayerDesign, SwitchError))
+    const auto Kind = BTB::Build::EBuildTargetKind::PlayerDesign;
+    const FString RequestedDesign = UGameplayStatics::ParseOption(OptionsString, TEXT("BTBWorkshopDesign"));
+    FString DesignName;
+    const bool bReturning = !bSmoke && !RequestedDesign.IsEmpty() &&
+        FBase64::Decode(RequestedDesign, DesignName, EBase64Mode::UrlSafe) &&
+        Workshop->ListTargets(Kind).Contains(DesignName);
+    if (!(bReturning ? Workshop->SwitchTarget(Kind, DesignName, SwitchError)
+        : Workshop->SwitchTargetKind(Kind, SwitchError)))
     {
         UE_LOG(LogBTBBuild, Error, TEXT("Could not open a player design: %s"), *SwitchError);
         if (bSmoke)

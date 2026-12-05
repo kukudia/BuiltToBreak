@@ -480,6 +480,8 @@ Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `
 
 探索按 P、Esc 或切攻城时调用 `SettleExplorationCargo`。工坊构型原位保存，随包构型先生成工坊副本。坏档会阻止模式切换并保持飞行现场。正式入口 PIE 注入坏档后修复文件，重试生成备份，攻城部署按构型部件 ID 恢复 19 枚金币。60 项 NullRHI 通过，日志 `Saved/Logs/CI-40e7e393-9bb4-4cf1-aa9c-c77e614125ec.log`。
 
+探索返航命令把构型名称传给 `L_BuildWorkshop`。工坊从玩家库打开同名构型并以构型为中心聚焦。正式入口 PIE 验证带 Unicode 名称的原构型被重新打开，60 项 NullRHI 通过。日志 `Saved/Logs/CI-106b189c-41d9-4081-92b3-8b145879ab5e.log`。
+
 ```mermaid
 flowchart LR
     A["ABTBVehicle::FractureDestroyedParts"] --> B["OnPartDestroyed"]

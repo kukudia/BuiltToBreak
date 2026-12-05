@@ -738,6 +738,37 @@ bool FCleanupBTBWorldEntry::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBWorkshopReturn, FAutomationTestBase*, Test,
+    FString, DesignFile);
+bool FCheckBTBWorkshopReturn::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBBuildGameMode>() : nullptr;
+    if ((!Mode || !Mode->GetWorkshop() || !Mode->GetWorkshop()->HasSession()) &&
+        FPlatformTime::Seconds() - StartTime < 20.0)
+    {
+        return false;
+    }
+    if (Test->TestNotNull(TEXT("Exploration return arrives in the named Workshop"), Mode) && Mode->GetWorkshop())
+    {
+        Test->TestEqual(TEXT("Workshop opens the exact Unicode design that was flown"),
+            Mode->GetWorkshop()->GetCurrentPath(), DesignFile);
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FReturnBTBExplorationToWorkshop, FAutomationTestBase*, Test);
+bool FReturnBTBExplorationToWorkshop::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    if (Test->TestNotNull(TEXT("The exploration return command has a mode"), Mode))
+    {
+        Test->TestTrue(TEXT("The exploration return command opens Workshop after saving"), Mode->ReturnToWorkshop());
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorldEntryTest, "BTB.Editor.WorldEntry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -790,6 +821,12 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 1, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 2, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FExitBTBSiegeWithCargo(this, DesignFile, ExpectedCoins));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));
+    ADD_LATENT_AUTOMATION_COMMAND(FReturnBTBExplorationToWorkshop(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBWorkshopReturn(this, DesignFile));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FClickBTBWorldEntry(this, TEXT("LaunchButton"), DesignFile));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationCockpitBurst(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

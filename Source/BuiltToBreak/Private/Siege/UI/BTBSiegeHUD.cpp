@@ -198,7 +198,7 @@ void ABTBSiegeHUD::DrawHUD()
         DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 680, PanelHeight);
         DrawText(bExploring ? TEXT("EXPLORATION") : TEXT("PLAY MODE"), FLinearColor(0.48f, 0.86f, 1.0f),
             42, 36, GEngine->GetMediumFont());
-        DrawText(bExploring ? TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    P  Return    M  Siege    Esc  Menu")
+        DrawText(bExploring ? TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    P / Esc  Workshop    M  Siege")
             : TEXT("Esc  Main menu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
         if (bExploring)
         {

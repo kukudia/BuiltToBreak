@@ -29,6 +29,7 @@ public:
     static void OpenFromMenu(const UObject* WorldContext, const FString& DesignPath, BTB::Sim::EGameModeTarget Target,
         const FString& BasePath = FString());
     bool ReturnToMenu();
+    bool ReturnToWorkshop();
     void RestartSiege();
 
     ABTBWorldStage* GetStage() const { return Stage; }
