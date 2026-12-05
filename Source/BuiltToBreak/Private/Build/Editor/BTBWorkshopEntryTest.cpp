@@ -3,14 +3,22 @@
 
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildPlayerController.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
+#include "Components/ComboBoxString.h"
+#include "Components/EditableTextBox.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBBuildWidget.h"
+#include "UI/BTBBuildEntryButton.h"
 #include "UI/BTBMainMenuWidget.h"
 
 namespace
@@ -19,6 +27,20 @@ UWorld* WorkshopTestWorld()
 {
     FWorldContext* Context = GEditor->GetPIEWorldContext();
     return Context ? Context->World() : nullptr;
+}
+
+UBTBBuildEntryButton* FindEntry(UBTBBuildWidget& Widget, const FString& Prefix)
+{
+    TArray<UWidget*> Widgets;
+    Widget.WidgetTree->GetAllWidgets(Widgets);
+    for (UWidget* Candidate : Widgets)
+    {
+        if (auto* Entry = Cast<UBTBBuildEntryButton>(Candidate); Entry && Entry->GetName().StartsWith(Prefix))
+        {
+            return Entry;
+        }
+    }
+    return nullptr;
 }
 }
 
@@ -74,6 +96,117 @@ bool FCheckWorkshopWorld::Update()
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorkshopEntryTest, "BTB.Editor.WorkshopEntry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckWorkshopOutpost, FAutomationTestBase*, Test);
+bool FCheckWorkshopOutpost::Update()
+{
+    using namespace BTB::Build;
+    using namespace BTB::Design;
+    UWorld* World = WorkshopTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBBuildGameMode>() : nullptr;
+    auto* Controller = World ? Cast<ABTBBuildPlayerController>(World->GetFirstPlayerController()) : nullptr;
+    auto* Widget = Controller ? Controller->GetBuildWidget() : nullptr;
+    if (!Mode || !Mode->IsReady() || !Widget)
+    {
+        Test->AddError(TEXT("Expected a ready Workshop entered from the production menu."));
+        return true;
+    }
+    auto& Workshop = *Mode->GetWorkshop();
+    auto& Library = Workshop.GetLibrary();
+    const FString PreviousRoot = Library.GetRootDirectory();
+    const FString Root = FPaths::ProjectSavedDir() / TEXT("BTB/Tests/WorkshopOutpost") /
+        FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    Library.SetRootDirectory(Root);
+    ON_SCOPE_EXIT
+    {
+        Library.SetRootDirectory(PreviousRoot);
+        IFileManager::Get().DeleteDirectory(*Root, false, true);
+    };
+    const auto& Catalog = Workshop.GetCatalog();
+    const auto* Cockpit = Catalog.FindByPredicate([](const auto& Part) { return Part.bCockpit; });
+    const auto* Armor = Catalog.FindByPredicate([](const auto& Part)
+    {
+        return !Part.bCockpit && !Part.bTurret && !Part.bHangar;
+    });
+    FString Error;
+    if (!Test->TestTrue(TEXT("Catalog contains cockpit and building parts"), Cockpit && Armor))
+    {
+        return true;
+    }
+    FDesignDocument Building;
+    Building.Parts.AddDefaulted();
+    Building.Parts[0].Id = TEXT("Wall");
+    Building.Parts[0].TypeId = Armor->Id;
+    Building.Parts[0].LocalTransform.SetScale3D(FVector(Armor->GridSizeCells));
+    FDesignDocument Enemy;
+    Enemy.Parts.AddDefaulted();
+    Enemy.Parts[0].Id = TEXT("Cab");
+    Enemy.Parts[0].TypeId = Cockpit->Id;
+    Enemy.Parts[0].LocalTransform.SetScale3D(FVector(Cockpit->GridSizeCells));
+    if (!Test->TestTrue(TEXT("Write isolated building and enemy library entries"),
+        Library.Save(EBuildTargetKind::BuildingDesign, TEXT("Site"), Catalog, Building, Error) &&
+        Library.Save(EBuildTargetKind::EnemyDesign, TEXT("Guard"), Catalog, Enemy, Error)))
+    {
+        Test->AddError(Error);
+        return true;
+    }
+    Widget->OnIntent.Broadcast(TEXT("TargetKind"), FString(), static_cast<int32>(EBuildTargetKind::BuildingDesign));
+    auto* Open = FindEntry(*Widget, TEXT("OpenOutpost"));
+    auto* Apply = FindEntry(*Widget, TEXT("OutpostApply"));
+    auto* Toggle = FindEntry(*Widget, TEXT("OutpostToggle"));
+    auto* Panel = Widget->GetWidgetFromName(TEXT("OutpostPanel"));
+    auto* EnemySelection = Cast<UComboBoxString>(Widget->GetWidgetFromName(TEXT("OutpostEnemy")));
+    auto* Defender = Cast<UComboBoxString>(Widget->GetWidgetFromName(TEXT("OutpostDefender")));
+    if (!Test->TestTrue(TEXT("Building Workshop exposes the complete outpost panel"),
+        Open && Open->IsVisible() && Apply && Toggle && Panel && EnemySelection && Defender))
+    {
+        return true;
+    }
+    Open->OnEntryClicked.Broadcast(TEXT("OpenOutpost"));
+    Test->TestTrue(TEXT("Outpost panel opens and blocks build input"), Panel->IsVisible() && Widget->BlocksWorldInput());
+    EnemySelection->SetSelectedOption(TEXT("Guard"));
+    const auto SetField = [Widget](int32 Index, const TCHAR* Text)
+    {
+        auto* Field = CastChecked<UEditableTextBox>(Widget->GetWidgetFromName(
+            FName(*FString::Printf(TEXT("OutpostField%d"), Index))));
+        Field->SetText(FText::FromString(Text));
+    };
+    SetField(0, TEXT("2.5"));
+    SetField(1, TEXT("-4"));
+    SetField(2, TEXT("3"));
+    SetField(3, TEXT("65"));
+    SetField(4, TEXT("155"));
+    Apply->OnEntryClicked.Broadcast(TEXT("OutpostApply"));
+    const FString Path = Workshop.GetCurrentPath();
+    FDesignDocument Saved;
+    if (!Test->TestTrue(TEXT("Panel saves one enabled defender"),
+        FDesignStore::Load(Path, Catalog, Saved, Error) && Saved.bOutpost && Saved.Outpost.IsSet() &&
+        Saved.Outpost->Defenders.Num() == 1))
+    {
+        Test->AddError(Error + TEXT(" | ") + Widget->GetToastLabel());
+        return true;
+    }
+    const auto& Guard = Saved.Outpost->Defenders[0];
+    Test->TestTrue(TEXT("Deployment and range round trip from the actual fields"),
+        Guard.DeploymentCm.Equals(FVector(250, -400, 300)) && Guard.YawDegrees == 65 &&
+        Saved.Outpost->ActivationDistanceCm == 15500);
+    Test->TestEqual(TEXT("Embedded snapshot has the original cockpit"), Guard.Parts[0].TypeId, Cockpit->Id);
+    FString Before;
+    FFileHelper::LoadFileToString(Before, *Path);
+    Defender->SetSelectedIndex(1);
+    SetField(2, TEXT("0.5"));
+    Apply->OnEntryClicked.Broadcast(TEXT("OutpostApply"));
+    FString After;
+    FFileHelper::LoadFileToString(After, *Path);
+    Test->TestEqual(TEXT("Invalid deployment does not replace the file"), After, Before);
+    Test->TestTrue(TEXT("Invalid deployment is explained"), Widget->GetToastLabel().Contains(TEXT("deployment")));
+
+    Toggle->OnEntryClicked.Broadcast(TEXT("OutpostToggle"));
+    Widget->Back();
+    Test->TestTrue(TEXT("Disabled garrison is still editable after reload"), Workshop.ReloadTarget(Error) &&
+        !Workshop.GetSession().IsOutpostEnabled() && Workshop.GetSession().GetOutpost().IsSet());
+    return true;
+}
+
 bool FBTBWorkshopEntryTest::RunTest(const FString& Parameters)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_BuildWorkshop")));
@@ -84,6 +217,7 @@ bool FBTBWorkshopEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FClickWorkshopMenu(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopWorld(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopOutpost(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

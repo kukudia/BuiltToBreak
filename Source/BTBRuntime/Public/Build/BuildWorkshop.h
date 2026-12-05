@@ -107,6 +107,11 @@ public:
     bool NewTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError);
     bool ReloadTarget(FString& OutError);
     bool SaveCurrent(FString& OutError);
+    // An empty EnemyName edits the embedded snapshot; a name adds a copy from the enemy library.
+    bool SaveOutpostDefender(int32 Index, const FString& EnemyName, const FVector& DeploymentCm,
+        double YawDegrees, double ActivationDistanceCm, FString& OutError);
+    bool RemoveOutpostDefender(int32 Index, FString& OutError);
+    bool SetOutpostEnabled(bool bEnabled, FString& OutError);
     bool RenameTarget(const FString& NewName, FString& OutError);
     bool DuplicateTarget(FString& OutDuplicateName, FString& OutError);
     bool DeleteTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError);
@@ -151,6 +156,7 @@ private:
     void UpdateStats();
     void CountAction(EBuildAction Action);
     bool SaveInternal(FString& OutError);
+    bool SaveOutpost(Design::FOutpostDefinition Definition, bool bEnabled, FString& OutError);
     // Source behaviour: every committed edit is written immediately. A failed write leaves the edit in
     // memory and surfaces through LastError instead of rolling the session back.
     void Autosave();

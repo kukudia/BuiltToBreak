@@ -651,6 +651,22 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     {
         bHandled = Workshop->SetSelectedAsBaseCore(Error);
     }
+    else if (Intent == TEXT("OutpostApply"))
+    {
+        FVector DeploymentCm;
+        double Yaw = 0;
+        double RangeCm = 0;
+        bHandled = BuildWidget->ReadOutpostFields(DeploymentCm, Yaw, RangeCm, Error) &&
+            Workshop->SaveOutpostDefender(Index, Value, DeploymentCm, Yaw, RangeCm, Error);
+    }
+    else if (Intent == TEXT("OutpostRemove"))
+    {
+        bHandled = Workshop->RemoveOutpostDefender(Index, Error);
+    }
+    else if (Intent == TEXT("OutpostToggle"))
+    {
+        bHandled = Workshop->SetOutpostEnabled(!Workshop->GetSession().IsOutpostEnabled(), Error);
+    }
     else if (Intent == TEXT("ToggleDebug"))
     {
         Stage->SetDebugDrawEnabled(Index != 0);

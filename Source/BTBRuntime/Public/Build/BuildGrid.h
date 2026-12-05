@@ -89,6 +89,13 @@ public:
     bool ImportDesign(const Design::FDesignDocument& Design, FString& OutError);
     const FString& GetCorePartId() const { return CorePartId; }
     void SetCorePartId(const FString& Id) { CorePartId = Id; }
+    const TOptional<Design::FOutpostDefinition>& GetOutpost() const { return Outpost; }
+    bool IsOutpostEnabled() const { return bOutpost; }
+    void SetOutpost(Design::FOutpostDefinition Definition, bool bEnabled)
+    {
+        Outpost = MoveTemp(Definition);
+        bOutpost = bEnabled;
+    }
 
 private:
     struct FAction
@@ -114,6 +121,7 @@ private:
     FString CorePartId;
     TOptional<Design::FDesignFoundation> Foundation;
     bool bOutpost = false;
+    TOptional<Design::FOutpostDefinition> Outpost;
     TArray<FAction> UndoStack;
     TArray<FAction> RedoStack;
     int32 NextBlockId = 0;

@@ -63,3 +63,5 @@ Standalone DX12 实战加 `-CaptureJets`，低角度确认友舰 Finch 和敌舰
 参照原版 14:45–15:45 的诊断与战斗画面，F2 使用原版五张状态图标。Standalone DX12 LiveCombat 加 `-CapturePartStatus`，通过正式受击与供电 API 让焦点 Finch 受损、短时切断发电，截图确认黄色受损盾与红色失电闪电显示在舰上部件位置。证据见 `Saved/BTBSiege/siege-smoke-333f17fe-8d66-44ed-bace-189df8d80e64.focus.png`。UE Editor 构建及 60 项 NullRHI 自动化通过，见 `Saved/Logs/CI-313739b3-4f47-4a55-b28b-9f2d002f06c2.log`。断连、低供电与留在原位的破损部件画面待验。
 
 载具已接入原版方块和悬浮控制器状态灯规则。DX12 LiveCombat 加 `-CaptureLamps` 看到 Finch 发电机的青色双灯（`Saved/BTBSiege/siege-smoke-63fb1158-e5c0-4002-a2cc-f1b59680b380.focus.png`）。叠加 `-CapturePartStatus` 的断电采样确认双灯熄灭（`Saved/BTBSiege/siege-smoke-1c4c3e55-b5dc-47b0-be3c-ec07e234428d.focus.png`）。材质用 `-run=BTBBakeStatusLamp` 补建，车辆 Details 提供替换材质及调节灯光强度的入口。构建与 60 项 NullRHI 自动化通过（`Saved/Logs/CI-b79acca4-3a0f-4a13-ab4f-2a6fe7c60c2a.log`）。采集和悬浮灯的颜色切换待单独取景，维修容器任务依赖 R02。
+
+建筑工坊新增据点驻军面板。正式主菜单 → 工坊 PIE 验证从敌机库复制守军、保存坐标和激活距离、拒绝无效高度并保留原文件，以及禁用后重开仍可编辑。Editor 构建与 61 项 NullRHI 自动化通过，见 Saved/Logs/CI-7d8a941a-b9a2-4d2d-a552-6d7e7bcf78ca.log。

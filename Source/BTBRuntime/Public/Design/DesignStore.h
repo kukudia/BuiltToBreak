@@ -35,6 +35,24 @@ struct FDesignFoundation
     double OffsetZM = 0.0;
 };
 
+struct FOutpostDefender
+{
+    FString Id;
+    FString Name;
+    FVector DeploymentCm = FVector(0, 0, 100);
+    double YawDegrees = 0;
+    // Embedded by value so later edits to a Workshop enemy design cannot change a saved outpost.
+    TArray<FDesignPart> Parts;
+    TSharedPtr<const FJsonObject> SourceFields;
+    TSharedPtr<const FJsonObject> BlueprintSourceFields;
+};
+
+struct FOutpostDefinition
+{
+    double ActivationDistanceCm = 12000.0;
+    TArray<FOutpostDefender> Defenders;
+};
+
 struct FDesignDocument
 {
     FString Id;
@@ -43,6 +61,7 @@ struct FDesignDocument
     FString CorePartId;
     TOptional<FDesignFoundation> Foundation;
     bool bOutpost = false;
+    TOptional<FOutpostDefinition> Outpost;
 };
 
 struct FDesignConnector

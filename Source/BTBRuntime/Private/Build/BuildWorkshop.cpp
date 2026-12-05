@@ -407,6 +407,83 @@ void FBuildWorkshop::Autosave()
     LastError.Reset();
 }
 
+bool FBuildWorkshop::SaveOutpost(Design::FOutpostDefinition Definition, bool bEnabled, FString& OutError)
+{
+    if (Target.Kind != EBuildTargetKind::BuildingDesign || Session->GetBlockCount() == 0)
+    {
+        OutError = TEXT("Place at least one module in a building design before editing its garrison.");
+        return false;
+    }
+    Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
+    Document.Outpost = Definition;
+    Document.bOutpost = bEnabled;
+    // Do not change the live garrison until the complete building passes validation and is published.
+    if (!Library.Save(Target.Kind, Target.Name, Catalog, Document, OutError))
+    {
+        return false;
+    }
+    Session->SetOutpost(MoveTemp(Definition), bEnabled);
+    Status = bEnabled ? TEXT("Outpost garrison saved.") : TEXT("Building saved with outpost disabled.");
+    LastError.Reset();
+    Broadcast(EBuildAction::Saved, INDEX_NONE);
+    return true;
+}
+
+bool FBuildWorkshop::SaveOutpostDefender(int32 Index, const FString& EnemyName, const FVector& DeploymentCm,
+    double YawDegrees, double ActivationDistanceCm, FString& OutError)
+{
+    Design::FOutpostDefinition Definition = Session->GetOutpost().Get(Design::FOutpostDefinition());
+    Design::FOutpostDefender* Defender = nullptr;
+    if (!EnemyName.IsEmpty())
+    {
+        if (Definition.Defenders.Num() >= 8)
+        {
+            OutError = TEXT("A garrison has room for up to eight defenders.");
+            return false;
+        }
+        Design::FDesignDocument Enemy;
+        if (!Library.Load(EBuildTargetKind::EnemyDesign, EnemyName, Catalog, Enemy, OutError))
+        {
+            return false;
+        }
+        Defender = &Definition.Defenders.AddDefaulted_GetRef();
+        Defender->Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+        Defender->Name = EnemyName;
+        Defender->Parts = MoveTemp(Enemy.Parts);
+    }
+    else if (Definition.Defenders.IsValidIndex(Index))
+    {
+        Defender = &Definition.Defenders[Index];
+    }
+    else
+    {
+        OutError = TEXT("Select a garrison defender to edit.");
+        return false;
+    }
+    Defender->DeploymentCm = DeploymentCm;
+    Defender->YawDegrees = YawDegrees;
+    Definition.ActivationDistanceCm = ActivationDistanceCm;
+    return SaveOutpost(MoveTemp(Definition), !EnemyName.IsEmpty() || Session->IsOutpostEnabled(), OutError);
+}
+
+bool FBuildWorkshop::RemoveOutpostDefender(int32 Index, FString& OutError)
+{
+    Design::FOutpostDefinition Definition = Session->GetOutpost().Get(Design::FOutpostDefinition());
+    if (!Definition.Defenders.IsValidIndex(Index))
+    {
+        OutError = TEXT("Select a garrison defender to remove.");
+        return false;
+    }
+    Definition.Defenders.RemoveAt(Index);
+    const bool bEnabled = Session->IsOutpostEnabled() && !Definition.Defenders.IsEmpty();
+    return SaveOutpost(MoveTemp(Definition), bEnabled, OutError);
+}
+
+bool FBuildWorkshop::SetOutpostEnabled(bool bEnabled, FString& OutError)
+{
+    return SaveOutpost(Session->GetOutpost().Get(Design::FOutpostDefinition()), bEnabled, OutError);
+}
+
 bool FBuildWorkshop::SaveCurrent(FString& OutError)
 {
     if (!SaveInternal(OutError))

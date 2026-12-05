@@ -386,6 +386,7 @@ Design::FDesignDocument FBuildSession::ExportDesign(const FString& DesignId) con
     Design.CorePartId = CorePartId;
     Design.Foundation = Foundation;
     Design.bOutpost = bOutpost;
+    Design.Outpost = Outpost;
     Design.Parts.Reserve(Blocks.Num());
     for (const FPlacedBlock& Block : Blocks)
     {
@@ -463,6 +464,7 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
     CorePartId = Design.CorePartId;
     Foundation = Design.Foundation;
     bOutpost = Design.bOutpost;
+    Outpost = Design.Outpost;
     NextBlockId = Blocks.Num();
     ClearHistory();
     OutError.Reset();

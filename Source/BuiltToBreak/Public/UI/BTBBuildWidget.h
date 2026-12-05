@@ -12,6 +12,7 @@ class ABTBBuildStage;
 class UBorder;
 class UCheckBox;
 class UCanvasPanel;
+class UComboBoxString;
 class UEditableTextBox;
 class UScrollBox;
 class UTextBlock;
@@ -43,6 +44,7 @@ public:
     FString GetStatsLabel() const;
     FString GetToastLabel() const;
     FString GetHintLabel() const;
+    bool ReadOutpostFields(FVector& DeploymentCm, double& Yaw, double& RangeCm, FString& Error) const;
 
     UPROPERTY(BlueprintAssignable)
     FBTBBuildWidgetIntent OnIntent;
@@ -60,6 +62,9 @@ private:
     void HandleWorkshopChanged();
     void RefreshHotbar();
     void SetLibraryOpen(bool bOpen);
+    void BuildOutpostPanel();
+    void SetOutpostOpen(bool bOpen);
+    void RefreshOutpostPanel();
     void EmitIntent(FName Intent, const FString& Value = FString(), int32 Index = 0);
 
     UFUNCTION()
@@ -82,6 +87,9 @@ private:
 
     UFUNCTION()
     void HandleHotbarClicked(FString Payload);
+
+    UFUNCTION()
+    void HandleOutpostSelection(FString Value, ESelectInfo::Type Method);
 
     UBTBBuildEntryButton* MakeEntry(const FString& Name, const FString& Payload, const FString& Label,
         const FLinearColor& Tint, int32 FontSize = 14);
@@ -132,6 +140,27 @@ private:
     TObjectPtr<UBTBBuildEntryButton> SetBaseCoreButton;
 
     UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> OutpostButton;
+
+    UPROPERTY()
+    TObjectPtr<UBorder> OutpostPanel;
+
+    UPROPERTY()
+    TObjectPtr<UComboBoxString> OutpostDefender;
+
+    UPROPERTY()
+    TObjectPtr<UComboBoxString> OutpostEnemy;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> OutpostStatus;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UEditableTextBox>> OutpostFields;
+
+    UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> OutpostToggle;
+
+    UPROPERTY()
     TArray<TObjectPtr<UBTBBuildEntryButton>> HotbarButtons;
 
     UPROPERTY()
@@ -167,4 +196,6 @@ private:
     TOptional<BTB::Build::EBuildTargetKind> PreviewedKind;
     TArray<FString> HotbarParts;
     bool bUpdatingDebugCheck = false;
+    bool bRefreshingOutpost = false;
+    FString OutpostTarget;
 };

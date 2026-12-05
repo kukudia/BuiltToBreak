@@ -7,6 +7,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/CheckBox.h"
+#include "Components/ComboBoxString.h"
 #include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
@@ -272,6 +273,10 @@ void UBTBBuildWidget::BuildLayout()
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
     SetBaseCoreButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(RightColumn, SetBaseCoreButton, 8.0f);
+    OutpostButton = MakeEntry(TEXT("OpenOutpost"), TEXT("OpenOutpost"), TEXT("OUTPOST GARRISON"),
+        FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+    OutpostButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildColumnRow(RightColumn, OutpostButton, 8.0f);
 
     UHorizontalBox* DebugRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         TEXT("BuildDebugRow"));
@@ -327,6 +332,7 @@ void UBTBBuildWidget::BuildLayout()
     }
     PlacePanel(RootCanvas, PausePanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 220, 100), FVector2D(0.5f, 0.5f));
     PausePanel->SetVisibility(ESlateVisibility::Collapsed);
+    BuildOutpostPanel();
 
     // Toast floats above the world and is hidden until something fails.
     ToastBorder = MakeBuildPanel(WidgetTree, TEXT("BuildToast"), FLinearColor(0.35f, 0.04f, 0.03f, 0.96f), 10.0f);
@@ -345,6 +351,140 @@ void UBTBBuildWidget::BuildLayout()
         RebuildPartPalette();
         Refresh();
     }
+}
+
+void UBTBBuildWidget::BuildOutpostPanel()
+{
+    const auto& Style = UBTBUISettings::Get();
+    OutpostPanel = MakeBuildPanel(WidgetTree, TEXT("OutpostPanel"), Style.PanelColor, 16);
+    auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+    OutpostPanel->SetContent(Column);
+    OutpostStatus = MakeBuildText(WidgetTree, TEXT("OutpostStatus"), 16, Style.TextColor);
+    AddBuildColumnRow(Column, OutpostStatus);
+    OutpostDefender = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("OutpostDefender"));
+    OutpostDefender->OnSelectionChanged.AddDynamic(this, &UBTBBuildWidget::HandleOutpostSelection);
+    AddBuildColumnRow(Column, OutpostDefender);
+    OutpostEnemy = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("OutpostEnemy"));
+    AddBuildColumnRow(Column, OutpostEnemy);
+    OutpostFields.Reset();
+    for (const TCHAR* Label : {TEXT("Local X (m)"), TEXT("Local Y (m)"), TEXT("Height Z (m)"),
+        TEXT("Yaw (degrees)"), TEXT("Activation (m)")})
+    {
+        auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+        const auto FieldName = FName(*FString::Printf(TEXT("OutpostField%d"), OutpostFields.Num()));
+        auto* Field = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), FieldName);
+        auto* Caption = MakeBuildText(WidgetTree, nullptr, 13, Style.TextColor);
+        Caption->SetText(FText::FromString(Label));
+        AddBuildRow(Row, Caption, 8, true);
+        AddBuildRow(Row, Field, 0, true);
+        AddBuildColumnRow(Column, Row);
+        OutpostFields.Add(Field);
+    }
+    auto* Actions = WidgetTree->ConstructWidget<UHorizontalBox>();
+    const TCHAR* Commands[] = { TEXT("OutpostApply"), TEXT("OutpostRemove"), TEXT("OutpostToggle"), TEXT("CloseOutpost") };
+    const TCHAR* Labels[] = { TEXT("SAVE"), TEXT("REMOVE"), TEXT("DISABLE"), TEXT("CLOSE") };
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Commands); ++Index)
+    {
+        auto* Button = MakeEntry(Commands[Index], Commands[Index], Labels[Index], Style.PanelColor, 12);
+        Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+        AddBuildRow(Actions, Button, 4, true);
+        if (Index == 2)
+        {
+            OutpostToggle = Button;
+        }
+    }
+    AddBuildColumnRow(Column, Actions, 0);
+    PlacePanel(RootCanvas, OutpostPanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 440, 328), FVector2D(0.5f, 0.5f));
+    OutpostPanel->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UBTBBuildWidget::SetOutpostOpen(bool bOpen)
+{
+    if (!Workshop || !OutpostPanel)
+    {
+        return;
+    }
+    OutpostPanel->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    if (bOpen)
+    {
+        SetLibraryOpen(false);
+        OutpostTarget = Workshop->GetCurrentName();
+        RefreshOutpostPanel();
+    }
+    else
+    {
+        OutpostTarget.Reset();
+    }
+}
+
+void UBTBBuildWidget::RefreshOutpostPanel()
+{
+    const auto& Session = Workshop->GetSession();
+    const auto& Outpost = Session.GetOutpost();
+    const int32 Count = Outpost.IsSet() ? Outpost->Defenders.Num() : 0;
+    const int32 Previous = OutpostDefender->GetSelectedIndex();
+    const FString PreviousEnemy = OutpostEnemy->GetSelectedOption();
+    {
+        TGuardValue<bool> Refreshing(bRefreshingOutpost, true);
+        OutpostDefender->ClearOptions();
+        OutpostDefender->AddOption(TEXT("Add defender from Enemy Designs"));
+        for (int32 Index = 0; Index < Count; ++Index)
+        {
+            OutpostDefender->AddOption(FString::Printf(TEXT("%d. %s"), Index + 1, *Outpost->Defenders[Index].Name));
+        }
+        OutpostDefender->SetSelectedIndex(FMath::Clamp(Previous, 0, Count));
+        OutpostEnemy->ClearOptions();
+        for (const FString& Name : Workshop->ListTargets(BTB::Build::EBuildTargetKind::EnemyDesign))
+        {
+            OutpostEnemy->AddOption(Name);
+        }
+        if (OutpostEnemy->GetOptionCount() > 0)
+        {
+            OutpostEnemy->SetSelectedIndex(FMath::Max(0, OutpostEnemy->FindOptionIndex(PreviousEnemy)));
+        }
+    }
+    OutpostStatus->SetText(FText::FromString(FString::Printf(TEXT("OUTPOST  /  %d OF 8 DEFENDERS  /  %s"),
+        Count, Session.IsOutpostEnabled() ? TEXT("ACTIVE") : TEXT("DISABLED"))));
+    OutpostToggle->SetLabel(Session.IsOutpostEnabled() ? TEXT("DISABLE") : TEXT("ENABLE"));
+    OutpostToggle->SetIsEnabled(Count > 0);
+    HandleOutpostSelection(FString(), ESelectInfo::Direct);
+}
+
+void UBTBBuildWidget::HandleOutpostSelection(FString Value, ESelectInfo::Type Method)
+{
+    if (bRefreshingOutpost || !Workshop)
+    {
+        return;
+    }
+    const auto& Outpost = Workshop->GetSession().GetOutpost();
+    const int32 Index = OutpostDefender->GetSelectedIndex() - 1;
+    const auto* Guard = Outpost.IsSet() && Outpost->Defenders.IsValidIndex(Index) ? &Outpost->Defenders[Index] : nullptr;
+    OutpostEnemy->SetVisibility(Guard ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+    const FVector Meters = Guard ? Guard->DeploymentCm / 100.0 : FVector(0, 0, 1);
+    const double Values[] = { Meters.X, Meters.Y, Meters.Z, Guard ? Guard->YawDegrees : 0.0,
+        Outpost.IsSet() ? Outpost->ActivationDistanceCm / 100.0 : 120.0 };
+    for (int32 Field = 0; Field < OutpostFields.Num(); ++Field)
+    {
+        OutpostFields[Field]->SetText(FText::FromString(FString::SanitizeFloat(Values[Field])));
+    }
+}
+
+bool UBTBBuildWidget::ReadOutpostFields(FVector& DeploymentCm, double& Yaw, double& RangeCm, FString& Error) const
+{
+    double Values[5];
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Values); ++Index)
+    {
+        const FString Text = OutpostFields[Index]->GetText().ToString().TrimStartAndEnd();
+        if (Text.IsEmpty() || !LexTryParseString(Values[Index], *Text) || !FMath::IsFinite(Values[Index]))
+        {
+            Error = TEXT("Enter a number in each deployment and activation field.");
+            return false;
+        }
+    }
+    DeploymentCm = FVector(Values[0], Values[1], Values[2]) * 100.0;
+    Yaw = Values[3];
+    RangeCm = Values[4] * 100.0;
+    return true;
 }
 
 UBTBBuildEntryButton* UBTBBuildWidget::MakeEntry(const FString& Name, const FString& Payload, const FString& Label,
@@ -476,6 +616,12 @@ void UBTBBuildWidget::Refresh()
     DeleteBlockButton->SetVisibility(Workshop->GetSelectedBlock() ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
     SetBaseCoreButton->SetVisibility(Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BaseDesign &&
         Workshop->GetSelectedBlock() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    const bool bBuilding = Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BuildingDesign;
+    OutpostButton->SetVisibility(bBuilding ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    if (OutpostPanel->IsVisible() && (!bBuilding || OutpostTarget != Workshop->GetCurrentName()))
+    {
+        SetOutpostOpen(false);
+    }
     RefreshHotbar();
     if (LibraryPanel->IsVisible())
     {
@@ -565,6 +711,27 @@ void UBTBBuildWidget::HandleToolEntryClicked(FString Payload)
 
 void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
 {
+    if (Payload == TEXT("OpenOutpost") || Payload == TEXT("CloseOutpost"))
+    {
+        SetOutpostOpen(Payload == TEXT("OpenOutpost"));
+        return;
+    }
+    if (Payload == TEXT("OutpostApply") || Payload == TEXT("OutpostRemove") || Payload == TEXT("OutpostToggle"))
+    {
+        const int32 DefenderIndex = OutpostDefender->GetSelectedIndex() - 1;
+        const int32 PreviousGuardCount = OutpostDefender->GetOptionCount() - 1;
+        EmitIntent(FName(*Payload), DefenderIndex < 0 ? OutpostEnemy->GetSelectedOption() : FString(), DefenderIndex);
+        const auto& Outpost = Workshop->GetSession().GetOutpost();
+        if (!ToastBorder->IsVisible())
+        {
+            RefreshOutpostPanel();
+            if (Payload == TEXT("OutpostApply") && Outpost.IsSet() && Outpost->Defenders.Num() > PreviousGuardCount)
+            {
+                OutpostDefender->SetSelectedIndex(Outpost->Defenders.Num());
+            }
+        }
+        return;
+    }
     if (Payload == TEXT("OpenLibraryDesign"))
     {
         if (OpenDesignButton->GetIsEnabled() && Workshop && PreviewedKind.IsSet() &&
@@ -629,6 +796,13 @@ FString UBTBBuildWidget::GetNameInput() const
 
 bool UBTBBuildWidget::IsTextInputFocused() const
 {
+    for (const UEditableTextBox* Field : OutpostFields)
+    {
+        if (Field->HasKeyboardFocus() || Field->HasFocusedDescendants())
+        {
+            return true;
+        }
+    }
     return NameInput && (NameInput->HasKeyboardFocus() || NameInput->HasFocusedDescendants());
 }
 
@@ -649,6 +823,11 @@ void UBTBBuildWidget::SetLibraryOpen(bool bOpen)
 
 void UBTBBuildWidget::Back()
 {
+    if (OutpostPanel && OutpostPanel->IsVisible())
+    {
+        SetOutpostOpen(false);
+        return;
+    }
     if (LibraryPanel->IsVisible())
     {
         SetLibraryOpen(false);
@@ -659,7 +838,7 @@ void UBTBBuildWidget::Back()
 
 bool UBTBBuildWidget::BlocksWorldInput() const
 {
-    if (IsTextInputFocused() || (PausePanel && PausePanel->IsVisible()))
+    if (IsTextInputFocused() || (PausePanel && PausePanel->IsVisible()) || (OutpostPanel && OutpostPanel->IsVisible()))
     {
         return true;
     }

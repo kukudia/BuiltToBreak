@@ -145,7 +145,7 @@
   - 每个活动建筑共用一个网格批次，逐模块保有独立碰撞与耐久。正式 PIE 验证货舱毁坏同步隐藏实例。64 栋上限与模块分帧装配已接入。
   - 大型建筑的提交成本、同负载帧预算、地形失撑与残骸预算待验。
 
-- [ ] **W01-6 据点 schema 与工坊编辑**（缺实现；`outpost` 仅不透明字段）
+- [x] **W01-6 据点 schema 与工坊编辑**（正式工坊 PIE 通过）
   - 实现：`FDesignDocument` 增 `FOutpostDefinition`（1–8 驻军、部署点、activation 20–200 m）；`BTBBuildWidget` 据点页编辑；`FOutpostValidator`；原子保存。
   - 验收：工坊建据点并存；坏数据拒绝。
 
@@ -407,7 +407,7 @@ UE 正式探索只有体素列流送：`ABTBWorldStage` 持 `ColumnActors`，`Sp
 | W01-3 注册、活动实例与休眠流送 | 已接入 | `BlueprintStructureStreaming.cs:61-144`；`WorldRegionStreaming.cs:32-98` | 正式入口 PIE 验证卸载和同站点恢复 | 大型建筑的实机预算待采样 |
 | W01-4 快照恢复 | 部分 | `BlueprintStructureStreaming.cs:105-144`；`BlueprintStructureRuntime.cs:182-230` | 正式入口验证受损模块和已销毁货舱复原状态，掉落不重放 | 锚定、速度与其他货物变更待做 |
 | W01-5 渲染合并与预算 | 部分 | `BlueprintStructureRegistry.cs:18-32,176-189`；`BlueprintStructureRenderCache.cs` | 每栋共用一批绘制，逐块碰撞与耐久保持 | 正式 PIE 验证销毁实例隐藏；同负载帧预算与残骸待验 |
-| W01-6 据点 schema 与工坊编辑 | 缺实现 | `EnemyOutpostData.cs:13-57`；`BuildingOutpostEditor.cs` | `outpost` 仅不透明字段；无驻军/部署点/激活距离类型化编辑 | 工坊能建 1–8 驻军据点并原子保存；坏数据拒绝且不改文件 |
+| W01-6 据点 schema 与工坊编辑 | 正式工坊 PIE 通过 | `EnemyOutpostData.cs:13-57`；`BuildingOutpostEditor.cs` | 建筑工坊可从敌机构型库复制守军，编辑部署点、朝向及激活距离，禁用后保留配置；无效部署点不改原文件 | 工坊能建 1–8 驻军据点并原子保存；坏数据拒绝且不改文件 |
 | W01-7 驻军激活、休眠与击败 | 缺实现 | `OutpostEncounterDirector.cs:51-168,170-246,291-326` | 探索无敌人 Actor、无 garrison、无 120/160/180 m 状态机 | 未激活静态、近距换真 AI、远距休眠、仅驾驶舱死亡算击败、重访不复活 |
 | W01-8 HUD、货仓与退出清理 | 缺实现 | `OutpostHud.cs:31-44`；`OutpostSalvagePlayerChecks.cs:19-37`；`OutpostEncounterDirector.cs:337-361` | 无据点 HUD、无 authored cargo、退出/切攻城无据点状态可清 | HUD 显示距离/剩余/总数/炮台/清剿；货仓可回收；退出/切模式无泄漏 |
 

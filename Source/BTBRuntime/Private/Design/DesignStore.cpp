@@ -376,7 +376,75 @@ bool ResolvePart(FDesignPart& Part, const FDesignCatalog* Catalog, bool bLegacy,
 }
 
 bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
-    const FString& LegacyId, FDesignDocument& Out, FString& Error, bool bAllowEmpty = false)
+    const FString& LegacyId, FDesignDocument& Out, FString& Error, bool bAllowEmpty = false,
+    bool bAllowOutpost = true);
+
+bool DecodeOutpost(const FJsonObject& Object, const FDesignCatalog& Catalog, FOutpostDefinition& Result, FString& Error)
+{
+    double RangeM = 0;
+    const TArray<TSharedPtr<FJsonValue>>* Guards = nullptr;
+    if (!ReadNumber(Object, TEXT("activationDistance"), RangeM) || RangeM < 20 || RangeM > 200 ||
+        !Object.TryGetArrayField(TEXT("garrison"), Guards) || Guards->Num() < 1 || Guards->Num() > 8)
+    {
+        Error = TEXT("Outpost requires 1–8 defenders and an activation range of 20–200 m.");
+        return false;
+    }
+    Result.ActivationDistanceCm = RangeM * 100.0;
+    TSet<FString, FExactStringKeys> Ids;
+    for (const auto& Value : *Guards)
+    {
+        FOutpostDefender Guard;
+        const TSharedPtr<FJsonObject>* Row = nullptr;
+        const TSharedPtr<FJsonObject>* Position = nullptr;
+        const TSharedPtr<FJsonObject>* Blueprint = nullptr;
+        const TArray<TSharedPtr<FJsonValue>>* Blocks = nullptr;
+        FVector LocationM;
+        if (!Value->TryGetObject(Row) || !*Row || !ReadString(**Row, TEXT("id"), Guard.Id) || Ids.Contains(Guard.Id) ||
+            !(*Row)->TryGetObjectField(TEXT("position"), Position) || !*Position ||
+            !ReadNumber(**Position, TEXT("x"), LocationM.Y) || !ReadNumber(**Position, TEXT("y"), LocationM.Z) ||
+            !ReadNumber(**Position, TEXT("z"), LocationM.X) || LocationM.Z < 1 || LocationM.SizeSquared() > 128.0 * 128.0 ||
+            !ReadNumber(**Row, TEXT("yaw"), Guard.YawDegrees) ||
+            !(*Row)->TryGetObjectField(TEXT("blueprint"), Blueprint) || !*Blueprint ||
+            !(*Blueprint)->TryGetArrayField(TEXT("blocks"), Blocks) || Blocks->Num() < 1 || Blocks->Num() > 256)
+        {
+            Error = TEXT("Invalid outpost defender identity, deployment point or module count.");
+            return false;
+        }
+        (*Row)->TryGetStringField(TEXT("name"), Guard.Name);
+        Guard.DeploymentCm = LocationM * 100.0;
+        FDesignDocument Ship;
+        if (!Decode(*Blueprint, &Catalog, Guard.Id, Ship, Error, false, false))
+        {
+            Error = FString::Printf(TEXT("Outpost defender %s: %s"), *Guard.Id, *Error);
+            return false;
+        }
+        int32 Cockpits = 0;
+        for (const auto& Part : Ship.Parts)
+        {
+            if (Part.LocalTransform.GetScale3D().GetMax() > 64)
+            {
+                Error = FString::Printf(TEXT("Outpost defender %s has a module larger than 64 cells."), *Guard.Id);
+                return false;
+            }
+            const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
+            Cockpits += Definition && Definition->bCockpit ? 1 : 0;
+        }
+        if (Cockpits != 1)
+        {
+            Error = FString::Printf(TEXT("Outpost defender %s requires exactly one cockpit."), *Guard.Id);
+            return false;
+        }
+        Guard.SourceFields = *Row;
+        Guard.BlueprintSourceFields = *Blueprint;
+        Guard.Parts = MoveTemp(Ship.Parts);
+        Ids.Add(Guard.Id);
+        Result.Defenders.Add(MoveTemp(Guard));
+    }
+    return true;
+}
+
+bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
+    const FString& LegacyId, FDesignDocument& Out, FString& Error, bool bAllowEmpty, bool bAllowOutpost)
 {
     if (!Root)
     {
@@ -428,6 +496,25 @@ bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
     if (Root->TryGetObjectField(TEXT("outpost"), Outpost) && *Outpost)
     {
         (*Outpost)->TryGetBoolField(TEXT("enabled"), Candidate.bOutpost);
+        if (!bAllowOutpost)
+        {
+            Error = TEXT("Outpost defender designs cannot contain an outpost.");
+            return false;
+        }
+        if (Catalog)
+        {
+            FOutpostDefinition Definition;
+            FString OutpostError;
+            if (DecodeOutpost(**Outpost, *Catalog, Definition, OutpostError))
+            {
+                Candidate.Outpost = MoveTemp(Definition);
+            }
+            else if (Candidate.bOutpost)
+            {
+                Error = MoveTemp(OutpostError);
+                return false;
+            }
+        }
     }
 
     if (Catalog)
@@ -532,6 +619,38 @@ TSharedRef<FJsonObject> Encode(const FDesignDocument& Design)
     auto Root = CopyFields(Design.SourceFields);
     Root->SetNumberField(TEXT("schemaVersion"), 1);
     Root->SetStringField(TEXT("designId"), Design.Id);
+    if (Design.Outpost.IsSet() || Design.bOutpost)
+    {
+        const TSharedPtr<FJsonObject>* Previous = nullptr;
+        Root->TryGetObjectField(TEXT("outpost"), Previous);
+        auto Outpost = CopyFields(Previous ? *Previous : nullptr);
+        Outpost->SetBoolField(TEXT("enabled"), Design.bOutpost);
+        if (Design.Outpost.IsSet())
+        {
+            Outpost->SetNumberField(TEXT("activationDistance"), Design.Outpost->ActivationDistanceCm / 100.0);
+            TArray<TSharedPtr<FJsonValue>> Guards;
+            for (const FOutpostDefender& Guard : Design.Outpost->Defenders)
+            {
+                auto Row = CopyFields(Guard.SourceFields);
+                Row->SetStringField(TEXT("id"), Guard.Id);
+                Row->SetStringField(TEXT("name"), Guard.Name);
+                auto Position = MakeShared<FJsonObject>();
+                Position->SetNumberField(TEXT("x"), Guard.DeploymentCm.Y / 100.0);
+                Position->SetNumberField(TEXT("y"), Guard.DeploymentCm.Z / 100.0);
+                Position->SetNumberField(TEXT("z"), Guard.DeploymentCm.X / 100.0);
+                Row->SetObjectField(TEXT("position"), Position);
+                Row->SetNumberField(TEXT("yaw"), Guard.YawDegrees);
+                FDesignDocument Ship;
+                Ship.Id = Guard.Id;
+                Ship.Parts = Guard.Parts;
+                Ship.SourceFields = Guard.BlueprintSourceFields;
+                Row->SetObjectField(TEXT("blueprint"), Encode(Ship));
+                Guards.Add(MakeShared<FJsonValueObject>(Row));
+            }
+            Outpost->SetArrayField(TEXT("garrison"), MoveTemp(Guards));
+        }
+        Root->SetObjectField(TEXT("outpost"), Outpost);
+    }
     if (!Design.CorePartId.IsEmpty())
     {
         Root->SetStringField(TEXT("siegeCoreId"), Design.CorePartId);
@@ -713,14 +832,18 @@ bool FDesignStore::Save(const FString& Path, const FDesignCatalog& Catalog, cons
     {
         return false;
     }
-    // Always write the canonical path, including designs created directly from runtime records.
-    for (int32 Index = 0; Index < Validated.Parts.Num(); ++Index)
+    // Disabled legacy metadata is allowed to remain opaque. Fresh edits still have to validate
+    // while disabled, so enabling a saved garrison never reveals an invalid deployment.
+    if (Design.Outpost.IsSet() &&
+        (!Design.Outpost->Defenders.IsEmpty() || Design.bOutpost) && !Validated.Outpost.IsSet())
     {
-        const auto& Block = Root->GetArrayField(TEXT("blocks"))[Index]->AsObject();
-        Block->SetStringField(TEXT("resourcePath"), Validated.Parts[Index].ResourcePath);
+        FOutpostDefinition Unused;
+        return DecodeOutpost(*Root->GetObjectField(TEXT("outpost")), Catalog, Unused, OutError);
     }
+    // Re-encode the validated data to write canonical paths in the building and every embedded ship.
     FString Text;
-    if (!FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text)) || !PublishFile(Path, Text))
+    if (!FJsonSerializer::Serialize(Encode(Validated), TJsonWriterFactory<>::Create(&Text)) ||
+        !PublishFile(Path, Text))
     {
         OutError = FString::Printf(TEXT("Cannot save design: %s"), *Path);
         return false;
