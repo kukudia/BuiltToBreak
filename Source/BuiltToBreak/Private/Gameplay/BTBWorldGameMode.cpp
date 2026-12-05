@@ -255,11 +255,9 @@ bool ABTBWorldGameMode::CreateExplorationWorld(FString& OutError)
     }
     Guard = MakeUnique<BTB::World::FPlayerStreamingGuard>(Stage->GetSettings());
 
-    if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
+    if (auto* Controller = Cast<ABTBWorldPlayerController>(GetWorld()->GetFirstPlayerController()))
     {
-        Controller->bShowMouseCursor = false;
-        Controller->bEnableClickEvents = false;
-        Controller->SetInputMode(FInputModeGameOnly());
+        Controller->ResetExplorationPointer();
         Controller->SetViewTarget(PlayerVehicle);
     }
     Stage->SetFocus(PlayerVehicle->GetActorLocation());

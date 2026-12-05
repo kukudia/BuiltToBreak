@@ -2,6 +2,8 @@
 
 从正式菜单选择构型，点击 Launch。也可在 UE Editor 打开 `/Game/BTB/Maps/L_Exploration` 后直接 PIE，默认载入 Finch。WASD 飞行，Q/E 升降，Z/X 挖填，按住右键拖动环绕，滚轮缩放。M 切换到 Meridian 攻城，攻城时按 N 返回探索，Esc 返回主菜单。
 
+飞行时按住任一 Alt 显示光标，光标限制在游戏视口内。第三人称镜头保持当前朝向并继续跟随载具，滚轮仍可缩放。此时隐藏准星并暂停左键开火。松开最后一个 Alt 后，光标重新捕获，恢复右键环绕。在光标释放期间按下的左键需先松开，再次按下才开火。
+
 ## 编辑与生成
 
 - 播放入口 `L_Exploration` 的 World Settings 使用 `BTBWorldGameMode`。
@@ -50,6 +52,9 @@ flowchart TD
     Surface --> Merge["合并同高同材质顶面与同范围侧壁 · 提交 Chaos 碰撞"]
     Ring --> Distant["FDistanceTerrain::Refresh · 生成远景，跳过已加载的碰撞列"]
     Ring --> Player["SpawnPlayer · 激活输入、镜头和流送保护"]
+    Player --> Input["ABTBWorldPlayerController::PlayerTick · 读取 Alt、更新镜头与发出飞控命令"]
+    Input --> Pointer["SetExplorationPointerReleased · 切换光标与视口捕获"]
+    Pointer --> HUD["ABTBSiegeHUD::DrawHUD · 更新操作提示和准星"]
     Player --> Exit["EnterSiege · 销毁载具与 Stage，卸载探索关卡"]
     Exit -.-> Siege["Tick · 卸载完成后开始流送 Meridian"]
     Siege --> Return["ExitSiege · 结算货舱，卸载 Meridian"]
@@ -62,11 +67,15 @@ flowchart TD
 
 参考 Unity `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `Assets/Scenes/Exploration.unity`、`Assets/World/WorldGeneration.asset` 和相机代码。当前 UE 保留原有固定种子 14721、8×8×24 格/列、加载半径 3。Unity 实配为随机种子、16×16×32 格/列、加载半径 6，远景距离 600 m。中继站与维护平台是 UE 新布置。Unity 的玩家建筑流送和据点生命周期仍待移植。
 
+Alt 操作对应 Unity 的 `InputManager.Update`、`ApplyCursorState` 和 `CameraController` 的 `ThirdPersonLock`。恢复后沿用 UE 现行右键拖动手势。基线的探索输入每帧把镜头设为第三人称或锁定第三人称，会覆盖 Tab 的镜头循环，因此该循环不能作为正式探索的上下船入口。
+
 UE 远景默认请求 600 m，受有限世界边界和单侧 40 列的网格预算约束。网格每列采样一个顶点，摄影中心按四列的网格迁移。载入和卸载时更新三角形索引，跳过实际承载碰撞的列。远景没有碰撞，不读写玩家存档，也不生成体素列。远处显示未编辑的地形，回到实体列后恢复本轮真实改动。近远之间保留粗细分界。
 
 同一 UE 初始 7×7 区域，旧路径每列创建一次网格，并为 84 个内部邻接边各刷新一次先载入的邻列。新路径先生成全部数据，每列只构建一次。133→49 是开局网格构建次数的变化，Unity 对照帧时需要同负载实测。
 
 ## 验收
+
+- UE 5.9 CL 60738873 Editor 构建通过。新增 `BTB.Editor.ExplorationPointer` 从正式菜单 Launch 进入 NullRHI PIE，验证按左 Alt、换按右 Alt、松开最后一个 Alt 时光标、点击事件和捕获模式共同切换。原始日志为 `Saved/Logs/ExplorationPointer-2026-12-05.log`。实际鼠标边界、镜头与开火交互仍待人工验收。
 
 - UE 5.9 CL 60738873 的当前工作区完成 Editor 构建和 58 项自动化。WorldEntry 从实际菜单按钮进入探索，检查场景及材质，切换到 Meridian 后确认探索背景卸载，返回探索时重新载入。另覆盖直接打开探索地图 PIE。
 - `run-p3-world.ps1 -Render` 在 DX12 1280×720 实际输出开局和编辑区截图，验证 49 列开局碰撞、跨区卸载、体素挖掘及重载回访。该轮开局环生成与网格创建耗时 20.19 ms。两张截图与引擎日志保存在本机 `Saved`。

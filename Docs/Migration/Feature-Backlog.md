@@ -258,7 +258,7 @@
   - 初稿实现：`FBuildGrid`/`FStructureSupport` 扩展运行时放置；`ABTBBuildStage` 基础板；材质目录走 `FBlockMaterialCatalog` 等价表。
 - [ ] **B06 部件目录**：补齐 2x1x1、2x2x1、Bot、Connector、Door、推进器、RepairBotContianer、11 装甲 Prefab；爆炸字段随 C01-1 导出。
   - 初稿实现：扩展 `Tools/Migration/export-design-parts.mjs` 与 `Config/DesignParts.json`；网格/碰撞/材质按 Prefab 导入；爆炸字段与 C01-1 同批。
-- [~] **F01 玩家/镜头/悬浮**：升降锁高、镜头和试炼死亡/观察已接入。上下船与 Unity 键鼠对照待完成。
+- [~] **F01 玩家/镜头/悬浮**：升降锁高、镜头和试炼死亡/观察已接入。正式探索已补 Alt 光标切换与镜头朝向锁定，专项 PIE 验证左右 Alt 交接及恢复捕获。实际键鼠与 Unity 数值仍待对照。固定 Unity 基线的正式探索每帧覆盖 Tab 镜头循环，未发现可持续的上下船入口。见 [探索操作与验收](Exploration.md)。
   - 初稿实现：`BTB::Input::FInputFrame` + `ABTBVehicle` 控制；`CameraBoom` 轨道；死亡/观察用 `FGameModeFlow` + HUD 事件。
 - [~] **F02 推进器飞行**：主/通用/悬浮推力和供电缩放已接入。巡航闭环与 Unity 数值对照待完成。面板/喷焰由 U01-7..9 承接。
   - 初稿实现：`FThrustModel`/`FPropulsionControl` 六向预算；Main/Universal/Hover 挂点统一注册；失电按 `FPowerNodeState::SupplyEfficiency` 缩放。

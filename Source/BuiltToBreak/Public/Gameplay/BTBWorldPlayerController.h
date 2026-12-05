@@ -1,4 +1,4 @@
-// Exploration controls: the same input frame as the trial plus Z/X terrain edits.
+// Routes exploration and siege controls and manages the exploration pointer.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -13,6 +13,7 @@ class BUILTTOBREAK_API ABTBWorldPlayerController : public APlayerController
 public:
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual void SetupInputComponent() override;
+    void ResetExplorationPointer();
 
 private:
     void DigTerrain();
@@ -23,8 +24,10 @@ private:
     void ReturnToMenu();
     void ReturnExplorationCargo();
     void ZoomOrbit(float Scroll);
+    void SetExplorationPointerReleased(bool bReleased);
 
     float CameraYaw = 0.0f;
     float CameraPitch = -14.0f;
     float OrbitScale = 1.0f;
+    bool bFireRequiresRelease = false;
 };

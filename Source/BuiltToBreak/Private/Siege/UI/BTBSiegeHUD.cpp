@@ -784,13 +784,19 @@ void ABTBSiegeHUD::DrawHUD()
             : TEXT("Esc  Main menu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
         if (bExploring)
         {
-            DrawText(TEXT("LMB  Fire    Right drag  Orbit    Wheel  Zoom"), FLinearColor(0.72f, 0.82f, 0.9f),
+            const bool bPointerReleased = PlayerOwner && PlayerOwner->bShowMouseCursor;
+            DrawText(bPointerReleased ? TEXT("Pointer free    Release Alt to aim    Wheel  Zoom")
+                : TEXT("LMB  Fire    Right drag  Orbit    Wheel  Zoom    Hold Alt  Pointer"),
+                FLinearColor(0.72f, 0.82f, 0.9f),
                 42, 91, GEngine->GetSmallFont(), 1.2f);
-            const float X = Canvas->ClipX * 0.5f;
-            const float Y = Canvas->ClipY * 0.5f;
-            const FLinearColor Reticle(0.9f, 0.96f, 1.0f, 0.7f);
-            DrawRect(Reticle, X - 7, Y - 0.5f, 14, 1);
-            DrawRect(Reticle, X - 0.5f, Y - 7, 1, 14);
+            if (!bPointerReleased)
+            {
+                const float X = Canvas->ClipX * 0.5f;
+                const float Y = Canvas->ClipY * 0.5f;
+                const FLinearColor Reticle(0.9f, 0.96f, 1.0f, 0.7f);
+                DrawRect(Reticle, X - 7, Y - 0.5f, 14, 1);
+                DrawRect(Reticle, X - 0.5f, Y - 7, 1, 14);
+            }
         }
         const FString& Status = WorldMode->GetCommandStatus().IsEmpty()
             ? WorldMode->GetModeFlow().GetStatus() : WorldMode->GetCommandStatus();

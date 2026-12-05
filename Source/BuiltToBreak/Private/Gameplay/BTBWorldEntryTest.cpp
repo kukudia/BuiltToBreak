@@ -18,10 +18,13 @@
 #include "Components/ComboBoxString.h"
 #include "Design/DesignStore.h"
 #include "Editor.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "Gameplay/BTBWorldGameMode.h"
+#include "Gameplay/BTBWorldPlayerController.h"
+#include "InputKeyEventArgs.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
@@ -1385,6 +1388,85 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this,
         TEXT("Docs/Migration/Fixtures/Finch.design.json"), true));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FLaunchBTBPointerTest, FAutomationTestBase*, Test);
+bool FLaunchBTBPointerTest::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Controller = World ? Cast<ABTBPlayablePlayerController>(World->GetFirstPlayerController()) : nullptr;
+    auto* Menu = Controller ? Controller->GetMenuWidget() : nullptr;
+    auto* Launch = Menu ? Cast<UButton>(Menu->GetWidgetFromName(TEXT("LaunchButton"))) : nullptr;
+    if ((!Launch || !Launch->GetIsEnabled()) && FPlatformTime::Seconds() - StartTime < 10.0)
+    {
+        return false;
+    }
+    if (Test->TestTrue(TEXT("The official menu can launch exploration"), Launch && Launch->GetIsEnabled()))
+    {
+        Launch->OnClicked.Broadcast();
+    }
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBExplorationPointer, FAutomationTestBase*, Test,
+    TSharedPtr<int32>, Step);
+bool FCheckBTBExplorationPointer::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Controller = World ? Cast<ABTBWorldPlayerController>(World->GetFirstPlayerController()) : nullptr;
+    auto* Viewport = World ? World->GetGameViewport() : nullptr;
+    if (!Mode || !IsValid(Mode->GetPlayerVehicle()) || !Controller || !Viewport)
+    {
+        if (FPlatformTime::Seconds() - StartTime < 15.0)
+        {
+            return false;
+        }
+        Test->AddError(TEXT("Exploration did not initialize its controller and viewport"));
+        return true;
+    }
+
+    auto SendKey = [Controller](const FKey& Key, EInputEvent Event)
+    {
+        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(Key, Event, Event == IE_Pressed ? 1.f : 0.f));
+    };
+    const bool bReleased = *Step == 1 || *Step == 2;
+    const auto ExpectedCapture = bReleased ? EMouseCaptureMode::NoCapture : EMouseCaptureMode::CapturePermanently;
+    if (!Test->TestTrue(TEXT("Alt handoff updates cursor, click events and viewport capture together"),
+        Controller->bShowMouseCursor == bReleased && Controller->bEnableClickEvents == bReleased &&
+        Viewport->GetMouseCaptureMode() == ExpectedCapture))
+    {
+        return true;
+    }
+    switch ((*Step)++)
+    {
+    case 0:
+        SendKey(EKeys::LeftAlt, IE_Pressed);
+        break;
+    case 1:
+        SendKey(EKeys::RightAlt, IE_Pressed);
+        SendKey(EKeys::LeftAlt, IE_Released);
+        break;
+    case 2:
+        SendKey(EKeys::RightAlt, IE_Released);
+        break;
+    default:
+        return true;
+    }
+    return false;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBExplorationPointerTest, "BTB.Editor.ExplorationPointer",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBExplorationPointerTest::RunTest(const FString& Parameters)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FLaunchBTBPointerTest(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationPointer(this, MakeShared<int32>(0)));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

@@ -1,7 +1,8 @@
-// Exploration input: frame generation for the vehicle and terrain editing under the crosshair.
+// World input: routes each mode and translates exploration controls into camera and vehicle commands.
 #include "Gameplay/BTBWorldPlayerController.h"
 
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
 #include "Gameplay/BTBFlightInput.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "InputCoreTypes.h"
@@ -58,7 +59,14 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
         return;
     }
 
-    if (IsInputKeyDown(EKeys::RightMouseButton))
+    const bool bReleasePointer = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
+    const bool bPointerChanged = bReleasePointer != bShowMouseCursor;
+    if (bPointerChanged)
+    {
+        SetExplorationPointerReleased(bReleasePointer);
+    }
+    const bool bOrbitHeld = IsInputKeyDown(EKeys::RightMouseButton);
+    if (!bReleasePointer && !bPointerChanged && bOrbitHeld)
     {
         float MouseX = 0.0f;
         float MouseY = 0.0f;
@@ -72,13 +80,44 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     Vehicle->SetCameraOrbit(CameraYaw, CameraPitch, FrameDistance * OrbitScale);
 
     Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), CameraYaw);
+    const bool bFireHeld = IsInputKeyDown(EKeys::LeftMouseButton);
+    // A click begun with the pointer released must end before it can become a fire command.
+    bFireRequiresRelease = bFireHeld && (bReleasePointer || bFireRequiresRelease);
     if (auto* Stage = Mode->GetStage())
     {
         FVector ViewOrigin;
         FRotator ViewRotation;
         GetPlayerViewPoint(ViewOrigin, ViewRotation);
         Stage->FireExplorationTurrets(*Vehicle, ViewOrigin, ViewRotation.Vector(),
-            IsInputKeyDown(EKeys::LeftMouseButton) && !IsInputKeyDown(EKeys::RightMouseButton));
+            bFireHeld && !bReleasePointer && !bFireRequiresRelease && !bOrbitHeld);
+    }
+}
+
+void ABTBWorldPlayerController::ResetExplorationPointer()
+{
+    bFireRequiresRelease = IsInputKeyDown(EKeys::LeftMouseButton);
+    SetExplorationPointerReleased(false);
+}
+
+void ABTBWorldPlayerController::SetExplorationPointerReleased(bool bReleased)
+{
+    bShowMouseCursor = bReleased;
+    bEnableClickEvents = bReleased;
+    if (bReleased)
+    {
+        FInputModeGameAndUI InputMode;
+        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+        InputMode.SetHideCursorDuringCapture(false);
+        SetInputMode(InputMode);
+        // GameAndUI captures on mouse-down by default. Keep the pointer free for the whole Alt hold.
+        if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+        {
+            Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+        }
+    }
+    else
+    {
+        SetInputMode(FInputModeGameOnly());
     }
 }
 
