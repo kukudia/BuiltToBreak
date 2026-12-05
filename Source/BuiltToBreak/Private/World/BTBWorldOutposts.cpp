@@ -11,6 +11,7 @@
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "Sim/FleetPilot.h"
+#include "World/BTBWorldColumnActor.h"
 
 namespace
 {
@@ -277,8 +278,9 @@ void ABTBWorldStage::FireExplorationTurrets(ABTBVehicle& Player, const FVector& 
     }
     const auto* Vehicle = Cast<ABTBVehicle>(Aim.GetActor());
     const auto* Building = Cast<ABTBStructureActor>(Aim.GetActor());
+    const auto* Terrain = Cast<ABTBWorldColumnActor>(Aim.GetActor());
     const bool bValidAim = (Vehicle && Vehicle->GetOwner() == this && !Vehicle->IsCockpitDestroyed()) ||
-        (Building && Building->GetOwner() == this);
+        (Building && Building->GetOwner() == this) || (Terrain && Terrain->GetOwner() == this);
     const double Now = World.GetTimeSeconds();
     bool bFired = false;
     for (int32 Index = 0; Index < Player.GetTurretMountsLocal().Num(); ++Index)
@@ -311,6 +313,14 @@ void ABTBWorldStage::FireExplorationTurrets(ABTBVehicle& Player, const FVector& 
         else if (auto* Target = Cast<ABTBStructureActor>(Hit.GetActor()); Target && Hit.GetComponent())
         {
             Target->ApplyModuleDamage(*Hit.GetComponent(), 24.0f);
+        }
+        else if (const auto* Column = Cast<ABTBWorldColumnActor>(Hit.GetActor());
+            Column && Column->GetOwner() == this)
+        {
+            // Move just inside the struck face so the radius reaches the struck voxel's centre.
+            const double Cell = Settings.CellSizeCm;
+            DamageTerrainSphere(Hit.ImpactPoint - Hit.ImpactNormal * Cell * 0.1, Cell * 0.85, 24.0f,
+                /*bDamageBuildings=*/false);
         }
     }
     if (bFired)

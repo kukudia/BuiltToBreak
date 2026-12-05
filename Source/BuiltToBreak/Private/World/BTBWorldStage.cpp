@@ -475,7 +475,7 @@ int32 ABTBWorldStage::EditTerrainAt(const FVector& WorldLocation, int32 RadiusCe
     return Changed;
 }
 
-int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy)
+int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy, bool bDamageBuildings)
 {
     if (!Session)
     {
@@ -483,7 +483,10 @@ int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double Radius
     }
 
     const TArray<FIntVector> Removed = Session->DamageSphere(OriginCm, RadiusCm, Energy);
-    DamageBuildingsSphere(OriginCm, RadiusCm, Energy);
+    if (bDamageBuildings)
+    {
+        DamageBuildingsSphere(OriginCm, RadiusCm, Energy);
+    }
     TSet<FIntVector> TouchedColumns;
     for (const FIntVector& Cell : Removed)
     {

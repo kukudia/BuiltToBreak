@@ -73,9 +73,10 @@ public:
     UBTBSalvageSession& GetSalvage() { return *Salvage; }
     int64 GetFarPatrolSteps() const;
 
-    // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
-    int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
+    // Blasts affect terrain and buildings. Direct terrain impacts leave buildings to the support system.
+    int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy, bool bDamageBuildings = true);
     void DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage);
+    // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
     int32 EditTerrainAt(const FVector& WorldLocation, int32 RadiusCells, int32 Delta);
     uint8 GetCellAt(const FVector& WorldLocation) const;
     int32 GetSurfaceZAt(int32 WorldX, int32 WorldY) const;

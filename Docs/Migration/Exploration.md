@@ -63,6 +63,10 @@ flowchart TD
 
 模式、输入和切换见 [BTBWorldGameMode.cpp](../../Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) 和 [BTBWorldPlayerController.cpp](../../Source/BuiltToBreak/Private/Gameplay/BTBWorldPlayerController.cpp)。体素生成和查询见 [BTBWorldStage.cpp](../../Source/BuiltToBreak/Private/World/BTBWorldStage.cpp) 与 [WorldStreaming.cpp](../../Source/BTBRuntime/Private/World/WorldStreaming.cpp)。
 
+驾驶带炮塔的载具飞近地表，按住开火瞄准裸露的地面。有效命中在距表面内侧 0.1 格处，以 0.85 格为半径累计体素伤害。体素被移除时重建邻列接缝和碰撞，并通知建筑支撑系统。代码链为 `FireExplorationTurrets` → `DamageTerrainSphere` → `FWorldSession::DamageSphere` → `RebuildTerrainSeams`。实现见 [炮击入口](../../Source/BuiltToBreak/Private/World/BTBWorldOutposts.cpp)。
+
+UE 5.9 Win64 Development Editor 构建通过。当前工作区运行 `BTB.Editor.ExplorationTerrainFire`，在正式探索地图的 DX12 PIE 内用固定载具姿态和瞄准射线验证地表体素移除及实际碰撞降低。初版夹具的舰位会受飞控和地形遮挡影响，后续改为固定在无遮挡射击位置。手动键鼠和可钻入的地下空间仍待验。引擎日志为 `Saved/Logs/TerrainFire-DX12-7.log`。
+
 ## Unity 对照
 
 参考 Unity `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `Assets/Scenes/Exploration.unity`、`Assets/World/WorldGeneration.asset` 和相机代码。当前 UE 保留原有固定种子 14721、8×8×24 格/列、加载半径 3。Unity 实配为随机种子、16×16×32 格/列、加载半径 6，远景距离 600 m。中继站与维护平台是 UE 新布置。Unity 的玩家建筑流送和据点生命周期仍待移植。
