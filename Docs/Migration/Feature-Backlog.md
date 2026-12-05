@@ -50,9 +50,9 @@
   - 基地工坊可选择核心，保存带地基的草稿。构型读写保存核心、地基和机库入口，部署校验检查唯一核心、非据点、地基和 1–6 座有效机库。
   - 在 UE commandlet 中导入 Unity 原版 Meridian，保存再读后比对全部 612 个部件，以及核心、地基和四座机库入口。将核心 ID 改为不存在的值后拒绝校验。
 
-- [ ] **S01-3 运行时基地部署**（缺实现；Unity `SiegeGameplayStage.cs:161-187`/`SiegeBase.cs:88-121`）
-  - 实现：新增 `ABTBStructureActor`（部件/碰撞/耐久/货舱），`ABTBSiegeStage::DeployBase(const FDesignDocument&)` 按设计生成基地与核心；机库部件生成本地 `ABTBSiegeHangar`/`FHangarBay`；复用地基支撑校验。
-  - 验收：换设计后基地布局/核心/机库/泊位一致；核心被毁判负。
+- [~] **S01-3 运行时基地部署**（Meridian 正式入口已生成可破坏模块；自选构型和地基支撑待做）
+  - 正式 Stage 从构型创建 608 个独立模块和四座机库。敌方射线受实体遮挡，模块失去耐久后隐藏并关闭碰撞。核心被毁进入失败。
+  - 正式菜单 PIE 验证屋面阻挡向核心的射线，注入模块伤害后缺口跨两波保留。Standalone DX12 验证出库、战斗、返航和注入核心伤害后判负。机库壳破坏、基础支撑、换基地构型与录像节奏仍待验收。
 
 - [ ] **U01-1 正式 HUD 容器与图层**（战报/名牌/抽屉的共用依赖；现有正式 Canvas 可独立补齐天气等简单反馈）
   - 实现：新增 `UBTBProductionHudWidget`（UUserWidget）或 `ABTBHudLayer`，在探索/攻城控制器创建；`UOverlay` 分区（状态/战报/名牌/抽屉）；数据走扩展 `FBTBHudSnapshot`；试炼 UMG 不直接当生产 HUD。
@@ -351,7 +351,7 @@ UE 目前只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写�
 |---|---|---|---|---|
 | S01-1 菜单基地目录与选择 | 缺实现 | `MainMenuController.cs:109-121,201,316-318`；`MenuBlueprintLibrary.cs:49-71` | 菜单只列 PlayerDesign/Fixtures；固定按钮与固定地图，无基地下拉/选中态/启动参数 | 菜单列出示例与 `BaseDesigns`，标明来源；选中 Meridian 或另一基地能启动不同基地 |
 | S01-2 基地设计契约 | 部分 | `SiegeConstructionSettings.cs:47-79`；`SiegeBase.cs:88-112` | 工坊可选核心，Meridian 原始样本通过基地校验和 JSON 往返。机库尺寸与入口编辑、运行时接入待做 | 基地 JSON 能表达唯一核心、1–6 座机库、地基；坏档给出原因且不启动 |
-| S01-3 运行时基地部署与核心 | 缺实现 | `SiegeGameplayStage.cs:161-179,207-235`；`SiegeBase.cs:88-121` | 只发现关卡预放 Actor；核心是 `SiegeCore` tag + 抽象 `CoreHealth`，不是可破坏建筑模块 | 按设计生成基地模块/核心/机库，核心被摧毁才判负；布局与设计一致 |
+| S01-3 运行时基地部署与核心 | 部分 | `SiegeGameplayStage.cs:161-179,207-235`；`SiegeBase.cs:88-121` | Meridian 按构型部署独立模块和机库，核心耐久来自模块，屋面受损跨波保留 | 验证自选基地布局、地基支撑及机库破坏 |
 | S01-4 浮岛地形与刷怪环 | 缺实现 | `SiegeGameplayStage.cs:179`；`SiegeIsland.cs` 按地基包围盒生成 | 固定 Arena Ground；不随基地 footprint 改变 | 基地 footprint 决定浮岛尺寸、地面高度和刷怪环半径 |
 | S01-5 机库数量/净空 | 部分 | 示例 1/1/2/4 座，上限 6；`HangarRules.cs:8-17` | 固定 4 座；B04 已有净空/占用校验 | 1/2/4/6 座基地的泊位、可部署舰型与拒绝原因正确 |
 | S01-6 敌编成与波次选择 | 部分 | `SiegeGameplayStage.cs:140-159,412-418`；`Combat.asset` | 单攻方 `Raider`；最大在场 6（Unity 4）；无 HUD 攻方选择 | 至少 3 个攻方蓝图、HUD 可选、精英选最重；在场上限与源一致 |

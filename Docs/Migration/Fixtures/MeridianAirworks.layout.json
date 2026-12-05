@@ -1,4 +1,4 @@
-{"sourceCommit":"a07efb538dd96963cad2bf084ca840326cdeeade","siegeCoreId":"example-3-core","blocks":[
+{"sourceCommit":"a07efb538dd96963cad2bf084ca840326cdeeade","siegeCoreId":"example-3-core","foundation":{"width":174,"length":114,"offsetX":-85,"offsetZ":-55},"blocks":[
 {"id":"core-plinth","x":2,"y":2,"z":2,"posX":0.0,"posY":1.0,"posZ":0.0,"rotX":0.0,"rotY":0.0,"rotZ":0.0,"rotW":1.0,"resourcePath":"Blocks/2x2x2","hangarEntrance":0,"materialId":"stone"},
 {"id":"example-3-core","x":2,"y":2,"z":2,"posX":0.0,"posY":3.0,"posZ":0.0,"rotX":0.0,"rotY":0.0,"rotZ":0.0,"rotW":1.0,"resourcePath":"Blocks/2x2x2","hangarEntrance":0,"materialId":"metal"},
 {"id":"core-cap","x":2,"y":2,"z":2,"posX":0.0,"posY":5.0,"posZ":0.0,"rotX":0.0,"rotY":0.0,"rotZ":0.0,"rotW":1.0,"resourcePath":"Blocks/2x2x2","hangarEntrance":0,"materialId":"stone"},

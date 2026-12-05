@@ -20,6 +20,8 @@ Win64 编译、Cook、Stage、Pak 和 Archive 成功，IoStore 清单确认五�
 
 掉落验证使用 `./Tools/Migration/run-p3-salvage.ps1 -Engine <UE 5.9 Engine> -Render`。Standalone DX12 夹具通过，生成 17 处掉落、2 件特殊部件、84 枚金币，完成 2 次交付并写盘。截图 `Saved/BTBSiege/salvage-smoke-bff17b83-385c-414c-894e-b26c0a25fca8.png` 可读到同一残骸上的金币和部件标签，文字分行避让。正式入口的双波回收通过 `BTB.Editor.WorldEntry` 自动化。遮挡、生成瞬间和 Unity 动画未逐项对照。
 
-Unity 固定基线的 `Assets/Siege/Construction/Examples/MeridianAirworks.json` 经 UE `BTBMigrateDesign -Base -Input=<Unity JSON> -Output=<UE JSON> -nullrhi` 导入并重读。对照全部 612 个部件的顺序、ID、尺寸、位姿和入口，另核对地基及核心 `example-3-core`。四座机库全部识别。将核心改为不存在的 ID 后，命令返回失败并给出原因。当前攻城仍使用关卡内固定基地，破坏和修缮待验。
+Unity 固定基线的 `Assets/Siege/Construction/Examples/MeridianAirworks.json` 经 UE `BTBMigrateDesign -Base -Input=<Unity JSON> -Output=<UE JSON> -nullrhi` 导入并重读。对照全部 612 个部件的顺序、ID、尺寸、位姿和入口，另核对地基及核心 `example-3-core`。四座机库全部识别。将核心改为不存在的 ID 后，命令返回失败并给出原因。
+
+正式 Meridian 现从构型生成 608 个模块和四座机库。正式菜单的 `BTB.Editor.WorldEntry` 运行向核心的视线检测，确认屋面遮挡。向拦截模块注入致命伤害后，其可见面与碰撞关闭，核心耐久保持，两波结算后同一模块仍缺失。60 项 NullRHI 自动化通过，日志为 `Saved/Logs/CI-c1dfde0a-8f44-4f3e-8ee0-61a49949adbc.log`。最终材质保留调整另用 `./Tools/Migration/run-p3-siege.ps1 -Engine <UE 5.9 Engine> -LiveCombat -Render` 验证。报告与截图位于 `Saved/BTBSiege/siege-smoke-5504ca0b-9abf-4658-9b19-4a7c29653685.*`。截图可见原核心顶盖标色和机库外观。本次判负使用脚本注入核心伤害，攻击节奏、攻城地形、坍塌和修缮待验。
 
 以重现录像中的守波体验为目标，先做基地破坏、修缮与下一波的闭环，并用舰船切换和战斗 HUD 让玩家读懂伤害与结算，再接入波内天气和多舰型编成。验收场景至少跨两波，保留第一波造成的基地损伤，展示修复前后状态和费用，并在防守失败时给出可操作的结算界面。

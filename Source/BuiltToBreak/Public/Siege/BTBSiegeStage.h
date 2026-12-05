@@ -19,6 +19,7 @@ class ABTBCollectionBot;
 class ABTBLootDrop;
 class ABTBVehicle;
 class ABTBSiegeHangar;
+class ABTBStructureActor;
 class ULineBatchComponent;
 
 UCLASS(NotBlueprintable)
@@ -62,9 +63,9 @@ public:
     int32 GetAttackerCount() const { return Attackers.Num(); }
     int32 GetAliveAttackerCount() const;
     int32 GetSpawnedAttackerTotal() const { return SpawnSerial; }
-    float GetBaseHealth() const { return CoreHealth; }
-    float GetBaseMaxHealth() const { return BaseMaxHealth; }
-    bool IsBaseAlive() const { return CoreHealth > 0.0f; }
+    float GetBaseHealth() const;
+    float GetBaseMaxHealth() const;
+    bool IsBaseAlive() const { return GetBaseHealth() > 0.0f; }
     int32 GetReturnSettlements() const { return ReturnSettlements; }
     const FString& GetWeatherBanner() const { return WeatherView.GetBanner(); }
     const FString& GetStatus() const { return Status; }
@@ -116,6 +117,10 @@ public:
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     FFilePath CatalogFile;
+
+    // Set on arenas prepared for a data driven base. Legacy arena previews can leave it blank.
+    UPROPERTY(EditAnywhere, Category = "Siege|Base")
+    FFilePath BaseDesignFile;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     int32 DeploymentCoinsPerBlock = 5;
@@ -195,6 +200,8 @@ private:
     };
 
     bool ReadBaseLayout(FString& OutError);
+    bool DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
+    FVector GetBaseFocus() const;
     void InitializeSalvage(ABTBVehicle* Defender);
     void TickSalvage(float DeltaSeconds);
     void SpawnWreckLoot(ABTBVehicle* Attacker);
@@ -218,6 +225,7 @@ private:
     double NowSeconds() const;
 
     TWeakObjectPtr<AActor> CoreActor;
+    TWeakObjectPtr<ABTBStructureActor> DeployedBase;
 
     struct FSalvageHoldBinding
     {

@@ -4,10 +4,13 @@
 #include "BTBAudioSubsystem.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "Bots/BTBCollectionBot.h"
 #include "Design/DesignStore.h"
 #include "Engine/World.h"
+#include "Engine/StaticMeshActor.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
 #include "Salvage/BTBLootDrop.h"
 #include "Salvage/CargoPersistence.h"
@@ -15,6 +18,8 @@
 #include "Sim/BTBSimulationSubsystem.h"
 #include "Sim/FleetPilot.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
+#include "Siege/BaseDesign.h"
+#include "Siege/BTBStructureActor.h"
 #include "Sim/BTBHullBody.h"
 
 namespace
@@ -64,6 +69,17 @@ void ABTBSiegeStage::MarkMilestone(const FString& Text)
 void ABTBSiegeStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     ClearWeather();
+    if (DeployedBase.IsValid())
+    {
+        DeployedBase->Destroy();
+        for (const FHangarBay& Bay : Bays)
+        {
+            if (Bay.Hangar.IsValid())
+            {
+                Bay.Hangar->Destroy();
+            }
+        }
+    }
     Super::EndPlay(EndPlayReason);
 }
 
@@ -75,8 +91,7 @@ void ABTBSiegeStage::ClearWeather()
 
 void ABTBSiegeStage::TickWeather(double Now)
 {
-    const FVector Focus = CoreActor.IsValid() ? CoreActor->GetActorLocation() : GetActorLocation();
-    WeatherView.Apply(*this, Weather, Weather.Tick(Now, Focus));
+    WeatherView.Apply(*this, Weather, Weather.Tick(Now, GetBaseFocus()));
     Match.SetWaveObjectivePending(Weather.HasEvent());
 }
 
@@ -162,7 +177,9 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     AttackerOptions.Add(Raider);
 
     CoreHealth = BaseMaxHealth;
-    if (!ReadBaseLayout(OutError))
+    const bool bBaseReady = BaseDesignFile.FilePath.IsEmpty()
+        ? ReadBaseLayout(OutError) : DeployBaseDesign(Catalog, OutError);
+    if (!bBaseReady)
     {
         Status = OutError;
         return false;
@@ -176,6 +193,159 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     }
     Status = TEXT("Siege stage ready.");
     MarkMilestone(FString::Printf(TEXT("Loaded authored base and %d hangars"), Bays.Num()));
+    return true;
+}
+
+FVector ABTBSiegeStage::GetBaseFocus() const
+{
+    if (const ABTBStructureActor* Base = DeployedBase.Get())
+    {
+        return Base->GetCoreComponent()->GetComponentLocation();
+    }
+    return CoreActor.IsValid() ? CoreActor->GetActorLocation() : GetActorLocation();
+}
+
+float ABTBSiegeStage::GetBaseHealth() const
+{
+    return DeployedBase.IsValid() ? DeployedBase->GetCoreHealth() : CoreHealth;
+}
+
+float ABTBSiegeStage::GetBaseMaxHealth() const
+{
+    return DeployedBase.IsValid() ? DeployedBase->GetCoreMaxHealth() : BaseMaxHealth;
+}
+
+bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError)
+{
+    BTB::Design::FDesignDocument Design;
+    TArray<BTB::Siege::FHangarPlacement> Hangars;
+    if (!BTB::Design::FDesignStore::Load(ResolveSiegeProjectPath(BaseDesignFile.FilePath), Catalog, Design, OutError) ||
+        !BTB::Siege::ValidateBaseDesign(Design, Catalog, Hangars, OutError))
+    {
+        return false;
+    }
+
+    UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!Mesh)
+    {
+        OutError = TEXT("The base module mesh is missing.");
+        return false;
+    }
+    auto* ModuleMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/BTB/Maps/Materials/M_MeridianStructure.M_MeridianStructure"));
+    auto* CoreMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/BTB/Maps/Materials/M_MeridianCore.M_MeridianCore"));
+    auto* ShellMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarShell.M_MeridianHangarShell"));
+    auto* DoorMaterial = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/BTB/Maps/Materials/M_MeridianServiceDoors.M_MeridianServiceDoors"));
+
+    // Spawn in the streamed arena's level so unloading the arena also owns cleanup.
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    ABTBStructureActor* Base = GetWorld()->SpawnActor<ABTBStructureActor>(ABTBStructureActor::StaticClass(),
+        GetActorLocation(), GetActorRotation(), Params);
+    if (!Base)
+    {
+        OutError = TEXT("The base could not be created.");
+        return false;
+    }
+    TArray<FHangarBay> NewBays;
+    // Preserve the arena's authored finishes at unchanged module placements. A new design
+    // or relocated module uses its normal finish instead of inheriting a stale preview.
+    TMultiMap<FIntVector, AStaticMeshActor*> PreviewModules;
+    for (AActor* Actor : GetLevel()->Actors)
+    {
+        auto* Preview = Cast<AStaticMeshActor>(Actor);
+        if (IsValid(Preview) &&
+            Preview->Tags.ContainsByPredicate([](FName Tag) { return Tag.ToString().StartsWith(TEXT("Blocks/")); }))
+        {
+            PreviewModules.Add(FIntVector(FMath::RoundToInt(Preview->GetActorLocation().X),
+                FMath::RoundToInt(Preview->GetActorLocation().Y), FMath::RoundToInt(Preview->GetActorLocation().Z)), Preview);
+        }
+    }
+    const FTransform BasePose(GetActorQuat(), GetActorLocation());
+    for (const BTB::Design::FDesignPart& Part : Design.Parts)
+    {
+        const auto* Placement = Hangars.FindByPredicate([&Part](const auto& Hangar)
+        {
+            return Hangar.Id.Equals(Part.Id, ESearchCase::CaseSensitive);
+        });
+        if (!Placement)
+        {
+            const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
+            const bool bCore = Part.Id.Equals(Design.CorePartId, ESearchCase::CaseSensitive);
+            UMaterialInterface* Finish = bCore ? CoreMaterial : ModuleMaterial;
+            const FTransform WorldPose = Part.LocalTransform * BasePose;
+            const FVector Point = WorldPose.GetLocation();
+            const FIntVector Key(FMath::RoundToInt(Point.X), FMath::RoundToInt(Point.Y), FMath::RoundToInt(Point.Z));
+            if (!bCore)
+            {
+                for (auto It = PreviewModules.CreateConstKeyIterator(Key); It; ++It)
+                {
+                    if (It.Value()->GetActorTransform().Equals(WorldPose, 0.01))
+                    {
+                        Finish = It.Value()->GetStaticMeshComponent()->GetMaterial(0);
+                        break;
+                    }
+                }
+            }
+            Base->AddModule(Part.LocalTransform, Definition->MaxDurability, bCore, *Mesh, Finish);
+            continue;
+        }
+        const FTransform Pose = FTransform(Part.LocalTransform.GetRotation(), Part.LocalTransform.GetLocation()) * BasePose;
+        Params.bDeferConstruction = true;
+        auto* Hangar = GetWorld()->SpawnActor<ABTBSiegeHangar>(ABTBSiegeHangar::StaticClass(), Pose, Params);
+        if (!Hangar)
+        {
+            for (const FHangarBay& Bay : NewBays)
+            {
+                Bay.Hangar->Destroy();
+            }
+            Base->Destroy();
+            OutError = TEXT("A base hangar could not be created.");
+            return false;
+        }
+        Hangar->BayId = Placement->Id;
+        Hangar->Slot = NewBays.Num();
+        Hangar->SizeMetres = Placement->Size.ToDesignGrid();
+        Hangar->bRoofEntrance = Placement->Entrance == BTB::Siege::EHangarEntrance::Roof;
+        Hangar->FinishSpawning(Pose);
+        TInlineComponentArray<UStaticMeshComponent*> Panels(Hangar);
+        for (UStaticMeshComponent* Panel : Panels)
+        {
+            Panel->SetMaterial(0, Panel->GetName().EndsWith(TEXT("Door")) ? DoorMaterial : ShellMaterial);
+        }
+        FHangarBay& Bay = NewBays.AddDefaulted_GetRef();
+        Bay.Placement = Hangar->GetPlacement();
+        Bay.Hangar = Hangar;
+    }
+
+    // Built arenas still contain the editable preview. Hide its tagged modules only after the
+    // replacement has initialized, leaving the arena environment and ground in place.
+    for (const auto& Entry : PreviewModules)
+    {
+        Entry.Value->SetActorHiddenInGame(true);
+        Entry.Value->SetActorEnableCollision(false);
+    }
+    for (AActor* Actor : GetLevel()->Actors)
+    {
+        if (!IsValid(Actor) || Actor->GetOwner() == this)
+        {
+            continue;
+        }
+        if (Actor->IsA<ABTBSiegeHangar>())
+        {
+            Actor->SetActorHiddenInGame(true);
+            Actor->SetActorEnableCollision(false);
+        }
+    }
+
+    DeployedBase = Base;
+    Bays = MoveTemp(NewBays);
+    MarkMilestone(FString::Printf(TEXT("Deployed base %s with %d modules"), *Design.Id, Base->GetModuleCount()));
     return true;
 }
 
@@ -1385,7 +1555,7 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
             continue;
         }
 
-        const FVector Target = CoreActor.IsValid() ? CoreActor->GetActorLocation() : GetActorLocation();
+        const FVector Target = GetBaseFocus();
         const double DistanceCm = FVector::Dist2D(Vehicle->GetActorLocation(), Target);
         BTB::AI::FFleetUnitView View;
         View.LocationCm = Vehicle->GetActorLocation();
@@ -1400,8 +1570,23 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
 
         if (Now >= Attacker.NextShotAt && DistanceCm < AttackerFireRangeCm)
         {
-            ApplyBaseDamage(BaseWeaponDamage);
-            PlayShotFeedback(Vehicle->GetCockpitLocation(), Target, false, false);
+            const FVector Start = Vehicle->GetCockpitLocation();
+            if (ABTBStructureActor* Base = DeployedBase.Get())
+            {
+                const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBSiegeBaseShot), false, Vehicle);
+                FHitResult Hit;
+                if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Target, ECC_Visibility, Query))
+                {
+                    const bool bBroken = Hit.GetActor() == Base && Hit.GetComponent() &&
+                        Base->ApplyModuleDamage(*Hit.GetComponent(), BaseWeaponDamage);
+                    PlayShotFeedback(Start, Hit.ImpactPoint, false, bBroken);
+                }
+            }
+            else
+            {
+                ApplyBaseDamage(BaseWeaponDamage);
+                PlayShotFeedback(Start, Target, false, false);
+            }
             Attacker.NextShotAt = Now + FMath::Max(0.2f, BaseWeaponIntervalSeconds);
         }
     }
@@ -1432,6 +1617,11 @@ void ABTBSiegeStage::ResolveDefeat()
 
 void ABTBSiegeStage::ApplyBaseDamage(float Amount)
 {
+    if (ABTBStructureActor* Base = DeployedBase.Get())
+    {
+        Base->ApplyModuleDamage(*Base->GetCoreComponent(), Amount);
+        return;
+    }
     if (Amount <= 0.0f || CoreHealth <= 0.0f)
     {
         return;
@@ -1448,7 +1638,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         return;
     }
 
-    if (CoreHealth <= 0.0f && Match.GetPhase() != BTB::Siege::EPhase::Defeat)
+    if (!IsBaseAlive() && Match.GetPhase() != BTB::Siege::EPhase::Defeat)
     {
         ResolveDefeat();
         return;

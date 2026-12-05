@@ -24,6 +24,8 @@
 
 namespace
 {
+constexpr TCHAR MeridianLayout[] = TEXT("Docs/Migration/Fixtures/MeridianAirworks.layout.json");
+
 AStaticMeshActor* PlaceBlock(UWorld& World, UStaticMesh& Mesh, const FVector& Location,
     const FQuat& Rotation, const FVector& DimensionsM, const FString& Label)
 {
@@ -54,6 +56,23 @@ int32 UBTBBakeMeridianCommandlet::Main(const FString& Params)
     {
         UE_LOG(LogTemp, Error, TEXT("Invalid map package: %s"), *MapPath);
         return 1;
+    }
+    if (FParse::Param(*Params, TEXT("UpdateBaseDesign")))
+    {
+        UWorld* World = UEditorLoadingAndSavingUtils::LoadMap(MapPath);
+        if (!World)
+        {
+            return 1;
+        }
+        TActorIterator<ABTBSiegeStage> Stage(World);
+        if (!Stage)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Map has no siege stage: %s"), *MapPath);
+            return 1;
+        }
+        Stage->Modify();
+        Stage->BaseDesignFile.FilePath = MeridianLayout;
+        return UEditorLoadingAndSavingUtils::SaveMap(World, MapPath) ? 0 : 1;
     }
     if (FParse::Param(*Params, TEXT("UpdateFinishes")))
     {
@@ -104,7 +123,7 @@ int32 UBTBBakeMeridianCommandlet::Main(const FString& Params)
     }
 
     FString Json;
-    FString InputPath = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/MeridianAirworks.layout.json");
+    FString InputPath = FPaths::ProjectDir() / MeridianLayout;
     FParse::Value(*Params, TEXT("Source="), InputPath);
     TSharedPtr<FJsonObject> Layout;
     if (!FFileHelper::LoadFileToString(Json, *InputPath) ||
@@ -133,6 +152,11 @@ int32 UBTBBakeMeridianCommandlet::Main(const FString& Params)
     ABTBSiegeStage* Stage = World->SpawnActor<ABTBSiegeStage>();
     Stage->SetActorLabel(TEXT("Meridian Siege Stage"));
     Stage->bAutoAdvanceWaves = false;
+    // Custom bake inputs remain previews until a validated deployable file is assigned.
+    if (InputPath == (FPaths::ProjectDir() / MeridianLayout))
+    {
+        Stage->BaseDesignFile.FilePath = MeridianLayout;
+    }
     PlaceBlock(*World, *Cube, FVector(0, 0, -50), FQuat::Identity, FVector(320, 320, 1), TEXT("Arena Ground"))
         ->SetFolderPath(TEXT("Arena"));
     ACameraActor* Camera = World->SpawnActor<ACameraActor>();

@@ -15,6 +15,7 @@ public class BuiltToBreak : ModuleRules
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/Finch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/HeavyFinch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SalvageFinch.design.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/MeridianAirworks.layout.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Config/DesignParts.json", StagedFileType.NonUFS);
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{

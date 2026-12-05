@@ -8,6 +8,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/ScrollBox.h"
 #include "Components/LineBatchComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "UI/BTBBuildEntryButton.h"
 #include "UI/BTBBuildWidget.h"
 #include "UI/BTBMenuDesignPreview.h"
@@ -25,6 +26,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -275,6 +277,27 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestTrue(TEXT("Stage is initialized and salvage is enabled"), Stage->IsStageReady() && Stage->IsSalvageEnabled());
         Test->TestFalse(TEXT("The exploration backdrop is absent during siege"), HasExplorationBackdrop(*World));
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
+        const TActorIterator<ABTBStructureActor> Base(World);
+        if (Test->TestTrue(TEXT("The streamed base is generated from Meridian's design"),
+            Base && Base->GetLevel() == Stage->GetLevel() && Base->GetModuleCount() == 608 &&
+            Stage->GetHangarCount() == 4 && Base->GetCoreHealth() > 0.0f) && bPlayWaves)
+        {
+            const FVector Core = Base->GetCoreComponent()->GetComponentLocation();
+            const float CoreHealth = Base->GetCoreHealth();
+            FHitResult Roof;
+            if (Test->TestTrue(TEXT("A shot above the core is blocked by a real base module"),
+                World->LineTraceSingleByChannel(Roof, Core + FVector(0, 0, 5000), Core, ECC_Visibility) &&
+                Roof.GetActor() == *Base && Roof.GetComponent() != Base->GetCoreComponent()))
+            {
+                auto* Module = Roof.GetComponent();
+                Test->TestTrue(TEXT("A lethal hit removes the module's visible surface and collision"),
+                    Base->ApplyModuleDamage(*Module, 1.0e6f) && !Module->IsVisible() &&
+                    Module->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+                Module->ComponentTags.Add(TEXT("BTBTestDestroyedRoof"));
+                Test->TestEqual(TEXT("The covered core does not lose health when the roof is hit"),
+                    Base->GetCoreHealth(), CoreHealth);
+            }
+        }
         FString Error;
         auto* Controller = World->GetFirstPlayerController();
         auto* HUD = Controller ? Cast<ABTBSiegeHUD>(Controller->GetHUD()) : nullptr;
@@ -384,6 +407,18 @@ bool FSettleBTBSiegeWave::Update()
         Test->TestTrue(TEXT("The test observed the weather gate with no attackers"),
             Stage->ActorHasTag(TEXT("BTBWeatherGateObserved")));
         Test->TestFalse(TEXT("The completed weather event retired its actor"), !!TActorIterator<ABTBTornado>(World));
+    }
+    const TActorIterator<ABTBStructureActor> Base(World);
+    if (Test->TestTrue(TEXT("The same base remains through return and settlement"), !!Base))
+    {
+        const TInlineComponentArray<UStaticMeshComponent*> Modules(*Base);
+        const auto* MissingRoof = Modules.FindByPredicate([](const UStaticMeshComponent* Module)
+        {
+            return Module->ComponentHasTag(TEXT("BTBTestDestroyedRoof"));
+        });
+        Test->TestTrue(TEXT("A destroyed roof module stays absent across waves"),
+            MissingRoof && !(*MissingRoof)->IsVisible() &&
+            (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
     }
     Test->TestTrue(TEXT("Automatic wave return saved cargo"), Stage->WasReturnCargoSaved());
     const int32 CollectedCoins = Stage->GetSalvageStoredCoinCount();
