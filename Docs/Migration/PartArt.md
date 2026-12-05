@@ -13,6 +13,8 @@ $project = (Resolve-Path .\BuiltToBreak.uproject).Path
 - `/Game/BTB/Art/PolygonSciFiSpace`：网格、材质和贴图的本地副本。原素材保留；验证模式检查产物是否仍依赖原素材包。
 - `/Game/BTB/Art/Workshop`：目录内 26 种部件的 128×128 图标。基础方块按网格尺寸烘焙。追加 `-RebakeIcons` 可覆盖图标，已有网格会保留。
 
+已有工作区可重新运行上面的烘焙命令修复实例材质。工具会把 InstancedStaticMeshes 用途保存到项目内的材质副本，并刷新图标。验证模式会核对材质图、贴图引用、用途标记和 16 个模型的材质槽。
+
 商业素材及派生资产保存在本地。公开仓库跟踪接入代码和烘焙工具。没有本地资产时，模型回退到原有方块，目录仅显示名称。
 
 `Config/DesignParts.json` 中的 Unity prefab 路径 → [烘焙映射和保存](../../Source/BuiltToBreak/Private/Build/Editor/BTBBakePartArtCommandlet.cpp) → [部件资产解析及实例化](../../Source/BuiltToBreak/Private/Build/PartArt.cpp) → [工坊模型](../../Source/BuiltToBreak/Private/Build/BTBBuildStage.cpp)、[部件栏](../../Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)或[载具及碎片](../../Source/BuiltToBreak/Private/Sim/Presentation/VehicleVisuals.cpp)。

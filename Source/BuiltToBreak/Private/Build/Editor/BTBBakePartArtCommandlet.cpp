@@ -1,9 +1,10 @@
-// Copies the Unity-matched pack assets and renders workshop icons using the editor thumbnail renderer.
+// Copies the Unity-matched pack assets and renders workshop icons in an isolated preview scene.
 #include "Build/Editor/BTBBakePartArtCommandlet.h"
 
 #if WITH_EDITOR
 #include "Algo/Find.h"
-#include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpression.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Build/PartArt.h"
 #include "Design/DesignStore.h"
@@ -17,6 +18,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "PreviewScene.h"
 #include "UnrealClient.h"
+#include "ContentStreaming.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -27,6 +29,12 @@
 namespace
 {
 constexpr TCHAR SourceRoot[] = TEXT("/Game/PolygonSciFiSpace/");
+constexpr TCHAR SharedPartMaterial[] = TEXT("Materials/MAT_PolygonSciFiSpace_01_A");
+
+FString CopiedPackPackage(const FString& RelativePath)
+{
+    return FString(BTB::PartArt::ArtRoot) / TEXT("PolygonSciFiSpace") / RelativePath;
+}
 struct FPartSource
 {
     const TCHAR* Prefab;
@@ -65,6 +73,67 @@ bool SaveAsset(UObject& Asset)
     FSavePackageArgs Args;
     Args.TopLevelFlags = RF_Public | RF_Standalone;
     return UPackage::SavePackage(Package, &Asset, *File, Args);
+}
+
+bool HasMatchingGraph(UMaterial& Source, UMaterial& Copy)
+{
+    if (!Source.GetEditorOnlyData() || !Copy.GetEditorOnlyData())
+    {
+        return false;
+    }
+    const auto OriginalExpressions = Source.GetExpressions();
+    const auto CopiedExpressions = Copy.GetExpressions();
+    if (OriginalExpressions.Num() != CopiedExpressions.Num())
+    {
+        return false;
+    }
+    for (int32 Index = 0; Index < OriginalExpressions.Num(); ++Index)
+    {
+        const auto* Original = OriginalExpressions[Index].Get();
+        const auto* Duplicated = CopiedExpressions[Index].Get();
+        if (!Original || !Duplicated || Original->GetClass() != Duplicated->GetClass() ||
+            !Duplicated->IsIn(&Copy))
+        {
+            return false;
+        }
+        const auto OriginalTextures = Original->GetReferencedTextures();
+        const auto CopiedTextures = Duplicated->GetReferencedTextures();
+        if (OriginalTextures.Num() != CopiedTextures.Num())
+        {
+            return false;
+        }
+        for (int32 TextureIndex = 0; TextureIndex < OriginalTextures.Num(); ++TextureIndex)
+        {
+            const auto* OriginalTexture = OriginalTextures[TextureIndex];
+            const auto* DuplicatedTexture = CopiedTextures[TextureIndex];
+            if (OriginalTexture && OriginalTexture->GetOutermost()->GetName().StartsWith(SourceRoot))
+            {
+                if (!DuplicatedTexture || OriginalTexture->GetFName() != DuplicatedTexture->GetFName() ||
+                    !DuplicatedTexture->GetOutermost()->GetName().StartsWith(BTB::PartArt::ArtRoot))
+                {
+                    return false;
+                }
+            }
+            else if (OriginalTexture != DuplicatedTexture)
+            {
+                return false;
+            }
+        }
+    }
+    for (int32 Index = 0; Index < MP_MAX; ++Index)
+    {
+        const auto Property = static_cast<EMaterialProperty>(Index);
+        const auto* OriginalInput = Source.GetExpressionInputForProperty(Property);
+        const auto* CopiedInput = Copy.GetExpressionInputForProperty(Property);
+        if (OriginalInput && OriginalInput->Expression &&
+            (!CopiedInput || !CopiedInput->Expression ||
+                CopiedInput->Expression->GetFName() != OriginalInput->Expression->GetFName() ||
+                CopiedInput->OutputIndex != OriginalInput->OutputIndex))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Copy a dependency before saving its consumer so no BTB asset points back to the ignored import.
@@ -216,6 +285,9 @@ public:
     {
         MeshComponent->SetStaticMesh(&Mesh);
         FAssetCompilingManager::Get().FinishAllCompilation();
+        // A capture has no settled viewport to request mips before the first frame.
+        UTexture::ForceUpdateTextureStreaming();
+        IStreamingManager::Get().StreamAllResources();
         const FBoxSphereBounds Bounds = Mesh.GetBounds();
         const FVector Direction = FRotator(24, 40, 0).Vector();
         Capture->SetWorldLocationAndRotation(Bounds.Origin + Direction * Bounds.SphereRadius * 4.4,
@@ -299,6 +371,16 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     }
     if (FParse::Param(*Params, TEXT("VerifyOnly")))
     {
+        auto* OriginalMaterial = LoadObject<UMaterial>(nullptr,
+            *ObjectPath(FString(SourceRoot) + SharedPartMaterial));
+        auto* CopiedMaterial = LoadObject<UMaterial>(nullptr, *ObjectPath(CopiedPackPackage(SharedPartMaterial)));
+        if (!OriginalMaterial || !CopiedMaterial || !HasMatchingGraph(*OriginalMaterial, *CopiedMaterial) ||
+            !CopiedMaterial->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes))
+        {
+            UE_LOG(LogTemp, Error, TEXT("The copied part material is missing source graph, textures or instanced mesh usage"));
+            return 1;
+        }
+
         TArray<FAssetData> Assets;
         Registry.GetAssetsByPath(FName(PartArt::ArtRoot), Assets, true);
         for (const FAssetData& Asset : Assets)
@@ -323,7 +405,8 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
             const UTexture2D* Icon = PartArt::LoadIcon(Definition.UnityPath);
             const UStaticMesh* Mesh = Match ? PartArt::LoadMesh(Definition.UnityPath) : nullptr;
             if (!Icon || Icon->Source.GetSizeX() != 128 || Icon->Source.GetSizeY() != 128 ||
-                (Match && (!Mesh || !Mesh->GetRenderData() || Mesh->GetBounds().SphereRadius <= 0)))
+                (Match && (!Mesh || !Mesh->GetRenderData() || Mesh->GetBounds().SphereRadius <= 0 ||
+                    Mesh->GetMaterial(0) != CopiedMaterial)))
             {
                 UE_LOG(LogTemp, Error, TEXT("Missing or invalid baked art for %s"), *Prefab);
                 return 1;
@@ -335,6 +418,28 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     }
 
     FPackCopy Pack(Registry);
+    // All matched models use this atlas. Visit it even when the meshes already exist on disk.
+    auto* PartMaterial = Cast<UMaterial>(Pack.Copy(FString(SourceRoot) + SharedPartMaterial));
+    if (!PartMaterial)
+    {
+        return 1;
+    }
+    const bool bRestoredUsage = !PartMaterial->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes);
+    // Workshop and vehicle parts use ISMs. Standalone will substitute the default material without this permutation.
+    if (bRestoredUsage)
+    {
+        if (!PartMaterial->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Could not enable instanced mesh usage for %s"),
+                *PartMaterial->GetPathName());
+            return 1;
+        }
+        FAssetCompilingManager::Get().FinishAllCompilation();
+        if (!SaveAsset(*PartMaterial))
+        {
+            return 1;
+        }
+    }
     // The generators and containers have a separate light/drone mesh in the source prefab.
     for (const TCHAR* Extra : {TEXT("Meshes/Props/SM_Prop_Light_Small_01"),
         TEXT("Meshes/Props/SM_Prop_Detail_Struts_01"), TEXT("Meshes/Vehicles/SM_Veh_Drone_Repair_01")})
@@ -345,7 +450,8 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
         }
     }
     FPartIconStudio Studio;
-    const bool bRebake = FParse::Param(*Params, TEXT("RebakeIcons"));
+    const bool bRebake = FParse::Param(*Params, TEXT("RebakeIcons")) ||
+        bRestoredUsage;
     int32 MatchCount = 0;
     for (const auto& Definition : Catalog)
     {
