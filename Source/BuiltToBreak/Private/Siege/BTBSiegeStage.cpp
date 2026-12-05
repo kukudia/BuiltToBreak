@@ -318,7 +318,7 @@ FString ABTBSiegeStage::GetSpectatorShipName() const
     {
         if (Bay.Defender.Get() == Ship)
         {
-            return FString::Printf(TEXT("ALLY  %s"), *DefenderOptions[Bay.DesignIndex].Name);
+            return FString::Printf(TEXT("ALLY  %s"), *DefenderOptions[Bay.DeployedDesignIndex].Name);
         }
     }
     for (const FSiegeAttacker& Attacker : Attackers)
@@ -894,8 +894,30 @@ bool ABTBSiegeStage::CycleAttackerOption(FString& OutStatus)
 bool ABTBSiegeStage::CanChangeHangarDesign(int32 Slot) const
 {
     return bInitializedOk && Match.CanRefit() && Bays.IsValidIndex(Slot) &&
-        Bays[Slot].Hangar.IsValid() && !Bays[Slot].Defender.IsValid() &&
+        Bays[Slot].Hangar.IsValid() && (!Bays[Slot].Defender.IsValid() || CanReplaceDefender(Bays[Slot])) &&
         (!bEnableSalvage || bSalvageInitialized);
+}
+
+bool ABTBSiegeStage::CanReplaceDefender(const FHangarBay& Bay) const
+{
+    const auto* Ship = Bay.Defender.Get();
+    return Ship && !Ship->IsCockpitDestroyed() && Ship != Salvage->GetCarrier() && IsDefenderDocked(Bay);
+}
+
+int64 ABTBSiegeStage::GetDefenderTradeIn(const FHangarBay& Bay) const
+{
+    if (!CanReplaceDefender(Bay))
+    {
+        return 0;
+    }
+    const auto& Health = Bay.Defender->GetDamageModel();
+    const double MissingHealth = FMath::Max(0.0, double(Health.GetTotalMaxDurability() - Health.GetTotalDurability()));
+    return FMath::Max<int64>(0, Bay.PurchasePrice - FMath::CeilToInt64(MissingHealth * BaseRepairCoinsPerHealth));
+}
+
+bool ABTBSiegeStage::IsReplacementPreview() const
+{
+    return Bays.IsValidIndex(PreviewHangar) && CanReplaceDefender(Bays[PreviewHangar]);
 }
 
 bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
@@ -903,7 +925,7 @@ bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
     if (!CanChangeHangarDesign(Slot))
     {
         OutStatus = bEnableSalvage && !bSalvageInitialized ? TEXT("Deploy the selected cargo carrier first.") :
-            TEXT("Choose an empty hangar between waves.");
+            TEXT("Choose an empty hangar or a docked reserve ship between waves.");
         return false;
     }
     FHangarBay& Bay = Bays[Slot];
@@ -915,10 +937,14 @@ bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
         {
             const int32 Previous = Bay.DesignIndex;
             Bay.DesignIndex = Candidate;
-            if (PreviewHangar == Slot && !PreviewHangarDesign(Slot, OutStatus))
+            if (PreviewHangar == Slot)
             {
-                Bay.DesignIndex = Previous;
-                return false;
+                if (!PreviewHangarDesign(Slot, OutStatus))
+                {
+                    Bay.DesignIndex = Previous;
+                    return false;
+                }
+                return true;
             }
             OutStatus = FString::Printf(TEXT("%s selected for %s."), *Option.Name, *Bay.Placement.Id);
             return true;
@@ -949,7 +975,13 @@ bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
     }
     const FHangarBay& Bay = Bays[Slot];
     const auto& Option = DefenderOptions[Bay.DesignIndex];
-    const BTB::Siege::FDeploymentSlotState State{Bay.Defender.IsValid(), true, Bay.Hangar.IsValid(), Bay.Placement.Size};
+    const bool bReplacing = CanReplaceDefender(Bay);
+    if (Bay.Defender.IsValid() && !bReplacing)
+    {
+        OutStatus = TEXT("Only docked reserve ships can be exchanged. The cargo carrier keeps its berth.");
+        return false;
+    }
+    const BTB::Siege::FDeploymentSlotState State{false, true, Bay.Hangar.IsValid(), Bay.Placement.Size};
     if (BTB::Siege::FindDeploymentSlot(MakeArrayView(&State, 1), Option.Bounds.GetSize(), 0, OutStatus) == INDEX_NONE)
     {
         return false;
@@ -994,14 +1026,24 @@ bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
     HangarPreview = Model;
     HangarPreviewCamera = Camera;
     PreviewHangar = Slot;
+    if (bReplacing)
+    {
+        Bay.Defender->SetActorHiddenInGame(true);
+    }
     Controller->SetViewTarget(Camera);
-    OutStatus = FString::Printf(TEXT("%s in %s  /  %lld coins"), *Option.Name, *Bay.Placement.Id,
-        static_cast<int64>(Option.PartCount) * FMath::Max(1, DeploymentCoinsPerBlock));
+    const int64 Price = static_cast<int64>(Option.PartCount) * FMath::Max(1, DeploymentCoinsPerBlock);
+    OutStatus = bReplacing ? FString::Printf(TEXT("%s  /  %lld coins  /  Trade-in %lld"), *Option.Name,
+        Price, GetDefenderTradeIn(Bay)) :
+        FString::Printf(TEXT("%s in %s  /  %lld coins"), *Option.Name, *Bay.Placement.Id, Price);
     return true;
 }
 
 void ABTBSiegeStage::CancelHangarPreview()
 {
+    if (Bays.IsValidIndex(PreviewHangar) && Bays[PreviewHangar].Defender.IsValid())
+    {
+        Bays[PreviewHangar].Defender->SetActorHiddenInGame(false);
+    }
     if (auto* Camera = HangarPreviewCamera.Get())
     {
         if (auto* Controller = GetWorld()->GetFirstPlayerController(); Controller && Controller->GetViewTarget() == Camera)
@@ -1027,7 +1069,50 @@ bool ABTBSiegeStage::ConfirmHangarPreview(FString& OutStatus)
         OutStatus = TEXT("Select a hangar to preview first.");
         return false;
     }
-    return DeployDefender(PreviewHangar, OutStatus);
+    if (!IsReplacementPreview())
+    {
+        return DeployDefender(PreviewHangar, OutStatus);
+    }
+
+    FHangarBay& Bay = Bays[PreviewHangar];
+    const auto& Option = DefenderOptions[Bay.DesignIndex];
+    if (!Match.CanRefit() || !Bay.Hangar.IsValid() ||
+        !BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Option.Bounds.GetSize()))
+    {
+        OutStatus = TEXT("The replacement no longer fits the hangar.");
+        return false;
+    }
+    const int64 Price = static_cast<int64>(Option.PartCount) * FMath::Max(1, DeploymentCoinsPerBlock);
+    const int64 Credit = GetDefenderTradeIn(Bay);
+    if (!Match.CanExchange(Price, Credit))
+    {
+        OutStatus = TEXT("Insufficient coins after trade-in.");
+        return false;
+    }
+    const FTransform Dock = GetDeploymentTransform(PreviewHangar);
+    // The outgoing ship and its balance remain intact until the new hull has been assembled.
+    ABTBVehicle* Replacement = SpawnShip(Option.Path, Dock.GetLocation(), Dock.Rotator(), OutStatus);
+    if (!Replacement)
+    {
+        return false;
+    }
+    if (!Match.TryExchange(Price, Credit))
+    {
+        Replacement->Destroy();
+        OutStatus = TEXT("Insufficient coins after trade-in.");
+        return false;
+    }
+    Replacement->GetHull()->SetSimulatePhysics(false);
+    CancelHangarPreview();
+    Bay.Defender->Destroy();
+    Bay.Defender = Replacement;
+    Bay.DeployedDesignIndex = Bay.DesignIndex;
+    Bay.PurchasePrice = Price;
+    Bay.Dock = Dock;
+    Bay.Approach = Bay.Hangar->GetApproachLocation(Dock.GetLocation());
+    OutStatus = FString::Printf(TEXT("Replaced with %s  /  Price %lld  /  Trade-in %lld"), *Option.Name, Price, Credit);
+    MarkMilestone(OutStatus);
+    return true;
 }
 
 bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
@@ -1098,6 +1183,8 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
 
     FHangarBay& Bay = Bays[Slot];
     Bay.Defender = Vehicle;
+    Bay.DeployedDesignIndex = Bay.DesignIndex;
+    Bay.PurchasePrice = Price;
     Bay.Dock = Dock;
     Bay.Approach = Bay.Hangar->GetApproachLocation(Dock.GetLocation());
     Vehicle->GetHull()->SetSimulatePhysics(false);
@@ -1480,9 +1567,9 @@ FString ABTBSiegeStage::GetHangarStatus(int32 Slot) const
     }
     const FHangarBay& Bay = Bays[Slot];
     const auto& Design = DefenderOptions[Bay.DesignIndex];
-    if (Bay.Defender.IsValid())
+    if (Bay.Defender.IsValid() && PreviewHangar != Slot)
     {
-        return FString::Printf(TEXT("%s  %s"), *Design.Name.Left(14),
+        return FString::Printf(TEXT("%s  %s"), *DefenderOptions[Bay.DeployedDesignIndex].Name.Left(14),
             Bay.RouteLeg == 0 ? TEXT("Docked") : TEXT("In service"));
     }
     return BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Design.Bounds.GetSize())

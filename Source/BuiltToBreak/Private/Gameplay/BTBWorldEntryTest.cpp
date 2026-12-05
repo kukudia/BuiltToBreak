@@ -825,7 +825,28 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("Deploying the selected ship fills its bay and spends its quote"),
                     Stage->GetDeployedCount() == BeforeDeploy + 1 &&
                     Stage->GetMatch().GetCoins() < BeforeSelection &&
-                    !Stage->CanChangeHangarDesign(2) && Stage->GetPreviewHangar() == INDEX_NONE);
+                    Stage->GetPreviewHangar() == INDEX_NONE);
+                Test->TestTrue(TEXT("The carrier stays protected while a docked reserve can be exchanged"),
+                    !Stage->CanChangeHangarDesign(0) && Stage->CanChangeHangarDesign(2));
+                const int64 AfterDeployment = Stage->GetMatch().GetCoins();
+                Stage->CycleSpectatorTarget(*Controller);
+                Stage->CycleSpectatorTarget(*Controller);
+                TWeakObjectPtr<AActor> OriginalReserve(Controller->GetViewTarget());
+                Test->TestTrue(TEXT("The second observation target is the original reserve ship"),
+                    OriginalReserve.IsValid() && OriginalReserve.Get() == Stage->GetSpectatorShip());
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBayDesign"), 3));
+                Test->TestTrue(TEXT("A replacement preview preserves the old reserve and balance"),
+                    Stage->IsReplacementPreview() && OriginalReserve.IsValid() &&
+                    Stage->GetMatch().GetCoins() == AfterDeployment);
+                HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
+                Test->TestTrue(TEXT("Cancel restores the reserve to view"), OriginalReserve.IsValid() &&
+                    !OriginalReserve->IsHidden());
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
+                Test->TestTrue(TEXT("A healthy reserve trade-in replaces the actor at equal price"),
+                    !OriginalReserve.IsValid() && Stage->GetDeployedCount() == BeforeDeploy + 1 &&
+                    Stage->GetMatch().GetCoins() == AfterDeployment && Stage->GetPreviewHangar() == INDEX_NONE);
             }
         }
     }

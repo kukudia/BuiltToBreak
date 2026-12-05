@@ -454,7 +454,8 @@ void ABTBSiegeHUD::DrawHUD()
                 Match.IsNextWaveElite() ? TEXT("   |   Elite wave selects the heaviest") : TEXT(""));
             if (Stage->GetPreviewHangar() != INDEX_NONE)
             {
-                DrawCommandButton(ConfirmPreviewBox, TEXT("Deploy ship  [Enter]"), FVector2D(42, 231), 235.0f, true);
+                DrawCommandButton(ConfirmPreviewBox, Stage->IsReplacementPreview()
+                    ? TEXT("Replace ship  [Enter]") : TEXT("Deploy ship  [Enter]"), FVector2D(42, 231), 235.0f, true);
                 DrawCommandButton(CancelPreviewBox, TEXT("Cancel  [Backspace]"), FVector2D(285, 231), 235.0f, true);
             }
             else

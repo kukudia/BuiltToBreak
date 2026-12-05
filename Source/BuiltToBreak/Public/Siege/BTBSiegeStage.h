@@ -85,6 +85,7 @@ public:
     bool ConfirmHangarPreview(FString& OutStatus);
     void CancelHangarPreview();
     int32 GetPreviewHangar() const { return PreviewHangar; }
+    bool IsReplacementPreview() const;
     FString GetAttackerSelectionName() const;
     int32 GetAttackerOptionCount() const { return AttackerOptions.Num(); }
     const BTB::Siege::FPhaseClock& GetPhaseClock() const { return Clock; }
@@ -226,6 +227,8 @@ private:
         TWeakObjectPtr<ABTBSiegeHangar> Hangar;
         TWeakObjectPtr<ABTBVehicle> Defender;
         int32 DesignIndex = 0;
+        int32 DeployedDesignIndex = 0;
+        int64 PurchasePrice = 0;
         FTransform Dock = FTransform::Identity;
         FVector Approach = FVector::ZeroVector;
         int32 RouteLeg = 0;
@@ -271,6 +274,8 @@ private:
     void RestoreOverviewIfFocusLost();
     void ReleasePilot(bool bKeepFocus);
     FTransform GetDeploymentTransform(int32 Slot) const;
+    bool CanReplaceDefender(const FHangarBay& Bay) const;
+    int64 GetDefenderTradeIn(const FHangarBay& Bay) const;
     void TickWeather(double Now);
     void ClearWeather();
     void MarkMilestone(const FString& Text);
