@@ -1,4 +1,4 @@
-// Runs one vehicle-mounted repair mission. Initialize binds it to a stable design part index.
+// Runs repair sorties for a vehicle or siege structure using the host's stable module indices.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -6,6 +6,7 @@
 #include "BTBRepairBot.generated.h"
 
 class ABTBVehicle;
+class ABTBStructureActor;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -16,13 +17,20 @@ class BUILTTOBREAK_API ABTBRepairBot : public AActor
 public:
     ABTBRepairBot();
     void Initialize(ABTBVehicle& InCarrier, int32 InBayIndex);
+    void Initialize(ABTBStructureActor& InStructure, int32 InBayIndex);
+    void ResetToBay();
+    bool IsDocked() const { return bDocked; }
+    int32 GetBayIndex() const { return BayIndex; }
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-    bool IsTargetValid(const ABTBVehicle& Vehicle, int32 PartIndex, const FVector& Home) const;
-    int32 FindTarget(const ABTBVehicle& Vehicle, const FVector& Home) const;
-    bool UpdatePowerRequest(ABTBVehicle& Vehicle, bool bRequested) const;
+    void InitializeBay(int32 InBayIndex);
+    FTransform GetModulePose(int32 Index) const;
+    bool IsTargetValid(int32 PartIndex, const FVector& Home) const;
+    int32 FindTarget(const FVector& Home) const;
+    bool UpdatePowerRequest(bool bRequested) const;
+    bool UpdateVehiclePowerRequest(const ABTBVehicle& Vehicle, bool bRequested) const;
     void Navigate(const FVector& Target, const FVector& ReferenceVelocity, float DeltaSeconds);
     void DrawRepairBeam(const FVector& Target);
 
@@ -45,6 +53,7 @@ private:
     float RepairIntervalSeconds = 1.f;
 
     TWeakObjectPtr<ABTBVehicle> Carrier;
+    TWeakObjectPtr<ABTBStructureActor> Structure;
     FVector Velocity = FVector::ZeroVector;
     int32 BayIndex = INDEX_NONE;
     int32 TargetIndex = INDEX_NONE;

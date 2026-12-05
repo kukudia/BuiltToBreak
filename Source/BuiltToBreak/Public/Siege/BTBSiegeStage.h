@@ -18,6 +18,7 @@
 class UBTBSalvageSession;
 class ABTBLootDrop;
 class ABTBVehicle;
+class ABTBRepairBot;
 class ABTBSiegeHangar;
 class ABTBStructureActor;
 class ABTBDesignPreview;
@@ -170,6 +171,9 @@ public:
     // Set on arenas prepared for a data driven base. Legacy arena previews can leave it blank.
     UPROPERTY(EditAnywhere, Category = "Siege|Base")
     FFilePath BaseDesignFile;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Base")
+    TSubclassOf<ABTBRepairBot> BaseRepairBotClass;
 
     UPROPERTY(EditAnywhere, Category = "Siege|Economy", meta = (ClampMin = "0"))
     int32 StartingCoins = 6000;

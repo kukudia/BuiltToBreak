@@ -1605,4 +1605,236 @@ bool FBTBRepairSortieTest::RunTest(const FString& Parameters)
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FOpenBTBMeridianRepair, FAutomationTestBase*, Test);
+bool FOpenBTBMeridianRepair::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Controller = World ? Cast<ABTBPlayablePlayerController>(World->GetFirstPlayerController()) : nullptr;
+    auto* Menu = Controller ? Controller->GetMenuWidget() : nullptr;
+    if (!Menu && FPlatformTime::Seconds() - StartTime < 10.0)
+    {
+        return false;
+    }
+    auto* Base = Menu ? Cast<UComboBoxString>(Menu->GetWidgetFromName(TEXT("BaseCombo"))) : nullptr;
+    auto* Button = Menu ? Cast<UButton>(Menu->GetWidgetFromName(TEXT("SiegeButton"))) : nullptr;
+    if (Test->TestTrue(TEXT("Main menu exposes the Meridian entry"), Base && Button))
+    {
+        Base->SetSelectedOption(TEXT("Meridian Airworks  [Example]"));
+        Test->TestTrue(TEXT("Meridian layout is selected"),
+            Menu->GetSelectedBasePath().EndsWith(TEXT("/MeridianAirworks.layout.json")));
+        Button->OnClicked.Broadcast();
+    }
+    return true;
+}
+
+namespace
+{
+struct FMeridianRepairProbe
+{
+    TWeakObjectPtr<ABTBStructureActor> Base;
+    TWeakObjectPtr<ABTBRepairBot> DestroyedBayBot;
+    int32 Step = 0;
+    int32 Target = INDEX_NONE;
+    int32 DestroyedBay = INDEX_NONE;
+    double Since = 0.0;
+    bool bSawFlight = false;
+    bool bSawReturning = false;
+    TArray<float> Initial;
+    TArray<int32> Generators;
+};
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBMeridianRepair, FAutomationTestBase*, Test,
+    TSharedRef<FMeridianRepairProbe>, Probe);
+bool FCheckBTBMeridianRepair::Update()
+{
+    using BTB::Siege::EPhase;
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
+    if (FPlatformTime::Seconds() - StartTime > 55.0)
+    {
+        Test->AddError(FString::Printf(TEXT("Meridian repair timed out at step %d"), Probe->Step));
+        return true;
+    }
+    if (Probe->Step == 5)
+    {
+        return !Probe->Base.IsValid() && (!World || !TActorIterator<ABTBRepairBot>(World));
+    }
+    if (!Stage || !Stage->IsStageReady())
+    {
+        return false;
+    }
+    const TActorIterator<ABTBStructureActor> BaseIterator(World);
+    ABTBStructureActor* Base = BaseIterator ? *BaseIterator : nullptr;
+    if (!Test->TestNotNull(TEXT("Meridian uses a deployed structure"), Base))
+    {
+        return true;
+    }
+    TArray<ABTBRepairBot*> Bots;
+    for (TActorIterator<ABTBRepairBot> It(World); It; ++It)
+    {
+        if (It->GetOwner() == Base)
+        {
+            Bots.Add(*It);
+        }
+    }
+    if (!Test->TestTrue(TEXT("Meridian authored bays own drones"), Bots.Num() >= 2))
+    {
+        return true;
+    }
+    TArray<float> Health;
+    Base->CaptureModuleHealth(Health);
+    const double Now = World->GetTimeSeconds();
+    const bool bAllDocked = !Bots.ContainsByPredicate([](const auto* Bot) { return !Bot->IsDocked(); });
+    const bool bAnyRequest = Bots.ContainsByPredicate([Base](const auto* Bot)
+    {
+        return Base->IsRepairPowerRequested(Bot->GetBayIndex());
+    });
+    Probe->bSawReturning |= Stage->GetMatch().GetPhase() == EPhase::Returning &&
+        Bots.ContainsByPredicate([](const auto* Bot) { return Bot->IsActorTickEnabled(); });
+    FString Error;
+    switch (Probe->Step)
+    {
+    case 0:
+    {
+        BTB::Design::FDesignCatalog Catalog;
+        BTB::Design::FDesignDocument Design;
+        if (!Test->TestTrue(TEXT("Read the active Meridian layout to locate generators"),
+            BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+            BTB::Design::FDesignStore::Load(Stage->BaseDesignFile.FilePath, Catalog, Design, Error)))
+        {
+            Test->AddInfo(Error);
+            return true;
+        }
+        for (int32 Index = 0; Index < Base->GetModuleCount(); ++Index)
+        {
+            const FVector Location = Base->GetModuleWorldTransform(Index).GetLocation();
+            if (Design.Parts.ContainsByPredicate([Stage, &Location](const auto& Part)
+                {
+                    return Part.ResourcePath.EndsWith(TEXT("/PowerGeneratingUnit.prefab")) &&
+                        Stage->GetActorTransform().TransformPosition(Part.LocalTransform.GetLocation()).Equals(Location, 1.0);
+                }))
+            {
+                Probe->Generators.Add(Index);
+            }
+        }
+        if (!Test->TestTrue(TEXT("Meridian has authored generator modules"), !Probe->Generators.IsEmpty()))
+        {
+            return true;
+        }
+        const auto* Bay = Bots[0];
+        const FVector BayLocation = Base->GetModuleWorldTransform(Bay->GetBayIndex()).GetLocation();
+        double Closest = FMath::Square(800.0);
+        for (int32 Index = 0; Index < Health.Num(); ++Index)
+        {
+            if (Health[Index] <= 25.0f || Probe->Generators.Contains(Index) ||
+                Bots.ContainsByPredicate([Index](const auto* Bot) { return Bot->GetBayIndex() == Index; }))
+            {
+                continue;
+            }
+            const double Distance = FVector::DistSquared(Base->GetModuleWorldTransform(Index).GetLocation(), BayLocation);
+            if (Distance < Closest)
+            {
+                Probe->Target = Index;
+                Closest = Distance;
+            }
+        }
+        if (!Test->TestTrue(TEXT("A live non-bay module is within reach"), Probe->Target != INDEX_NONE))
+        {
+            return true;
+        }
+        Probe->Base = Base;
+        Probe->Initial = Health;
+        Probe->DestroyedBay = Bots.Last()->GetBayIndex();
+        Probe->DestroyedBayBot = Bots.Last();
+        Health[Probe->Target] -= 25.0f;
+        Health[Probe->DestroyedBay] = 0.0f;
+        Base->RestoreModuleHealth(Health);
+        Stage->WaveWeatherChance = 0.0f;
+        Probe->Since = Now;
+        break;
+    }
+    case 1:
+        if (Now - Probe->Since < 1.5)
+        {
+            return false;
+        }
+        Test->TestTrue(TEXT("Deployment keeps damaged modules unrepaired and has no repair demand"),
+            bAllDocked && !bAnyRequest && Health[Probe->Target] == Probe->Initial[Probe->Target] - 25.0f);
+        Test->TestFalse(TEXT("Destroyed bay loses its drone even during deployment"), Probe->DestroyedBayBot.IsValid());
+        for (const int32 Index : Probe->Generators)
+        {
+            Health[Index] = 0.0f;
+        }
+        Base->RestoreModuleHealth(Health);
+        if (!Test->TestTrue(TEXT("Deploy a defender and begin the wave"),
+            Stage->DeployDefender(INDEX_NONE, Error) && Stage->BeginWave(Error)))
+        {
+            Test->AddInfo(Error);
+            return true;
+        }
+        Probe->Since = Now;
+        break;
+    case 2:
+        if (Now - Probe->Since < 1.5)
+        {
+            return false;
+        }
+        Test->TestTrue(TEXT("Battle requests power but cannot launch or repair without generation"),
+            bAnyRequest && bAllDocked && Health[Probe->Target] == Probe->Initial[Probe->Target] - 25.0f);
+        for (const int32 Index : Probe->Generators)
+        {
+            Health[Index] = Probe->Initial[Index];
+        }
+        Base->RestoreModuleHealth(Health);
+        break;
+    case 3:
+        Probe->bSawFlight |= bAnyRequest && !bAllDocked;
+        if (Stage->GetAliveAttackerCount() > 0)
+        {
+            Stage->DestroyAttackers();
+        }
+        if (Health[Probe->Target] != Probe->Initial[Probe->Target] || !bAllDocked || bAnyRequest)
+        {
+            return false;
+        }
+        Test->TestTrue(TEXT("Powered drone flies, repairs the live module, and docks without drawing power"),
+            Probe->bSawFlight);
+        Test->TestFalse(TEXT("Sortie does not rebuild the destroyed module"), Base->IsModuleAlive(Probe->DestroyedBay));
+        break;
+    case 4:
+        if (Stage->GetAliveAttackerCount() > 0)
+        {
+            Stage->DestroyAttackers();
+        }
+        if (Stage->GetMatch().GetPhase() != EPhase::Intermission)
+        {
+            return false;
+        }
+        Test->TestTrue(TEXT("Repair stays enabled during fleet return and stops on settlement"),
+            Probe->bSawReturning && !bAnyRequest &&
+            !Bots.ContainsByPredicate([](const auto* Bot) { return Bot->IsActorTickEnabled(); }));
+        Test->TestTrue(TEXT("Return to menu unloads the repair host"), Mode->ReturnToMenu());
+        break;
+    default:
+        return true;
+    }
+    ++Probe->Step;
+    return false;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBMeridianRepairSortieTest, "BTB.Editor.MeridianRepairSortie",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBMeridianRepairSortieTest::RunTest(const FString& Parameters)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FOpenBTBMeridianRepair(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBMeridianRepair(this, MakeShared<FMeridianRepairProbe>()));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
 #endif

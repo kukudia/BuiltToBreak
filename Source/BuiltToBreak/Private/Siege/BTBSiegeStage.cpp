@@ -4,6 +4,7 @@
 #include "Design/BTBDesignPreview.h"
 
 #include "BTBAudioSubsystem.h"
+#include "Bots/BTBRepairBot.h"
 #include "Build/BuildLibrary.h"
 #include "Camera/CameraActor.h"
 #include "Components/LineBatchComponent.h"
@@ -704,7 +705,8 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         TEXT("/Game/BTB/World/Outpost/Materials/M_OutpostTerrain.M_OutpostTerrain"));
     const bool bGroundBuilt = Ground && Ground->Initialize(Footprint, IslandSeed, IslandMinimumWidthCm,
         IslandEdgeMarginCm, IslandCellSizeCm, IslandDepthCm, TerrainMaterial);
-    if (!bGroundBuilt || !Base->ConfigureSupport(StructureDesign, Catalog, *Ground, OutError))
+    if (!bGroundBuilt || !Base->ConfigureSupport(StructureDesign, Catalog, *Ground, OutError) ||
+        !Base->ConfigureRepairBays(StructureDesign, Catalog, BaseRepairBotClass, OutError))
     {
         if (Ground)
         {
@@ -1277,6 +1279,10 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     {
         OutError = TEXT("A wave can only start between waves.");
         return false;
+    }
+    if (auto* Base = DeployedBase.Get())
+    {
+        Base->SetRepairActive(true);
     }
 
     // A previous wave's snapshot cannot settle cargo picked up or lost in this wave.
@@ -1920,6 +1926,10 @@ void ABTBSiegeStage::ResolveDefeat(const TCHAR* Reason)
     }
 
     Match.LoseBase();
+    if (auto* Base = DeployedBase.Get())
+    {
+        Base->SetRepairActive(false);
+    }
     CancelHangarPreview();
     ReleasePilot(true);
     Waves.Stop();
@@ -2124,6 +2134,10 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         if (bSalvageGrace && UpdateHangarRoutes(DeltaSeconds, true) && AreSalvageBotsIdle() &&
             Match.CompleteReturn())
         {
+            if (auto* Base = DeployedBase.Get())
+            {
+                Base->SetRepairActive(false);
+            }
             ++ReturnSettlements;
             bReturning = false;
             Clock.Reset();

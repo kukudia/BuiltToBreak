@@ -11,6 +11,7 @@ class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class ABTBSiegeIsland;
+class ABTBRepairBot;
 class AActor;
 DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBStructureModuleDestroyed, int32, const FVector&);
 
@@ -34,6 +35,14 @@ public:
     float GetCoreMaxHealth() const;
     int32 GetModuleCount() const { return ModuleHealth.Num(); }
     bool IsModuleAlive(int32 Index) const;
+    bool IsModuleRepairable(int32 Index) const;
+    FTransform GetModuleWorldTransform(int32 Index) const;
+    void RepairLiveModule(int32 Index, float Amount);
+    bool ConfigureRepairBays(const BTB::Design::FDesignDocument& Modules,
+        const BTB::Design::FDesignCatalog& Catalog, TSubclassOf<ABTBRepairBot> BotClass, FString& OutError);
+    void SetRepairActive(bool bActive);
+    bool RequestRepairPower(int32 BayIndex, bool bRequested);
+    bool IsRepairPowerRequested(int32 BayIndex) const;
     int64 GetRepairQuote(float CoinsPerHealth, int64 ReplacementValue, int32 ReferenceModuleCount) const;
     bool HasSpaceToRepair() const;
     void RestoreModules();
@@ -62,6 +71,17 @@ private:
     BTB::Design::FBlockGraph SupportGraph;
     BTB::Assembly::FShipBody ModuleBody;
     TArray<TWeakObjectPtr<AActor>> Debris;
+    struct FRepairBay
+    {
+        BTB::Power::FPowerNode Load;
+        TWeakObjectPtr<ABTBRepairBot> Bot;
+    };
+    TArray<FRepairBay> RepairBays;
+    TArray<BTB::Power::FPowerNode> RepairGenerators;
+    UPROPERTY(Transient)
+    TSubclassOf<ABTBRepairBot> RepairBotClass;
+    bool bRepairActive = false;
+    void SpawnMissingRepairBots();
     bool bSupportDirty = false;
     bool SpawnDebris(TConstArrayView<int32> ModuleIndices);
     void SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent);

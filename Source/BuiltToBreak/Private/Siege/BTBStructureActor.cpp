@@ -1,10 +1,12 @@
 #include "Siege/BTBStructureActor.h"
 
+#include "Bots/BTBRepairBot.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Power/PowerNetwork.h"
 #include "Siege/BTBSiegeIsland.h"
 #include "Sim/BTBHullBody.h"
 
@@ -35,6 +37,141 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
 bool ABTBStructureActor::IsModuleAlive(int32 Index) const
 {
     return OrderedModules.IsValidIndex(Index) && ModuleHealth.FindChecked(OrderedModules[Index]).Current > 0;
+}
+
+bool ABTBStructureActor::IsModuleRepairable(int32 Index) const
+{
+    if (!OrderedModules.IsValidIndex(Index))
+    {
+        return false;
+    }
+    const auto& Health = ModuleHealth.FindChecked(OrderedModules[Index]);
+    return Health.Current > 0.0f && Health.Current < Health.Maximum;
+}
+
+FTransform ABTBStructureActor::GetModuleWorldTransform(int32 Index) const
+{
+    return OrderedModules[Index]->GetComponentTransform();
+}
+
+void ABTBStructureActor::RepairLiveModule(int32 Index, float Amount)
+{
+    if (Amount > 0.0f && IsModuleRepairable(Index))
+    {
+        auto& Health = ModuleHealth.FindChecked(OrderedModules[Index]);
+        Health.Current = FMath::Min(Health.Current + Amount, Health.Maximum);
+    }
+}
+
+bool ABTBStructureActor::ConfigureRepairBays(const BTB::Design::FDesignDocument& Modules,
+    const BTB::Design::FDesignCatalog& Catalog, TSubclassOf<ABTBRepairBot> BotClass, FString& OutError)
+{
+    using namespace BTB::Power;
+    TArray<FPowerNode> Nodes;
+    if (!FPowerNetwork::BuildNodes(Modules, Catalog, Nodes, OutError))
+    {
+        return false;
+    }
+    RepairBotClass = BotClass ? BotClass.Get() : ABTBRepairBot::StaticClass();
+    for (const auto& Node : Nodes)
+    {
+        if (Node.Role == EPowerRole::Generator)
+        {
+            RepairGenerators.Add(Node);
+        }
+        else if (Node.Role == EPowerRole::Load &&
+            Modules.Parts[Node.PartIndex].ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"), ESearchCase::IgnoreCase))
+        {
+            RepairBays.Add({Node, nullptr});
+        }
+    }
+    SpawnMissingRepairBots();
+    return true;
+}
+
+void ABTBStructureActor::SpawnMissingRepairBots()
+{
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    for (auto& Bay : RepairBays)
+    {
+        if (!Bay.Bot.IsValid() && IsModuleAlive(Bay.Load.PartIndex))
+        {
+            const FTransform Pose = GetModuleWorldTransform(Bay.Load.PartIndex);
+            if (auto* Bot = GetWorld()->SpawnActor<ABTBRepairBot>(RepairBotClass.Get(), Pose, Params))
+            {
+                Bay.Bot = Bot;
+                Bot->Initialize(*this, Bay.Load.PartIndex);
+                Bot->SetActorTickEnabled(bRepairActive);
+            }
+        }
+    }
+}
+
+void ABTBStructureActor::SetRepairActive(bool bActive)
+{
+    bRepairActive = bActive;
+    for (auto& Bay : RepairBays)
+    {
+        if (auto* Bot = Bay.Bot.Get())
+        {
+            if (!bActive)
+            {
+                Bot->ResetToBay();
+            }
+            Bot->SetActorTickEnabled(bActive);
+        }
+    }
+}
+
+bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
+{
+    auto* Bay = RepairBays.FindByPredicate([BayIndex](const auto& Entry) { return Entry.Load.PartIndex == BayIndex; });
+    if (!Bay)
+    {
+        return false;
+    }
+    Bay->Load.bWorkRequested = bRequested && bRepairActive && IsModuleAlive(BayIndex);
+    if (!Bay->Load.bWorkRequested)
+    {
+        return false;
+    }
+
+    // Allocate only among this base's active bays. Legacy relay coverage has no role in this budget.
+    float Output = 0.0f;
+    for (const auto& Generator : RepairGenerators)
+    {
+        if (IsModuleAlive(Generator.PartIndex))
+        {
+            Output += FMath::Max(0.0f, Generator.OutputPower);
+        }
+    }
+    if (Output <= 0.0f)
+    {
+        return false;
+    }
+    const auto Demand = [](const BTB::Power::FPowerNode& Load)
+    {
+        return FMath::Max3(0.0f, Load.MinWorkingPower, Load.StandardWorkingPower);
+    };
+    float TotalDemand = 0.0f;
+    for (const auto& Entry : RepairBays)
+    {
+        if (Entry.Load.bWorkRequested && IsModuleAlive(Entry.Load.PartIndex))
+        {
+            TotalDemand += Demand(Entry.Load);
+        }
+    }
+    const float SupplyFraction = TotalDemand > Output ? Output / TotalDemand : 1.0f;
+    return SupplyFraction * Demand(Bay->Load) >= Bay->Load.MinWorkingPower;
+}
+
+bool ABTBStructureActor::IsRepairPowerRequested(int32 BayIndex) const
+{
+    const auto* Bay = RepairBays.FindByPredicate([BayIndex](const auto& Entry) { return Entry.Load.PartIndex == BayIndex; });
+    return Bay && Bay->Load.bWorkRequested;
 }
 
 bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float Damage)
@@ -85,6 +222,18 @@ void ABTBStructureActor::BuildModuleVisualBatch(UStaticMesh& Mesh, UMaterialInte
 
 void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent)
 {
+    if (!bPresent)
+    {
+        if (auto* Bay = RepairBays.FindByPredicate([Index](const auto& Entry) { return Entry.Load.PartIndex == Index; }))
+        {
+            Bay->Load.bWorkRequested = false;
+            if (auto* Bot = Bay->Bot.Get())
+            {
+                Bot->Destroy();
+            }
+            Bay->Bot.Reset();
+        }
+    }
     Module.SetVisibility(bPresent);
     Module.SetCollisionEnabled(bPresent ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
     if (ModuleVisualBatch)
@@ -134,6 +283,7 @@ void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
         State.Current = FMath::Clamp(Health[Index], 0.0f, State.Maximum);
         SetModulePresent(*Module, Index, State.Current > 0.0f);
     }
+    SpawnMissingRepairBots();
 }
 
 bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
@@ -295,6 +445,13 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
 
 void ABTBStructureActor::EndPlay(EEndPlayReason::Type Reason)
 {
+    for (const auto& Bay : RepairBays)
+    {
+        if (auto* Bot = Bay.Bot.Get())
+        {
+            Bot->Destroy();
+        }
+    }
     for (const auto& Entry : Debris)
     {
         if (AActor* Fragment = Entry.Get())
@@ -376,4 +533,5 @@ void ABTBStructureActor::RestoreModules()
         }
         Health.Current = Health.Maximum;
     }
+    SpawnMissingRepairBots();
 }

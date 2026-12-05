@@ -1,9 +1,10 @@
-// Vehicle repair: scan the retained hull, request bay power, then repair and return to the moving bay.
+// Shared sortie: scan the host's live modules, request bay power, repair, then dock.
 #include "Bots/BTBRepairBot.h"
 
 #include "Bots/BotNavigation.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Siege/BTBStructureActor.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "UObject/ConstructorHelpers.h"
@@ -33,32 +34,74 @@ ABTBRepairBot::ABTBRepairBot()
 void ABTBRepairBot::Initialize(ABTBVehicle& InCarrier, int32 InBayIndex)
 {
     Carrier = &InCarrier;
+    InitializeBay(InBayIndex);
+}
+
+void ABTBRepairBot::Initialize(ABTBStructureActor& InStructure, int32 InBayIndex)
+{
+    Structure = &InStructure;
+    InitializeBay(InBayIndex);
+}
+
+void ABTBRepairBot::InitializeBay(int32 InBayIndex)
+{
     BayIndex = InBayIndex;
-    // Stagger the first scan when multiple bays belong to the same hull.
+    ResetToBay();
+    // Stagger the first scan when multiple bays belong to the same host.
     NextScan = GetWorld()->GetTimeSeconds() + ScanIntervalSeconds * (BayIndex % 8) / 8.0;
-    const FTransform Bay = InCarrier.GetPartWorldTransform(BayIndex);
+}
+
+void ABTBRepairBot::ResetToBay()
+{
+    TargetIndex = INDEX_NONE;
+    bDocked = true;
+    bOnFinalApproach = false;
+    Velocity = FVector::ZeroVector;
+    Beam->SetVisibility(false);
+    UpdatePowerRequest(false);
+    const FTransform Bay = GetModulePose(BayIndex);
     SetActorLocationAndRotation(Bay.TransformPositionNoScale(FVector(0, 0, 10)), Bay.GetRotation());
 }
 
-bool ABTBRepairBot::IsTargetValid(const ABTBVehicle& Vehicle, int32 PartIndex, const FVector& Home) const
+FTransform ABTBRepairBot::GetModulePose(int32 Index) const
 {
-    const auto& Damage = Vehicle.GetDamageModel();
-    return Vehicle.IsPartAlive(PartIndex) && Damage.IsEnabled(PartIndex) && !Damage.IsDestroyed(PartIndex) &&
-        Damage.GetDurability(PartIndex) < Damage.GetMaxDurability(PartIndex) &&
-        FVector::DistSquared(Vehicle.GetPartWorldTransform(PartIndex).GetLocation(), Home) <= FMath::Square(SearchRadiusCm);
+    if (const auto* Vehicle = Carrier.Get())
+    {
+        return Vehicle->GetPartWorldTransform(Index);
+    }
+    return Structure->GetModuleWorldTransform(Index);
 }
 
-int32 ABTBRepairBot::FindTarget(const ABTBVehicle& Vehicle, const FVector& Home) const
+bool ABTBRepairBot::IsTargetValid(int32 PartIndex, const FVector& Home) const
+{
+    bool bDamaged = false;
+    if (const auto* Vehicle = Carrier.Get())
+    {
+        const auto& Damage = Vehicle->GetDamageModel();
+        bDamaged = Vehicle->IsPartAlive(PartIndex) && Damage.IsEnabled(PartIndex) &&
+            !Damage.IsDestroyed(PartIndex) && Damage.GetDurability(PartIndex) < Damage.GetMaxDurability(PartIndex);
+    }
+    else
+    {
+        bDamaged = Structure->IsModuleRepairable(PartIndex);
+    }
+    return bDamaged &&
+        FVector::DistSquared(GetModulePose(PartIndex).GetLocation(), Home) <= FMath::Square(SearchRadiusCm);
+}
+
+int32 ABTBRepairBot::FindTarget(const FVector& Home) const
 {
     int32 Nearest = INDEX_NONE;
     double BestDistance = TNumericLimits<double>::Max();
-    for (int32 Part = 0; Part < Vehicle.GetDesign().Parts.Num(); ++Part)
+    const auto* Vehicle = Carrier.Get();
+    const int32 Count = Vehicle ? Vehicle->GetDesign().Parts.Num() : Structure->GetModuleCount();
+    for (int32 Part = 0; Part < Count; ++Part)
     {
-        if (!IsTargetValid(Vehicle, Part, Home))
+        if (!IsTargetValid(Part, Home))
         {
             continue;
         }
-        const double Distance = FVector::DistSquared(GetActorLocation(), Vehicle.GetPartWorldTransform(Part).GetLocation());
+        const double Distance = FVector::DistSquared(GetActorLocation(), GetModulePose(Part).GetLocation());
         if (Distance < BestDistance)
         {
             Nearest = Part;
@@ -68,7 +111,17 @@ int32 ABTBRepairBot::FindTarget(const ABTBVehicle& Vehicle, const FVector& Home)
     return Nearest;
 }
 
-bool ABTBRepairBot::UpdatePowerRequest(ABTBVehicle& Vehicle, bool bRequested) const
+bool ABTBRepairBot::UpdatePowerRequest(bool bRequested) const
+{
+    if (auto* Base = Structure.Get())
+    {
+        return Base->RequestRepairPower(BayIndex, bRequested);
+    }
+    const auto* Vehicle = Carrier.Get();
+    return Vehicle && UpdateVehiclePowerRequest(*Vehicle, bRequested);
+}
+
+bool ABTBRepairBot::UpdateVehiclePowerRequest(const ABTBVehicle& Vehicle, bool bRequested) const
 {
     auto* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
     if (!Sim)
@@ -116,33 +169,37 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     ABTBVehicle* Vehicle = Carrier.Get();
-    if (!Vehicle || !Vehicle->IsPartAlive(BayIndex) || Vehicle->GetDamageModel().IsDestroyed(BayIndex) ||
-        Vehicle->IsCockpitDestroyed())
+    ABTBStructureActor* Base = Structure.Get();
+    const bool bBayAlive = Vehicle
+        ? Vehicle->IsPartAlive(BayIndex) && !Vehicle->GetDamageModel().IsDestroyed(BayIndex) &&
+            !Vehicle->IsCockpitDestroyed()
+        : Base && Base->IsModuleAlive(BayIndex);
+    if (!bBayAlive)
     {
         Destroy();
         return;
     }
 
-    const FTransform Bay = Vehicle->GetPartWorldTransform(BayIndex);
+    const FTransform Bay = GetModulePose(BayIndex);
     const FVector Home = Bay.TransformPositionNoScale(FVector(0, 0, 10));
     const FVector Approach = Bay.TransformPositionNoScale(FVector(0, 0, 110));
     const auto PointVelocity = [Vehicle](const FVector& Point)
     {
-        return Vehicle->GetHull()->GetPhysicsLinearVelocityAtPoint(Point);
+        return Vehicle ? Vehicle->GetHull()->GetPhysicsLinearVelocityAtPoint(Point) : FVector::ZeroVector;
     };
     const double Now = GetWorld()->GetTimeSeconds();
     Beam->SetVisibility(false);
-    if (!IsTargetValid(*Vehicle, TargetIndex, Home))
+    if (!IsTargetValid(TargetIndex, Home))
     {
         TargetIndex = INDEX_NONE;
         if (Now >= NextScan && !bOnFinalApproach)
         {
             NextScan = Now + ScanIntervalSeconds;
-            TargetIndex = FindTarget(*Vehicle, Home);
+            TargetIndex = FindTarget(Home);
         }
     }
 
-    const bool bPowered = UpdatePowerRequest(*Vehicle, TargetIndex != INDEX_NONE || !bDocked);
+    const bool bPowered = UpdatePowerRequest(TargetIndex != INDEX_NONE || !bDocked);
     if (bDocked)
     {
         SetActorLocationAndRotation(Home, Bay.GetRotation());
@@ -157,7 +214,7 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
     // Like the source, a bot already airborne can finish the sortie as the bay loses power.
     if (TargetIndex != INDEX_NONE)
     {
-        const FVector Target = Vehicle->GetPartWorldTransform(TargetIndex).GetLocation();
+        const FVector Target = GetModulePose(TargetIndex).GetLocation();
         const FVector Standoff = Target + Bay.GetUnitAxis(EAxis::Z) * 100.f;
         Navigate(Standoff, PointVelocity(Standoff), DeltaSeconds);
         if (FVector::DistSquared(GetActorLocation(), Target) < FMath::Square(1000.f))
@@ -165,7 +222,14 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
             DrawRepairBeam(Target);
             if (Now >= NextRepair)
             {
-                Vehicle->GetDamageModel().RepairPart(TargetIndex, RepairAmount);
+                if (Vehicle)
+                {
+                    Vehicle->GetDamageModel().RepairPart(TargetIndex, RepairAmount);
+                }
+                else
+                {
+                    Base->RepairLiveModule(TargetIndex, RepairAmount);
+                }
                 NextRepair = Now + RepairIntervalSeconds;
             }
         }
@@ -191,15 +255,12 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
         bDocked = true;
         bOnFinalApproach = false;
         NextScan = Now + FBotNavigationPolicy::DockingCooldownSeconds;
-        UpdatePowerRequest(*Vehicle, false);
+        UpdatePowerRequest(false);
     }
 }
 
 void ABTBRepairBot::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    if (ABTBVehicle* Vehicle = Carrier.Get())
-    {
-        UpdatePowerRequest(*Vehicle, false);
-    }
+    UpdatePowerRequest(false);
     Super::EndPlay(EndPlayReason);
 }
