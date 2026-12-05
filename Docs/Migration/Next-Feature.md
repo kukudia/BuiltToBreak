@@ -8,14 +8,13 @@
 
 `eec9adcf` / `e8c3ba16` 的舰队战间修缮已接入 Meridian，DX12 PIE 通过。场景机库点选也已接入。模式、编辑入口和菜单已静态核对。
 
+## 下一项是部件表制作
 
-## 下一项：炮塔水平与俯仰分轴（K01）
+Unity `25b5ce24` 增加了由 `Assets/Resources/BlockData/Blocks.csv` 生成部件 Prefab 字段的编辑器工作流。UE 已有 `Config/DesignParts.json` 及固定基线的导出工具。
 
-- [ ] 移植 Unity `009498f5` 引入的炮塔分轴。以固定基线 `a07efb53` 中 `Assets/Scripts/Features/Combat/Turrets/Turret.cs` 和 `Assets/Resources/Blocks/Turret.prefab` 的实际绑定为准，核对各炮型的横转、俯仰和炮口。
-- UE 已有炮塔索敌和射击路径；`ABTBVehicle::TryGetTurretWorldLocation` 目前从部件固定挂点取得位置。补齐可在编辑器配置的横转、俯仰和炮口，使现有目标选择能驱动炮塔姿态。保留现有冷却、伤害和供电规则，检查断裂后剩余炮塔的绑定。
-- 验收：从正式入口进入攻城或探索，给同一炮塔提供变换水平角及高度的目标，检查横转与俯仰的相对转动和炮口朝向，再检查目标失效及炮塔被毁后的表现。更新 K01 的 `UEStatus`。
+从 Unity 表头、导入检查和固定基线的部件定义核对 UE 是否已有等价制作入口。若存在缺口，在 UE 项目内补齐可重复的表格导入与错误反馈，并验证部件 ID、构型重读及工坊部件栏从同一份目录取值。
 
-本轮工坊素材接入见 [PartArt.md](PartArt.md)。同款炮塔主模型已可作为外观加载；独立转轴与炮口仍按上述 K01 验收。
+[炮型迁移记录](Results/2026-12-05-turret-weapons.md)
 
 `e69fc0e5` 预测算法已提交，当前工作区的正式调用链已接入并通过两项自动化，调用链仍依赖未提交炮塔改动。详见[实弹预测](Results/2026-12-06-projectile-lead.md)。`58d539b5` 基地工坊机库扩缩已通过 DX12 PIE。返航已有结算与修缮，自动停靠的推进、加速度与对准行为仍有差异。
 

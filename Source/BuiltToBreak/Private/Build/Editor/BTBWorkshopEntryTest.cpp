@@ -3,10 +3,12 @@
 
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildPlayerController.h"
+#include "Build/BTBBuildStage.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
 #include "Components/EditableTextBox.h"
+#include "Components/ScrollBox.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
@@ -218,6 +220,116 @@ bool FBTBWorkshopEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FClickWorkshopMenu(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopWorld(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopOutpost(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckWorkshopLoadOrbit, FAutomationTestBase*, Test);
+bool FCheckWorkshopLoadOrbit::Update()
+{
+    using namespace BTB::Build;
+    using namespace BTB::Design;
+    UWorld* World = WorkshopTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBBuildGameMode>() : nullptr;
+    auto* Controller = World ? Cast<ABTBBuildPlayerController>(World->GetFirstPlayerController()) : nullptr;
+    auto* Widget = Controller ? Controller->GetBuildWidget() : nullptr;
+    ABTBBuildStage* Stage = Mode ? Mode->GetStage() : nullptr;
+    if (!Test->TestTrue(TEXT("The official Workshop owns the pawn, widget and stage"),
+        Mode && Mode->IsReady() && Widget && Controller->GetPawn() && Stage))
+    {
+        return true;
+    }
+    auto& Workshop = *Mode->GetWorkshop();
+    auto& Library = Workshop.GetLibrary();
+    const FString PreviousRoot = Library.GetRootDirectory();
+    const FString Root = FPaths::ProjectSavedDir() / TEXT("BTB/Tests/WorkshopOrbit") / FGuid::NewGuid().ToString();
+    Library.SetRootDirectory(Root);
+    ON_SCOPE_EXIT
+    {
+        Library.SetRootDirectory(PreviousRoot);
+        IFileManager::Get().DeleteDirectory(*Root, false, true);
+    };
+    const auto Kind = Workshop.GetTargetKind();
+    const FString Name = TEXT("Orbit Finch");
+    FDesignDocument Design;
+    FString Error;
+    if (!Test->TestTrue(TEXT("Write a private copy of the 95-part fixture"),
+        FDesignStore::Load(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json"),
+            Workshop.GetCatalog(), Design, Error) &&
+        Library.Save(Kind, Name, Workshop.GetCatalog(), Design, Error)))
+    {
+        Test->AddError(Error);
+        return true;
+    }
+
+    auto* PartList = Cast<UScrollBox>(Widget->GetWidgetFromName(TEXT("BuildPartList")));
+    auto* Category = FindEntry(*Widget, TEXT("PartCategory"));
+    if (Test->TestTrue(TEXT("The Workshop offers categories and a part list"), PartList && Category))
+    {
+        const int32 AllCount = PartList->GetChildrenCount();
+        Category->OnEntryClicked.Broadcast(TEXT("4"));
+        Test->TestEqual(TEXT("Combat shows the three turret parts"), PartList->GetChildrenCount(), 3);
+        Category->OnEntryClicked.Broadcast(TEXT("0"));
+        Test->TestEqual(TEXT("All restores the full palette"), PartList->GetChildrenCount(), AllCount);
+    }
+
+    auto* LibraryToggle = FindEntry(*Widget, TEXT("TopSave"));
+    if (!Test->TestNotNull(TEXT("The Workshop offers a Library button"), LibraryToggle))
+    {
+        return true;
+    }
+    LibraryToggle->OnEntryClicked.Broadcast(TEXT("Library"));
+    auto* Row = FindEntry(*Widget, TEXT("DesignEntry"));
+    auto* Open = FindEntry(*Widget, TEXT("OpenLibraryDesign"));
+    if (!Test->TestTrue(TEXT("The actual library offers a row and an Open button"), Row && Open))
+    {
+        return true;
+    }
+    Row->OnEntryClicked.Broadcast(Name);
+    Test->TestFalse(TEXT("Selecting the row is only a preview"), Stage->IsRevealingDesign());
+    Open->OnEntryClicked.Broadcast(TEXT("OpenLibraryDesign"));
+    Test->TestTrue(TEXT("Opening the validated construct starts with one rendered part"),
+        Stage->IsRevealingDesign() && Stage->GetRenderedBlockCount() == 1 &&
+        Workshop.GetSession().GetBlockCount() == 95);
+    Test->TestTrue(TEXT("The HUD reports the rendered count during load"),
+        Widget->GetStatsLabel().StartsWith(TEXT("LOADING   BLOCKS 1 / 95")) &&
+        Widget->GetStatsLabel().Contains(TEXT("POWER")) &&
+        Stage->GetRenderedGeneratorOutput() < Workshop.GetStats().GeneratorOutput);
+    const double InitialMass = Stage->GetRenderedMassKg();
+    APawn* Pawn = Controller->GetPawn();
+    const FVector Start = Pawn->GetActorLocation();
+    Controller->PlayerTick(0.5f);
+    Test->TestTrue(TEXT("The orbit moves while only part of the validated construct is visible"),
+        !Pawn->GetActorLocation().Equals(Start, 1.0) && Stage->GetRenderedBlockCount() > 1 &&
+        Stage->GetRenderedBlockCount() < 95);
+    Test->TestTrue(TEXT("The loading count and accumulated mass grow as parts appear"),
+        Widget->GetStatsLabel().StartsWith(FString::Printf(TEXT("LOADING   BLOCKS %d / 95"),
+            Stage->GetRenderedBlockCount())) && Stage->GetRenderedMassKg() > InitialMass &&
+            Stage->GetRenderedMassKg() < Workshop.GetStats().MassKg);
+    Controller->PlayerTick(12.0f);
+    Test->TestTrue(TEXT("The completed reveal keeps all 95 parts and releases the camera"),
+        !Stage->IsRevealingDesign() && Stage->GetRenderedBlockCount() == 95);
+    Test->TestTrue(TEXT("Completion restores the full construct statistics"),
+        Widget->GetStatsLabel().StartsWith(TEXT("BLOCKS 95   TYPES")) &&
+        FMath::IsNearlyEqual(Stage->GetRenderedMassKg(), double(Workshop.GetStats().MassKg), 0.1) &&
+        FMath::IsNearlyEqual(Stage->GetRenderedRequiredPower(), Workshop.GetStats().RequiredPower) &&
+        FMath::IsNearlyEqual(Stage->GetRenderedGeneratorOutput(), Workshop.GetStats().GeneratorOutput));
+    const FVector End = Pawn->GetActorLocation();
+    Controller->PlayerTick(0.5f);
+    Test->TestTrue(TEXT("A finished reveal leaves the pawn camera alone"), Pawn->GetActorLocation().Equals(End, 1.0));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorkshopLoadOrbitTest, "BTB.Editor.WorkshopLoadOrbit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBWorkshopLoadOrbitTest::RunTest(const FString& Parameters)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FClickWorkshopMenu(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopWorld(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopLoadOrbit(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

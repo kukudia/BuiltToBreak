@@ -332,7 +332,7 @@ FString ABTBSiegeStage::GetSpectatorShipName() const
     return TEXT("OVERVIEW");
 }
 
-void ABTBSiegeStage::GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& OutTargets) const
+void ABTBSiegeStage::GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const
 {
     OutTargets.Reset();
     const auto Phase = Match.GetPhase();
@@ -1743,68 +1743,101 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
     for (FHangarBay& Bay : Bays)
     {
         ABTBVehicle* Defender = Bay.Defender.Get();
-        if (!Defender || Bay.RouteLeg != 2 || Now < Bay.NextShotAt)
+        if (!Defender || Bay.RouteLeg != 2)
         {
+            Bay.TurretTargets.Reset();
+            Bay.NextTurretSearchAt = 0.0;
             continue;
         }
-        Bay.NextShotAt = Now + 0.55;
-        for (int32 MountIndex = 0; MountIndex < Defender->GetTurretMountsLocal().Num(); ++MountIndex)
+        const bool bSearch = Now >= Bay.NextTurretSearchAt;
+        if (bSearch)
         {
-            FVector Mount;
-            if (!Defender->TryGetTurretWorldLocation(MountIndex, Mount))
+            Bay.NextTurretSearchAt = Now + 0.2;
+        }
+        Bay.TurretTargets.SetNum(Defender->GetTurretMountsLocal().Num());
+        for (int32 MountIndex = 0; MountIndex < Bay.TurretTargets.Num(); ++MountIndex)
+        {
+            auto& Tracked = Bay.TurretTargets[MountIndex];
+            FTransform Muzzle;
+            if (!Defender->TryGetTurretMuzzle(MountIndex, Muzzle))
             {
+                Tracked.Reset();
                 Defender->SetTurretTargetAvailable(MountIndex, false);
                 continue;
             }
-            ABTBVehicle* NearestTarget = nullptr;
-            FVector ImpactPoint = FVector::ZeroVector;
-            double NearestDistanceSquared = FMath::Square(14500.0);
-            // The wave caps the attacker list. Check one cockpit ray per eligible enemy and mount.
-            for (const FSiegeAttacker& Attacker : Attackers)
+            const double RangeCm = Defender->GetTurretWeapon(MountIndex).RangeCm;
+            const FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeDefenderSight), false, Defender);
+            const auto FindSurface = [&](ABTBVehicle* Target, FHitResult& Hit)
             {
-                ABTBVehicle* Target = Attacker.Vehicle;
                 if (!IsValid(Target) || Target->IsCockpitDestroyed())
                 {
-                    continue;
+                    return false;
                 }
                 const FVector Aim = Target->GetCockpitLocation();
-                if (FVector::DistSquared(Mount, Aim) > FMath::Square(14500.0))
+                return FVector::DistSquared(Muzzle.GetLocation(), Aim) <= FMath::Square(RangeCm) &&
+                    GetWorld()->LineTraceSingleByChannel(Hit, Muzzle.GetLocation(), Aim, ECC_Visibility, Query) &&
+                    Hit.GetActor() == Target;
+            };
+            FHitResult Surface;
+            if (bSearch)
+            {
+                Tracked.Reset();
+                double NearestDistanceSquared = FMath::Square(RangeCm);
+                for (const FSiegeAttacker& Attacker : Attackers)
                 {
-                    continue;
-                }
-                FHitResult Hit;
-                const FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeDefenderSight), false, Defender);
-                if (GetWorld()->LineTraceSingleByChannel(Hit, Mount, Aim, ECC_Visibility, Query)
-                    && Hit.GetActor() == Target)
-                {
-                    const double DistanceSquared = FVector::DistSquared(Mount, Hit.ImpactPoint);
+                    FHitResult Hit;
+                    if (!FindSurface(Attacker.Vehicle, Hit))
+                    {
+                        continue;
+                    }
+                    const double DistanceSquared = FVector::DistSquared(Muzzle.GetLocation(), Hit.ImpactPoint);
                     if (DistanceSquared < NearestDistanceSquared)
                     {
                         NearestDistanceSquared = DistanceSquared;
-                        NearestTarget = Target;
-                        ImpactPoint = Hit.ImpactPoint;
+                        Tracked = Attacker.Vehicle;
+                        Surface = Hit;
                     }
                 }
             }
-            if (!Defender->SetTurretTargetAvailable(MountIndex, NearestTarget != nullptr) || !NearestTarget)
+            else if (!FindSurface(Tracked.Get(), Surface))
+            {
+                Tracked.Reset();
+            }
+            ABTBVehicle* NearestTarget = Tracked.Get();
+            if (!Defender->SetTurretTargetAvailable(MountIndex, NearestTarget != nullptr) ||
+                !Defender->AimTurretAt(MountIndex, Surface, Muzzle))
             {
                 continue;
             }
-            const int32 DestroyedBefore = NearestTarget->GetDamageModel().GetNewlyDestroyed().Num();
-            if (NearestTarget->ApplyWeaponHit(ImpactPoint, 24.0f, Now))
-            {
-                ++DefenderHitCount;
-                if (NearestTarget->IsCockpitDestroyed())
+            // Ownership belongs to whoever controlled the ship when the volley was fired.
+            const FString Killer = DefenderOptions[Bay.DeployedDesignIndex].Name;
+            const bool bPlayerCredit = Defender == GetPilotedShip();
+            if (DefenderFire.Fire(*Defender, MountIndex, Now, FLinearColor(0.29f, 0.87f, 1),
+                [this, Killer, bPlayerCredit](const FHitResult& Impact, float Damage, const FVector& Impulse)
                 {
-                    if (auto* Victim = Attackers.FindByPredicate([NearestTarget](const auto& Entry)
-                        { return Entry.Vehicle == NearestTarget; }))
+                    auto* Target = Cast<ABTBVehicle>(Impact.GetActor());
+                    auto* Victim = Target ? Attackers.FindByPredicate([Target](const auto& Entry)
+                        { return Entry.Vehicle == Target; }) : nullptr;
+                    if (!Victim || !Target->ApplyTurretImpact(Impact.ImpactPoint, Damage, NowSeconds(), Impulse))
                     {
-                        Victim->Killer = DefenderOptions[Bay.DeployedDesignIndex].Name;
-                        Victim->bPlayerCredit = Defender == GetPilotedShip();
+                        return;
                     }
+                    ++DefenderHitCount;
+                    if (Target->IsCockpitDestroyed())
+                    {
+                        Victim->Killer = Killer;
+                        Victim->bPlayerCredit = bPlayerCredit;
+                    }
+                    if (auto* Audio = FindCombatAudio(*GetWorld()))
+                    {
+                        Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, Impact.ImpactPoint);
+                    }
+                }))
+            {
+                if (auto* Audio = FindCombatAudio(*GetWorld()))
+                {
+                    Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, Muzzle.GetLocation());
                 }
-                PlayShotFeedback(Mount, ImpactPoint, true,
-                    NearestTarget->GetDamageModel().GetNewlyDestroyed().Num() > DestroyedBefore);
             }
         }
     }
@@ -2028,42 +2061,8 @@ void ABTBSiegeStage::PublishCombatNotice(const BTB::Siege::FAttackerResolution& 
     {
         return;
     }
-    ++PlayerKillCount;
-    if (PendingPlayerKillNotices.Num() < 4)
-    {
-        const FString& Name = Resolution.DisplayName.IsEmpty() ? Resolution.Id : Resolution.DisplayName;
-        PendingPlayerKillNotices.Add({Name, FString::Printf(TEXT("DESTROYED  /  +%d PENDING"), Resolution.Reward)});
-    }
-    else
-    {
-        ++CombinedPlayerKillNotices;
-    }
-}
-
-double ABTBSiegeStage::GetPlayerKillNoticeDuration() const
-{
-    return PendingPlayerKillNotices.IsEmpty() && CombinedPlayerKillNotices == 0 ? 2.8 : 1.15;
-}
-
-void ABTBSiegeStage::AdvancePlayerKillNotice()
-{
-    const double Now = GetWorld()->GetRealTimeSeconds();
-    if (PlayerKillNotice.ShownAt >= 0.0 && Now - PlayerKillNotice.ShownAt < GetPlayerKillNoticeDuration())
-    {
-        return;
-    }
-    if (!PendingPlayerKillNotices.IsEmpty())
-    {
-        PlayerKillNotice = MoveTemp(PendingPlayerKillNotices[0]);
-        PendingPlayerKillNotices.RemoveAt(0, EAllowShrinking::No);
-        PlayerKillNotice.ShownAt = Now;
-    }
-    else if (CombinedPlayerKillNotices > 0)
-    {
-        PlayerKillNotice = {FString::Printf(TEXT("%d ADDITIONAL TARGETS"), CombinedPlayerKillNotices),
-            TEXT("DESTROYED"), Now};
-        CombinedPlayerKillNotices = 0;
-    }
+    const FString& Name = Resolution.DisplayName.IsEmpty() ? Resolution.Id : Resolution.DisplayName;
+    PlayerKillNotices.Publish(Name, FString::Printf(TEXT("DESTROYED  /  +%d PENDING"), Resolution.Reward));
 }
 
 double ABTBSiegeStage::GetWaveClearAge() const
@@ -2111,6 +2110,10 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     {
         Salvage->UpdateCollection(DeltaSeconds);
     }
+    if (Match.GetPhase() != BTB::Siege::EPhase::Battle)
+    {
+        DefenderFire.Reset();
+    }
     switch (Match.GetPhase())
     {
     case BTB::Siege::EPhase::Deployment:
@@ -2123,6 +2126,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         {
             break;
         }
+        DefenderFire.Tick(*GetWorld(), Now);
         UpdateDefenderAI(DeltaSeconds);
         UpdateAttackerAI(DeltaSeconds);
 
@@ -2239,7 +2243,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     default:
         break;
     }
-    AdvancePlayerKillNotice();
+    PlayerKillNotices.Advance(GetWorld()->GetRealTimeSeconds());
     if (!GetPilotedShip() && !PilotedShip.IsExplicitlyNull())
     {
         ReleasePilot(true);

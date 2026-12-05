@@ -153,6 +153,24 @@ void ABTBBuildPlayerController::PlayerTick(float DeltaSeconds)
             bFocusedConstruct = true;
         }
         UpdateNavigation(DeltaSeconds);
+        if (ABTBBuildStage* Stage = GetStage())
+        {
+            const bool bWasRevealing = Stage->IsRevealingDesign();
+            const int32 PreviousBlockCount = Stage->GetRenderedBlockCount();
+            if (bNavigating)
+            {
+                Stage->FinishDesignReveal();
+            }
+            else
+            {
+                Stage->TickDesignReveal(*ControlledPawn, DeltaSeconds);
+            }
+            if (BuildWidget && bWasRevealing &&
+                (!Stage->IsRevealingDesign() || Stage->GetRenderedBlockCount() != PreviousBlockCount))
+            {
+                BuildWidget->RefreshStats();
+            }
+        }
         Mode->GetWorkshop()->SetCameraLocation(ControlledPawn->GetActorLocation());
     }
     if (AxisDrag.IsSet())
@@ -176,7 +194,9 @@ void ABTBBuildPlayerController::PlayerTick(float DeltaSeconds)
 
 bool ABTBBuildPlayerController::IsEditingWorld() const
 {
-    return !bNavigating && (!BuildWidget || !BuildWidget->BlocksWorldInput());
+    const ABTBBuildStage* Stage = GetStage();
+    return !bNavigating && (!Stage || !Stage->IsRevealingDesign()) &&
+        (!BuildWidget || !BuildWidget->BlocksWorldInput());
 }
 
 void ABTBBuildPlayerController::UpdateNavigation(float DeltaSeconds)
@@ -563,6 +583,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     FString Error;
     bool bHandled = true;
     bool bRefocus = false;
+    bool bReveal = false;
 
     if (Intent == TEXT("TargetKind"))
     {
@@ -573,8 +594,9 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     }
     else if (Intent == TEXT("LoadDesign"))
     {
+        const bool bChanged = !Workshop->GetTarget().Name.Equals(Value.TrimStartAndEnd(), ESearchCase::CaseSensitive);
         bHandled = Workshop->SwitchTarget(Workshop->GetTargetKind(), Value, Error);
-        bRefocus = bHandled;
+        bReveal = bHandled && bChanged;
     }
     else if (Intent == TEXT("New"))
     {
@@ -705,6 +727,15 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     {
         FocusCamera();
     }
+    if (bReveal && GetPawn())
+    {
+        Stage->BeginDesignReveal(*GetPawn());
+        const int32 Count = Workshop->GetSession().GetBlockCount();
+        if (!Stage->IsRevealingDesign() || Count < Stage->GetMinimumOrbitBlocks())
+        {
+            Stage->FocusCameraOnConstruct(GetPawn());
+        }
+    }
     if (BuildWidget)
     {
         BuildWidget->ClearToast();
@@ -720,6 +751,12 @@ void ABTBBuildPlayerController::FocusCamera()
     }
     if (ABTBBuildStage* Stage = GetStage())
     {
+        const bool bWasRevealing = Stage->IsRevealingDesign();
+        Stage->FinishDesignReveal();
+        if (bWasRevealing && BuildWidget)
+        {
+            BuildWidget->RefreshStats();
+        }
         if (const ABTBBuildGameMode* Mode = GetBuildMode(); Mode && Mode->GetWorkshop())
         {
             if (const BTB::Build::FPlacedBlock* Block = Mode->GetWorkshop()->GetSelectedBlock(); Block && GetPawn())

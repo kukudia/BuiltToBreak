@@ -752,7 +752,7 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
                 const FVector Position = HitBlock->CenterCm + HitBlock->Rotation.RotateVector(Connector.PositionCm);
                 const FVector Normal = HitBlock->Rotation.RotateVector(Connector.Normal);
                 const double DistanceSquared = FVector::DistSquared(Position, HitPoint);
-                if (DistanceSquared >= Nearest || !IsWithinRangeOf(Position, CameraLocationCm, Range))
+                if (!IsWithinRangeOf(Position, CameraLocationCm, Range))
                 {
                     continue;
                 }
@@ -765,9 +765,13 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
                 {
                     continue;
                 }
-                Nearest = DistanceSquared;
-                Anchor = Position;
-                HitNormal = Normal;
+                OutPreview.AvailableConnectors.Add({Position, Normal});
+                if (DistanceSquared < Nearest)
+                {
+                    Nearest = DistanceSquared;
+                    Anchor = Position;
+                    HitNormal = Normal;
+                }
             }
             if (Nearest == TNumericLimits<double>::Max())
             {

@@ -58,7 +58,8 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TestNotNull(TEXT("Vehicle owns its instanced visual batch"), VisualParts);
     if (VisualParts)
     {
-        TestEqual(TEXT("Visual batch matches assembled parts"), BTB::PartArt::CountInstances(*VisualParts), 95);
+        TestEqual(TEXT("Hull batches and articulated turrets cover the design"),
+            BTB::PartArt::CountInstances(*VisualParts) + Vehicle->GetTurretMountsLocal().Num(), 95);
         TestTrue(TEXT("Visual batch has a static mesh"), VisualParts->GetStaticMesh() != nullptr);
         TestTrue(TEXT("Visual batch uses the authored hull finish"), VisualParts->GetMaterial(0) != nullptr &&
             VisualParts->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));

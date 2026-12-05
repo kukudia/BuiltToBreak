@@ -1,8 +1,9 @@
-// Draws the siege stage's current state and keyboard actions in the overview.
+// Draws the formal Exploration and Siege overlays from the active game mode.
 #pragma once
 
 #include "GameFramework/HUD.h"
 #include "Sim/BTBVehicle.h"
+#include "UI/BTBCombatHudState.h"
 #include "BTBSiegeHUD.generated.h"
 
 UCLASS()
@@ -18,6 +19,7 @@ public:
     void TogglePropulsion();
     void ToggleDiagnostics();
     void CloseTools();
+    void ToggleExplorationStatus() { bExplorationStatus = !bExplorationStatus; }
 
 private:
     struct FNameplate
@@ -31,9 +33,14 @@ private:
         float MaxCore = 0.0f;
         float Trail = 0.0f;
         double DamageAt = 0.0;
+        double NextOcclusionAt = 0.0;
+        FVector Anchor = FVector::ZeroVector;
+        float Alpha = 0.0f;
+        bool bTracked = true;
         bool bOccluded = false;
     };
-    void DrawNameplates(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
+    void DrawNameplates(const class ABTBSiegeStage* Siege, const class ABTBWorldStage* Exploration,
+        float PanelRight, float PanelBottom);
     void DrawThreatMarkers(const class ABTBSiegeStage& Stage, TConstArrayView<const ABTBVehicle*> VisibleNameplates,
         TConstArrayView<FBox2D> Reserved);
     FBox2D DrawCombatFeed(const class ABTBSiegeStage& Stage);
@@ -41,8 +48,11 @@ private:
     void DrawToolButtons(const class ABTBSiegeStage& Stage);
     void DrawDiagnostics(const FVector2D& Origin, float Width);
     void DrawDiagnosticOverlays(const class ABTBSiegeStage& Stage);
+    void DrawExplorationPartStatus(const ABTBVehicle& Ship);
     void DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,
-        TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation);
+        TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation, bool bShowAll = false);
+    TMap<TWeakObjectPtr<const ABTBVehicle>, TMap<int32, float>> PartStatusVisibility;
+    bool bExplorationStatus = false;
     UPROPERTY(Transient)
     TObjectPtr<class UBTBPartStatusIcons> PartStatusIcons;
     bool bTriedLoadingPartStatusIcons = false;
@@ -74,13 +84,14 @@ private:
         double RefreshAt = 0.0;
     };
     TMap<TWeakObjectPtr<const ABTBVehicle>, FThreatDistance> ThreatDistanceSamples;
-    TWeakObjectPtr<const class ABTBSiegeStage> NameplateStage;
+    TWeakObjectPtr<const AActor> NameplateStage;
     double NextNameplateSample = 0.0;
     void DrawSpectatorPanel(const class ABTBSiegeStage& Stage);
     void DrawHangarMarkers(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
+    void DrawDurabilityRow(const TCHAR* Label, float Current, float Maximum, float Top);
     void DrawSiegeDefeat(const class ABTBSiegeStage& Stage, bool bCanReturnToMenu);
     void DrawWaveClear(const class ABTBSiegeStage& Stage);
-    void DrawPlayerKillNotice(const class ABTBSiegeStage& Stage);
+    void DrawPlayerKillNotice(const FBTBPlayerKillNotices& Notices);
     void DrawLootBeacons(TConstArrayView<TObjectPtr<class ABTBLootDrop>> Drops, float PanelRight, float PanelBottom);
     void DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
         bool bEnabled, const FString& Detail = FString());

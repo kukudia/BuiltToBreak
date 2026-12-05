@@ -1,4 +1,4 @@
-// Shared keyboard actions for the standalone and streamed Meridian stage.
+// Shared keyboard, scene selection and flight actions for standalone and streamed Siege.
 #pragma once
 
 #include "Engine/World.h"

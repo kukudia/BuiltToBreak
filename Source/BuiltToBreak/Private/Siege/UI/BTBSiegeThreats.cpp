@@ -58,7 +58,7 @@ void ABTBSiegeHUD::DrawThreatMarkers(const ABTBSiegeStage& Stage, TConstArrayVie
     const FVector2D Center = Viewport * 0.5;
     const FVector2D HalfExtent = Center - FVector2D(64, 30);
     const double Now = GetWorld()->GetRealTimeSeconds();
-    TArray<FBTBSiegeNameplateTarget> Contacts;
+    TArray<FBTBNameplateTarget> Contacts;
     Stage.GatherNameplateTargets(Contacts);
     Contacts.Sort([&Eye](const auto& A, const auto& B)
     {

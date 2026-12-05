@@ -4,10 +4,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Sim/FleetAbstraction.h"
+#include "UI/BTBCombatHudState.h"
 #include "World/Terrain/DistanceTerrain.h"
 #include "World/WorldBuildingLibrary.h"
 #include "World/WorldBuildingSites.h"
 #include "World/WorldStreaming.h"
+#include "Sim/TurretFire.h"
 #include "BTBWorldStage.generated.h"
 
 class ABTBVehicle;
@@ -58,6 +60,10 @@ public:
     ABTBVehicle* FindActiveOutpostDefender(FIntPoint Column, int32 Index) const;
     bool IsOutpostDefenderParked(FIntPoint Column, int32 Index) const;
     TOptional<FBTBOutpostStatus> GetNearestOutpostStatus() const;
+    void GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const;
+    const FBTBPlayerKillNotices& GetPlayerKillNotices() const { return PlayerKillNotices; }
+    void ApplyPlayerWeaponHit(ABTBVehicle& Target, const FVector& HitPoint, float Damage, double Now,
+        const FVector& Impulse = FVector::ZeroVector);
     void FireExplorationTurrets(ABTBVehicle& Player, const FVector& ViewOrigin, const FVector& ViewDirection,
         bool bTriggerHeld);
     bool HasColumnActor(const FIntVector& Coordinate) const;
@@ -177,7 +183,6 @@ private:
         FVector AngularVelocity = FVector::ZeroVector;
         TWeakObjectPtr<ABTBVehicle> Unit;
         TWeakObjectPtr<UInstancedStaticMeshComponent> Parked;
-        double NextShotAt = 0;
         bool bDefeated = false;
         bool bSpawnFailed = false;
     };
@@ -196,6 +201,7 @@ private:
     TMap<FString, float> BuildingPartDurability;
     FVector Focus = FVector::ZeroVector;
     double StartedAt = 0.0;
-    double NextPlayerShotAt = 0.0;
+    BTB::Combat::FTurretFire TurretFire;
+    FBTBPlayerKillNotices PlayerKillNotices;
     bool bReady = false;
 };

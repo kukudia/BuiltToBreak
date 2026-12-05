@@ -14,6 +14,8 @@
 #include "Input/InputFrame.h"
 #include "Navigation/NavigationQuery.h"
 #include "Sim/BTBSimulationSubsystem.h"
+#include "Sim/VehicleTurretRig.h"
+#include "Sim/TurretFire.h"
 #include "BTBVehicle.generated.h"
 
 class ABTBFragment;
@@ -119,6 +121,13 @@ public:
     TArray<FVector> GetAliveTurretWorldLocations() const;
     bool TryGetTurretWorldLocation(int32 MountIndex, FVector& OutLocation) const;
     bool SetTurretTargetAvailable(int32 MountIndex, bool bAvailable);
+    bool TryGetTurretMuzzle(int32 MountIndex, FTransform& OutMuzzle) const;
+    bool TryGetTurretMuzzles(int32 MountIndex, TArray<FTransform>& OutMuzzles) const;
+    const FBTBTurretWeapon& GetTurretWeapon(int32 MountIndex) const;
+    const FBTBTurretShellWeapon* GetTurretShellWeapon(int32 MountIndex) const;
+    float BeginTurretVolley(int32 MountIndex, double Now);
+    bool ApplyTurretImpact(const FVector& HitPoint, float HitDamage, double Now, const FVector& Impulse);
+    bool AimTurretAt(int32 MountIndex, const FHitResult& Target, FTransform& OutMuzzle);
     bool SetPowerNodeEnabled(int32 NodeIndex, bool bEnabled);
     bool ApplyWeaponHit(const FVector& WorldHit, float Damage, double TimeSeconds);
     bool IsCockpitDestroyed() const;
@@ -277,6 +286,31 @@ private:
     TArray<FVector> TurretMountsLocal;
     TArray<int32> TurretPowerNodes;
     TArray<int32> TurretPartIndices;
+    TArray<BTB::Presentation::FVehicleTurretRig> TurretRigs;
+    TArray<double> NextTurretVolley;
+    TBitArray<> ShellTurretMounts;
+
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Turrets")
+    FBTBTurretWeapon LaserWeapon;
+
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Turrets")
+    FBTBTurretShellWeapon ShellWeapon;
+    TBitArray<> ArticulatedTurretParts;
+
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Turrets", meta=(ClampMin="1", Units="deg/s"))
+    float TurretYawSpeed = 240;
+
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Turrets", meta=(ClampMin="1", Units="deg/s"))
+    float TurretPitchSpeed = 180;
+
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Turrets", meta=(ClampMin="-90", ClampMax="0", Units="deg"))
+    float TurretMinElevation = -15;
+
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Turrets", meta=(ClampMin="0", ClampMax="90", Units="deg"))
+    float TurretMaxElevation = 65;
+
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Turrets", meta=(ClampMin="0", ClampMax="45", Units="deg"))
+    float TurretFireAngle = 8;
     TArray<BTB::Sim::FHoverThrusterBinding> HoverThrusters;
     TArray<int32> HoverThrusterPartIndices;
     // The displayed force is the same force applied by StepPropulsion.

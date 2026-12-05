@@ -2,7 +2,6 @@
 #include "World/BTBWorldStage.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Gameplay/BTBWorldGameMode.h"
@@ -20,10 +19,36 @@ constexpr double SleepDistanceCm = 18000;
 constexpr double FireDistanceCm = 6500;
 constexpr int32 MaxLiveGuards = 16;
 
-void DrawOutpostShot(const UWorld& World, const FVector& Start, const FVector& End, bool bPlayer)
+FString GetHostileName(const ABTBVehicle& Ship)
 {
-    DrawDebugLine(&World, Start, End, bPlayer ? FColor::Cyan : FColor::Orange, false, 0.12f, 0, 2.5f);
+    const FString& DesignId = Ship.GetDesign().Id;
+    return DesignId.IsEmpty() ? FString(TEXT("Patrol")) : DesignId;
 }
+}
+
+void ABTBWorldStage::GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const
+{
+    const auto AddLive = [&OutTargets](const ABTBVehicle* Ship)
+    {
+        if (IsValid(Ship) && !Ship->IsCockpitDestroyed())
+        {
+            OutTargets.Add({Ship, GetHostileName(*Ship)});
+        }
+    };
+    for (const FIntPoint Column : OutpostColumns)
+    {
+        for (const auto& Guard : StreamedBuildings.FindChecked(Column).Garrison)
+        {
+            AddLive(Guard.Unit.Get());
+        }
+    }
+    if (!bFarPatrolAbstracted)
+    {
+        for (const ABTBVehicle* Ship : FarPatrol)
+        {
+            AddLive(Ship);
+        }
+    }
 }
 
 void ABTBWorldStage::RegisterOutpost(FStreamedBuilding& Entry, const BTB::Design::FDesignDocument& Design)
@@ -227,7 +252,7 @@ void ABTBWorldStage::PilotGuard(FOutpostGuard& Guard, ABTBVehicle& Player, doubl
     BTB::AI::FFleetUnitView View;
     View.LocationCm = Ship.GetActorLocation();
     View.TargetLocationCm = Player.GetCockpitLocation();
-    View.PreferredRangeCm = 4700;
+    View.PreferredRangeCm = 3600;
     View.FireRangeCm = FireDistanceCm;
     View.TimeSeconds = Now;
     View.Slot = Slot;
@@ -241,27 +266,33 @@ void ABTBWorldStage::PilotGuard(FOutpostGuard& Guard, ABTBVehicle& Player, doubl
         }
         return;
     }
-    if (Now < Guard.NextShotAt)
-    {
-        return;
-    }
-    Guard.NextShotAt = Now + 0.3;
     for (int32 Index = 0; Index < Ship.GetTurretMountsLocal().Num(); ++Index)
     {
-        FVector Start;
-        if (!Ship.TryGetTurretWorldLocation(Index, Start))
+        FTransform Muzzle;
+        if (!Ship.TryGetTurretMuzzle(Index, Muzzle))
         {
+            Ship.SetTurretTargetAvailable(Index, false);
             continue;
         }
         FHitResult Hit;
         const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBOutpostTurret), false, &Ship);
-        const bool bVisible = GetWorld()->LineTraceSingleByChannel(Hit, Start, View.TargetLocationCm,
+        const double Range = Ship.GetTurretWeapon(Index).RangeCm;
+        const bool bVisible = FVector::DistSquared(Muzzle.GetLocation(), View.TargetLocationCm) <= FMath::Square(Range) &&
+            GetWorld()->LineTraceSingleByChannel(Hit, Muzzle.GetLocation(), View.TargetLocationCm,
             ECC_Visibility, Query) && Hit.GetActor() == &Player;
-        if (Ship.SetTurretTargetAvailable(Index, bVisible) && bVisible)
+        if (!Ship.SetTurretTargetAvailable(Index, bVisible) ||
+            !Ship.AimTurretAt(Index, Hit, Muzzle))
         {
-            DrawOutpostShot(*GetWorld(), Start, Hit.ImpactPoint, false);
-            Player.ApplyWeaponHit(Hit.ImpactPoint, 24.0f, Now);
+            continue;
         }
+        TurretFire.Fire(Ship, Index, Now, FLinearColor(1, 0.32f, 0.1f),
+            [this](const FHitResult& Impact, float Damage, const FVector& Impulse)
+            {
+                if (auto* Target = Cast<ABTBVehicle>(Impact.GetActor()); Target && Target->bIsPlayerVehicle)
+                {
+                    Target->ApplyTurretImpact(Impact.ImpactPoint, Damage, GetWorld()->GetTimeSeconds(), Impulse);
+                }
+            });
     }
 }
 
@@ -282,56 +313,69 @@ void ABTBWorldStage::FireExplorationTurrets(ABTBVehicle& Player, const FVector& 
     const bool bValidAim = (Vehicle && Vehicle->GetOwner() == this && !Vehicle->IsCockpitDestroyed()) ||
         (Building && Building->GetOwner() == this) || (Terrain && Terrain->GetOwner() == this);
     const double Now = World.GetTimeSeconds();
-    bool bFired = false;
     for (int32 Index = 0; Index < Player.GetTurretMountsLocal().Num(); ++Index)
     {
-        FVector Start;
-        if (!Player.TryGetTurretWorldLocation(Index, Start))
+        FTransform Muzzle;
+        if (!Player.TryGetTurretMuzzle(Index, Muzzle))
         {
+            Player.SetTurretTargetAvailable(Index, false);
             continue;
         }
         FHitResult Hit;
         // Aim at the same surface from each mount. Extending the endpoint avoids a grazing
         // intersection being lost to the trace's floating point end tolerance.
-        const FVector ToAim = Aim.ImpactPoint - Start;
-        const bool bTarget = bValidAim && ToAim.SizeSquared() <= FMath::Square(FireDistanceCm) &&
-            World.LineTraceSingleByChannel(Hit, Start, Aim.ImpactPoint + ToAim.GetSafeNormal() * 5.0,
+        const FVector ToAim = Aim.ImpactPoint - Muzzle.GetLocation();
+        const bool bTarget = bValidAim && ToAim.SizeSquared() <= FMath::Square(Player.GetTurretWeapon(Index).RangeCm) &&
+            World.LineTraceSingleByChannel(Hit, Muzzle.GetLocation(), Aim.ImpactPoint + ToAim.GetSafeNormal() * 5.0,
                 ECC_Visibility, Query) && Hit.GetActor() == Aim.GetActor();
-        if (!Player.SetTurretTargetAvailable(Index, bTarget) || Now < NextPlayerShotAt || !bTarget)
+        if (!Player.SetTurretTargetAvailable(Index, bTarget) ||
+            !Player.AimTurretAt(Index, Hit, Muzzle))
         {
             continue;
         }
-        bFired = true;
-        DrawOutpostShot(World, Start, Hit.ImpactPoint, true);
-        if (auto* Enemy = Cast<ABTBVehicle>(Hit.GetActor()))
-        {
-            if (!Enemy->IsCockpitDestroyed())
+        TurretFire.Fire(Player, Index, Now, FLinearColor(0.1f, 0.85f, 1.0f),
+            [this](const FHitResult& Impact, float Damage, const FVector& Impulse)
             {
-                Enemy->ApplyWeaponHit(Hit.ImpactPoint, 24.0f, Now);
-            }
-        }
-        else if (auto* Target = Cast<ABTBStructureActor>(Hit.GetActor()); Target && Hit.GetComponent())
-        {
-            Target->ApplyModuleDamage(*Hit.GetComponent(), 24.0f);
-        }
-        else if (const auto* Column = Cast<ABTBWorldColumnActor>(Hit.GetActor());
-            Column && Column->GetOwner() == this)
-        {
-            // Move just inside the struck face so the radius reaches the struck voxel's centre.
-            const double Cell = Settings.CellSizeCm;
-            DamageTerrainSphere(Hit.ImpactPoint - Hit.ImpactNormal * Cell * 0.1, Cell * 0.85, 24.0f,
-                /*bDamageBuildings=*/false);
-        }
+                if (auto* Enemy = Cast<ABTBVehicle>(Impact.GetActor()))
+                {
+                    ApplyPlayerWeaponHit(*Enemy, Impact.ImpactPoint, Damage, GetWorld()->GetTimeSeconds(), Impulse);
+                }
+                else if (auto* Target = Cast<ABTBStructureActor>(Impact.GetActor());
+                    Target && Target->GetOwner() == this && Impact.GetComponent())
+                {
+                    Target->ApplyModuleDamage(*Impact.GetComponent(), Damage);
+                }
+                else if (const auto* Column = Cast<ABTBWorldColumnActor>(Impact.GetActor());
+                    Column && Column->GetOwner() == this)
+                {
+                    // Move just inside the struck face so the radius reaches the struck voxel's centre.
+                    const double Cell = Settings.CellSizeCm;
+                    DamageTerrainSphere(Impact.ImpactPoint - Impact.ImpactNormal * Cell * 0.1, Cell * 0.85, Damage,
+                        /*bDamageBuildings=*/false);
+                }
+            });
     }
-    if (bFired)
+}
+
+void ABTBWorldStage::ApplyPlayerWeaponHit(ABTBVehicle& Target, const FVector& HitPoint, float Damage, double Now,
+    const FVector& Impulse)
+{
+    if (Target.GetOwner() != this || Target.bIsPlayerVehicle || Target.IsCockpitDestroyed())
     {
-        NextPlayerShotAt = Now + 0.3;
+        return;
+    }
+    // Credit the hit that destroys the cockpit before streaming or salvage releases the ship.
+    if (Target.ApplyTurretImpact(HitPoint, Damage, Now, Impulse) && Target.IsCockpitDestroyed())
+    {
+        PlayerKillNotices.Publish(GetHostileName(Target), TEXT("DESTROYED"));
+        PlayerKillNotices.Advance(GetWorld()->GetRealTimeSeconds());
     }
 }
 
 void ABTBWorldStage::TickOutposts(double Now)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(BTB_TickOutposts);
+    PlayerKillNotices.Advance(GetWorld()->GetRealTimeSeconds());
     auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
     ABTBVehicle* Player = Mode ? Mode->GetPlayerVehicle() : nullptr;
     if (!IsValid(Player) || Player->IsCockpitDestroyed())

@@ -256,31 +256,65 @@ void ABTBBuildStage::RefreshBlocks()
     {
         return;
     }
-    Parts->ClearInstances();
-    BTB::PartArt::ClearBatches(ArtBatches);
-    TMap<FString, UStaticMesh*> MeshesByType;
-    RenderedBlockCount = 0;
+    DesignReveal.Reset();
+    ResetBlockVisuals();
     if (!Workshop || !Workshop->HasSession())
     {
         return;
     }
-    FBox Bounds(ForceInit);
-    for (const BTB::Build::FPlacedBlock& Block : Workshop->GetSession().GetBlocks())
+    AppendBlockVisuals(Workshop->GetSession().GetBlockCount());
+    UpdateFoundation(GetConstructBounds());
+}
+
+void ABTBBuildStage::ResetBlockVisuals()
+{
+    Parts->ClearInstances();
+    BTB::PartArt::ClearBatches(ArtBatches);
+    RevealMeshesByType.Reset();
+    RenderedBlockCount = 0;
+    RenderedMassKg = 0.0;
+    RenderedRequiredPower = 0.0f;
+    RenderedGeneratorOutput = 0.0f;
+    Foundation->SetVisibility(false);
+}
+
+void ABTBBuildStage::AppendBlockVisuals(int32 EndIndex)
+{
+    const auto Blocks = MakeArrayView(Workshop->GetSession().GetBlocks());
+    for (; RenderedBlockCount < EndIndex; ++RenderedBlockCount)
     {
+        const auto& Block = Blocks[RenderedBlockCount];
         const FVector Scale(Block.Dimensions.X, Block.Dimensions.Y, Block.Dimensions.Z);
         const auto* Definition = Workshop->FindPart(Block.PartTypeId);
-        UStaticMesh** Cached = Definition ? MeshesByType.Find(Definition->Id) : nullptr;
+        UStaticMesh** Cached = Definition ? RevealMeshesByType.Find(Definition->Id) : nullptr;
         UStaticMesh* Mesh = Cached ? *Cached : nullptr;
         if (Definition && !Cached)
         {
-            Mesh = MeshesByType.Add(Definition->Id, BTB::PartArt::LoadMesh(Definition->UnityPath));
+            Mesh = RevealMeshesByType.Add(Definition->Id, BTB::PartArt::LoadMesh(Definition->UnityPath));
         }
         BTB::PartArt::AddInstance(*Parts, ArtBatches, Mesh,
             FTransform(Block.Rotation, Block.CenterCm, Scale));
-        Bounds += Workshop->GetSession().GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
-        ++RenderedBlockCount;
+        if (Definition)
+        {
+            RenderedMassKg += Definition->MassKg;
+            if (Definition->Power.IsSet())
+            {
+                const auto& Power = Definition->Power.GetValue();
+                if (Power.Role == BTB::Power::EPowerRole::Load)
+                {
+                    RenderedRequiredPower += FMath::Max(0.0f, Power.StandardWorkingPower);
+                }
+                else if (Power.Role == BTB::Power::EPowerRole::Generator)
+                {
+                    RenderedGeneratorOutput += FMath::Max(0.0f, Power.OutputPower);
+                }
+            }
+        }
     }
+}
 
+void ABTBBuildStage::UpdateFoundation(const FBox& Bounds)
+{
     const bool bShowFoundation = Workshop->GetTarget().IsStructure() && Bounds.IsValid && RenderedBlockCount > 0;
     Foundation->SetVisibility(bShowFoundation);
     if (bShowFoundation)
@@ -323,6 +357,14 @@ void ABTBBuildStage::UpdateSelection()
 void ABTBBuildStage::SetGhost(const BTB::Build::FBuildPreviewResult& Preview)
 {
     LastPreview = Preview;
+    // Draw the same exposed ports the placement query accepts, only while the cursor is in the world.
+    for (const auto& Connector : Preview.AvailableConnectors)
+    {
+        FVector Right, Up;
+        Connector.Normal.FindBestAxisVectors(Right, Up);
+        DrawDebugCircle(GetWorld(), Connector.PositionCm + Connector.Normal * 1.5, 35.0f, 16,
+            FColor(100, 240, 200), false, 0.0f, 0, 1.5f, Right, Up, false);
+    }
     if (!Ghost)
     {
         return;
@@ -393,6 +435,82 @@ void ABTBBuildStage::FocusCameraOnConstruct(APawn* Pawn) const
     }
 }
 
+void ABTBBuildStage::BeginDesignReveal(const APawn& Pawn)
+{
+    if (!Workshop || !Workshop->HasSession() || Workshop->GetSession().GetBlockCount() < 2 ||
+        InitialRevealInterval <= 0.0f)
+    {
+        return;
+    }
+    auto& Reveal = DesignReveal.Emplace();
+    Reveal.Bounds = GetConstructBounds();
+    Reveal.StartCamera = Pawn.GetActorLocation();
+    Reveal.StartRotation = Pawn.GetViewRotation().Quaternion();
+    Reveal.StartYaw = (Reveal.StartCamera - Reveal.Bounds.GetCenter()).Rotation().Yaw;
+    Reveal.NextBlockAt = InitialRevealInterval;
+    ClearGhost();
+    ResetBlockVisuals();
+    AppendBlockVisuals(1);
+    UpdateFoundation(Reveal.Bounds);
+}
+
+void ABTBBuildStage::TickDesignReveal(APawn& Pawn, float DeltaSeconds)
+{
+    if (!DesignReveal)
+    {
+        return;
+    }
+    auto& Reveal = DesignReveal.GetValue();
+    Reveal.Elapsed += DeltaSeconds;
+    const int32 Total = Workshop->GetSession().GetBlockCount();
+    int32 EndIndex = RenderedBlockCount;
+    while (EndIndex < Total && Reveal.Elapsed >= Reveal.NextBlockAt)
+    {
+        ++EndIndex;
+        const double Decay = FMath::Exp2(-Reveal.NextBlockAt / RevealIntervalHalfLife);
+        Reveal.NextBlockAt += FMath::Max(static_cast<double>(MinimumRevealInterval), InitialRevealInterval * Decay);
+    }
+    AppendBlockVisuals(EndIndex);
+    UpdateRevealCamera(Pawn, Total);
+    if (EndIndex == Total)
+    {
+        DesignReveal.Reset();
+    }
+}
+
+void ABTBBuildStage::UpdateRevealCamera(APawn& Pawn, int32 Total) const
+{
+    if (Total < MinimumOrbitBlocks)
+    {
+        return;
+    }
+    const auto& Reveal = DesignReveal.GetValue();
+    const FVector Center = Reveal.Bounds.GetCenter();
+    const double Sweep = 360.0 * Reveal.Elapsed / (OrbitSecondsPerBlock * (Total - 1));
+    const double Yaw = Reveal.StartYaw + Sweep;
+    const double Wave = FMath::Sin(FMath::DegreesToRadians(Yaw * 360.0 / OrbitRadiusWaveDegrees));
+    const double Radius = FMath::Max(700.0, Reveal.Bounds.GetExtent().Size() * 1.8) *
+        (1.0 + Wave * OrbitRadiusVariation);
+    const FVector Orbit = Center + FRotator(OrbitElevation, Yaw, 0).Vector() * Radius;
+    const double Blend = FMath::SmoothStep(0.0, static_cast<double>(OrbitBlendSeconds), Reveal.Elapsed);
+    const FVector Camera = FMath::Lerp(Reveal.StartCamera, Orbit, Blend);
+    Pawn.SetActorLocation(Camera, false, nullptr, ETeleportType::TeleportPhysics);
+    if (AController* Controller = Pawn.GetController())
+    {
+        const FQuat Facing = (Center - Camera).Rotation().Quaternion();
+        Controller->SetControlRotation(FQuat::Slerp(Reveal.StartRotation, Facing, Blend).Rotator());
+    }
+}
+
+void ABTBBuildStage::FinishDesignReveal()
+{
+    if (DesignReveal)
+    {
+        AppendBlockVisuals(Workshop->GetSession().GetBlockCount());
+        DesignReveal.Reset();
+    }
+}
+
 void ABTBBuildStage::SetDebugDrawEnabled(bool bEnabled)
 {
     bDrawDebug = bEnabled;
@@ -407,7 +525,7 @@ void ABTBBuildStage::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     TickEffects(DeltaSeconds);
-    if (Workshop)
+    if (Workshop && !DesignReveal)
     {
         DrawAxisHandles();
         if (bDrawDebug)

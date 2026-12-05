@@ -20,6 +20,13 @@ constexpr float StatusIconSize = 42.0f;
 
 void ABTBSiegeHUD::DrawDiagnosticOverlays(const ABTBSiegeStage& Stage)
 {
+    for (auto It = PartStatusVisibility.CreateIterator(); It; ++It)
+    {
+        if (!It.Key().IsValid())
+        {
+            It.RemoveCurrent();
+        }
+    }
     bool bShowingOverlay = false;
     for (const bool bEnabled : DiagnosticFlags)
     {
@@ -57,7 +64,7 @@ void ABTBSiegeHUD::DrawDiagnosticOverlays(const ABTBSiegeStage& Stage)
         }
     };
 
-    TArray<FBTBSiegeNameplateTarget> Targets;
+    TArray<FBTBNameplateTarget> Targets;
     Stage.GatherNameplateTargets(Targets);
     TArray<FIntPoint> Links;
     for (const auto& Target : Targets)
@@ -130,14 +137,31 @@ void ABTBSiegeHUD::DrawDiagnosticOverlays(const ABTBSiegeStage& Stage)
     }
 }
 
-void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,
-    TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation)
+void ABTBSiegeHUD::DrawExplorationPartStatus(const ABTBVehicle& Ship)
 {
-    const bool bConnections = IsDiagnosticEnabled(EDiagnostic::ConnectionStatus);
-    const bool bDurability = IsDiagnosticEnabled(EDiagnostic::Durability);
-    const bool bPower = IsDiagnosticEnabled(EDiagnostic::PowerStatus);
+    if (!bExplorationStatus || !PlayerOwner)
+    {
+        PartStatusVisibility.Reset();
+        return;
+    }
+    if (const auto* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>())
+    {
+        FVector Eye;
+        FRotator View;
+        PlayerOwner->GetPlayerViewPoint(Eye, View);
+        DrawDiagnosticPartStatus(Ship, Sim->GetPowerNodes(Ship.GetUnit()), Sim->GetPowerStates(Ship.GetUnit()), Eye, true);
+    }
+}
+
+void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,
+    TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation, bool bShowAll)
+{
+    const bool bConnections = bShowAll || IsDiagnosticEnabled(EDiagnostic::ConnectionStatus);
+    const bool bDurability = bShowAll || IsDiagnosticEnabled(EDiagnostic::Durability);
+    const bool bPower = bShowAll || IsDiagnosticEnabled(EDiagnostic::PowerStatus);
     if (!bConnections && !bDurability && !bPower)
     {
+        PartStatusVisibility.Remove(&Ship);
         return;
     }
     if (!bTriedLoadingPartStatusIcons)
@@ -162,12 +186,17 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
     const auto& Design = Ship.GetDesign();
     const auto& Catalog = Ship.GetCatalog();
     const auto& Graph = Ship.GetGraph();
+    auto& PartAlpha = PartStatusVisibility.FindOrAdd(&Ship);
     const float Pulse = 0.86f + 0.14f * FMath::Sin(5.0 * GetWorld()->GetRealTimeSeconds());
+    const float Delta = GetWorld()->GetDeltaSeconds();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(CombatPartStatus), false, &Ship);
+    Query.AddIgnoredActor(PlayerOwner->GetViewTarget());
     for (const auto& Part : Ship.GetAssembly().Parts)
     {
         const int32 Index = Part.PartIndex;
         if (!Ship.IsPartAlive(Index))
         {
+            PartAlpha.Remove(Index);
             continue;
         }
         const float Maximum = Health.GetMaxDurability(Index);
@@ -185,6 +214,7 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
         }
         if (!bDamaged && !bDisconnected && !NodeIndex)
         {
+            PartAlpha.Remove(Index);
             continue;
         }
         const FVector World = Ship.GetActorTransform().TransformPosition(Part.Box.CenterCm);
@@ -192,16 +222,20 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
         if (!PlayerOwner->ProjectWorldLocationToScreen(World, Screen, true) ||
             Screen.X < 20 || Screen.X > Canvas->SizeX - 20 || Screen.Y < 20 || Screen.Y > Canvas->SizeY - 20)
         {
+            PartAlpha.Remove(Index);
             continue;
         }
-        FHitResult Hit;
-        if (GetWorld()->LineTraceSingleByChannel(Hit, CameraLocation, World, ECC_Visibility) && Hit.GetActor() != &Ship)
+        const bool bOccluded = GetWorld()->LineTraceTestByChannel(CameraLocation, World, ECC_Visibility, Query);
+        float& Alpha = PartAlpha.FindOrAdd(Index);
+        Alpha = FMath::FInterpConstantTo(Alpha, bOccluded ? 0.0f : 1.0f, Delta, 7.0f);
+        if (Alpha <= 0.0f)
         {
             continue;
         }
         const int32 StatusCount = int32(bDisconnected) + int32(bDamaged) + int32(NodeIndex != nullptr);
         Screen.X -= (StatusCount - 1) * (StatusIconSize + 2) * 0.5;
-        const auto DrawStatus = [this, &Screen, Pulse](EBTBPartStatus Status, const TCHAR* Label, const FLinearColor& Color)
+        const auto DrawStatus = [this, &Screen, Opacity = Pulse * Alpha](
+            EBTBPartStatus Status, const TCHAR* Label, const FLinearColor& Color)
         {
             UTexture2D* Icon = PartStatusIcons ? PartStatusIcons->Icons.FindRef(Status).Get() : nullptr;
             if (Icon && Icon->GetResource())
@@ -209,14 +243,14 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
                 const FVector2D Size(Icon->GetSizeX(), Icon->GetSizeY());
                 const FVector2D DrawSize = Size * (StatusIconSize / FMath::Max(1.0, Size.GetMax()));
                 FCanvasTileItem Tile(Screen - DrawSize * 0.5, Icon->GetResource(), DrawSize,
-                    FLinearColor(1.0f, 1.0f, 1.0f, Pulse));
+                    FLinearColor(1.0f, 1.0f, 1.0f, Opacity));
                 Tile.BlendMode = SE_BLEND_Translucent;
                 Canvas->DrawItem(Tile);
             }
             else
             {
-                DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.88f), Screen.X - 21, Screen.Y - 11, 42, 22);
-                DrawText(Label, Color * Pulse, Screen.X - 17, Screen.Y - 7, GEngine->GetSmallFont(), 0.8f);
+                DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.88f * Opacity), Screen.X - 21, Screen.Y - 11, 42, 22);
+                DrawText(Label, Color.CopyWithNewOpacity(Opacity), Screen.X - 17, Screen.Y - 7, GEngine->GetSmallFont(), 0.8f);
             }
             Screen.X += StatusIconSize + 2.0f;
         };

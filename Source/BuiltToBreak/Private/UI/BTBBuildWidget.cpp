@@ -29,6 +29,33 @@
 
 namespace
 {
+const TCHAR* const PartCategories[] = {
+    TEXT("ALL"), TEXT("STRUCTURE"), TEXT("FLIGHT"), TEXT("POWER"), TEXT("COMBAT"), TEXT("SALVAGE")
+};
+
+int32 GetPartCategory(const BTB::Design::FDesignPartDefinition& Part)
+{
+    // Unity's palette groups these by prefab name. Keep the same groups for legacy catalog entries.
+    const FString Name = FPaths::GetBaseFilename(Part.UnityPath);
+    if (Name.Contains(TEXT("Hold")) || Name.Contains(TEXT("BotCont")))
+    {
+        return 5;
+    }
+    if (Part.bCockpit || Part.Thrust.IsSet() || Part.Hover.IsSet() || Name.Contains(TEXT("Flight")))
+    {
+        return 2;
+    }
+    if (Name.Contains(TEXT("Power")))
+    {
+        return 3;
+    }
+    if (Part.bTurret)
+    {
+        return 4;
+    }
+    return 1;
+}
+
 UTextBlock* MakeBuildText(UWidgetTree* Tree, const TCHAR* Name, int32 Size, const FLinearColor& Color,
     ETextJustify::Type Justify = ETextJustify::Left)
 {
@@ -230,6 +257,20 @@ void UBTBBuildWidget::BuildLayout()
     UTextBlock* PartHeader = MakeBuildText(WidgetTree, TEXT("PaletteHeader"), 16, Style.AccentColor);
     PartHeader->SetText(FText::FromString(TEXT("PART PALETTE")));
     AddBuildColumnRow(RightColumn, PartHeader, 6.0f);
+
+    for (int32 Start = 0; Start < UE_ARRAY_COUNT(PartCategories); Start += 3)
+    {
+        auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+        for (int32 Index = Start; Index < Start + 3; ++Index)
+        {
+            auto* Button = MakeEntry(TEXT("PartCategory"), FString::FromInt(Index), PartCategories[Index],
+                Style.PanelColor, 10);
+            Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandlePartCategoryClicked);
+            CategoryButtons.Add(Button);
+            AddBuildRow(Row, Button, 3.0f, true);
+        }
+        AddBuildColumnRow(RightColumn, Row, 4.0f);
+    }
 
     PartList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildPartList"));
     USizeBox* PartSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("BuildPartSize"));
@@ -590,10 +631,16 @@ void UBTBBuildWidget::RebuildPartPalette()
         return;
     }
     PartList->ClearChildren();
+    const auto& Style = UBTBUISettings::Get();
+    for (int32 Index = 0; Index < CategoryButtons.Num(); ++Index)
+    {
+        CategoryButtons[Index]->SetBackgroundColor(Index == PartCategory
+            ? Style.AccentColor * 0.5f + Style.PanelColor * 0.5f : Style.PanelColor);
+    }
     for (const FString& PartId : Workshop->GetPartIds())
     {
         const BTB::Design::FDesignPartDefinition* Definition = Workshop->FindPart(PartId);
-        if (!Definition)
+        if (!Definition || (PartCategory != 0 && GetPartCategory(*Definition) != PartCategory))
         {
             continue;
         }
@@ -614,6 +661,17 @@ void UBTBBuildWidget::RebuildPartPalette()
         Entry->SetIcon(BTB::PartArt::LoadIcon(Definition->UnityPath));
         Entry->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandlePartEntryClicked);
         PartList->AddChild(Entry);
+    }
+}
+
+void UBTBBuildWidget::HandlePartCategoryClicked(FString Payload)
+{
+    int32 Category = INDEX_NONE;
+    if (LexTryParseString(Category, *Payload) && CategoryButtons.IsValidIndex(Category) && Category != PartCategory)
+    {
+        PartCategory = Category;
+        RebuildPartPalette();
+        PartList->ScrollToStart();
     }
 }
 
@@ -662,22 +720,39 @@ void UBTBBuildWidget::RefreshToolButtons()
     }
 }
 
+void UBTBBuildWidget::RefreshStats()
+{
+    if (!Workshop || !StatsText)
+    {
+        return;
+    }
+    if (const ABTBBuildStage* BuildStage = Stage.Get(); BuildStage && BuildStage->IsRevealingDesign())
+    {
+        StatsText->SetText(FText::FromString(FString::Printf(TEXT("LOADING   BLOCKS %d / %d\nMASS %.2f t\nPOWER %.0f / %.0f"),
+            BuildStage->GetRenderedBlockCount(), Workshop->GetSession().GetBlockCount(),
+            BuildStage->GetRenderedMassKg() / 1000.0, BuildStage->GetRenderedRequiredPower(),
+            BuildStage->GetRenderedGeneratorOutput())));
+        return;
+    }
+    const BTB::Build::FBuildWorkshopStats& Stats = Workshop->GetStats();
+    StatsText->SetText(FText::FromString(FString::Printf(
+        TEXT("BLOCKS %d   TYPES %d   COCKPITS %d\nMASS %.2f t   DURABILITY %.0f\nPOWER %.0f / %.0f"),
+        Stats.BlockCount, Stats.UniquePartTypes, Stats.CockpitCount, Stats.MassKg / 1000.0, Stats.MaxDurability,
+        Stats.RequiredPower, Stats.GeneratorOutput)));
+}
+
 void UBTBBuildWidget::Refresh()
 {
     if (!Workshop || !RootCanvas)
     {
         return;
     }
-    const BTB::Build::FBuildWorkshopStats& Stats = Workshop->GetStats();
+    RefreshStats();
     const BTB::Build::FBuildActionCounts& Counts = Workshop->GetActionCounts();
     TargetText->SetText(FText::FromString(FString::Printf(TEXT("%s  /  %s"), Workshop->GetTarget().GetDisplayName(),
         *Workshop->GetCurrentName())));
     LibraryHeaderText->SetText(FText::FromString(FString::Printf(TEXT("LIBRARY  /  %s"),
         Workshop->GetTarget().GetDisplayName())));
-    StatsText->SetText(FText::FromString(FString::Printf(
-        TEXT("BLOCKS %d   TYPES %d   COCKPITS %d\nMASS %.2f t   DURABILITY %.0f\nPOWER %.0f / %.0f"),
-        Stats.BlockCount, Stats.UniquePartTypes, Stats.CockpitCount, Stats.MassKg / 1000.0, Stats.MaxDurability,
-        Stats.RequiredPower, Stats.GeneratorOutput)));
     CountsText->SetText(FText::FromString(FString::Printf(
         TEXT("ACTIONS %d  C%d D%d M%d R%d   UNDO %d   REDO %d"), Counts.Total, Counts.Created, Counts.Deleted,
         Counts.Moved, Counts.Rotated, Workshop->GetSession().GetUndoCount(), Workshop->GetSession().GetRedoCount())));

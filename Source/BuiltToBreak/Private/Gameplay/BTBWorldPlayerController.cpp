@@ -7,6 +7,7 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "InputCoreTypes.h"
 #include "Siege/BTBSiegeInput.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 #include "World/BTBWorldStage.h"
 
@@ -57,6 +58,13 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     if (!IsValid(Vehicle))
     {
         return;
+    }
+    if (WasInputKeyJustPressed(EKeys::F2))
+    {
+        if (auto* HUD = GetHUD<ABTBSiegeHUD>())
+        {
+            HUD->ToggleExplorationStatus();
+        }
     }
 
     const bool bReleasePointer = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);

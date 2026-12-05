@@ -46,6 +46,7 @@ struct FBuildPreviewResult
     FIntVector Dimensions = FIntVector::ZeroValue;
     int32 HitBlockId = INDEX_NONE;
     FVector HitNormal = FVector::ZeroVector;
+    TArray<Design::FDesignConnector, TInlineAllocator<16>> AvailableConnectors;
     FString Reason;
 };
 

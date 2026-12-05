@@ -367,6 +367,13 @@ bool FCheckBTBExplorationBuildings::Update()
                 {
                     Test->TestTrue(TEXT("Active guard receives the AI flight frame and has no parked duplicate"),
                         Guard->HasInputFrame() && !Stage->IsOutpostDefenderParked(Column, 0));
+                    TArray<FBTBNameplateTarget> Targets;
+                    Stage->GatherNameplateTargets(Targets);
+                    Test->TestTrue(TEXT("Exploration exposes the live outpost guard to the shared nameplate HUD"),
+                        Targets.ContainsByPredicate([Guard](const auto& Target)
+                        {
+                            return Target.Ship == Guard && Target.Name == Guard->GetDesign().Id;
+                        }));
                     const int32 Cockpit = Guard->GetAssembly().CockpitPartIndex;
                     Guard->GetDamageModel().ApplyDamage(Cockpit, 11, World->GetTimeSeconds());
                     const float Health = Guard->GetDamageModel().GetDurability(Cockpit);
@@ -380,7 +387,22 @@ bool FCheckBTBExplorationBuildings::Update()
                         auto& Damage = ReturnedGuard->GetDamageModel();
                         const int32 NewCockpit = ReturnedGuard->GetAssembly().CockpitPartIndex;
                         Test->TestEqual(TEXT("Returning guard retains cockpit damage"), Damage.GetDurability(NewCockpit), Health);
-                        Damage.ApplyDamage(NewCockpit, Health, World->GetTimeSeconds());
+                        Stage->ApplyPlayerWeaponHit(*ReturnedGuard, ReturnedGuard->GetCockpitLocation(),
+                            Health + 1.0f, World->GetTimeSeconds());
+                        Stage->ApplyPlayerWeaponHit(*ReturnedGuard, ReturnedGuard->GetCockpitLocation(),
+                            Health + 1.0f, World->GetTimeSeconds());
+                        const auto& KillNotices = Stage->GetPlayerKillNotices();
+                        Test->TestTrue(TEXT("A player cockpit kill is credited exactly once with a visible notice"),
+                            ReturnedGuard->IsCockpitDestroyed() && KillNotices.GetCount() == 1 &&
+                            KillNotices.GetCurrent().Title == ReturnedGuard->GetDesign().Id &&
+                            KillNotices.GetCurrent().Detail == TEXT("DESTROYED"));
+                        Targets.Reset();
+                        Stage->GatherNameplateTargets(Targets);
+                        Test->TestFalse(TEXT("The destroyed guard is no longer sampled by the HUD"),
+                            Targets.ContainsByPredicate([ReturnedGuard](const auto& Target)
+                            {
+                                return Target.Ship == ReturnedGuard;
+                            }));
                         Stage->Tick(0.0f);
                         TickAt(Far, [&] { return Stage->FindStreamedBuilding(Column) == nullptr; });
                         TickAt(Center, [&] { return Stage->FindStreamedBuilding(Column) != nullptr; });

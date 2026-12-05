@@ -31,6 +31,7 @@ public:
     void SetWorkshop(BTB::Build::FBuildWorkshop* InWorkshop);
     void SetStage(ABTBBuildStage* InStage);
     void Refresh();
+    void RefreshStats();
     void SetHint(const FString& InHint);
     void SetToast(const FString& InToast, bool bError);
     void ClearToast();
@@ -74,6 +75,9 @@ private:
 
     UFUNCTION()
     void HandlePartEntryClicked(FString Payload);
+
+    UFUNCTION()
+    void HandlePartCategoryClicked(FString Payload);
 
     UFUNCTION()
     void HandleKindEntryClicked(FString Payload);
@@ -145,13 +149,13 @@ private:
     TObjectPtr<UBTBBuildEntryButton> SetBaseCoreButton;
 
     UPROPERTY()
-    TObjectPtr<UBTBBuildEntryButton> OutpostButton;
-
-    UPROPERTY()
     TObjectPtr<UVerticalBox> HangarResizePanel;
 
     UPROPERTY()
     TObjectPtr<UTextBlock> HangarSizeText;
+
+    UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> OutpostButton;
 
     UPROPERTY()
     TObjectPtr<UBorder> OutpostPanel;
@@ -200,6 +204,11 @@ private:
 
     UPROPERTY()
     TObjectPtr<UScrollBox> PartList;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UBTBBuildEntryButton>> CategoryButtons;
+
+    int32 PartCategory = 0;
 
     UPROPERTY()
     TObjectPtr<UCheckBox> DebugCheck;

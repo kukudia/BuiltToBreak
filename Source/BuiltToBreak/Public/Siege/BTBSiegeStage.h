@@ -13,6 +13,8 @@
 #include "Siege/WaveDirector.h"
 #include "Weather/WeatherDirector.h"
 #include "Weather/WeatherPresentation.h"
+#include "UI/BTBCombatHudState.h"
+#include "Sim/TurretFire.h"
 #include "BTBSiegeStage.generated.h"
 
 class UBTBSalvageSession;
@@ -25,27 +27,12 @@ class ABTBDesignPreview;
 class ABTBSiegeIsland;
 class ULineBatchComponent;
 
-struct FBTBSiegeNameplateTarget
-{
-    const ABTBVehicle* Ship = nullptr;
-    FString Name;
-    bool bFriendly = false;
-    bool bElite = false;
-};
-
 struct FBTBSiegeCombatNotice
 {
     FString Victim;
     FString Killer;
     int32 Reward = 0;
     double ShownAt = 0.0;
-};
-
-struct FBTBSiegePlayerKillNotice
-{
-    FString Title;
-    FString Detail;
-    double ShownAt = -1.0;
 };
 
 UCLASS(NotBlueprintable)
@@ -105,12 +92,11 @@ public:
     bool IsFreeSpectator() const { return FreeSpectatorCamera.IsValid(); }
     const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
     FString GetSpectatorShipName() const;
-    void GatherNameplateTargets(TArray<FBTBSiegeNameplateTarget>& OutTargets) const;
+    void GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const;
     bool TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& OutLocation) const;
     TConstArrayView<FBTBSiegeCombatNotice> GetCombatNotices() const { return CombatNotices; }
-    int32 GetPlayerKillCount() const { return PlayerKillCount; }
-    const FBTBSiegePlayerKillNotice& GetPlayerKillNotice() const { return PlayerKillNotice; }
-    double GetPlayerKillNoticeDuration() const;
+    int32 GetPlayerKillCount() const { return PlayerKillNotices.GetCount(); }
+    const FBTBPlayerKillNotices& GetPlayerKillNotices() const { return PlayerKillNotices; }
     const TCHAR* GetSpectatorControlLabel() const;
     ABTBVehicle* GetPilotedShip() const;
     void RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds);
@@ -270,7 +256,8 @@ private:
         FVector Approach = FVector::ZeroVector;
         int32 RouteLeg = 0;
         bool bLaunchedThisWave = false;
-        double NextShotAt = 0.0;
+        double NextTurretSearchAt = 0.0;
+        TArray<TWeakObjectPtr<ABTBVehicle>> TurretTargets;
     };
 
     struct FSiegeAttacker
@@ -283,11 +270,7 @@ private:
     };
     TArray<FBTBSiegeCombatNotice> CombatNotices;
     void PublishCombatNotice(const BTB::Siege::FAttackerResolution& Resolution);
-    void AdvancePlayerKillNotice();
-    FBTBSiegePlayerKillNotice PlayerKillNotice;
-    TArray<FBTBSiegePlayerKillNotice, TInlineAllocator<4>> PendingPlayerKillNotices;
-    int32 PlayerKillCount = 0;
-    int32 CombinedPlayerKillNotices = 0;
+    FBTBPlayerKillNotices PlayerKillNotices;
 
     struct FDefenderOption
     {
@@ -320,6 +303,7 @@ private:
     void DestroyAttackerAt(int32 Index);
     void FinalizeDestroyedShip(ABTBVehicle& Vehicle);
     void PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed);
+    BTB::Combat::FTurretFire DefenderFire;
     void ResolveDefeat(const TCHAR* Reason);
     void RestoreOverviewIfFocusLost();
     void ReleasePilot(bool bKeepFocus);

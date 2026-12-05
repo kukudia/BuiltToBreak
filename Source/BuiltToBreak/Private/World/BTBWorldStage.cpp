@@ -85,7 +85,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
         MoveTemp(HeightSampler));
     Streaming = MakeUnique<BTB::World::FRegionStreaming>(*Session, Settings);
     Focus = Session->GetSpawnPositionCm();
-    NextPlayerShotAt = 0;
+    TurretFire.Reset();
 
     // Generate all neighbor data first. Building collision while the ring is still growing bakes temporary
     // walls and recooks each seam when the next column is generated.
@@ -191,6 +191,7 @@ void ABTBWorldStage::Tick(float DeltaSeconds)
     }
     TickFarPatrol(DeltaSeconds);
     TickStreamedBuildings(FocusColumn);
+    TurretFire.Tick(*GetWorld(), Now);
     TickOutposts(Now);
     Salvage->UpdateCollection(DeltaSeconds);
 }

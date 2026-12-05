@@ -457,6 +457,11 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     {
         const FString Prefab = FPaths::GetBaseFilename(Definition.UnityPath);
         const auto* Match = Algo::FindByPredicate(Sources, [&Prefab](const auto& Entry) { return Prefab == Entry.Prefab; });
+        if (Definition.bTurret && Match && !Cast<USkeletalMesh>(Pack.Copy(FString(SourceRoot) + Match->Mesh)))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Cannot prepare articulated turret art for %s"), *Prefab);
+            return 1;
+        }
         UStaticMesh* Mesh = PartArt::LoadMesh(Definition.UnityPath);
         if (Match && !Mesh)
         {

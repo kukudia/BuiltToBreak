@@ -9,6 +9,7 @@
 #include "Camera/CameraComponent.h"
 #include "BTBAudioSubsystem.h"
 #include "Combat/ExplosionSeparation.h"
+#include "Combat/ProjectileLead.h"
 #include "Engine/GameInstance.h"
 #include "Components/LineBatchComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -145,6 +146,19 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
     }
     PartColors.SetNumUninitialized(Design.Parts.Num());
     PartMeshes.SetNum(Design.Parts.Num());
+    TurretRigs.SetNum(TurretPartIndices.Num());
+    NextTurretVolley.Init(0.0, TurretPartIndices.Num());
+    ShellTurretMounts.Init(false, TurretPartIndices.Num());
+    ArticulatedTurretParts.Init(false, Design.Parts.Num());
+    for (int32 Index = 0; Index < TurretRigs.Num(); ++Index)
+    {
+        const int32 PartIndex = TurretPartIndices[Index];
+        const auto& Part = Design.Parts[PartIndex];
+        TurretRigs[Index].Initialize(*VisualParts, Part.LocalTransform, Part.ResourcePath);
+        const FString Type = FPaths::GetBaseFilename(Part.ResourcePath);
+        ShellTurretMounts[Index] = Type == TEXT("ProjectileTurretSingle") || Type == TEXT("ProjectileTurretDouble");
+        ArticulatedTurretParts[PartIndex] = true;
+    }
     TMap<FString, UStaticMesh*> MeshesByType;
     BTB::Presentation::FVehicleVisualBatch VisualBatch(Body.Parts.Num());
     for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
@@ -157,7 +171,10 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         UStaticMesh* Art = Cached ? *Cached : MeshesByType.Add(DesignPart.TypeId,
             BTB::PartArt::LoadMesh(DesignPart.ResourcePath));
         PartMeshes[Part.PartIndex] = Art;
-        VisualBatch.Add(Part, Tint, DesignPart, Art);
+        if (!ArticulatedTurretParts[Part.PartIndex])
+        {
+            VisualBatch.Add(Part, Tint, DesignPart, Art);
+        }
     }
     VisualBatch.Submit(*VisualParts, ArtBatches);
     if (FApp::CanEverRender())
@@ -659,6 +676,105 @@ bool ABTBVehicle::SetTurretTargetAvailable(int32 MountIndex, bool bAvailable)
     return States.IsValidIndex(Node) && States[Node].bWorking;
 }
 
+bool ABTBVehicle::TryGetTurretMuzzle(int32 MountIndex, FTransform& OutMuzzle) const
+{
+    FVector Mount;
+    if (!TryGetTurretWorldLocation(MountIndex, Mount) || !TurretRigs.IsValidIndex(MountIndex))
+    {
+        return false;
+    }
+    OutMuzzle = TurretRigs[MountIndex].GetMuzzlePose(VisualParts->GetComponentTransform());
+    return true;
+}
+
+bool ABTBVehicle::TryGetTurretMuzzles(int32 MountIndex, TArray<FTransform>& OutMuzzles) const
+{
+    FVector Mount;
+    if (!TryGetTurretWorldLocation(MountIndex, Mount) || !TurretRigs.IsValidIndex(MountIndex))
+    {
+        OutMuzzles.Reset();
+        return false;
+    }
+    TurretRigs[MountIndex].GetMuzzlePoses(VisualParts->GetComponentTransform(), OutMuzzles);
+    return !OutMuzzles.IsEmpty();
+}
+
+const FBTBTurretShellWeapon* ABTBVehicle::GetTurretShellWeapon(int32 MountIndex) const
+{
+    return ShellTurretMounts.IsValidIndex(MountIndex) && ShellTurretMounts[MountIndex] ? &ShellWeapon : nullptr;
+}
+
+const FBTBTurretWeapon& ABTBVehicle::GetTurretWeapon(int32 MountIndex) const
+{
+    if (const auto* Shell = GetTurretShellWeapon(MountIndex))
+    {
+        return *Shell;
+    }
+    return LaserWeapon;
+}
+
+float ABTBVehicle::BeginTurretVolley(int32 MountIndex, double Now)
+{
+    if (!NextTurretVolley.IsValidIndex(MountIndex) || Now < NextTurretVolley[MountIndex] ||
+        !TurretPowerNodes.IsValidIndex(MountIndex))
+    {
+        return 0;
+    }
+    const int32 Node = TurretPowerNodes[MountIndex];
+    const auto* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
+    const auto States = Sim ? Sim->GetPowerStates(Unit) : TConstArrayView<BTB::Power::FPowerNodeState>();
+    if (!States.IsValidIndex(Node) || !States[Node].bWorking || States[Node].SupplyEfficiency <= 0)
+    {
+        return 0;
+    }
+    const float Efficiency = States[Node].SupplyEfficiency;
+    NextTurretVolley[MountIndex] = Now + FMath::Max(0.01f, GetTurretWeapon(MountIndex).Interval) /
+        FMath::Max(0.0001f, Efficiency);
+    return Efficiency;
+}
+
+bool ABTBVehicle::ApplyTurretImpact(const FVector& HitPoint, float HitDamage, double Now, const FVector& Impulse)
+{
+    if (IsCockpitDestroyed())
+    {
+        return false;
+    }
+    // Apply momentum to the current body before damage can split or remove it.
+    if (!Impulse.IsNearlyZero() && Hull->IsSimulatingPhysics())
+    {
+        Hull->AddImpulseAtLocation(Impulse, HitPoint);
+    }
+    return ApplyWeaponHit(HitPoint, HitDamage, Now);
+}
+
+bool ABTBVehicle::AimTurretAt(int32 MountIndex, const FHitResult& Target, FTransform& OutMuzzle)
+{
+    if (!TryGetTurretMuzzle(MountIndex, OutMuzzle))
+    {
+        return false;
+    }
+    const FBTBTurretShellWeapon* Shell = GetTurretShellWeapon(MountIndex);
+    const UPrimitiveComponent* TargetBody = Target.GetComponent();
+    const FVector SurfacePoint = Target.ImpactPoint;
+    const FVector TargetVelocity = Shell && TargetBody
+        ? TargetBody->GetPhysicsLinearVelocityAtPoint(SurfacePoint, Target.BoneName) : FVector::ZeroVector;
+    const auto ResolveAim = [&](const FVector& Muzzle)
+    {
+        return Shell ? BTB::Combat::ResolveProjectileAim(Muzzle, SurfacePoint,
+            Hull->GetPhysicsLinearVelocityAtPoint(Muzzle), TargetVelocity,
+            Shell->SpeedCmPerSecond, Shell->Lifetime, Shell->RangeCm) : SurfacePoint;
+    };
+
+    auto& Rig = TurretRigs[MountIndex];
+    const FTransform VehiclePose = VisualParts->GetComponentTransform();
+    Rig.AimAt(VehiclePose, ResolveAim(OutMuzzle.GetLocation()), GetWorld()->GetDeltaSeconds(),
+        TurretYawSpeed, TurretPitchSpeed, TurretMinElevation, TurretMaxElevation);
+    OutMuzzle = Rig.GetMuzzlePose(VehiclePose);
+    // Moving the rig also moves the muzzle. Check alignment from the new firing pose.
+    const FVector ToTarget = (ResolveAim(OutMuzzle.GetLocation()) - OutMuzzle.GetLocation()).GetSafeNormal();
+    return (OutMuzzle.GetUnitAxis(EAxis::X) | ToTarget) >= FMath::Cos(FMath::DegreesToRadians(TurretFireAngle));
+}
+
 int32 ABTBVehicle::ResolvePartAtWorldLocation(const FVector& WorldLocation) const
 {
     int32 ClosestPart = INDEX_NONE;
@@ -833,19 +949,35 @@ void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
         {
             continue;
         }
-        VisualBatch.Add(Body.Parts[PartIndex], PartColors[PartIndex], Design.Parts[PartIndex], PartMeshes[PartIndex]);
+        if (!ArticulatedTurretParts[PartIndex])
+        {
+            VisualBatch.Add(Body.Parts[PartIndex], PartColors[PartIndex], Design.Parts[PartIndex], PartMeshes[PartIndex]);
+        }
     }
     VisualBatch.Submit(*VisualParts, ArtBatches);
 }
 
 void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
 {
+    const TBitArray<> PreviouslyAlive = bPartAlive;
     bPartAlive.Init(false, Body.Parts.Num());
     for (const int32 PartIndex : PartIndices)
     {
         if (bPartAlive.IsValidIndex(PartIndex))
         {
             bPartAlive[PartIndex] = true;
+        }
+    }
+    for (int32 Index = 0; Index < TurretRigs.Num(); ++Index)
+    {
+        if (!IsPartAlive(TurretPartIndices[Index]))
+        {
+            TurretRigs[Index].RemoveVisual();
+        }
+        else if (PreviouslyAlive.IsValidIndex(TurretPartIndices[Index]) && !PreviouslyAlive[TurretPartIndices[Index]])
+        {
+            const auto& Part = Design.Parts[TurretPartIndices[Index]];
+            TurretRigs[Index].Initialize(*VisualParts, Part.LocalTransform, Part.ResourcePath);
         }
     }
 }
