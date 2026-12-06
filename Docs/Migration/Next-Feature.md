@@ -8,7 +8,7 @@
 
 `5548acf0` 共用战斗 HUD 已静态核对：源提交把探索与攻城 HUD 合并为共享 Prefab、主题、名牌与通知栈，UE 的 `ABTBSiegeHUD` 已同时服务两模式，名牌、击杀战报、耐久面板、精英波和阵营筛选都有对应实现，无缺失玩法规则；Unity Prefab 动效、字体与逐像素主题归入 U01 美术对照。见[共用战斗 HUD 核对](Results/2026-12-06-shared-combat-hud.md)。`6e49aa8e` Meridian 示例与 `8a8be0ff` 随机天气已在 B04、T01 有正式入口和证据，不重复实现。
 
-下一项是 `03ac9ecc` 舰队水平会车避让（`fbdb05a2` 默认启用）：源引入 RVO2/ORCA 第三方库并按船体做互惠避让，UE 的 `FlightPerception` 只有远近场减速与让行。开工会先决定引入 ORCA 还是写等价简化规则，并补一组会车夹具。`3dce3209` 的右键清空已接入并通过 `BTB.Editor.HotbarMaterials`（清空写盘、空格不响应），剩余格间拖动换位与从部件栏拖入（详情行已接到统计面板）。`5b1e61ef` 的守方未停泊舰越界已改为按源移出编成，`BTB.Editor.SiegeIslandBoundary` 1/1 通过（部署数归零、仍处 Battle）；实际驾驶镜头与画面对照待做，见[攻城浮岛](Results/2026-12-06-siege-island.md)。
+下一项是 `03ac9ecc` 舰队水平会车避让（`fbdb05a2` 默认启用）：源引入 RVO2/ORCA 第三方库并按船体做互惠避让，UE 的 `FlightPerception` 只有远近场减速与让行。开工方案、常量、接入点与验收夹具见[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)；先定引入 ORCA 还是简化规则。`3dce3209` 的右键清空已接入并通过 `BTB.Editor.HotbarMaterials`（清空写盘、空格不响应），剩余格间拖动换位与从部件栏拖入（详情行已接到统计面板）。`5b1e61ef` 的守方未停泊舰越界已改为按源移出编成，`BTB.Editor.SiegeIslandBoundary` 1/1 通过（部署数归零、仍处 Battle）；实际驾驶镜头与画面对照待做，见[攻城浮岛](Results/2026-12-06-siege-island.md)。
 
 `3dce3209` 的八格快捷栏已存部件与材质并通过 DX12 PIE，剩余部分见上。[材质热栏记录](Results/2026-12-06-hotbar-materials.md)
 
