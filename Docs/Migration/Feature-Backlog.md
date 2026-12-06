@@ -34,18 +34,6 @@
   - 实现：`ABTBWorldGameMode::EnterSiege` 在 `ReleaseExplorationWorld` 前调用 `Salvage->SaveReturnCargo(DesignPath, true)`；失败阻止切换并显示原因；攻城 `DefenderDesignFile` 使用该文件。
   - 验收：探索拾取→M→攻城货舱初值一致；失败不丢。
 
-- [ ] **W01-1 建筑模板库读取**（缺实现；Unity `SaveManager.cs:84-87`/`BlueprintStructureLibrary.cs:19-49`）
-  - 实现：新增 `FStructureTemplateLibrary`，用 `FBuildLibrary` 读 `BuildingDesigns`/`BaseDesigns`，`FDesignStore::Load` + 结构校验；缓存 `FStructureTemplate`；坏档跳过并记录原因。
-  - 验收：正式探索启动加载模板；坏档不阻断世界；模板数/名称可日志。
-
-- [ ] **W01-3 结构注册与休眠流送**（缺实现；Unity `BlueprintStructureStreaming.cs:61-144`）
-  - 实现：新增 `FWorldStructureStreaming` 与 `FRegionStreaming` 并列：`TMap<FString, ABTBStructureActor*> Active`、`TMap<FString,FStructureSnapshot> Dormant`；`LoadColumn` 生成、`Unload` 休眠；扩展 `FStreamingStep` 增加结构工作。
-  - 验收：跨区卸载/重载实例数不增长；同 instanceId 恢复；预算可测。
-
-- [ ] **W01-4 结构快照恢复**（缺实现；Unity `Capture()` 含 blocks/durability/cargo/anchored）
-  - 实现：`FStructureSnapshot {Parts, Durability, Cargo, Anchored, Velocity, AngularVelocity}`；`ABTBStructureActor::Capture/Restore`；重访按 footprint 列就绪后分帧恢复。
-  - 验收：损坏/货物/锚定/速度保持；不重复生成。
-
 - [~] **S01-2 基地设计契约**（Unity Meridian 构型已往返，入口编辑已接，运行时与画面验证待做）
   - 基地工坊可选择核心，保存带地基的草稿。构型读写保存核心、地基和机库入口，部署校验检查唯一核心、非据点、地基和 1–6 座有效机库。入口可在尺寸面板用 DOOR 按钮切换前门／顶门，改动写盘并随撤销重做恢复；`BTB.Editor.HangarResize` 覆盖落盘与撤销重做。
   - 在 UE commandlet 中导入 Unity 原版 Meridian，保存再读后比对全部 612 个部件，以及核心、地基和四座机库入口。将核心 ID 改为不存在的值后拒绝校验。
@@ -54,9 +42,9 @@
   - 正式 Stage 从构型创建 608 个独立模块和四座机库。敌方射线受实体遮挡，模块失去耐久后隐藏并关闭碰撞。核心被毁进入失败。
   - 正式菜单 PIE 验证屋面阻挡向核心的射线，注入模块伤害后缺口跨两波保留。Standalone DX12 验证出库、战斗、返航和注入核心伤害后判负。机库壳破坏、基础支撑、换基地构型与录像节奏仍待验收。
 
-- [ ] **U01-1 正式 HUD 容器与图层**（战报/名牌/抽屉的共用依赖；现有正式 Canvas 可独立补齐天气等简单反馈）
-  - 实现：新增 `UBTBProductionHudWidget`（UUserWidget）或 `ABTBHudLayer`，在探索/攻城控制器创建；`UOverlay` 分区（状态/战报/名牌/抽屉）；数据走扩展 `FBTBHudSnapshot`；试炼 UMG 不直接当生产 HUD。
-  - 验收：探索和攻城都有命名区域；试炼仍可用；输入不冲突。
+- [~] **U01-1 正式 HUD 容器与图层**（已由 `UBTBHudWidget` 与 `ABTBSiegeHUD` 分担；未单列容器类）
+  - 现状：探索/试炼用 `UBTBHudWidget`（UMG + `UBTBHudViewModel`），攻城用 `ABTBSiegeHUD`，两模式都已有状态、战报、名牌与工具抽屉区域；没有单独的 `UBTBProductionHudWidget`。
+  - 待核对：探索、攻城、试炼三个入口的命名区域与输入互斥逐项截图；两套 HUD 的数据结构尚未合并。
 
 - [~] **U01-8 逐台推进器运行数据**（三类读数已接入，DX12 已核验悬浮页）
   - `ABTBVehicle::GatherThrusterReadings` 输出名称、类别、当前与额定 N、供电效率、局部挂点。悬浮读模拟输出，主推与通用推进读取实际施力，停泊后的当前推力归零。
@@ -169,9 +157,9 @@
   - 实现：`ABTBVehicle`/`ABTBSiegeStage` 发 `FCombatKillEvent{Victim,Attacker,Reward,bPlayerCredit}`；玩家击杀/AttackerResolved 各一次；HUD 订阅。
   - 验收：名称/奖励/PENDING 正确；不重复。
 
-- [ ] **U01-5 敌舰名牌**（缺实现；Unity 24 个/220 m）
-  - 实现：`UNameplateLayer` + `UNameplateWidget` 池（24）；`NativeTick` world-to-screen；`LineTraceSingleByChannel` 遮挡；`FSlateRect` 排除区/重叠；三条 bar。
-  - 验收：24/220 m/遮挡/避让/核心条。
+- [~] **U01-5 敌舰名牌**（已接入；24 个上限、220 m 与遮挡避让待逐项核对）
+  - 现状：正式攻城显示盟友与敌舰投影名牌、整舰/延迟损伤/驾驶舱三条耐久条，DX12 验证颜色、数值与击毁后移除。
+  - 待验收：最多 24 个、220 m 距离、遮挡、互斥避让与核心条逐项核对。
 
 - [~] **U01-6 威胁标记**（攻城已接入）
   - 没有可见名牌的敌舰显示屏内框或屏外箭头。上限 12，屏外邻近点按 64 px 合并，距离每 150 ms 刷新，后方和精英另作标记。
@@ -246,18 +234,18 @@
 
 这些组尚未逐代码核对，先列核对入口和初稿技术方向；下一轮展开时按 P0/P1/P2 同样的 `实现/验收` 格式细化为可验收任务，不直接按组名估算。
 
-- [ ] **M01 主菜单/暂停/设置**：补模式/构型切换、布局、返回上下文、设置持久化；证据见文末。
-  - 初稿实现：`UBTBMainMenuWidget` 拆路由/状态；`FBTBSettings` + `UGameUserSettings` 持久化；预览复用 `BTBMenuDesignPreview`；暂停/返回用 `FGameModeFlow` 状态。
+- [~] **M01 主菜单/暂停/设置**：主菜单、模式/构型切换、地形预览与返回上下文已接入；暂停菜单与设置持久化待做。
+  - 现状：`UBTBMainMenuWidget`/`BTBMenuDesignPreview` 覆盖构型、画质预设、探索/攻城/试炼/工坊入口与返回菜单（U02 已验）；没有独立暂停菜单，也没有 `FBTBSettings` 持久化层。
 - [ ] **M02 BattleAttract 待机展示**：确认触发/退出/存档隔离，决定是否重建。
   - 初稿实现：独立 `ABTBBattleAttractGameMode` + 关卡；固定镜头、种子化舰队、禁用存档写入；不挂生产 PlayerController。
 - [~] **B01 工坊编辑/热栏/统计**：短长按右键、轴拖、复制和动作计数已接入。Shift 连续复制已接生产拖拽，实际鼠标操作待验。
   - 从 Move 模式选中方块，按住 Shift 拖动移动轴。副本按当前朝向的部件宽度连续铺放，遇到占用停止。每块立即写盘，可分别撤销。
-- [ ] **B02 构型库/旧档**：四类目录、轮廓预览、坏档/重名恢复。
-  - 初稿实现：`FBuildLibrary` 四类目录 + `FDesignStore` 校验；`BTBMenuDesignPreview` 正交轮廓；备份/重名/坏档恢复走现有文件库。
-- [ ] **B03 建筑编辑/地基/材质**：基础板、放置、拆支撑、地形刷新。
-  - 初稿实现：`FBuildGrid`/`FStructureSupport` 扩展运行时放置；`ABTBBuildStage` 基础板；材质目录走 `FBlockMaterialCatalog` 等价表。
-- [ ] **B06 部件目录**：补齐 2x1x1、2x2x1、Bot、Connector、Door、推进器、RepairBotContianer、11 装甲 Prefab；爆炸字段随 C01-1 导出。
-  - 初稿实现：扩展 `Tools/Migration/export-design-parts.mjs` 与 `Config/DesignParts.json`；网格/碰撞/材质按 Prefab 导入；爆炸字段与 C01-1 同批。
+- [~] **B02 构型库/旧档**：四类目录、轮廓预览、旧档导入与自动保存已接入；完整旧档逐项验收与库的画面对照待做。
+  - 现状：`FBuildLibrary` 四类目录 + `FDesignStore` 校验，菜单/工坊选档轮廓、重名保留与坏档隔离已有正式入口；旧档夹具自动保存并保留部件 ID、cargo、foundation/outpost。
+- [~] **B03 建筑编辑/地基/材质**：支撑组、地基板、结构材质与自动占地已接入；运行时放置与地形刷新的 Unity 对照待做。
+  - 现状：`FStructureSupport` 覆盖单点拆除与失撑碎片，工坊结构目标显示地基板，`416d7853` 四种结构材质进入工坊/存取/部署/探索建筑。
+- [~] **B06 部件目录**：基线 25 种方块已进目录，另有 2 种装甲与 11 种结构件；9 种大装甲 Prefab 与部分武器/货舱字段边界待补。
+  - 现状：`Config/DesignParts.json` 37 条，含 2x1x1、2x2x1、Door、RepairBotContianer、三类推进器与全部基线方块；`PartCatalogAuthoring.md` 记录字段边界。
 - [~] **F01 玩家/镜头/悬浮**：升降锁高、镜头和试炼死亡/观察已接入。正式探索已补 Alt 光标切换与镜头朝向锁定，专项 PIE 验证左右 Alt 交接及恢复捕获。实际键鼠与 Unity 数值仍待对照。固定 Unity 基线的正式探索每帧覆盖 Tab 镜头循环，未发现可持续的上下船入口。见 [探索操作与验收](Exploration.md)。
   - 初稿实现：`BTB::Input::FInputFrame` + `ABTBVehicle` 控制；`CameraBoom` 轨道；死亡/观察用 `FGameModeFlow` + HUD 事件。
 - [~] **F02 推进器飞行（`ffd6dc00`）**：主/通用/悬浮推力已接入。玩家切换方向时通用推进器保持供电请求并沿输入施力，喷口和喷焰每帧平滑跟随；主推按固定方向投影。小型悬浮推进器已进入 B06 目录。正式探索 PIE 已验证 W/D/S/A 切向，巡航闭环和实机手感待验。见 [推进器迁移与验收](Results/2026-12-06-thrusters.md)。
@@ -270,14 +258,15 @@
   - 初稿实现：`FTurretTargetSelector` + 弹体 Actor/池；命中类型走 `FDamageModel`；锁定/击毁事件发 `FCombatKillEvent` 给 U01。
 - [~] **S02 机库/基地工坊/战间装配**：空机库可独立选择适配舰型，打开场景预览后确认部署。停泊的备用舰可预览并折价换购。运行时改建与主回收舰换装待做。
   - 初稿实现：`FHangarRules` 运行时尺寸/费用；`ABTBSiegeHangar` 门/净空/泊位；编成/换装走 `FSiegeFleet` + 基地工坊。
-- [ ] **R02 采集/维修机**：移动母舰停靠、维修机、电源/取消；采集机由 R01-2 承接。
-  - 初稿实现：`FCollectionMission`/`FBotNavigation`；`ISalvageHost` 提供母舰位姿/电源；维修机复用采集机状态机 + 目标搜索。
-- [ ] **W02 体素地形/灾害**：攻城已使用有限体素岛、邻列碰撞和战间地基修复。探索完整体素、退出重置实测和自然伤害对照待做。
+- [~] **R02 采集/维修机**：采集机、舰载维修机与 Meridian 维修仓已接入；移动母舰停靠与复杂避障的 Unity 对照待做。
+  - 现状：`FCollectionMission`/`FBotNavigation` 与 `ISalvageHost` 覆盖采集、返航、停靠；`BTB.Editor.RepairSortie` 与 `BTB.Editor.MeridianRepairSortie` 验证维修与撤销功率请求。
+- [~] **W02 体素地形/灾害**：攻城有限体素岛、邻列碰撞与战间地基修复已在正式入口验证；探索完整体素、退出重置与自然伤害对照待做。
+  - 现状：`FVoxelWorldData`/`FWorldSession` 支撑探索编辑与攻城岛，`BTB.World.VoxelBlast` 与正式 PIE 覆盖材料阈值和列重建。
   - 初稿实现：`FVoxelWorldData` 完整体素/邻列网格；`FWorldSession` 退出重建；灾害破坏走 `DamageSphere` + 支撑刷新。
-- [ ] **X01 模式切换**：探索/攻城/死亡/取消返回与工坊现场恢复；R01-4 承接探索返回。
-  - 初稿实现：`FGameModeFlow` 状态机；探索/攻城关卡实例流送；返回目标按 Unity 的工坊/主菜单语义；保存失败保留会话。
-- [ ] **V01 内容/工具**：全量旧档、示例舰/基地/敌舰、数据表、跨引擎工具清点。
-  - 初稿实现：`AssetManifest.csv` 扩展为资源清单；导入/校验工具复用 `Tools/Migration`；逐件注明引擎归属和证据。
+- [~] **X01 模式切换**：探索/攻城/死亡/取消返回与工坊现场恢复已有正式入口；Unity 运行时对照待做。
+  - 现状：`FGameModeFlow` 状态机、两模式独立流送关卡与返回菜单在正式菜单 PIE 与 DX12 构建中验证；探索返回走 R01-4，保存失败保留会话。
+- [~] **V01 内容/工具**：`AssetManifest.csv`、构型导出/校验与固定基线样本已存在；全量旧档、示例舰/基地/敌舰与跨引擎工具的逐件清点待补齐。
+  - 现状：`Tools/Migration` 提供构型导出、校验与基准复跑；`AssetManifest.csv` 只登记 Finch 的 15 个部件引用，示例舰/基地/敌舰与旧档没有统一清单。
 
 ## 性能研究 PERF-01：断裂连通性
 

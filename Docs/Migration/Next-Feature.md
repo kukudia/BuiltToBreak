@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-06 第七段：`WorldEntry` 的偶发失败拆成两个夹具问题并修复。等待可驾驶守方期间把 `BaseWeaponDamage` 置 0，避免攻方把核心打穿（曾出现 `status=Base core destroyed.`，整波未结算）；波次 1 龙卷风时长改为 30 s，保证击杀攻方时天气闸门仍可观测（此前 18 s 会在出库较慢时提前结束）。`SiegeInterwaveSweep` 的 `The wave never cleared` 定位为夹具未关闭天气，`BeginWave` 前把 `WaveWeatherChance` 置 0。全量 `BTB` 套件 **91/91 通过**，两项自动化连续绿。Backlog 同步：删除 3 条重复 W01 行；B02/B03/B06/R02/W02/X01/M01/V01/U01-1/U01-5 按现有实现改为部分完成。**未实现只剩 U01-14 货舱视图、C01-5 径向伤害（产品待定）、M02 BattleAttract 三项。**
+
 2026-12-06 第四段：`ABTBVehicle::FragmentLifeSeconds` 从 30 s 对齐到 Unity 的 10 s 最短寿命；`ABTBFragment::LifeSpanExpired` 先广播转换再销毁，`BTB.Editor.CargoSpill`、`BTB.Editor.WorldEntry`、`BTB.Editor.SiegeInterwaveSweep` 与四个 `BTB.Salvage` 测试通过。C01-8 只剩 Unity 的 200 m 距离清理与 32 组上限未单列。全量套件结果见[货舱掉落记录](Results/2026-12-06-cargo-spill.md)。下一项转向待验收清单里最早可推进的条目。
 
 2026-12-06 第三段夜班：`BTB.Editor.WorldEntry` 的两条失败已定位为测试自身的时序假设，不是玩法缺陷。双击友舰现在等到守方出库到集结点（`RouteLeg == 2`）后再执行，攻方压制只在点击序列完成后开始；返航倒计时断言改为对照关卡的 120 秒配置上限，不再写死 59 秒。新增 `IsDefenderPilotable` / `HasPilotableDefender` 收拢原有点击判据，玩家行为不变。单独运行与全量 `BTB` 套件（90 项）均通过。见[稳定化记录](Results/2026-12-06-worldentry-stability.md)。同一轮补了 `BTB.Editor.CargoSpill`：被毁货舱按原内容只掉一次，覆盖 C01-8 的货舱部分（见[记录](Results/2026-12-06-cargo-spill.md)）。下一项是 C01-8 剩余部分：碎片/残骸寿命从 30 s 对齐源的 10 s 最短寿命，以及残骸转掉落时序与距离清理。

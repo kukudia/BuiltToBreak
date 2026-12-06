@@ -24,13 +24,17 @@
 
 - 单独运行：`BTB.Editor.WorldEntry` **Success**（`Saved/Logs/WorldEntryAlone.log`）。
 - 全量 `BTB` 套件：**90/90 通过**（`Saved/Logs/Chronology-FullSuite.log`），其中 `BTB.Editor.WorldEntry` 与之前顺序不稳定的 `BTB.Editor.SiegeInterwaveSweep` 均通过。此前记录的 `WorldEntry` 两条断言失败不再出现。
-- 加入 `BTB.Editor.CargoSpill` 与 20 舰求解断言后，全量套件再次 **91/91 通过**（同一条日志路径）。
+- 加入 `BTB.Editor.CargoSpill` 与 20 舰求解断言后，全量套件再次 **91/91 通过**（同一条日志路径）；在继续修复基地被攻方打穿与天气闸门窗口后，最近一次 91/91 仍然全绿，`WorldEntry` 与 `SiegeInterwaveSweep` 均通过。
 
 ## 残余不稳定
 
-在 91 项的一次全量运行里，`WorldEntry` 曾在第 2 波整备段失败：部署、航母保护、备用舰交换、残骸金币与存档回读断言连续失败。下一次全量运行未复现，单独运行也未复现。该段失败与地形/残骸遮挡、航母在波次中损失或天气末段命中都有关，暂未锁定单一原因。
+2026-12-06 再次复现并定位：一次 91 项全量运行中，Wave 1 没有结算，失败消息显示 `status=Base core destroyed.`、余额 `5525`（只有一次部署，没有修缮或回收）、`GetMatch().GetWave()` 仍为 `1`。原因是双击门控让测试在守方出库期间保留攻方；若航母在出库航线上损失或出库耗时过长，攻方持续射击核心会把基地打进 `Defeat`，后续整备断言随之连锁失败。
 
-失败消息现在携带判定时的 `deployed`、`coins`、`preview`、`status`、`can0`、`can2`、`stored`、`expected` 与是否已写盘，下一次复现可直接定位是时相、余额、遮挡还是航母损失。
+修复：等待可驾驶守方期间把 `BaseWeaponDamage` 置 0，只让夹具的基地保持存活；修理、失败与结构伤害仍分别由 `ApplyBaseDamage`、注入伤害和地形编辑等显式入口覆盖，不依赖攻方 DPS。
+
+同轮另一次失败只剩“The test observed the weather gate with no attackers”：双击门控把击杀攻方推迟到守方出库之后，而夹具的龙卷风只持续 18 s；出库较慢时天气在击杀前结束，天气闸门窗口消失。现在波次 1 的龙卷风时长改为 30 s，返航仍能在 45 s 预算内结算；该断言的失败消息会带出 `t/phase/banner`。
+
+失败消息现在还携带判定时的 `deployed`、`coins`、`preview`、`status`、`can0`、`can2`、`stored`、`expected` 与是否已写盘。
 
 ## 说明
 

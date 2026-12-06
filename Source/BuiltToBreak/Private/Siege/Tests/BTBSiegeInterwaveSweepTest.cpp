@@ -92,6 +92,8 @@ bool FCheckSiegeInterwaveSweep::Update()
     {
         // The formal entry keeps the shared ten second display period; the test only shortens the wait.
         Stage->SweepMinimumFragmentLifetimeSeconds = 0.5f;
+        // This fixture measures the salvage sweep, not the weather gate: keep the wave clearable.
+        Stage->WaveWeatherChance = 0.0f;
         FString Status;
         if (!Test->TestTrue(TEXT("Deploy the Finch in bay 1"), Stage->DeployDefender(0, Status)) ||
             !Test->TestTrue(TEXT("Begin the production wave"), Stage->BeginWave(Status)))

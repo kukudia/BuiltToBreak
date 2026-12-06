@@ -760,7 +760,10 @@ bool FCheckBTBSiegeEntry::Update()
             {
                 Stage->bAutoAdvanceWaves = false;
                 Stage->WaveWeatherChance = 0.0f;
-                Stage->ConfigureWeatherForTest(BTB::Weather::EWeatherEvent::Tornado, 1.0f, 18.0f);
+                // The carrier may take a while to clear its launch route; keep the tornado alive long
+                // enough that the weather gate is observed after the raiders die. Return still settles
+                // inside the 45 s wave budget.
+                Stage->ConfigureWeatherForTest(BTB::Weather::EWeatherEvent::Tornado, 1.0f, 30.0f);
                 Stage->SalvageSpecialPartChanceOverride = 0.0f;
                 Stage->SalvageMaximumDrops = 2;
             }
@@ -953,6 +956,12 @@ bool FSettleBTBSiegeWave::Update()
                     Tornado && Tornado->GetOwner() == Stage);
             }
         }
+        // Keep the refit fixture's base alive while the carrier clears its launch route. Repair,
+        // defeat and structure damage are still exercised through their explicit test entries.
+        if (Wave == 1 && !Stage->ActorHasTag(EnemyViewSelected) && !Stage->HasPilotableDefender())
+        {
+            Stage->BaseWeaponDamage = 0.0f;
+        }
         if (Stage->GetAliveAttackerCount() > 0)
         {
             if (Wave == 1 && !Stage->ActorHasTag(EnemyViewSelected) && Stage->HasPilotableDefender())
@@ -1007,7 +1016,9 @@ bool FSettleBTBSiegeWave::Update()
         Test->TestFalse(TEXT("Recovery clock stops when refit opens"), Clock.IsActive());
         Test->TestTrue(TEXT("Destroyed enemy focus falls back to the overview camera"),
             Stage->ActorHasTag(EnemyViewRestored));
-        Test->TestTrue(TEXT("The test observed the weather gate with no attackers"),
+        Test->TestTrue(FString::Printf(
+            TEXT("The test observed the weather gate with no attackers (t=%.1f phase=%d banner=%s)"),
+            FPlatformTime::Seconds() - StartTime, static_cast<int32>(Phase), *Stage->GetWeatherBanner()),
             Stage->ActorHasTag(TEXT("BTBWeatherGateObserved")));
         Test->TestFalse(TEXT("The completed weather event retired its actor"), !!TActorIterator<ABTBTornado>(World));
     }
