@@ -14,6 +14,7 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Misc/AutomationTest.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
 
@@ -83,7 +84,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
         int32 Width = 0, Height = 0;
         Controller->GetViewportSize(Width, Height);
         bool bFound = false;
-        FVector2D Click;
+        FVector2D Click = FVector2D::ZeroVector;
         for (int32 Y = 0; Y < Height && !bFound; Y += 8)
         {
             for (int32 X = 0; X < Width; X += 8)
@@ -151,6 +152,32 @@ bool FCheckBTBSiegeSceneHangar::Update()
         Test->TestTrue(TEXT("Confirmation alone purchases the selected ship"),
             Stage->GetDeployedCount() == 1 && Stage->GetPreviewHangar() == INDEX_NONE &&
             Stage->GetMatch().GetCoins() == Balance - Stage->GetDefenderPrice());
+        ABTBVehicle* Defender = nullptr;
+        for (TActorIterator<ABTBVehicle> It(World); It; ++It)
+        {
+            if (It->GetOwner() == Stage)
+            {
+                Defender = *It;
+                break;
+            }
+        }
+        if (!Test->TestNotNull(TEXT("The deployed vehicle exists"), Defender))
+        {
+            return true;
+        }
+        const int64 PurchasePrice = Balance - Stage->GetMatch().GetCoins();
+        Test->TestTrue(TEXT("A healthy docked ship quotes its purchase price"),
+            Stage->GetUndeployRefund(Slot).Get(-1) == PurchasePrice);
+        Defender->GetDamageModel().ApplyDamage(Defender->GetAssembly().CockpitPartIndex, 10.0f, World->GetTimeSeconds());
+        const int64 Repair = Stage->GetDefenderRepairQuote(Slot);
+        Test->TestTrue(TEXT("Refund deducts the ship's repair quote"),
+            Repair > 0 && Stage->GetUndeployRefund(Slot).Get(-1) == PurchasePrice - Repair);
+        const FName UndeployBox(TEXT("SiegeBayUndeploy"), Slot + 1);
+        HUD->NotifyHitBoxClick(UndeployBox);
+        Test->TestTrue(TEXT("Undeploy clears the berth and refunds exactly the residual value"),
+            Stage->GetDeployedCount() == 0 && !IsValid(Defender) && Stage->GetMatch().GetCoins() == Balance - Repair);
+        HUD->NotifyHitBoxClick(UndeployBox);
+        Test->TestEqual(TEXT("A repeated command cannot refund twice"), Stage->GetMatch().GetCoins(), Balance - Repair);
         return true;
     }
     if (bTimedOut)

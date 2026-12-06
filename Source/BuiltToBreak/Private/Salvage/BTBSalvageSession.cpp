@@ -86,14 +86,7 @@ void UBTBSalvageSession::EndPlay(const EEndPlayReason::Type EndPlayReason)
         }
     }
     Fragments.Reset();
-    for (ABTBCollectionBot* Bot : Bots)
-    {
-        if (IsValid(Bot))
-        {
-            Bot->Destroy();
-        }
-    }
-    Bots.Reset();
+    UnbindCarrier();
     for (ABTBLootDrop* Drop : Drops)
     {
         if (IsValid(Drop))
@@ -103,6 +96,33 @@ void UBTBSalvageSession::EndPlay(const EEndPlayReason::Type EndPlayReason)
     }
     Drops.Reset();
     Super::EndPlay(EndPlayReason);
+}
+
+void UBTBSalvageSession::UnbindCarrier()
+{
+    for (ABTBCollectionBot* Bot : Bots)
+    {
+        if (IsValid(Bot))
+        {
+            Bot->Destroy();
+        }
+    }
+    if (ABTBVehicle* Vehicle = Carrier.Get())
+    {
+        Vehicle->OnPartDestroyed.RemoveAll(this);
+    }
+    Bots.Reset();
+    BotParts.Reset();
+    Holds.Reset();
+    Carrier.Reset();
+}
+
+bool UBTBSalvageSession::HasStoredCargo() const
+{
+    return Holds.ContainsByPredicate([](const FHoldBinding& Binding)
+    {
+        return !Binding.Hold->GetContents().IsEmpty();
+    });
 }
 
 void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeCm)

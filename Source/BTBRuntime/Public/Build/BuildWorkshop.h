@@ -163,7 +163,7 @@ private:
     const FString& NameForKind(EBuildTargetKind Kind) const;
     void UpdateStats();
     void CountAction(EBuildAction Action);
-    bool SaveInternal(FString& OutError);
+    bool SaveInternal(FString& OutError, bool bGeometryEdited = false);
     bool SaveOutpost(Design::FOutpostDefinition Definition, bool bEnabled, FString& OutError);
     bool LoadOutpostEnemy(const FString& Name, Design::FDesignDocument& OutEnemy, FString& OutError) const;
     bool FindAvailableOutpostName(const FString& Name, FString& OutName, FString& OutError) const;

@@ -90,6 +90,7 @@ public:
     bool ImportDesign(const Design::FDesignDocument& Design, FString& OutError);
     const FString& GetCorePartId() const { return CorePartId; }
     void SetCorePartId(const FString& Id) { CorePartId = Id; }
+    void SetFoundation(const TOptional<Design::FDesignFoundation>& Value) { Foundation = Value; }
     const TOptional<Design::FOutpostDefinition>& GetOutpost() const { return Outpost; }
     bool IsOutpostEnabled() const { return bOutpost; }
     void SetOutpost(Design::FOutpostDefinition Definition, bool bEnabled)

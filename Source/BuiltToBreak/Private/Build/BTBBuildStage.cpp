@@ -319,12 +319,11 @@ void ABTBBuildStage::UpdateFoundation(const FBox& Bounds)
     Foundation->SetVisibility(bShowFoundation);
     if (bShowFoundation)
     {
-        const FVector Extent = Bounds.GetExtent();
-        const FVector Center = Bounds.GetCenter();
-        Foundation->SetWorldLocation(FVector(Center.X, Center.Y, Bounds.Min.Z - 5.0f));
-        // One empty grid cell of padding, matching BuildManager.FootprintPadding = 1.
-        Foundation->SetWorldScale3D(FVector((Extent.X * 2.0f + 200.0f) / 100.0f,
-            (Extent.Y * 2.0f + 200.0f) / 100.0f, 0.1f));
+        const FBox Footprint = BTB::Design::FDesignFoundation::FromModuleBounds(Bounds).GetLocalBoundsCm();
+        const FVector Center = Footprint.GetCenter();
+        const FVector Size = Footprint.GetSize();
+        Foundation->SetWorldLocation(FVector(Center.X, Center.Y, -5.0));
+        Foundation->SetWorldScale3D(FVector(Size.X / 100.0, Size.Y / 100.0, 0.1));
     }
 }
 

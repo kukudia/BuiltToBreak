@@ -33,6 +33,24 @@ struct FDesignFoundation
     double LengthM = 0.0;
     double OffsetXM = 0.0;
     double OffsetZM = 0.0;
+
+    // Grid-aligned XY footprint on the local ground plane. Legacy offsets default to (-2 m, -2 m).
+    FBox GetLocalBoundsCm() const
+    {
+        const FVector Corner((OffsetZM - 2.0) * 100.0, (OffsetXM - 2.0) * 100.0, 0.0);
+        return FBox(Corner, Corner + FVector(LengthM * 100.0, WidthM * 100.0, 0.0));
+    }
+
+    static FDesignFoundation FromModuleBounds(const FBox& Bounds, int32 PaddingCells = 1)
+    {
+        const int32 Margin = FMath::Clamp(PaddingCells, 0, 8);
+        // Match the source tolerance for rotation noise at cell boundaries (1 mm).
+        const double MinX = FMath::FloorToDouble((Bounds.Min.X + 0.1) / 100.0) - Margin;
+        const double MinY = FMath::FloorToDouble((Bounds.Min.Y + 0.1) / 100.0) - Margin;
+        const double MaxX = FMath::CeilToDouble((Bounds.Max.X - 0.1) / 100.0) + Margin;
+        const double MaxY = FMath::CeilToDouble((Bounds.Max.Y - 0.1) / 100.0) + Margin;
+        return {FMath::Max(1.0, MaxY - MinY), FMath::Max(1.0, MaxX - MinX), MinY + 2.0, MinX + 2.0};
+    }
 };
 
 struct FOutpostDefender

@@ -38,18 +38,14 @@ bool PrepareTemplate(FWorldBuildingTemplate& Entry, const Design::FDesignCatalog
         }
         Bounds += FBox(-HalfSize, HalfSize).TransformBy(FTransform(Pose.GetRotation(), Pose.GetLocation()));
     }
-    const FVector Minimum((FMath::FloorToDouble((Bounds.Min.X + 0.1) / 100.0) - 1.0) * 100.0,
-        (FMath::FloorToDouble((Bounds.Min.Y + 0.1) / 100.0) - 1.0) * 100.0, 0.0);
-    const FVector Maximum((FMath::CeilToDouble((Bounds.Max.X - 0.1) / 100.0) + 1.0) * 100.0,
-        (FMath::CeilToDouble((Bounds.Max.Y - 0.1) / 100.0) + 1.0) * 100.0, 0.0);
-    const FVector Center = (Minimum + Maximum) * 0.5;
-    const FVector HalfFootprint = (Maximum - Center).GetAbs();
+    const FBox Footprint = Design::FDesignFoundation::FromModuleBounds(Bounds).GetLocalBoundsCm();
+    const FVector HalfFootprint = Footprint.GetExtent();
     if (Bounds.Min.Z < -1.0 || FMath::Max(HalfFootprint.X, HalfFootprint.Y) > MaximumRadiusCm + 200.0)
     {
         Error = TEXT("Building extends below the floor or beyond the 128 m footprint radius.");
         return false;
     }
-    Entry.FootprintCm = FBox(Minimum, Maximum);
+    Entry.FootprintCm = Footprint;
     return true;
 }
 }

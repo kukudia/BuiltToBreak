@@ -368,7 +368,7 @@ bool FBuildWorkshop::ReloadTarget(FString& OutError)
     return true;
 }
 
-bool FBuildWorkshop::SaveInternal(FString& OutError)
+bool FBuildWorkshop::SaveInternal(FString& OutError, bool bGeometryEdited)
 {
     if (!Target.IsValid() || !Session.IsValid())
     {
@@ -376,29 +376,37 @@ bool FBuildWorkshop::SaveInternal(FString& OutError)
         return false;
     }
     Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
-    if (Target.Kind == EBuildTargetKind::BaseDesign && !Document.Foundation.IsSet() && !Document.Parts.IsEmpty())
+    if (Target.IsStructure() &&
+        (bGeometryEdited || (Target.Kind == EBuildTargetKind::BaseDesign &&
+            !Document.Foundation.IsSet() && !Document.Parts.IsEmpty())))
     {
-        // New workshop bases use a meter-aligned footprint that encloses their modules.
-        // Imported footprints stay fixed so editing a sample cannot silently move its foundation.
+        // Resize the footprint metadata only. Parts and authored garrison poses keep their local coordinates.
         FBox Bounds(ForceInit);
         for (const FPlacedBlock& Block : Session->GetBlocks())
         {
             Bounds += Session->GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
         }
-        const double OffsetX = FMath::FloorToDouble(Bounds.Min.Y / 100.0);
-        const double OffsetZ = FMath::FloorToDouble(Bounds.Min.X / 100.0);
-        Document.Foundation = Design::FDesignFoundation{
-            FMath::CeilToDouble(Bounds.Max.Y / 100.0) - OffsetX,
-            FMath::CeilToDouble(Bounds.Max.X / 100.0) - OffsetZ,
-            OffsetX, OffsetZ};
+        if (Bounds.IsValid)
+        {
+            Document.Foundation = Design::FDesignFoundation::FromModuleBounds(Bounds);
+        }
+        else
+        {
+            Document.Foundation.Reset();
+        }
     }
-    return Library.Save(Target.Kind, Target.Name, Catalog, Document, OutError);
+    if (!Library.Save(Target.Kind, Target.Name, Catalog, Document, OutError))
+    {
+        return false;
+    }
+    Session->SetFoundation(Document.Foundation);
+    return true;
 }
 
 void FBuildWorkshop::Autosave()
 {
     FString Error;
-    if (!SaveInternal(Error))
+    if (!SaveInternal(Error, true))
     {
         LastError = Error;
         Status = FString::Printf(TEXT("Autosave failed: %s"), *Error);
@@ -1022,7 +1030,7 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
         Status = FString::Printf(TEXT("Duplicated %s (%d blocks)"), *PartTypeId, Session->GetBlockCount());
         UpdateStats();
         FString SaveError;
-        if (!SaveInternal(SaveError))
+        if (!SaveInternal(SaveError, true))
         {
             LastError = SaveError;
         }

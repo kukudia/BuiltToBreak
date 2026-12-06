@@ -55,6 +55,11 @@ FName BayRepairBox(int32 Slot)
     return FName(TEXT("SiegeBayRepair"), Slot + 1);
 }
 
+FName BayUndeployBox(int32 Slot)
+{
+    return FName(TEXT("SiegeBayUndeploy"), Slot + 1);
+}
+
 FName SceneBayBox(int32 Slot)
 {
     return FName(TEXT("SiegeSceneBay"), Slot + 1);
@@ -280,7 +285,8 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     {
         int32 Slot = 0;
         while (Slot < Stage->GetHangarCount() && BoxName != BayBox(Slot) &&
-            BoxName != BayDesignBox(Slot) && BoxName != BayRepairBox(Slot) && BoxName != SceneBayBox(Slot))
+            BoxName != BayDesignBox(Slot) && BoxName != BayRepairBox(Slot) &&
+            BoxName != BayUndeployBox(Slot) && BoxName != SceneBayBox(Slot))
         {
             ++Slot;
         }
@@ -295,6 +301,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         else if (BoxName == BayRepairBox(Slot))
         {
             Stage->RepairDefender(Slot, Status);
+        }
+        else if (BoxName == BayUndeployBox(Slot))
+        {
+            Stage->UndeployDefender(Slot, Status);
         }
         else
         {
@@ -1040,6 +1050,7 @@ void ABTBSiegeHUD::DrawHUD()
     const bool bShowWaveWeather = bReady && !Stage->GetWeatherBanner().IsEmpty();
     const bool bCanRefit = bReady && Stage->GetMatch().CanRefit();
     TArray<int32, TInlineAllocator<6>> DamagedBays;
+    TArray<TPair<int32, int64>, TInlineAllocator<6>> RefundableBays;
     if (bCanRefit)
     {
         for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
@@ -1048,9 +1059,14 @@ void ABTBSiegeHUD::DrawHUD()
             {
                 DamagedBays.Add(Slot);
             }
+            if (const TOptional<int64> Refund = Stage->GetUndeployRefund(Slot); Refund.IsSet())
+            {
+                RefundableBays.Emplace(Slot, Refund.GetValue());
+            }
         }
     }
-    const float RefitRowHeight = bCanRefit ? 30.0f * (1 + FMath::DivideAndRoundUp(DamagedBays.Num(), 3)) : 0.0f;
+    const float RefitRowHeight = bCanRefit
+        ? 30.0f * (1 + FMath::DivideAndRoundUp(DamagedBays.Num() + RefundableBays.Num(), 3)) : 0.0f;
     const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) + RefitRowHeight : 105.f;
     const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
     if (bReady)
@@ -1113,6 +1129,14 @@ void ABTBSiegeHUD::DrawHUD()
                 DrawCommandButton(BayRepairBox(Slot), FString::Printf(TEXT("Refit %d  /  %lld coins"), Slot + 1, Price),
                     FVector2D(42.0f + (Index % 3) * 162.0f, 261.0f + (Index / 3) * 30.0f), 154.0f,
                     Match.CanAfford(Price));
+            }
+            for (int32 Index = 0; Index < RefundableBays.Num(); ++Index)
+            {
+                const auto& Entry = RefundableBays[Index];
+                const int32 Cell = DamagedBays.Num() + Index;
+                DrawCommandButton(BayUndeployBox(Entry.Key),
+                    FString::Printf(TEXT("Undeploy %d  /  +%lld"), Entry.Key + 1, Entry.Value),
+                    FVector2D(42.0f + (Cell % 3) * 162.0f, 261.0f + (Cell / 3) * 30.0f), 154.0f, true);
             }
         }
         else

@@ -32,6 +32,7 @@
 #include "Siege/BaseDesign.h"
 #include "Siege/BTBStructureActor.h"
 #include "Sim/BTBHullBody.h"
+#include "Sim/BTBFragment.h"
 
 namespace
 {
@@ -633,9 +634,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     const FTransform BasePose(GetActorQuat(), GetActorLocation());
     const auto& Foundation = Design.Foundation.GetValue();
     // The legacy JSON stores the lower corner relative to the Unity grid's (-2, -2) origin.
-    const FVector Corner((Foundation.OffsetZM - 2.0) * 100.0, (Foundation.OffsetXM - 2.0) * 100.0, 0.0);
-    const FBox Footprint = FBox(Corner, Corner + FVector(Foundation.LengthM * 100.0,
-        Foundation.WidthM * 100.0, 0.0)).TransformBy(BasePose);
+    const FBox Footprint = Foundation.GetLocalBoundsCm().TransformBy(BasePose);
     int64 ReplacementValue = 0;
     int32 ReferenceModuleCount = 0;
     for (const BTB::Design::FDesignPart& Part : Design.Parts)
@@ -968,13 +967,68 @@ bool ABTBSiegeStage::CanReplaceDefender(const FHangarBay& Bay) const
 
 int64 ABTBSiegeStage::GetDefenderTradeIn(const FHangarBay& Bay) const
 {
-    if (!CanReplaceDefender(Bay))
+    return FMath::Max<int64>(0, Bay.PurchasePrice -
+        Bay.Defender->GetDockRefitQuote(BaseRepairCoinsPerHealth, Bay.PurchasePrice));
+}
+
+TOptional<int64> ABTBSiegeStage::GetUndeployRefund(int32 Slot) const
+{
+    if (!bInitializedOk || !Match.CanRefit() || !Bays.IsValidIndex(Slot))
     {
-        return 0;
+        return {};
     }
-    const auto& Health = Bay.Defender->GetDamageModel();
-    const double MissingHealth = FMath::Max(0.0, double(Health.GetTotalMaxDurability() - Health.GetTotalDurability()));
-    return FMath::Max<int64>(0, Bay.PurchasePrice - FMath::CeilToInt64(MissingHealth * BaseRepairCoinsPerHealth));
+    const FHangarBay& Bay = Bays[Slot];
+    if (!Bay.Hangar.IsValid() || !IsDefenderDocked(Bay) || Bay.Defender->IsCockpitDestroyed())
+    {
+        return {};
+    }
+    if (Bay.Defender.Get() == Salvage->GetCarrier() && (Salvage->HasStoredCargo() || !Salvage->AreBotsIdle()))
+    {
+        return {};
+    }
+    return GetDefenderTradeIn(Bay);
+}
+
+void ABTBSiegeStage::RemoveDockedDefender(FHangarBay& Bay)
+{
+    ABTBVehicle& Defender = *Bay.Defender.Get();
+    if (&Defender == Salvage->GetCarrier())
+    {
+        Salvage->UnbindCarrier();
+        bSalvageInitialized = false;
+    }
+    for (ABTBFragment* Fragment : Defender.GetSpawnedFragments())
+    {
+        if (IsValid(Fragment))
+        {
+            Fragment->Destroy();
+        }
+    }
+    Defender.Destroy();
+    Bay.Defender.Reset();
+    Bay.PurchasePrice = 0;
+    Bay.bLaunchedThisWave = false;
+    Bay.TurretTargets.Reset();
+    Bay.NextTurretSearchAt.Reset();
+}
+
+bool ABTBSiegeStage::UndeployDefender(int32 Slot, FString& OutStatus)
+{
+    const TOptional<int64> Refund = GetUndeployRefund(Slot);
+    if (!Refund.IsSet() || !Match.TryExchange(0, Refund.GetValue()))
+    {
+        OutStatus = TEXT("Undeploy a docked ship between waves. The cargo carrier must be empty with its bots docked.");
+        return false;
+    }
+    FHangarBay& Bay = Bays[Slot];
+    if (PreviewHangar == Slot)
+    {
+        CancelHangarPreview();
+    }
+    RemoveDockedDefender(Bay);
+    OutStatus = FString::Printf(TEXT("Undeployed %s. Refunded %lld coins."), *Bay.Placement.Id, Refund.GetValue());
+    MarkMilestone(OutStatus);
+    return true;
 }
 
 bool ABTBSiegeStage::IsReplacementPreview() const
@@ -1189,7 +1243,7 @@ bool ABTBSiegeStage::ConfirmHangarPreview(FString& OutStatus)
     }
     Replacement->GetHull()->SetSimulatePhysics(false);
     CancelHangarPreview();
-    Bay.Defender->Destroy();
+    RemoveDockedDefender(Bay);
     Bay.Defender = Replacement;
     Bay.DeployedDesignIndex = Bay.DesignIndex;
     Bay.PurchasePrice = Price;
@@ -1306,6 +1360,11 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     if (GetDeployedCount() == 0)
     {
         OutError = TEXT("Deploy at least one defender before starting a wave.");
+        return false;
+    }
+    if (bEnableSalvage && !bSalvageInitialized)
+    {
+        OutError = TEXT("Deploy the selected cargo carrier before starting a wave.");
         return false;
     }
 

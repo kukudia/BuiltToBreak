@@ -103,6 +103,8 @@ public:
     bool CycleAttackerOption(FString& OutStatus);
     bool PreviewHangarDesign(int32 Slot, FString& OutStatus);
     bool ConfirmHangarPreview(FString& OutStatus);
+    TOptional<int64> GetUndeployRefund(int32 Slot) const;
+    bool UndeployDefender(int32 Slot, FString& OutStatus);
     void CancelHangarPreview();
     int32 GetPreviewHangar() const { return PreviewHangar; }
     bool IsReplacementPreview() const;
@@ -336,6 +338,7 @@ private:
     FTransform GetDeploymentTransform(int32 Slot) const;
     bool IsDeploymentClear(int32 Slot, const AActor* OutgoingShip, FString& OutError) const;
     bool CanReplaceDefender(const FHangarBay& Bay) const;
+    void RemoveDockedDefender(FHangarBay& Bay);
     int64 GetDefenderTradeIn(const FHangarBay& Bay) const;
     void TickWeather(double Now);
     void ClearWeather();

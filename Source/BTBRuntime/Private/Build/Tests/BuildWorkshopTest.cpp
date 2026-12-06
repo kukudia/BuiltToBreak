@@ -60,6 +60,89 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBuildConnectorEditTest, "BTB.Build.Connecto
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorkshopDragCopyTest, "BTB.Build.DragCopy",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorkshopFootprintTest, "BTB.Build.AutoFootprint",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBWorkshopFootprintTest::RunTest(const FString&)
+{
+    const FString Root = MakeTestRoot(TEXT("AutoFootprint"));
+    ON_SCOPE_EXIT { CleanupRoot(Root); };
+    FBuildWorkshop Workshop;
+    FString Error;
+    constexpr auto Kind = EBuildTargetKind::BaseDesign;
+    const FString Name = TEXT("Legacy Base");
+    if (!Workshop.Initialize(CatalogPath(), Root, Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    const auto* Part = FindPartByPrefab(Workshop.GetCatalog(), TEXT("2x2x2.prefab"));
+    if (!TestNotNull(TEXT("A structural module is available"), Part))
+    {
+        return false;
+    }
+    FDesignDocument Original;
+    Original.Id = Name;
+    Original.Foundation = FDesignFoundation{12.0, 10.0};
+    FDesignPart& Module = Original.Parts.AddDefaulted_GetRef();
+    Module.Id = TEXT("original");
+    Module.TypeId = Part->Id;
+    Module.ResourcePath = Part->UnityPath;
+    Module.LocalTransform = FTransform(FQuat::Identity, FVector(100, 100, 100), FVector(2));
+    if (!Workshop.GetLibrary().Save(Kind, Name, Workshop.GetCatalog(), Original, Error) ||
+        !Workshop.SwitchTarget(Kind, Name, Error))
+    {
+        AddError(Error);
+        return false;
+    }
+
+    const auto Check = [&](const TCHAR* Label, const FBox& Expected)
+    {
+        FDesignDocument Saved;
+        if (!Workshop.GetLibrary().Load(Kind, Name, Workshop.GetCatalog(), Saved, Error) ||
+            !TestTrue(TEXT("Saved design has a footprint"), Saved.Foundation.IsSet()))
+        {
+            AddError(Error);
+            return;
+        }
+        const FBox Actual = Saved.Foundation->GetLocalBoundsCm();
+        TestTrue(Label, Actual.Min.Equals(Expected.Min) && Actual.Max.Equals(Expected.Max));
+        TestTrue(TEXT("The original module keeps its ID and exact pose"), Saved.Parts.ContainsByPredicate(
+            [&](const FDesignPart& Candidate)
+            {
+                return Candidate.Id == Module.Id && Candidate.LocalTransform.Equals(Module.LocalTransform);
+            }));
+    };
+    const FBox Expanded(FVector(-700, -300, 0), FVector(300, 300, 0));
+    Check(TEXT("Opening preserves the authored legacy footprint"),
+        FBox(FVector(-200, -200, 0), FVector(800, 1000, 0)));
+    Workshop.SetCameraLocation(FVector(0, 0, 500));
+    if (!Workshop.SetPendingPart(Part->Id, Error) ||
+        !Workshop.PlacePreview(FVector(-500, -100, 1000), -FVector::UpVector, Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    FBox ExpandedFromPlacement = Expanded;
+    const FVector PlacedCenter = Workshop.GetSession().GetBlocks().Last().CenterCm;
+    ExpandedFromPlacement.Min = FVector(PlacedCenter.X - 200.0, PlacedCenter.Y - 200.0, 0);
+    Check(TEXT("Ground placement extends the saved footprint into negative coordinates"), ExpandedFromPlacement);
+    if (!Workshop.Undo(Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    Check(TEXT("Undo shrinks to the original module plus one-cell padding"),
+        FBox(FVector(-100, -100, 0), FVector(300, 300, 0)));
+    if (!Workshop.Redo(Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    Check(TEXT("Redo restores the expanded footprint"), ExpandedFromPlacement);
+    return true;
+}
+
 bool FBTBWorkshopDragCopyTest::RunTest(const FString& Parameters)
 {
     const FString Root = MakeTestRoot(TEXT("DragCopy"));
