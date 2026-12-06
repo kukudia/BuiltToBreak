@@ -54,3 +54,7 @@
 ## 说明
 
 原注释里的“等待 `GetLaunchedCount() > 0` 会让 45 s 预算耗尽”问题已避开：等待只阻塞点击分支，攻方压制仍在同一循环里按需执行；测试在守方到达集结点后立即接管，不再提前清波。
+
+## 2026-12-07 95 项复跑
+
+同一二进制连续两次全量 `BTB` 均 **95/95**（`Saved/Logs/Chronology-FullSuite-A.log`、`Chronology-FullSuite-B.log`）。两次都包含新增的 `PauseMenu`、`StructureBudget`、`FragmentCleanup`，以及 `WorldEntry`、`SiegeInterwaveSweep`、`FleetAvoidancePass`、`CargoSpill`；没有出现顺序依赖或此前的地形流送/天气闸门失败。

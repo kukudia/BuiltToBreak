@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第二十六段：稳定性复跑——同一二进制连续两次全量 `BTB` **95/95**（`Chronology-FullSuite-A/B.log`），包含新增的 `PauseMenu`、`StructureBudget`、`FragmentCleanup` 与既有的 `WorldEntry`、`SiegeInterwaveSweep`、`FleetAvoidancePass`、`CargoSpill`；未出现顺序依赖或此前的地形流送/天气闸门失败。
+
 2026-12-07 第二十五段：S01-5 六机库规则——`BTB.Siege.Hangar` 新增 6 库通过用例（默认上限 6，第 7 座仍拒绝），确认 1/2/4/6 的计数边界；泊位/净空沿用重/轻机库与 Finch 包围盒用例。完整 6 库布局的运行时泊位与画面仍待做。全量 `BTB` 套件 **95/95 通过**。
 
 2026-12-07 第二十四段：C01-8 距离清理——`ABTBFragment` 每 0.5 s 检查与玩家的距离，超过 `CullDistanceCm`（默认 20000）累计 `CullGraceSeconds`（默认 10 s）后销毁，回到近处立即清零；`BTB.Sim.FragmentCleanup` 覆盖近距重置、远距累计与到点回收。全量 `BTB` 套件 **95/95 通过**。C01-8 只剩 32 组上限与双端录像对照。
