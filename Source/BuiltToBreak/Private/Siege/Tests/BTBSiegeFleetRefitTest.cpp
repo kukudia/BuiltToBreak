@@ -12,6 +12,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
@@ -29,6 +30,10 @@ struct FFleetRefitProbe
     int64 SettlementBalance = 0;
     int64 AutomaticPrice = 0;
     double SettledAt = 0.0;
+    FVector DockLocation = FVector::ZeroVector;
+    bool bObservedPoweredRecovery = false;
+    int64 DockedPrice = INDEX_NONE;
+    int32 ContactsBeforeRecovery = 0;
     FString SavePath;
 };
 }
@@ -116,6 +121,7 @@ bool FRunBTBSiegeFleetRefit::Update()
             return true;
         }
         Probe->OriginalParts = Ship->GetRetainedPartCount();
+        Probe->DockLocation = Ship->GetActorLocation();
         Probe->LostPart = Ship->GetDesign().Parts.IndexOfByPredicate([](const auto& Part)
         {
             return Part.ResourcePath.EndsWith(TEXT("/CoinHold.prefab"), ESearchCase::IgnoreCase);
@@ -177,6 +183,7 @@ bool FRunBTBSiegeFleetRefit::Update()
             return false;
         }
         Probe->SettlementBalance = Match.GetCoins() + Match.GetPendingCoins();
+        Probe->ContactsBeforeRecovery = Ship->GetHitEventCount();
         Damage.ApplyDamage(Probe->LostPart, Damage.GetMaxDurability(Probe->LostPart), World->GetTimeSeconds());
         if (!Test->TestTrue(TEXT("The lost cargo hold fractures before settlement"),
             Ship->FractureDestroyedParts() && !Ship->IsPartAlive(Probe->LostPart)))
@@ -191,6 +198,18 @@ bool FRunBTBSiegeFleetRefit::Update()
     }
     if (Match.GetPhase() != EPhase::Intermission)
     {
+        if (Match.GetPhase() == EPhase::Returning && Ship->GetHull()->IsSimulatingPhysics() &&
+            Ship->HasPoweredHangarGuidance() && FVector::Dist(Probe->DockLocation, Ship->GetActorLocation()) > 100.0)
+        {
+            Test->TestEqual(TEXT("A powered defender outside its bay has not settled"), Stage->GetReturnSettlements(), 0);
+            Probe->bObservedPoweredRecovery = true;
+        }
+        if (Match.GetPhase() == EPhase::Returning && !Ship->GetHull()->IsSimulatingPhysics())
+        {
+            Probe->DockedPrice = Ship->GetDockRefitQuote(Stage->BaseRepairCoinsPerHealth, Probe->PurchasePrice);
+            Test->AddInfo(FString::Printf(TEXT("Refit before return: %lld; at dock: %lld; new hull contacts: %d"),
+                Probe->AutomaticPrice, Probe->DockedPrice, Ship->GetHitEventCount() - Probe->ContactsBeforeRecovery));
+        }
         return false;
     }
     if (Probe->SettledAt == 0.0)
@@ -202,12 +221,17 @@ bool FRunBTBSiegeFleetRefit::Update()
         return false;
     }
     Test->TestEqual(TEXT("Return settles only once"), Stage->GetReturnSettlements(), 1);
+    Test->TestTrue(TEXT("The returning ship flew under power with Chaos active"), Probe->bObservedPoweredRecovery);
+    Test->TestTrue(TEXT("A docked defender is parked at its original berth"),
+        !Ship->GetHull()->IsSimulatingPhysics() && Ship->GetActorLocation().Equals(Probe->DockLocation, 1.0));
     Test->TestTrue(TEXT("Automatic refit restores the original hull and hold"),
         Ship->GetRetainedPartCount() == Probe->OriginalParts && Ship->IsPartAlive(Probe->LostPart) &&
         Damage.GetDurability(Probe->LostPart) == Damage.GetMaxDurability(Probe->LostPart));
     Test->TestEqual(TEXT("Repaired ship no longer has a refit quote"), Stage->GetDefenderRepairQuote(0), 0LL);
+    Test->TestTrue(TEXT("The berth provides the actual quote before settlement"),
+        Probe->DockedPrice >= Probe->AutomaticPrice);
     Test->TestEqual(TEXT("The reward settles before exactly one automatic charge"), Match.GetCoins(),
-        Probe->SettlementBalance - Probe->AutomaticPrice);
+        Probe->SettlementBalance - Probe->DockedPrice);
     Test->TestTrue(TEXT("Return saves cargo to the isolated Design"), Stage->WasReturnCargoSaved());
     return true;
 }

@@ -306,7 +306,8 @@ void UBTBSimulationSubsystem::StepFixed(float DeltaTime, bool bAudit)
         {
             const FUnitInput& Input = Units[Slot].Input;
             ActivationInputs[Slot] = Input.Activation;
-            ActivationInputs[Slot].bHasPendingOrders |= Input.bHoverRequested || Units[Slot].ExternalRequestCount > 0;
+            ActivationInputs[Slot].bHasPendingOrders |= Input.bHoverRequested ||
+                Input.bGuidedLiftRequested || Units[Slot].ExternalRequestCount > 0;
         }
     }
     Activation.Step(ActivationInputs, DeltaTime);
@@ -354,9 +355,11 @@ void UBTBSimulationSubsystem::RefreshHoverRequests(FUnit& Unit)
     for (TConstSetBitIterator<> It(Unit.HoverOwnedRequests); It; ++It)
     {
         FPowerNode& Node = Unit.PowerNodes[It.GetIndex()];
-        if (Node.bWorkRequested != Unit.Input.bHoverRequested)
+        const bool bRequested = Unit.Input.bGuidedLiftRequested
+            ? It.GetIndex() != Unit.HoverControllerNode : Unit.Input.bHoverRequested;
+        if (Node.bWorkRequested != bRequested)
         {
-            Node.bWorkRequested = Unit.Input.bHoverRequested;
+            Node.bWorkRequested = bRequested;
             Unit.bPowerDirty = true;
         }
     }
@@ -366,7 +369,8 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
 {
     const FUnitInput& Input = Unit.Input;
     const FPowerNodeState& Controller = Unit.PowerNetwork.GetState(Unit.HoverControllerNode);
-    const bool bCanHover = Input.bHoverRequested && Controller.bWorking && Input.MassKg > 0.0f;
+    const bool bCanHover = Input.bHoverRequested && !Input.bGuidedLiftRequested &&
+        Controller.bWorking && Input.MassKg > 0.0f;
     if (!bCanHover)
     {
         ClearHover(Unit);

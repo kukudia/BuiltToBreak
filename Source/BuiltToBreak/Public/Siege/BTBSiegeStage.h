@@ -198,6 +198,18 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     float ServiceSpeedCmPerSec = 2200.0f;
 
+    UPROPERTY(EditAnywhere, Category = "Siege|Recovery", meta = (ClampMin = "1"))
+    float RecoveryTimeoutSeconds = 120.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Recovery", meta = (ClampMin = "0.1"))
+    float RecoveryDisabledGraceSeconds = 5.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Recovery", meta = (ClampMin = "1"))
+    float RecoveryMaxSpeedCmPerSec = 1200.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Siege|Recovery", meta = (ClampMin = "1"))
+    float RecoveryMaxAccelerationCmPerSecSquared = 1200.0f;
+
     UPROPERTY(EditAnywhere, Category = "Siege")
     bool bAutoAdvanceWaves = true;
 
@@ -255,6 +267,8 @@ private:
         FTransform Dock = FTransform::Identity;
         FVector Approach = FVector::ZeroVector;
         int32 RouteLeg = 0;
+        double RecoveryElapsedSeconds = 0.0;
+        double RecoveryDisabledSeconds = 0.0;
         bool bLaunchedThisWave = false;
         TArray<double> NextTurretSearchAt;
         TArray<TWeakObjectPtr<ABTBVehicle>> TurretTargets;
@@ -294,6 +308,7 @@ private:
     bool IsDefenderDocked(const FHangarBay& Bay) const;
     FString RepairFleetBetweenWaves();
     static FVector GetServiceWaypoint(const FHangarBay& Bay, bool bReturning);
+    bool GuideDefenderToDock(FHangarBay& Bay, float DeltaSeconds);
     void TickRecoveryClock(float DeltaSeconds);
     void UpdateAttackerAI(float DeltaSeconds);
     void BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) const;

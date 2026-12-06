@@ -1,6 +1,8 @@
 
 # BuiltToBreak UE 开发日志
 
+Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Siege/BTBSiegeRecovery.cpp) 设置目标，车辆在固定仿真步上按电力分配施力和对准。源码函数图、Unity 场景实配、PIE 结果和缺口见 [受供电返航](Docs/Migration/Results/2026-12-06-powered-recovery.md)。
+
 ## 2026-12-04 夜班检查点
 
 - 探索前哨新增三座出生点导引航标，使用三个 ISM 批次且不增加碰撞；烘焙入口和资产预算见 [探索场景说明](Docs/Migration/Exploration.md) 与 [前哨资产规格](Docs/Migration/AssetSpec-Outpost.md)。

@@ -48,6 +48,8 @@ struct FUnitInput
 {
     FActivationInput Activation;
     bool bHoverRequested = false;
+    // Guided flight uses the same lift loads, but applies its own force and attitude commands.
+    bool bGuidedLiftRequested = false;
     float HeightErrorCm = 0.0f;
     float MassKg = 0.0f;
     float GravityMagnitudeCmPerSecSquared = 980.0f;

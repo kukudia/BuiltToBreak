@@ -109,6 +109,11 @@ public:
 
     // True while the hover controller load has power and the request is on.
     bool IsHoverPowered() const;
+    // Starts or cancels powered hangar guidance; ordinary player and fleet input resumes afterward.
+    void SetHangarGuidance(const FVector& TargetCm, const FQuat& TargetRotation,
+        float MaxSpeedCmPerSec, float MaxAccelerationCmPerSecSquared);
+    void ClearHangarGuidance();
+    bool HasPoweredHangarGuidance() const { return bHangarGuidancePowered; }
 
     const BTB::Assembly::FShipBody& GetAssembly() const { return Body; }
     const BTB::Design::FBlockGraph& GetGraph() const { return Graph; }
@@ -195,6 +200,7 @@ private:
     void SubmitSimulationInput();
     float GetHullMassKg() const;
     void StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
+    void StepHangarGuidance(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
     void UpdateThrusterPresentation(float DeltaSeconds);
     void UpdateThrusterJets(float DeltaSeconds, bool bHasUniversal);
     bool EnsureUniversalThrusterVisual(int32 PartIndex);
@@ -342,6 +348,13 @@ private:
     float TargetHeightCm = 0.0f;
     bool bHoverRequested = false;
     bool bBrakeRequested = false;
+    bool bHangarGuidance = false;
+    bool bHangarGuidancePowered = false;
+    FVector HangarTargetCm = FVector::ZeroVector;
+    FQuat HangarTargetRotation = FQuat::Identity;
+    float HangarLiftFraction = 0.0f;
+    float RecoveryMaximumSpeedCmPerSec = 1200.0f;
+    float RecoveryMaximumAccelerationCmPerSecSquared = 1200.0f;
     bool bLiftUp = false;
     bool bLiftDown = false;
     bool bLiftWasHeld = false;

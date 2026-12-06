@@ -490,7 +490,10 @@ void ABTBVehicle::GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReading
     for (int32 Index = 0; Index < HoverThrusters.Num(); ++Index)
     {
         const auto& Mount = HoverThrusters[Index];
-        const float Force = Output && Output->HoverForces.IsValidIndex(Index) ? Output->HoverForces[Index] : 0.0f;
+        const float Force = bHangarGuidance
+            ? (States.IsValidIndex(Mount.PowerNodeIndex) && States[Mount.PowerNodeIndex].bWorking
+                ? Mount.MaxForce * States[Mount.PowerNodeIndex].SupplyEfficiency * HangarLiftFraction : 0.0f)
+            : (Output && Output->HoverForces.IsValidIndex(Index) ? Output->HoverForces[Index] : 0.0f);
         Add(HoverThrusterPartIndices[Index], Mount.PowerNodeIndex, BTB::Flight::EThrusterKind::Hover, Force,
             Mount.MaxForce, Mount.LocalPositionCm, FVector::UpVector);
     }
@@ -1487,7 +1490,8 @@ void ABTBVehicle::SubmitSimulationInput()
     }
     const FVector Location = Hull->GetComponentLocation();
     BTB::Sim::FUnitInput Input;
-    Input.bHoverRequested = bHoverRequested;
+    Input.bHoverRequested = bHoverRequested && !bHangarGuidance && Hull->IsSimulatingPhysics();
+    Input.bGuidedLiftRequested = bHangarGuidance && Hull->IsGravityEnabled();
     Input.HeightErrorCm = TargetHeightCm - static_cast<float>(Location.Z);
     Input.MassKg = GetHullMassKg();
     Input.GravityMagnitudeCmPerSecSquared = FMath::Abs(GetWorld()->GetGravityZ());
@@ -1495,7 +1499,8 @@ void ABTBVehicle::SubmitSimulationInput()
     Input.WorldRotation = Hull->GetComponentQuat();
     Input.WorldAngularVelocityRadPerSec = Hull->GetPhysicsAngularVelocityInRadians();
     Input.Activation.SpeedCmPerSec = Hull->GetPhysicsLinearVelocity().Size();
-    Input.Activation.bHasPendingOrders = bHoverRequested || ReferenceVelocityCmPerSec.SizeSquared() > 1.0f;
+    Input.Activation.bHasPendingOrders = bHangarGuidance || Input.bHoverRequested ||
+        ReferenceVelocityCmPerSec.SizeSquared() > 1.0f;
     Sim->SubmitInput(Unit, Input);
 }
 
@@ -1629,7 +1634,15 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         }
         bLiftWasHeld = bLiftHeld;
         // Chaos consumes a force over the frame, so evaluate propulsion once even after catch-up.
-        StepPropulsion(*Sim, ElapsedSteps * UBTBSimulationSubsystem::FixedStepSeconds);
+        const float ElapsedSimSeconds = ElapsedSteps * UBTBSimulationSubsystem::FixedStepSeconds;
+        if (bHangarGuidance && Hull->IsSimulatingPhysics() && !IsCockpitDestroyed())
+        {
+            StepHangarGuidance(*Sim, ElapsedSimSeconds);
+        }
+        else
+        {
+            StepPropulsion(*Sim, ElapsedSimSeconds);
+        }
     }
     UpdateThrusterPresentation(DeltaSeconds);
     SubmitSimulationInput();
