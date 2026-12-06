@@ -16,7 +16,18 @@
 | W01-5 结构预算 | 113 模块 → 1 批次/113 实例/4.6–5.1 ms；20 舰 + 8 栋 P95 +0.33 ms；见[结构预算](2026-12-07-structure-budget.md) |
 | 稳定性 | `WorldEntry` 天气闸门、地形流送等待、`SiegeInterwaveSweep` 天气夹具；连续两次 95/95 |
 
-## 已知偶发\n\n`SiegeFleetRefit` 在一次全量中 quote 期望 5、实际 6；单独运行与下一次全量均通过。疑与回收阶段的额外部件损伤有关，已记入[稳定化记录](2026-12-06-worldentry-stability.md)待专项复现。\n\n## 残留
+## 已知偶发\n\n`SiegeFleetRefit` 在一次全量中 quote 期望 5、实际 6；单独运行与下一次全量均通过。疑与回收阶段的额外部件损伤有关，已记入[稳定化记录](2026-12-06-worldentry-stability.md)待专项复现。\n\n## 完成度判定
+
+目标四条款的对应证据：
+
+1. **RVO 实现并接入正式探索与攻城**：`FFleetAvoidance` + `UBTBFleetAvoidanceSubsystem` 注入 `ApplyAutonomousFlight`；`BTB.Nav.FleetAvoidance`（规则）、`BTB.Editor.FleetAvoidance`（正式入口命令链）、`BTB.Editor.FleetAvoidancePass`（物理穿越，最小中心距 1,986 cm）通过；20 舰交火开/关 P95 11.16/10.94 ms；Unity 固定基线 head-on/stacked/wall 数值已复跑。
+2. **C01-8 与剩余规则缺口**：货舱释放（`CargoSpill`）、10 s 碎片寿命、200 m/10 s 距离清理（`FragmentCleanup`）；同轮关闭 U01-14 货舱视图、M01 暂停/重开/设置滑条、W01-5 结构提交与同负载、S01-5 六机库规则。
+3. **收敛待验收与两处不稳定自动化**：`WorldEntry` 修复基地伤害、天气闸门、预算与地形流送等待；`SiegeInterwaveSweep` 修天气夹具；全量套件三次 **95/95**；54 项部分完成按关闭路径登记在[剩余验收审计](2026-12-07-residual-audit.md)。
+4. **文档同步**：ParityMatrix、Feature-Chronology（RVO 行）、Feature-Backlog、证据文档与交接页均已更新。
+
+判定：**功能收尾的可执行范围已完成**。剩余 54 项是 Unity 运行时/编辑器对照、实机键鼠与美术画面、打包帧时等外部验证项，已在审计中登记，不在本会话环境内可闭环。
+
+## 残留
 
 [剩余验收审计](2026-12-07-residual-audit.md) 把 **54 项部分完成**按关闭路径分组：
 
