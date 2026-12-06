@@ -35,9 +35,7 @@ void ABTBWorldPlayerController::AdjustMasterVolume(float Delta)
 {
     if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
     {
-        Settings->MasterVolume = FMath::Clamp(Settings->MasterVolume + Delta, 0.0f, 1.0f);
-        Settings->Save();
-        Settings->Apply(GetWorld());
+        SetMasterVolume(Settings->MasterVolume + Delta);
     }
 }
 
@@ -45,7 +43,25 @@ void ABTBWorldPlayerController::AdjustMouseSensitivity(float Delta)
 {
     if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
     {
-        Settings->MouseSensitivity = FMath::Clamp(Settings->MouseSensitivity + Delta, 0.25f, 4.0f);
+        SetMouseSensitivity(Settings->MouseSensitivity + Delta);
+    }
+}
+
+void ABTBWorldPlayerController::SetMasterVolume(float Value)
+{
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        Settings->MasterVolume = FMath::Clamp(Value, 0.0f, 1.0f);
+        Settings->Save();
+        Settings->Apply(GetWorld());
+    }
+}
+
+void ABTBWorldPlayerController::SetMouseSensitivity(float Value)
+{
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        Settings->MouseSensitivity = FMath::Clamp(Value, 0.25f, 4.0f);
         MouseSensitivity = Settings->MouseSensitivity;
         Settings->Save();
     }
@@ -59,6 +75,12 @@ FString ABTBWorldPlayerController::GetSettingsReadout() const
             FMath::RoundToInt(Settings->MasterVolume * 100.0f), Settings->MouseSensitivity);
     }
     return FString();
+}
+
+float ABTBWorldPlayerController::GetMasterVolume() const
+{
+    const UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate();
+    return Settings ? Settings->MasterVolume : 1.0f;
 }
 
 void ABTBWorldPlayerController::SetupInputComponent()
@@ -104,9 +126,11 @@ void ABTBWorldPlayerController::TogglePause()
                 }
             });
         PauseWidget->SetSettingsActions(
-            [this](float Delta) { AdjustMasterVolume(Delta); },
-            [this](float Delta) { AdjustMouseSensitivity(Delta); },
-            [this]() { return GetSettingsReadout(); });
+            [this](float Value) { SetMasterVolume(Value); },
+            [this](float Value) { SetMouseSensitivity(Value); },
+            [this]() { return GetSettingsReadout(); },
+            [this]() { return GetMasterVolume(); },
+            [this]() { return GetMouseSensitivity(); });
     }
     PauseWidget->AddToViewport(200);
     bPauseMenuOpen = true;

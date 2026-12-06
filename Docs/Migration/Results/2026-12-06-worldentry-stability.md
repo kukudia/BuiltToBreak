@@ -58,3 +58,5 @@
 ## 2026-12-07 95 项复跑
 
 同一二进制连续两次全量 `BTB` 均 **95/95**（`Saved/Logs/Chronology-FullSuite-A.log`、`Chronology-FullSuite-B.log`）。两次都包含新增的 `PauseMenu`、`StructureBudget`、`FragmentCleanup`，以及 `WorldEntry`、`SiegeInterwaveSweep`、`FleetAvoidancePass`、`CargoSpill`；没有出现顺序依赖或此前的地形流送/天气闸门失败。
+
+2026-12-07 另观察到 `SiegeFleetRefit` 一次偶发失败：refit quote 期望 5、实际 6（`BTBSiegeFleetRefitTest`）。单独运行与紧接着的全量复跑均通过，疑与回收阶段额外部件损失或 fracture 后部件计数有关，待专项复现。

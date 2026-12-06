@@ -26,8 +26,11 @@ public:
     bool IsPauseMenuOpen() const { return bPauseMenuOpen; }
     void AdjustMasterVolume(float Delta);
     void AdjustMouseSensitivity(float Delta);
+    void SetMasterVolume(float Value);
+    void SetMouseSensitivity(float Value);
     FString GetSettingsReadout() const;
     float GetMouseSensitivity() const { return MouseSensitivity; }
+    float GetMasterVolume() const;
 
 private:
     void DigTerrain();

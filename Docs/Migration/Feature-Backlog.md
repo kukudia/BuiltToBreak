@@ -237,8 +237,8 @@
 
 这些组尚未逐代码核对，先列核对入口和初稿技术方向；下一轮展开时按 P0/P1/P2 同样的 `实现/验收` 格式细化为可验收任务，不直接按组名估算。
 
-- [~] **M01 主菜单/暂停/设置**：主菜单、模式/构型切换、返回上下文、暂停/重开、设置页与持久化已接入；菜单布局与美术画面待对照。
-  - 现状：`UBTBMainMenuWidget`/`BTBMenuDesignPreview` 覆盖构型、画质预设与各模式入口；`UBTBPauseWidget` + `ABTBWorldPlayerController` 提供 Esc 暂停、Resume、Restart、Main Menu；`UBTBGameSettings` 持久化主音量与鼠标灵敏度（音量走 `BTBAudio` Master 总线），灵敏度已乘到探索相机、攻城自由镜头与试炼相机；`BTB.Editor.PauseMenu` 覆盖暂停/恢复、探索重开与设置往返。见[暂停与设置记录](Results/2026-12-07-menu-pause-settings.md)。
+- [~] **M01 主菜单/暂停/设置**：主菜单、模式/构型切换、返回上下文、暂停/重开、设置滑条与持久化已接入；菜单布局与美术画面待对照。
+  - 现状：`UBTBMainMenuWidget`/`BTBMenuDesignPreview` 覆盖构型、画质预设与各模式入口；`UBTBPauseWidget` + `ABTBWorldPlayerController` 提供 Esc 暂停、Resume、Restart、Main Menu 与 VOLUME/LOOK 滑条；`UBTBGameSettings` 持久化主音量与鼠标灵敏度（音量走 `BTBAudio` Master 总线），灵敏度已乘到探索相机、攻城自由镜头与试炼相机；`BTB.Editor.PauseMenu` 覆盖暂停/恢复、探索重开与设置往返。见[暂停与设置记录](Results/2026-12-07-menu-pause-settings.md)。
   - 待做：菜单/暂停面板布局与美术对照；设置滑条与总线细项；工坊相机未接同一灵敏度乘数。
 - [x] **M02 BattleAttract 待机展示**（按 D-40 决定不重建；主菜单保留构型预览）
   - 决定：Unity 的 Attract 是纯展示背景（内置基地/四舰、65 s 循环、不读玩家蓝图、不写存档）；UE 重建需要独立关卡与美术，且不携带玩法规则。记录见 [DecisionLog D-40](DecisionLog.md)。

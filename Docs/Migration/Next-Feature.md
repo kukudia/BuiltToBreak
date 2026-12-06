@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第二十九段：M01 设置滑条——暂停面板 VOLUME/LOOK 改为 `SSlider`，控制器新增 `SetMasterVolume`/`SetMouseSensitivity` 绝对设置接口，滑条即时保存并刷新读数；`PauseMenu` 测试继续通过。全量复跑 **95/95**；其间观察到 `SiegeFleetRefit` 一次 quote 5→6 的偶发失败，单独与下一次全量均通过，已记录待专项复现。
+
 2026-12-07 第二十八段：交接整理——新增[最终交接](Results/2026-12-07-final-handoff.md)，汇总 RVO、C01-8、U01-14、M01、W01-5 的证据、95/95 复跑与 54 项残留分组；Feature-Chronology 的 RVO 行更新为物理穿越、20 舰帧时与 Unity 数值已验。全量套件仍 **95/95**。
 
 2026-12-07 第二十七段：W01-5 同负载——交火台架新增 `-BTBStructures=N`，20 舰 + 8 栋 113 模块建筑实测 P95 11.16→11.49 ms（+0.33 ms），两档均低于 12 ms；单栋结构 1 批次/113 实例/4.6–5.1 ms。见[结构预算记录](Results/2026-12-07-structure-budget.md)。碎片与打包帧时待补。

@@ -3,6 +3,7 @@
 #include "InputCoreTypes.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -22,11 +23,13 @@ void UBTBPauseWidget::SetActions(TFunction<void()> InResume, TFunction<void()> I
 }
 
 void UBTBPauseWidget::SetSettingsActions(TFunction<void(float)> InVolume, TFunction<void(float)> InSensitivity,
-    TFunction<FString()> InReadout)
+    TFunction<FString()> InReadout, TFunction<float()> InVolumeValue, TFunction<float()> InSensitivityValue)
 {
     VolumeAction = MoveTemp(InVolume);
     SensitivityAction = MoveTemp(InSensitivity);
     SettingsReadout = MoveTemp(InReadout);
+    VolumeValue = MoveTemp(InVolumeValue);
+    SensitivityValue = MoveTemp(InSensitivityValue);
     RefreshSettings();
 }
 
@@ -136,56 +139,58 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             + SVerticalBox::Slot()
             .AutoHeight()
             .HAlign(HAlign_Center)
+            .Padding(0.0, 4.0)
             [
                 SNew(SHorizontalBox)
                 + SHorizontalBox::Slot()
                 .AutoWidth()
                 .Padding(4.0)
                 [
-                    MakeButton(FText::FromString(TEXT("VOL -")), [this]()
+                    SNew(STextBlock)
+                    .Text(FText::FromString(TEXT("VOLUME")))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+                ]
+                + SHorizontalBox::Slot()
+                .FillWidth(1.0f)
+                .Padding(8.0)
+                [
+                    SAssignNew(VolumeSlider, SSlider)
+                    .Value(VolumeValue ? VolumeValue() : 1.0f)
+                    .OnValueChanged_Lambda([this](float Value)
                     {
                         if (VolumeAction)
                         {
-                            VolumeAction(-0.1f);
+                            VolumeAction(Value);
                         }
                         RefreshSettings();
                     })
                 ]
+            ]
+            + SVerticalBox::Slot()
+            .AutoHeight()
+            .HAlign(HAlign_Center)
+            .Padding(0.0, 4.0)
+            [
+                SNew(SHorizontalBox)
                 + SHorizontalBox::Slot()
                 .AutoWidth()
                 .Padding(4.0)
                 [
-                    MakeButton(FText::FromString(TEXT("VOL +")), [this]()
-                    {
-                        if (VolumeAction)
-                        {
-                            VolumeAction(0.1f);
-                        }
-                        RefreshSettings();
-                    })
+                    SNew(STextBlock)
+                    .Text(FText::FromString(TEXT("LOOK")))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
                 ]
                 + SHorizontalBox::Slot()
-                .AutoWidth()
-                .Padding(4.0)
+                .FillWidth(1.0f)
+                .Padding(8.0)
                 [
-                    MakeButton(FText::FromString(TEXT("LOOK -")), [this]()
-                    {
-                        if (SensitivityAction)
-                        {
-                            SensitivityAction(-0.25f);
-                        }
-                        RefreshSettings();
-                    })
-                ]
-                + SHorizontalBox::Slot()
-                .AutoWidth()
-                .Padding(4.0)
-                [
-                    MakeButton(FText::FromString(TEXT("LOOK +")), [this]()
+                    SAssignNew(SensitivitySlider, SSlider)
+                    .Value(SensitivityValue ? SensitivityValue() : 1.0f)
+                    .OnValueChanged_Lambda([this](float Value)
                     {
                         if (SensitivityAction)
                         {
-                            SensitivityAction(0.25f);
+                            SensitivityAction(Value);
                         }
                         RefreshSettings();
                     })

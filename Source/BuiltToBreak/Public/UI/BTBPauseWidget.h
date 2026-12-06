@@ -14,7 +14,7 @@ public:
     UBTBPauseWidget(const FObjectInitializer& ObjectInitializer);
     void SetActions(TFunction<void()> InResume, TFunction<void()> InRestart, TFunction<void()> InMainMenu);
     void SetSettingsActions(TFunction<void(float)> InVolume, TFunction<void(float)> InSensitivity,
-        TFunction<FString()> InReadout);
+        TFunction<FString()> InReadout, TFunction<float()> InVolumeValue, TFunction<float()> InSensitivityValue);
     void RefreshSettings();
 
 protected:
@@ -28,5 +28,9 @@ private:
     TFunction<void(float)> VolumeAction;
     TFunction<void(float)> SensitivityAction;
     TFunction<FString()> SettingsReadout;
+    TFunction<float()> VolumeValue;
+    TFunction<float()> SensitivityValue;
     TSharedPtr<class STextBlock> SettingsText;
+    TSharedPtr<class SSlider> VolumeSlider;
+    TSharedPtr<class SSlider> SensitivitySlider;
 };
