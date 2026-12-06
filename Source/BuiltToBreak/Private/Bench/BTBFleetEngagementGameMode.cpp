@@ -16,12 +16,14 @@
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
+#include "Materials/MaterialInterface.h"
 #include "Migration/BenchGpu.h"
 #include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
+#include "Siege/BTBStructureActor.h"
 #include "Sim/BTBFragment.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
@@ -33,12 +35,14 @@ struct FFleetEngagementRun
 {
     TSharedRef<FJsonObject> Report = MakeShared<FJsonObject>();
     TArray<TObjectPtr<ABTBVehicle>> Ships;
+    TArray<TObjectPtr<ABTBStructureActor>> Structures;
     TArray<BTB::Combat::FTurretTargetSelector> TurretSelectors;
     TArray<BTB::Combat::FTurretCooldown> TurretCooldowns;
     BTB::Combat::FTurretSearchScheduler Scheduler;
     BTB::Migration::FBenchGpu Gpu;
     FString Output;
     int32 ShipsPerTeam = 10;
+    int32 StructuresRequested = 0;
     int32 Seed = 4721;
     double Warmup = 6.0;
     double Duration = 60.0;
@@ -227,6 +231,34 @@ void ABTBFleetEngagementGameMode::StartPlay()
         return;
     }
 
+    // Optional ground structures for the same-load budget: 113 modules each, kept below the ship lanes.
+    FParse::Value(FCommandLine::Get(), TEXT("BTBStructures="), Run->StructuresRequested);
+    Run->StructuresRequested = FMath::Clamp(Run->StructuresRequested, 0, 16);
+    if (Run->StructuresRequested > 0)
+    {
+        UStaticMesh* StructureMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+        UMaterialInterface* StructureMaterial = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+        for (int32 Index = 0; StructureMesh && StructureMaterial && Index < Run->StructuresRequested; ++Index)
+        {
+            const float Y = (Index - (Run->StructuresRequested - 1) * 0.5f) * 3000.0f;
+            ABTBStructureActor* Structure = GetWorld()->SpawnActor<ABTBStructureActor>(
+                FVector(0.0, Y, 400.0), FRotator::ZeroRotator);
+            if (!Structure)
+            {
+                continue;
+            }
+            for (int32 Module = 0; Module < 113; ++Module)
+            {
+                const FTransform Pose(FRotator::ZeroRotator,
+                    FVector((Module % 10) * 150.0, (Module / 10) * 150.0, 0.0));
+                Structure->AddModule(Pose, 100.0f, Module == 0, *StructureMesh, StructureMaterial, TEXT("metal"));
+            }
+            Structure->BuildModuleVisualBatches();
+            Run->Structures.Add(Structure);
+        }
+    }
+
     int32 TurretCount = 0;
     for (const ABTBVehicle* Ship : Run->Ships)
     {
@@ -245,6 +277,7 @@ void ABTBFleetEngagementGameMode::StartPlay()
     Run->Report->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString());
     Run->Report->SetNumberField(TEXT("ships"), Run->ActiveShips);
     Run->Report->SetNumberField(TEXT("shipsPerTeam"), Run->ShipsPerTeam);
+    Run->Report->SetNumberField(TEXT("structures"), Run->Structures.Num());
     Run->Report->SetNumberField(TEXT("turrets"), TurretCount);
     Run->Report->SetNumberField(TEXT("partsPerShip"), Run->Ships[0]->GetAssembly().Parts.Num());
     Run->Report->SetNumberField(TEXT("partsTotal"), Run->ActiveShips * Run->Ships[0]->GetAssembly().Parts.Num());

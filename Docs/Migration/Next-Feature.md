@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第二十七段：W01-5 同负载——交火台架新增 `-BTBStructures=N`，20 舰 + 8 栋 113 模块建筑实测 P95 11.16→11.49 ms（+0.33 ms），两档均低于 12 ms；单栋结构 1 批次/113 实例/4.6–5.1 ms。见[结构预算记录](Results/2026-12-07-structure-budget.md)。碎片与打包帧时待补。
+
 2026-12-07 第二十六段：稳定性复跑——同一二进制连续两次全量 `BTB` **95/95**（`Chronology-FullSuite-A/B.log`），包含新增的 `PauseMenu`、`StructureBudget`、`FragmentCleanup` 与既有的 `WorldEntry`、`SiegeInterwaveSweep`、`FleetAvoidancePass`、`CargoSpill`；未出现顺序依赖或此前的地形流送/天气闸门失败。
 
 2026-12-07 第二十五段：S01-5 六机库规则——`BTB.Siege.Hangar` 新增 6 库通过用例（默认上限 6，第 7 座仍拒绝），确认 1/2/4/6 的计数边界；泊位/净空沿用重/轻机库与 Finch 包围盒用例。完整 6 库布局的运行时泊位与画面仍待做。全量 `BTB` 套件 **95/95 通过**。
