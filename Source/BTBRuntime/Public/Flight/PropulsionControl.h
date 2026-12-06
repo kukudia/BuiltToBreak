@@ -5,6 +5,9 @@
 
 namespace BTB::Flight
 {
+// Unity EnemyController's Movement Response Rate, shared by main and universal thrusters.
+inline constexpr float DefaultThrottleResponsePerSecond = 2.5f;
+
 enum class EPropulsionSteering : uint8
 {
     VelocityCorrection,
@@ -41,6 +44,7 @@ private:
     float Throttle = 0.0f;
     bool bTurning = false;
     bool bBraking = false;
+    FVector LastInputHeading = FVector::ZeroVector;
     FVector CachedCapacityDirection = FVector::ZeroVector;
     float CachedCapacity = 0.0f;
     double CapacityCacheAgeSeconds = TNumericLimits<double>::Max();

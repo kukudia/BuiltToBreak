@@ -18,7 +18,7 @@ $project = (Resolve-Path .\BuiltToBreak.uproject).Path
 
 商业素材及派生资产保存在本地。公开仓库跟踪接入代码和烘焙工具。没有本地资产时，模型回退到原有方块，目录仅显示名称。
 
-推进器沿用 Synty 素材包原有 UV、材质和骨架。两种 Hover 共用一个通风口网格，素材的 +Y 开口旋到部件局部 -Z，小件 1 格、大件 2 格，比例为 1:2。喷焰锚和工坊图标使用同一个网格变换；`-PreviewHoverNozzle` 从装配后的模型下方取景并输出 `Saved/HoverNozzle.png`。通用推进器保留底座根骨和喷口子骨，飞行中只旋转子骨，两个喷焰锚继承该姿态。碰撞、连接点与构型格式由原有目录和 Chaos 船体维护。运行调试可在载具组件树查看 Poseable Mesh，重做素材时通过上面的命令重新复制与烘焙。
+推进器沿用 Synty 素材包原有 UV、材质和骨架。两种 Hover 共用一个通风口网格，素材的 +Y 开口旋到部件局部 -Z，小件 1 格、大件 2 格，比例为 1:2。喷焰锚和工坊图标使用同一个网格变换；`-PreviewHoverNozzle` 从装配后的模型下方取景并输出 `Saved/HoverNozzle.png`。通用推进器保留底座根骨和喷口子骨。导入模型排气口沿 −Y，运行时将喷口子骨校准到推力坐标系，喷焰锚取自两侧实际开口。碰撞、连接点与构型格式由原有目录和 Chaos 船体维护。运行调试可在载具组件树查看 Poseable Mesh，重做素材时通过上面的命令重新复制与烘焙。
 
 `Config/DesignParts.json` 中的 Unity prefab 路径 → [烘焙映射和保存](../../Source/BuiltToBreak/Private/Build/Editor/BTBBakePartArtCommandlet.cpp) → [部件资产解析及实例化](../../Source/BuiltToBreak/Private/Build/PartArt.cpp) → [工坊模型](../../Source/BuiltToBreak/Private/Build/BTBBuildStage.cpp)、[部件栏](../../Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)或[载具及碎片](../../Source/BuiltToBreak/Private/Sim/Presentation/VehicleVisuals.cpp)。
 

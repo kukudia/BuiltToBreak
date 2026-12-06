@@ -11,6 +11,8 @@
 namespace
 {
 const FName NozzleBone(TEXT("SK_Prop_Turret_MissileLarge_Base_Double_01"));
+// In the imported rest mesh the two outlet rings face -Y, with their centers on opposite sides of X.
+const FQuat RestMeshToThrustFrame = FRotator(0, -90, 0).Quaternion();
 }
 
 void ABTBVehicle::UpdateThrusterPresentation(float DeltaSeconds)
@@ -92,7 +94,8 @@ void ABTBVehicle::UpdateUniversalThrusterVisual(int32 PartIndex, const FQuat& Lo
         const auto& Rest = Skeleton.GetRefBonePose();
         const FQuat RootRotation = Rest[0].GetRotation();
         // Convert the full hull-local pose through the fixed mount and imported root into bone space.
-        const FQuat Delta = Visual->GetRelativeRotation().Quaternion().Inverse() * LocalNozzleRotation;
+        const FQuat Delta = Visual->GetRelativeRotation().Quaternion().Inverse() * LocalNozzleRotation *
+            RestMeshToThrustFrame;
         const FQuat Rotation = RootRotation.Inverse() * Delta * RootRotation * Rest[Index].GetRotation();
         if (!Visual->BoneSpaceTransforms[Index].GetRotation().Equals(Rotation))
         {
@@ -115,11 +118,10 @@ bool ABTBVehicle::GetUniversalThrusterSockets(int32 PartIndex, TArray<FVector, T
     const FTransform NozzleRest = Rest[Index] * Rest[0];
     // The bone-space pose is current even if Unreal has deferred publishing the component-space pose.
     const FTransform NozzlePose = Visual->BoneSpaceTransforms[Index] * Visual->BoneSpaceTransforms[0];
-    // These offsets are the Unity prefab's two nozzle anchors in the imported mesh's rest axes.
+    // Ring centers measured on the imported LOD0 exhaust face, in component space (cm).
     for (const double Side : {-58.8, 58.8})
     {
-        const FVector Offset(-78.7, Side, -1.9);
-        const FVector BonePoint = NozzleRest.InverseTransformPosition(NozzleRest.GetLocation() + Offset);
+        const FVector BonePoint = NozzleRest.InverseTransformPosition(FVector(Side, -89.5, 105.3));
         OutSockets.Add(Visual->GetRelativeTransform().TransformPosition(NozzlePose.TransformPosition(BonePoint)));
     }
     return true;

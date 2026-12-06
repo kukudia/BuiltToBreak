@@ -50,6 +50,7 @@ void FPropulsionControl::Reset()
     Throttle = 0.0f;
     bTurning = false;
     bBraking = false;
+    LastInputHeading = FVector::ZeroVector;
     CachedCapacityDirection = FVector::ZeroVector;
     CachedCapacity = 0.0f;
     CapacityCacheAgeSeconds = TNumericLimits<double>::Max();
@@ -79,9 +80,13 @@ FPropulsionCommand FPropulsionControl::Evaluate(const FVector& VelocityCmPerSec,
     const float AlongSpeed = static_cast<float>(FVector::DotProduct(Velocity, Heading));
     const bool bStopping = TargetSpeed < StoppingSpeedCmPerSec;
     const bool bGuideHeading = Steering == EPropulsionSteering::VelocityCorrection;
+    if (!bGuideHeading && !bStopping)
+    {
+        LastInputHeading = Heading;
+    }
     // Cruising has an explicit overspeed hysteresis so the nozzles do not flip at zero error.
     bBraking = Speed > BrakingSpeedCmPerSec &&
-        (bStopping || (bRequestBrake && Speed > TargetSpeed + BrakeRequestMarginCmPerSec) ||
+        ((bGuideHeading && bStopping) || (bRequestBrake && Speed > TargetSpeed + BrakeRequestMarginCmPerSec) ||
             (bGuideHeading && AlongSpeed > TargetSpeed + (bBraking ? BrakingMarginCmPerSec : IdleMarginCmPerSec)));
 
     FVector Acceleration = FVector::ZeroVector;
@@ -95,10 +100,12 @@ FPropulsionCommand FPropulsionControl::Evaluate(const FVector& VelocityCmPerSec,
     }
     else if (bStopping)
     {
-        Throttle = 0.0f;
+        // Preserve the last pilot heading while the shared throttle winds down after release.
+        Throttle = !bGuideHeading && ResponsePerSecond > 0.0f ?
+            MoveTowards(Throttle, 0.0f, ResponsePerSecond * DeltaTime) : 0.0f;
         bTurning = false;
-        Command.Direction = Heading;
-        Command.bBraking = false;
+        Command.Direction = !bGuideHeading && !LastInputHeading.IsNearlyZero() ? LastInputHeading : Heading;
+        Command.Throttle = Throttle;
         return Command;
     }
     else

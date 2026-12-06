@@ -157,7 +157,7 @@ public:
     float BrakingAccelerationCmPerSecSquared = 1200.0f;
 
     UPROPERTY(EditAnywhere, Category = "Flight")
-    float ThrottleResponsePerSecond = 6.0f;
+    float ThrottleResponsePerSecond = BTB::Flight::DefaultThrottleResponsePerSecond;
 
     UPROPERTY(EditAnywhere, Category = "Flight")
     float MaxMoveSpeedCmPerSec = 800.0f;

@@ -1,5 +1,11 @@
 # Thruster 迁移与验收
 
+本轮检查了 DX12 中 UE 导入骨架的 LOD0 顶点。两个排气口沿网格 −Y 开口，旧实现误用 −X。运行时只给喷口子骨加入姿态补偿，双喷焰锚取自开口截面。探索 F1 打开时释放指针，关闭时恢复瞄准，仍可用 Alt 临时释放指针。
+
+主推和通用推进共用 2.5/s 的油门变化率，取自 Unity 基线 `EnemyController.movementResponseRate` 与序列化的 `BlocksParent.prefab`。Unity 键盘输入本身是直接赋值，本轮按需求将原版共享速率用于 UE 玩家松键，沿最后输入方向衰减，归零后撤销负载。满油门约 0.4 秒降至零。悬浮沿用自己的部件变化率，失电仍立即停止输出。
+
+本轮 UE 5.9 Editor 构建通过。DX12 载具测试验证已供电的通用推进器双喷焰位置和方向、松键衰减及断电停止，推进控制、炮塔骨架和攻城机库回归通过（`Saved/Logs/Thruster-Alignment-Final.log`）。正式探索 PIE 通过坐标定位和模拟左键切换 Main → Universal → Hover，验证 F1 关闭后恢复瞄准，以及 W/D/S/A 持续转向（`Saved/Logs/Thruster-Alignment-Delivery.log`）。Standalone 画面和实际键鼠留作手动对照。
+
 最新复测：正式探索中模拟 W → D → S → A，每次新方向首次进入物理命令时，已供电的通用推进器仍有推力。玩家飞行方向取相机相对输入，制动按原规则；AI 保留速度误差导引。对照 Unity 固定基线确认其转向速率为 300°/s，并且原版有喷口对准门槛；UE 按切键不断推的要求去掉该门槛，动画继续按每帧增量转向，双喷焰跟随骨骼。下面的对准门槛记录是早期验收历史。
 
 UE 5.9 Editor 增量构建通过。DX12 通过 `BTB.Editor.ExplorationThrusters`、`BTB.Flight.Propulsion`、`BTB.Sim.Fracture`、`BTB.Sim.Vehicle` 和 `BTB.Sim.VehicleTurretRig`；载具测试覆盖方向切换、断电恢复，以及 120 Hz 下没有新物理步时喷口和喷焰实例仍在转动。记录：`Saved/Logs/Thruster-Input-Final.log`。未做 Standalone 的实际键鼠和画面对照。

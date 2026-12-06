@@ -74,7 +74,9 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
         }
     }
 
-    const bool bReleasePointer = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
+    const auto* HUD = GetHUD<ABTBSiegeHUD>();
+    const bool bReleasePointer = (HUD && HUD->IsPropulsionOpen()) ||
+        IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
     const bool bPointerChanged = bReleasePointer != bShowMouseCursor;
     if (bPointerChanged)
     {
@@ -124,7 +126,7 @@ void ABTBWorldPlayerController::SetExplorationPointerReleased(bool bReleased)
         InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
         InputMode.SetHideCursorDuringCapture(false);
         SetInputMode(InputMode);
-        // GameAndUI captures on mouse-down by default. Keep the pointer free for the whole Alt hold.
+        // GameAndUI captures on mouse-down by default. Keep the pointer free for the panel and Alt.
         if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
         {
             Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);

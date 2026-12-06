@@ -3,6 +3,7 @@
 #include "Build/PartArt.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Algo/Count.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -301,6 +302,34 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
             FTransform& Plume = Plumes.AddDefaulted_GetRef();
             Jets->GetInstanceTransform(Index, Plume);
         }
+        const auto& Rest = UniversalRig->GetRefSkeleton().GetRefBonePose();
+        const FTransform RestNozzle = Rest[1] * Rest[0];
+        int32 AlignedOutlets = 0;
+        for (const auto* Rig : NozzleRigs)
+        {
+            const FTransform CurrentNozzle = Rig->BoneSpaceTransforms[1] * Rig->BoneSpaceTransforms[0] *
+                Rig->GetRelativeTransform();
+            const FVector ExitAxis = CurrentNozzle.TransformVectorNoScale(
+                RestNozzle.InverseTransformVectorNoScale(-FVector::RightVector));
+            for (const double X : {-58.8, 58.8})
+            {
+                const FVector Center = CurrentNozzle.TransformPosition(
+                    RestNozzle.InverseTransformPosition(FVector(X, -89.5, 105.3)));
+                AlignedOutlets += Plumes.ContainsByPredicate([&](const FTransform& Plume)
+                {
+                    return Plume.GetLocation().Equals(Center, 0.1) && Plume.GetUnitAxis(EAxis::X).Equals(ExitAxis, 0.001);
+                });
+            }
+        }
+        Vehicle->GatherThrusterReadings(Thrusters);
+        const int32 PoweredUniversalCount = Algo::CountIf(Thrusters, [](const FBTBThrusterReading& Reading)
+        {
+            return Reading.Kind == BTB::Flight::EThrusterKind::Universal &&
+                Reading.CurrentNewtons > 0.0f && Reading.PowerFraction > 0.0f;
+        });
+        TestTrue(TEXT("There are powered universal nozzles to check"), PoweredUniversalCount > 0);
+        TestEqual(TEXT("Both plumes emerge along the imported exhaust face on each powered rig"),
+            AlignedOutlets, 2 * PoweredUniversalCount);
         Vehicle->Tick(1.0f / 120.0f);
         double Turn = 0.0;
         for (int32 Index = 0; Index < Before.Num(); ++Index)
@@ -333,11 +362,23 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     Drive(-1.0f, 0.0f);
     Drive(-1.0f, 0.0f);
     TestTrue(TEXT("A powered thruster recovers even during a turn"), CurrentThrust() > 0.0f);
-    Vehicle->GetHull()->SetPhysicsLinearVelocity(FVector::ZeroVector);
+    const float BeforeRelease = CurrentThrust();
+    const float ThrottleBeforeRelease = Vehicle->GetPropulsionCommand().Throttle;
+    const FVector DirectionBeforeRelease = Vehicle->GetPropulsionCommand().Direction;
     Vehicle->SetReferenceVelocityCmPerSec(FVector::ZeroVector);
     AdvanceFrame();
-    TestFalse(TEXT("Releasing the command clears the load request"), HasWorkRequest());
-    TestEqual(TEXT("Releasing the command clears thrust"), CurrentThrust(), 0.0f);
+    TestTrue(TEXT("Releasing keeps a declining powered output"), HasWorkRequest() &&
+        CurrentThrust() > 0.0f && CurrentThrust() < BeforeRelease);
+    TestEqual(TEXT("Release follows the shared Unity rate"), Vehicle->GetPropulsionCommand().Throttle,
+        ThrottleBeforeRelease - 2.5f / 60.0f, 0.001f);
+    TestTrue(TEXT("Coasting retains the last input heading"),
+        Vehicle->GetPropulsionCommand().Direction.Equals(DirectionBeforeRelease));
+    for (int32 Frame = 0; Frame < 26; ++Frame)
+    {
+        AdvanceFrame();
+    }
+    TestFalse(TEXT("Winding down clears the load request"), HasWorkRequest());
+    TestEqual(TEXT("Winding down clears thrust"), CurrentThrust(), 0.0f);
     return true;
 }
 #endif

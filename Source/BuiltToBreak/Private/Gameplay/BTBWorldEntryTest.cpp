@@ -1537,6 +1537,28 @@ bool FCheckBTBExplorationThrusters::Update()
     {
         return HUD->GetHitBoxWithName(FName(TEXT("SiegePropulsionTab"), Number));
     };
+    const auto ClickTab = [&](int32 Number)
+    {
+        // Exercise the player controller's cursor/click gate and Canvas hit testing together.
+        const auto* Target = Tab(Number);
+        int32 Width = 0;
+        int32 Height = 0;
+        Controller->GetViewportSize(Width, Height);
+        for (int32 Y = 0; Target && Y < Height; Y += 12)
+        {
+            for (int32 X = Width - 12; X >= 0; X -= 12)
+            {
+                if (HUD->GetHitBoxAtCoordinates(FVector2D(X, Y), true) == Target)
+                {
+                    Controller->SetMouseLocation(X, Y);
+                    SendKey(EKeys::LeftMouseButton, IE_Pressed);
+                    SendKey(EKeys::LeftMouseButton, IE_Released);
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
     switch (*Phase)
     {
     case 0:
@@ -1555,6 +1577,9 @@ bool FCheckBTBExplorationThrusters::Update()
             break;
         }
         Test->TestTrue(TEXT("The first tab is selected by default"), !Tab(1));
+        Test->TestTrue(TEXT("F1 releases a clickable cursor without holding Alt"),
+            Controller->bShowMouseCursor && Controller->bEnableClickEvents &&
+            World->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::NoCapture);
         SendKey(EKeys::F1, IE_Released);
         ++*Phase;
         return false;
@@ -1571,25 +1596,44 @@ bool FCheckBTBExplorationThrusters::Update()
                 FFileHelper::SaveArrayToFile(PNG, *(FPaths::ProjectSavedDir() / TEXT("ExplorationThrusters.png")));
             }
         }
-        HUD->NotifyHitBoxClick(FName(TEXT("SiegePropulsionTab"), 3));
+        Test->TestTrue(TEXT("Main has a pointer target"), ClickTab(2));
         ++*Phase;
         return false;
     case 3:
+        if (!Tab(1) || Tab(2) || !Tab(3))
+        {
+            break;
+        }
+        Test->TestTrue(TEXT("Universal has a pointer target"), ClickTab(3));
+        ++*Phase;
+        return false;
+    case 4:
         if (!Tab(1) || !Tab(2) || Tab(3))
+        {
+            break;
+        }
+        Test->TestTrue(TEXT("Hover has a pointer target"), ClickTab(1));
+        ++*Phase;
+        return false;
+    case 5:
+        if (Tab(1) || !Tab(2) || !Tab(3))
         {
             break;
         }
         SendKey(EKeys::F1, IE_Pressed);
         ++*Phase;
         return false;
-    case 4:
+    case 6:
+        if (HUD->IsPropulsionOpen() || Controller->bShowMouseCursor)
+        {
+            break;
+        }
         SendKey(EKeys::F1, IE_Released);
-        Test->TestFalse(TEXT("F1 closes the Exploration thruster panel"), HUD->IsPropulsionOpen());
         SendKey(DriveKeys[0], IE_Pressed);
         ++*Phase;
         return false;
     default:
-        const int32 Index = *Phase - 5;
+        const int32 Index = *Phase - 7;
         const ABTBVehicle* Vehicle = Mode->GetPlayerVehicle();
         const FVector Expected = FRotator(0, Vehicle->GetViewYawDegrees(), 0).RotateVector(DriveHeadings[Index]);
         if (!Vehicle->GetPropulsionCommand().Direction.Equals(Expected, 0.001))

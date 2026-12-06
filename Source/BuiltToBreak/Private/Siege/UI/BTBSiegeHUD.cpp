@@ -951,8 +951,9 @@ void ABTBSiegeHUD::DrawHUD()
         if (bExploring)
         {
             const bool bPointerReleased = PlayerOwner && PlayerOwner->bShowMouseCursor;
-            DrawText(bPointerReleased ? TEXT("Pointer free    Release Alt to aim    F1  Thrusters")
-                : TEXT("LMB  Fire    RMB  Orbit    Wheel  Zoom    Alt  Pointer    F1  Thrusters    F2  Status"),
+            DrawText(bPropulsionOpen ? TEXT("F1 / Esc  Close Thrusters") :
+                bPointerReleased ? TEXT("Pointer free    Release Alt to aim    F1  Thrusters") :
+                TEXT("LMB  Fire    RMB  Orbit    Wheel  Zoom    Alt  Pointer    F1  Thrusters    F2  Status"),
                 FLinearColor(0.72f, 0.82f, 0.9f),
                 42, 91, GEngine->GetSmallFont(), 1.2f);
             if (!bPointerReleased)
