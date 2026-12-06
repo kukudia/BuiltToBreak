@@ -118,6 +118,15 @@ void ABTBSiegeStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
             }
         }
     }
+    // Held debris belongs to this match; release it with the stage instead of leaving it in the level.
+    for (const auto& Entry : SweepWrecks)
+    {
+        if (ABTBFragment* Fragment = Entry.Value.Fragment.Get())
+        {
+            Fragment->Destroy();
+        }
+    }
+    SweepWrecks.Reset();
     Super::EndPlay(EndPlayReason);
 }
 
@@ -1516,6 +1525,9 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
             {
                 if (IsValid(Fragment))
                 {
+                    // The refit that owns the sweep can take a while, so hold the wreck past the shared
+                    // fragment timer instead of letting it vanish before the scan sees it.
+                    Fragment->SetLifeSpan(FMath::Max(Fragment->GetLifeSpan(), SweepWreckHoldSeconds));
                     FSweepWreck& Wreck = SweepWrecks.Add(FString::FromInt(SweepWreckSerial++));
                     Wreck.Fragment = Fragment;
                     Wreck.CapturedAt = NowSeconds();

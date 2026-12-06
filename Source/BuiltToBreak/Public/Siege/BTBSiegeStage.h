@@ -206,6 +206,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege|Salvage", meta = (ClampMin = "0"))
     float SweepMinimumFragmentLifetimeSeconds = 10.0f;
 
+    // Enemy debris is held at least this long so a late refit still gets its scan.
+    UPROPERTY(EditAnywhere, Category = "Siege|Salvage", meta = (ClampMin = "0"))
+    float SweepWreckHoldSeconds = 120.0f;
+
     UPROPERTY(EditAnywhere, Category = "Siege")
     int32 DeploymentCoinsPerBlock = 5;
 

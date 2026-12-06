@@ -1,28 +1,31 @@
 # 2026-12-06 夜班交接
 
-窗口：2026-12-06 20:19–21:40 +08:00（截止 23:00，提前收尾）。范围：`D:\git_projects\UE\BuiltToBreak`，分支 `feat/runtime-flight`，仅本地 commit，未 push。UE 5.9 CL 60738873，Win64 Development Editor。
+窗口：2026-12-06 20:19 起，计划 23:00 截止，按 22:30 收尾窗口停止接新需求。范围：`D:\git_projects\UE\BuiltToBreak`，分支 `feat/runtime-flight`，仅本地 commit，未 push。UE 5.9 CL 60738873，Win64 Development Editor。
 
 ## 已完成
 
 | 条目 | 状态 | commit | 证据 |
 |---|---|---|---|
 | `416d7853` 结构材质 | 闭环（断裂粒子与画面对照除外） | `f7d38b1` | 构建；`BTB.Editor.StructuralMaterials` DX12 PIE 1/1 |
-| `5b1e61ef` 攻城浮岛出生环与越界回收 | 主体闭环（守方舰 `Scrap` 除外） | `8d58fe1` | 构建；`BTB.Siege.IslandSpawn` 1/1；`BTB.Editor.SiegeIslandBoundary` 1/1（正式 Meridian 入口）；`BTB.Siege.DefenderTurretSearch` 复跑 1/1 |
-| `3dce3209` 快捷栏材质 | 部分完成 | `8d2ddfe` | 构建；`BTB.Editor.HotbarMaterials` DX12 PIE 1/1 |
-| `34725ef3` 战间残骸回收 | 规则核心落地，入口未接 | `1744932` | 构建；`BTB.Salvage.InterwaveSweep` 1/1 |
+| `5b1e61ef` 攻城浮岛出生环与越界回收 | 主体闭环（守方舰 `Scrap` 除外） | `8d58fe1` | 构建；`BTB.Siege.IslandSpawn` 1/1；`BTB.Editor.SiegeIslandBoundary` 1/1；`BTB.Siege.DefenderTurretSearch` 复跑 1/1 |
+| `3dce3209` 快捷栏材质与详情行 | 部分完成（缺右键清空与拖动换位） | `8d2ddfe`、`47c5dec` | 构建；`BTB.Editor.HotbarMaterials` 1/1；`BTB.Editor.StructuralMaterials` 含详情行断言 1/1 |
+| `34725ef3` 战间残骸回收 | 部分完成（缺扫描带／周界／HUD 表现） | `1744932`、`4b3fce1`、`f3903c9` | 构建；`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 各 1/1（正式 Meridian 入口），六条用例合并回归 6/6 |
+| 交接文档 | — | `369311f` | 本文件的前一版 |
 
-本轮开头工作区已有他人未提交的结构材质改动（源文件与三个新文件），在其上补齐并提交；没有改写他人已提交内容。
+`369311f` 之后又补了统计面板详情行、扫描带横轴修正与战间回收入口，交接内容以本文件为准。
 
 ## 本轮发现并修复
 
-- 首版烘焙的结构表面缺少 `InstancedStaticMeshes` 用途标记，正式运行会静默回退默认材质。`BTBBakeStructuralMaterials` 现就地补标记并重存，用例断言该标记。
+- 首版烘焙的结构表面缺少 `InstancedStaticMeshes` 用途标记，正式运行会静默回退默认材质；命令行现就地补标记并重存，用例断言该标记。
 - 攻城攻方原本固定落在核心周围 130 m，浮岛最小宽度 192 m 时会有出生点悬空；已改为按源的岛内环。
+- 战间扫描最初沿竖直 Z 轴推进，源是横向轴；已改为 UE 的 Y 轴并补测试。
+- 战间回收的碎片展示期按捕获时间计算，避免与碎片自身寿命混淆。
 
 ## 实际验证与未验
 
-- 全部通过项均为本机实际执行：构建日志、`Saved/Logs/Chronology-*.log` 的 `Test Completed. Result={Success}` 与进程退出码 0。
-- 未做：四类玩法的实际画面／键鼠对照；玻璃过绘制成本；守方舰越界 `Scrap`；热栏右键清空与指针拖动换位；战间扫描的入口枚举、HUD 与扫描带表现。各自在对应结果文档的「未验与差异」里写明。
-- 只测本轮新增用例，未重跑无关玩法自动化。
+- 全部通过项均为本机实际执行：构建日志、`Saved/Logs/Chronology-*.log` 的 `Test Completed. Result={Success}` 与进程退出码 0。收尾前用同一进程跑完本轮六条用例的合并回归，6/6 通过：`BTB.Salvage.InterwaveSweep`、`BTB.Editor.StructuralMaterials`、`BTB.Editor.HotbarMaterials`、`BTB.Siege.IslandSpawn`、`BTB.Editor.SiegeIslandBoundary`、`BTB.Editor.SiegeInterwaveSweep`（`Chronology-NightFinal2.log`）。
+- 未做：四类玩法的实际画面／键鼠对照；玻璃过绘制成本；守方舰越界 `Scrap`；热栏右键清空与拖动换位；战间扫描的扫描带、周界、三行 HUD 与回收粒子；长时战斗与打包版。
+- 只测本轮新增用例与本轮改动的相邻用例，未重跑无关玩法自动化。
 
 ## 工作区遗留
 
@@ -31,6 +34,6 @@
 
 ## 恢复方式
 
-- 读 [当前检查点](../Next-Feature.md) 与 [功能排期](../Feature-Chronology.md)：下一项是 `34725ef3` 的入口与表现接线，步骤已列为 1–3 条。
+- 读 [当前检查点](../Next-Feature.md) 与 [功能排期](../Feature-Chronology.md)：下一项是 `34725ef3` 的表现层（扫描带、周界、HUD 文案、回收粒子），入口链路已由 `BTB.Editor.SiegeInterwaveSweep` 覆盖。
 - 构建与用例命令见各结果文档末尾；`BTB.Editor.*` 用例需 `-dx12` 与 PIE 地图。
 - 已知入口：主菜单 → 工坊／攻城；夹具 `Docs/Migration/Fixtures/Finch.design.json`、`SalvageFinch.design.json`。

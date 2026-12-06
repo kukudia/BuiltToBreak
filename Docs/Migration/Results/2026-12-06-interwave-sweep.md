@@ -11,7 +11,7 @@
 核心规则 `BTB::Salvage::FInterwaveSweep` 与场景接线：
 
 - 规则：`Begin(completedWave, time, area)` 只接受更大的波次；扫描带按 `Progress = clamp(elapsed / max(0.5, sweepSeconds))` 从 `Area.Min.Y` 走到 `Area.Max.Y`（源的横向 Z 轴在 UE 对到 Y）。候选过滤、最短展示期、带前方跳过、每组预算、按 Y 升序回收、`PendingGroups` 与完成条件都按源。
-- 世界层：攻方驾驶舱被击毁时，`ABTBSiegeStage` 在 `FinalizeDestroyedShip` 之后把该舰的碎片登记为候选（记录捕获时间）；进入 `Returning` 或 `Intermission` 且波次增加时开启一次扫描，扫描期间每帧喂候选并把 `RetireIds` 对应碎片销毁。碎片展示期按「捕获时间 + 最短展示期」计算，和源的 `FragmentLifetime.Remaining` 同义。
+- 世界层：攻方驾驶舱被击毁时，`ABTBSiegeStage` 在 `FinalizeDestroyedShip` 之后把该舰的碎片登记为候选（记录捕获时间），并把碎片寿命抬到 `SweepWreckHoldSeconds`（默认 120 s），避免返航较久时残骸先被自身寿命清掉——这是源「扫描期间暂停旧退场计时」在 UE 的等价做法。进入 `Returning` 或 `Intermission` 且波次增加时开启一次扫描，扫描期间每帧喂候选并把 `RetireIds` 对应碎片销毁；舞台结束时统一销毁仍持有的残骸。碎片展示期按「捕获时间 + 最短展示期」计算，和源的 `FragmentLifetime.Remaining` 同义。
 - 掉落：UE 在击毁时已经由 `SpawnWreckLoot` 完成一次投放，回收阶段只销毁残骸，不再产生掉落，避免重复。
 - `SweepMinimumFragmentLifetimeSeconds` 与共享碎片期一致（默认 10 s），可在调试或测试中调小；扫描带与 HUD 文案本轮未做。
 
@@ -30,6 +30,6 @@ UE 5.9 CL 60738873 在用户 checkout 的 Win64 Development Editor 构建通过�
 ## 未验与差异
 
 - 扫描带、场地周界与三行 HUD 文案（波次／进度／已回收与保留、收尾提示）未移植。UE 目前只暴露计数与进度，玩家暂时看不到扫描提示；这是本条与源最明显的可见差异。
-- 未验证 `OwnsRetirement` 对 UE 既有退场计时的压制：UE 的残骸按自身寿命回收，扫描只提前销毁，因此没有像源那样显式暂停旧计时器。扫描与修缮、返航、天气的并发、长时间战斗的残骸压力都未采样。
+- 未验证扫描与修缮、返航、天气的并发及长时间战斗的残骸压力；残骸寿命抬高到 120 s 会让未被回收的残骸在场时间比原先长，未做画面对照。
 - 友军残骸在 UE 未登记，因此不会被回收；与源一致，但未测友军被击毁的场景。
 - 未做实际画面与手感对照，也未测打包版。
