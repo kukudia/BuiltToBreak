@@ -67,3 +67,5 @@ Thruster 已按 `ffd6dc00` 排在 F02，包含主推和通用推进的按需供�
 `58d539b5` 正式 Meridian 前门返航现由实时供电推进并在停稳后结算。DX12 PIE 验证 SalvageFinch 带电物理返航、原位停泊、按报价修缮并写盘。出库、屋顶入口与进场接触仍在本条目跟踪。[受供电返航](Results/2026-12-06-powered-recovery.md)
 
 `80f5de7d` 工坊地面吸附已有实现。已补建筑与基地的自动占地保存、正式攻城战间取消部署退款及保留碰撞的透明顶棚。据点生成已有固定基线的 64 米上限。占地自动化和 Meridian DX12 PIE 通过，实际画面对照待做。[自由建造与取消部署](Results/2026-12-06-free-building-and-undeploy.md)
+
+`8305d23c` 舰船局部路径回退已接入探索据点守军和 Meridian 攻击舰。正式探索 DX12 PIE 中的隔离夹具验证 Finch 在有顶棚和地板的 U 形障碍内侧绕且未增加碰撞。远场感知继续按 `1d84849c` 跟踪。[局部航线验收](Results/2026-12-06-local-flight-path.md)

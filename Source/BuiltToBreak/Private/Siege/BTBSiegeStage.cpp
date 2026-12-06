@@ -2059,8 +2059,7 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
         View.bTargetVisible = DistanceCm < AttackerFireRangeCm;
         View.TimeSeconds = static_cast<float>(Now);
         View.Slot = 0;
-        const BTB::AI::FFleetCommand Command = BTB::AI::FFleetPilot::Evaluate(View);
-        Vehicle->ApplyInputFrame(Command.Frame, Command.ViewYawDegrees);
+        Vehicle->ApplyAutonomousFlight(View);
 
         if (Now >= Attacker.NextShotAt && DistanceCm < AttackerFireRangeCm)
         {

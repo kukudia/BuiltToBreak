@@ -101,6 +101,22 @@ flowchart LR
 
 [载具入口](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp) · [守卫战斗](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [本轮验收](Docs/Migration/Results/2026-12-05-flight-combat.md)
 
+### 自主舰局部航线
+
+[探索据点守军](Source/BuiltToBreak/Private/World/BTBWorldOutposts.cpp)和[攻城攻击舰](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)共用[舰体航线适配](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)。适配层保存每艘舰的航点，使用真实世界碰撞查询检验舰体净空，并把航点转换为现有悬浮目标和输入帧。 [三维搜索](Source/BTBRuntime/Private/Navigation/LocalFlightPath.cpp)没有世界或刚体所有权。
+
+```mermaid
+flowchart LR
+    E["ABTBWorldStage::PilotGuard"] --> A["ABTBVehicle::ApplyAutonomousFlight"]
+    S["ABTBSiegeStage::UpdateAttackerAI"] --> A
+    A --> B{"舰体扫掠 / 缓存航段"}
+    B -->|"无路线且受阻，重试间隔已过"| P["FLocalFlightPath::Find"]
+    P -->|"找到：升降优先，其次 3D A*"| C["SetTargetHeightCm / ApplyInputFrame"]
+    P -->|"无路：制动，稍后重试"| C
+    B -->|"可直行或可跟随缓存"| C
+    C --> D["ABTBVehicle::Tick → SubmitSimulationInput / StepPropulsion"]
+```
+
 ## P3 Meridian 攻城
 
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。

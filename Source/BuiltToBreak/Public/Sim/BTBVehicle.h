@@ -35,6 +35,11 @@ struct FBTBThrusterReading
     FVector LocalForceAxis = FVector::UpVector;
 };
 
+namespace BTB::AI
+{
+struct FFleetUnitView;
+}
+
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FBTBPartDestroyed, int32, const FString&, const FVector&);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FBTBFragmentSpawned, ABTBFragment&, TConstArrayView<int32>,
     const BTB::Design::FDesignDocument&);
@@ -80,6 +85,7 @@ public:
     void ApplyInputFrame(const BTB::Input::FInputFrame& Frame, float ViewYawDegrees,
         BTB::Flight::EPropulsionSteering Steering = BTB::Flight::EPropulsionSteering::VelocityCorrection);
     bool HasInputFrame() const { return bHasInputFrame; }
+    void ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View);
     bool ConsumeFirePressed();
     float GetViewYawDegrees() const { return ViewYawDegrees; }
 
@@ -190,6 +196,12 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    TArray<FVector> AutonomousRoute;
+    int32 AutonomousWaypoint = 0;
+    double NextAutonomousPlanAt = 0.0;
+    FVector AutonomousDestination = FVector::ZeroVector;
+    TOptional<double> AutonomousCruiseHeight;
+
     void EmitCockpitBurstIfDestroyed();
     bool bCockpitBurstEmitted = false;
     void SpawnDetachedFragment(TConstArrayView<int32> PartIndices, const FTransform& SourcePose,
