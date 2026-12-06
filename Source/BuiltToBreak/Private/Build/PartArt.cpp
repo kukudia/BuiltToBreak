@@ -2,6 +2,7 @@
 #include "Build/PartArt.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/Actor.h"
@@ -25,7 +26,8 @@ T* LoadOptional(const FString& Package)
 
 FString MeshPackage(const FString& UnityPath)
 {
-    return FString(ArtRoot) / TEXT("Parts/SM_") + FPaths::GetBaseFilename(UnityPath);
+    const FString Name = FPaths::GetBaseFilename(UnityPath);
+    return FString(ArtRoot) / TEXT("Parts/SM_") + (Name == TEXT("HoverThruster") ? TEXT("HoverThrusterBig") : Name);
 }
 
 FString IconPackage(const FString& UnityPath)
@@ -38,15 +40,41 @@ UStaticMesh* LoadMesh(const FString& UnityPath)
     return UnityPath.IsEmpty() ? nullptr : LoadOptional<UStaticMesh>(MeshPackage(UnityPath));
 }
 
+USkeletalMesh* LoadUniversalThrusterRig()
+{
+    return LoadOptional<USkeletalMesh>(FString(ArtRoot) / TEXT("PolygonSciFiSpace") / UniversalThrusterRigPath);
+}
+
 UTexture2D* LoadIcon(const FString& UnityPath)
 {
     return LoadOptional<UTexture2D>(IconPackage(UnityPath));
+}
+
+bool IsHoverMesh(const UStaticMesh& Mesh)
+{
+    return Mesh.GetFName() == TEXT("SM_HoverThrusterBig");
+}
+
+FVector HoverNozzleCenter(const UStaticMesh& Mesh)
+{
+    const FBox Bounds = Mesh.GetBounds().GetBox();
+    const FVector Center = Bounds.GetCenter();
+    return FVector(Center.X, Bounds.Max.Y, Center.Z);
 }
 
 FTransform FitMesh(const UStaticMesh& Mesh, const FTransform& GridPose)
 {
     const FBoxSphereBounds Bounds = Mesh.GetBounds();
     const FVector Footprint = GridPose.GetScale3D() * 100.0;
+    if (IsHoverMesh(Mesh))
+    {
+        // The imported vent opens along +Y. Mount that face down, with the back toward the top connector.
+        const FQuat Down = FQuat::FindBetweenNormals(FVector::RightVector, -FVector::UpVector);
+        const double Scale = 0.4 * GridPose.GetScale3D().X;
+        const FVector Offset(0.0, 0.0, Footprint.Z * 0.25);
+        return FTransform(Down, Offset, FVector(Scale)) *
+            FTransform(GridPose.GetRotation(), GridPose.GetTranslation());
+    }
     const FVector Size = Bounds.BoxExtent * 2.0;
     const double Scale = FMath::Min3(Footprint.X / FMath::Max(Size.X, 1.0),
         Footprint.Y / FMath::Max(Size.Y, 1.0), Footprint.Z / FMath::Max(Size.Z, 1.0));

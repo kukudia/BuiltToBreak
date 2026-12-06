@@ -3,6 +3,9 @@
 #include "Build/PartArt.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
@@ -55,16 +58,42 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Every power participant is registered"), Vehicle->GetPowerNodes().Num(), 38);
     TestTrue(TEXT("Unit registration succeeded"), Vehicle->GetUnit().Slot != INDEX_NONE);
     const UInstancedStaticMeshComponent* VisualParts = Vehicle->GetVisualParts();
+    const auto* UniversalRig = BTB::PartArt::LoadUniversalThrusterRig();
+    TArray<UPoseableMeshComponent*> NozzleRigs;
     TestNotNull(TEXT("Vehicle owns its instanced visual batch"), VisualParts);
     if (VisualParts)
     {
-        TestEqual(TEXT("Hull batches and articulated turrets cover the design"),
-            BTB::PartArt::CountInstances(*VisualParts) + Vehicle->GetTurretMountsLocal().Num(), 95);
+        for (USceneComponent* Child : VisualParts->GetAttachChildren())
+        {
+            auto* Rig = Cast<UPoseableMeshComponent>(Child);
+            if (Rig && UniversalRig && Rig->GetSkinnedAsset() == UniversalRig)
+            {
+                NozzleRigs.Add(Rig);
+            }
+        }
+        TestEqual(TEXT("Each universal thruster owns a rig when its local art is available"), NozzleRigs.Num(),
+            UniversalRig ? 8 : 0);
+        TestEqual(TEXT("Hull batches and articulated parts cover the design"),
+            BTB::PartArt::CountInstances(*VisualParts) + Vehicle->GetTurretMountsLocal().Num() +
+            NozzleRigs.Num(), 95);
         TestTrue(TEXT("Visual batch has a static mesh"), VisualParts->GetStaticMesh() != nullptr);
         TestTrue(TEXT("Visual batch uses the authored hull finish"), VisualParts->GetMaterial(0) != nullptr &&
             VisualParts->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));
         TestEqual(TEXT("Visual batch carries RGB instance data"), VisualParts->NumCustomDataFloats, 3);
         TestEqual(TEXT("Visual batch fills RGB data for every instance"), VisualParts->PerInstanceSMCustomData.Num(), VisualParts->GetInstanceCount() * 3);
+    }
+    auto* SmallHover = BTB::PartArt::LoadMesh(TEXT("HoverThruster.prefab"));
+    auto* BigHover = BTB::PartArt::LoadMesh(TEXT("HoverThrusterBig.prefab"));
+    TestEqual(TEXT("Both hover sizes share the same mesh"), SmallHover, BigHover);
+    if (BigHover)
+    {
+        const auto Small = BTB::PartArt::FitMesh(*BigHover, FTransform::Identity);
+        const auto Big = BTB::PartArt::FitMesh(*BigHover, FTransform(FQuat::Identity, FVector::ZeroVector,
+            FVector(2.0)));
+        TestTrue(TEXT("Both hover vents point downward at their own size"),
+            Small.GetUnitAxis(EAxis::Y).Equals(-FVector::UpVector) &&
+            Big.GetUnitAxis(EAxis::Y).Equals(-FVector::UpVector) &&
+            Big.GetScale3D().Equals(2.0 * Small.GetScale3D()));
     }
     TestTrue(TEXT("The hull keeps the spawn height"),
         Vehicle->GetHull()->GetComponentLocation().Equals(SpawnLocation, 0.5));
@@ -228,12 +257,32 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         Vehicle->SetReferenceVelocityCmPerSec(-Vehicle->GetHull()->GetForwardVector() * 1000.0f);
         AdvanceFrame();
     };
+    double LargestNozzleTurn = 0.0;
     for (int32 Frame = 0; Frame < 15; ++Frame)
     {
+        TArray<FQuat> PreviousRotations;
+        for (const auto* Rig : NozzleRigs)
+        {
+            PreviousRotations.Add(Rig->BoneSpaceTransforms[1].GetRotation());
+        }
         AdvanceReverse();
+        for (int32 Index = 0; Index < NozzleRigs.Num(); ++Index)
+        {
+            LargestNozzleTurn = FMath::Max(LargestNozzleTurn, PreviousRotations[Index].AngularDistance(
+                NozzleRigs[Index]->BoneSpaceTransforms[1].GetRotation()));
+        }
     }
     TestEqual(TEXT("A turning universal thruster produces no thrust"), CurrentThrust(), 0.0f);
     TestFalse(TEXT("A turning universal thruster consumes no power"), HasWorkRequest());
+    if (!NozzleRigs.IsEmpty())
+    {
+        const auto& Rest = UniversalRig->GetRefSkeleton().GetRefBonePose();
+        TestTrue(TEXT("The complete nozzle pose moves by at most five degrees per fixed step"),
+            LargestNozzleTurn > 0.0 && LargestNozzleTurn <= FMath::DegreesToRadians(5.01));
+        TestTrue(TEXT("Universal base stays fixed while the nozzle turns before thrust"),
+            NozzleRigs[0]->BoneSpaceTransforms[0].Equals(Rest[0]) &&
+            !NozzleRigs[0]->BoneSpaceTransforms[1].GetRotation().Equals(Rest[1].GetRotation()));
+    }
     for (int32 Frame = 0; Frame < 30; ++Frame)
     {
         AdvanceReverse();

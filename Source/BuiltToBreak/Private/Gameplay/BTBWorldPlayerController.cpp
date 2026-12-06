@@ -59,6 +59,13 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     {
         return;
     }
+    if (WasInputKeyJustPressed(EKeys::F1))
+    {
+        if (auto* HUD = GetHUD<ABTBSiegeHUD>())
+        {
+            HUD->TogglePropulsion();
+        }
+    }
     if (WasInputKeyJustPressed(EKeys::F2))
     {
         if (auto* HUD = GetHUD<ABTBSiegeHUD>())
@@ -196,8 +203,13 @@ void ABTBWorldPlayerController::ExitSiegeMode()
 void ABTBWorldPlayerController::ReturnToMenu()
 {
     // The siege input reader closes the drawer before Escape can change the scene.
-    if (const auto* SiegeHUD = GetHUD<ABTBSiegeHUD>(); SiegeHUD && SiegeHUD->AreToolsOpen())
+    if (auto* SiegeHUD = GetHUD<ABTBSiegeHUD>(); SiegeHUD && SiegeHUD->AreToolsOpen())
     {
+        const auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+        if (Mode && !Mode->GetSiegeStage())
+        {
+            SiegeHUD->CloseTools();
+        }
         return;
     }
     if (ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())

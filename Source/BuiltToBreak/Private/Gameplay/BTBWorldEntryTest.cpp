@@ -26,6 +26,7 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Gameplay/BTBWorldPlayerController.h"
 #include "InputKeyEventArgs.h"
+#include "ImageUtils.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
@@ -43,6 +44,7 @@
 #include "Weather/BTBMeteor.h"
 #include "World/BTBWorldColumnActor.h"
 #include "UI/BTBMainMenuWidget.h"
+#include "UnrealClient.h"
 #include "World/BTBWorldStage.h"
 #include "Weather/BTBTornado.h"
 
@@ -1490,6 +1492,121 @@ bool FBTBExplorationPointerTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FLaunchBTBPointerTest(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationPointer(this, MakeShared<int32>(0)));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND(FStartBTBThrustersPIE);
+bool FStartBTBThrustersPIE::Update()
+{
+    // Use a game window so the screenshot reads the actual PIE scene instead of the editor viewport.
+    FRequestPlaySessionParams Params;
+    Params.WorldType = EPlaySessionWorldType::PlayInEditor;
+    Params.GlobalMapOverride = TEXT("/Game/BTB/Maps/L_FinchPreview");
+    Params.bAllowOnlineSubsystem = false;
+    GEditor->RequestPlaySession(Params);
+    return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBExplorationThrusters, FAutomationTestBase*, Test,
+    TSharedRef<int32>, Phase, TSharedRef<double>, Deadline);
+bool FCheckBTBExplorationThrusters::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Controller = World ? World->GetFirstPlayerController() : nullptr;
+    auto* HUD = Controller ? Controller->GetHUD<ABTBSiegeHUD>() : nullptr;
+    if (!Mode || !IsValid(Mode->GetPlayerVehicle()) || !HUD)
+    {
+        if (FPlatformTime::Seconds() < *Deadline)
+        {
+            return false;
+        }
+        Test->AddError(TEXT("The official Exploration entry did not start"));
+        return true;
+    }
+    const auto SendF1 = [Controller](EInputEvent Event)
+    {
+        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F1, Event,
+            Event == IE_Pressed ? 1.0f : 0.0f));
+    };
+    const auto Tab = [HUD](int32 Number)
+    {
+        return HUD->GetHitBoxWithName(FName(TEXT("SiegePropulsionTab"), Number));
+    };
+    switch (*Phase)
+    {
+    case 0:
+        if (!HUD->GetHitBoxWithName(FName(TEXT("SiegePropulsion"))))
+        {
+            break;
+        }
+        Test->TestFalse(TEXT("The visible Thrusters button starts with the panel closed"), HUD->IsPropulsionOpen());
+        SendF1(IE_Pressed);
+        ++*Phase;
+        return false;
+    case 1:
+        // The selected Hover tab has no hit box. Main and Universal must both be clickable.
+        if (!HUD->IsPropulsionOpen() || !Tab(2) || !Tab(3))
+        {
+            break;
+        }
+        Test->TestTrue(TEXT("The first tab is selected by default"), !Tab(1));
+        SendF1(IE_Released);
+        ++*Phase;
+        return false;
+    case 2:
+        if (FParse::Param(FCommandLine::Get(), TEXT("BTBCaptureExplorationThrusters")))
+        {
+            FViewport* Viewport = World->GetGameViewport()->Viewport;
+            TArray<FColor> Pixels;
+            if (Viewport && GetViewportScreenShot(Viewport, Pixels))
+            {
+                const FIntPoint Size = Viewport->GetSizeXY();
+                TArray64<uint8> PNG;
+                FImageUtils::PNGCompressImageArray(Size.X, Size.Y, Pixels, PNG);
+                FFileHelper::SaveArrayToFile(PNG, *(FPaths::ProjectSavedDir() / TEXT("ExplorationThrusters.png")));
+            }
+        }
+        HUD->NotifyHitBoxClick(FName(TEXT("SiegePropulsionTab"), 3));
+        ++*Phase;
+        return false;
+    case 3:
+        if (!Tab(1) || !Tab(2) || Tab(3))
+        {
+            break;
+        }
+        SendF1(IE_Pressed);
+        ++*Phase;
+        return false;
+    default:
+        SendF1(IE_Released);
+        Test->TestFalse(TEXT("F1 closes the Exploration thruster panel"), HUD->IsPropulsionOpen());
+        return true;
+    }
+    if (FPlatformTime::Seconds() < *Deadline)
+    {
+        return false;
+    }
+    SendF1(IE_Released);
+    Test->AddError(FString::Printf(TEXT("Exploration thruster panel did not reach phase %d"), *Phase));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBExplorationThrustersTest, "BTB.Editor.ExplorationThrusters",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBExplorationThrustersTest::RunTest(const FString& Parameters)
+{
+    if (GUsingNullRHI)
+    {
+        AddInfo(TEXT("Requires a rendering RHI to verify the real HUD hit boxes. Run using -d3d12."));
+        return true;
+    }
+    ADD_LATENT_AUTOMATION_COMMAND(FStartBTBThrustersPIE());
+    ADD_LATENT_AUTOMATION_COMMAND(FLaunchBTBPointerTest(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationThrusters(this, MakeShared<int32>(0),
+        MakeShared<double>(FPlatformTime::Seconds() + 45.0)));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

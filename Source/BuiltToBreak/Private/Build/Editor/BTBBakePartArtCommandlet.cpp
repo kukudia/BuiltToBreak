@@ -6,22 +6,26 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpression.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Animation/Skeleton.h"
 #include "Build/PartArt.h"
 #include "Design/DesignStore.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
+#include "ImageUtils.h"
 #include "AssetCompilingManager.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "PreviewScene.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 #include "UnrealClient.h"
 #include "ContentStreaming.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
 #include "Serialization/ArchiveReplaceObjectRef.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
@@ -30,6 +34,7 @@ namespace
 {
 constexpr TCHAR SourceRoot[] = TEXT("/Game/PolygonSciFiSpace/");
 constexpr TCHAR SharedPartMaterial[] = TEXT("Materials/MAT_PolygonSciFiSpace_01_A");
+using BTB::PartArt::UniversalThrusterRigPath;
 
 FString CopiedPackPackage(const FString& RelativePath)
 {
@@ -43,6 +48,7 @@ struct FPartSource
 constexpr FPartSource Sources[] = {
     {TEXT("Cockpit"), TEXT("Meshes/Vehicles/SM_Veh_Part_Cockpit_03")},
     {TEXT("HoverFlightController"), TEXT("Meshes/Props/SM_Prop_Radar_Panel_02")},
+    {TEXT("HoverThruster"), TEXT("Meshes/Props/SM_Prop_AirVent_Large_01")},
     {TEXT("HoverThrusterBig"), TEXT("Meshes/Props/SM_Prop_AirVent_Large_01")},
     {TEXT("PowerGeneratingUnit"), TEXT("Meshes/Props/SM_Prop_Battery_03")},
     {TEXT("PowerTransmissionDevice"), TEXT("Meshes/Props/SM_Prop_EnergyPort_01")},
@@ -51,8 +57,8 @@ constexpr FPartSource Sources[] = {
     {TEXT("Rack"), TEXT("Meshes/Props/SM_Prop_Crate_Wide_01")},
     {TEXT("Stairs"), TEXT("Meshes/Props/SM_Prop_Stairs_03")},
     {TEXT("Turret"), TEXT("Meshes/Weapons/SK_Prop_Turret_Large_01")},
-    {TEXT("UniversalThruster"), TEXT("Meshes/Weapons/SK_Prop_Turret_Base_Double_010")},
-    {TEXT("UniversalThrusterBig"), TEXT("Meshes/Weapons/SK_Prop_Turret_Base_Double_010")},
+    {TEXT("UniversalThruster"), UniversalThrusterRigPath},
+    {TEXT("UniversalThrusterBig"), UniversalThrusterRigPath},
     {TEXT("RepairBotContianer"), TEXT("Meshes/Props/SM_Prop_Battery_01")},
     {TEXT("CollectionBotContainer"), TEXT("Meshes/Props/SM_Prop_Battery_01")},
     {TEXT("MainThruster"), TEXT("Meshes/Vehicles/SM_Veh_Part_Engine_03")},
@@ -234,6 +240,30 @@ UStaticMesh* BakeSkeletal(USkeletalMesh& Source, const FString& Package, FPackCo
     return SaveAsset(*Mesh) ? Mesh : nullptr;
 }
 
+bool FixRigPreviewLinks(USkeletalMesh& Rig)
+{
+    // Pack preview links are soft back-references, outside the hard dependency copy.
+    if (auto* Physics = Rig.GetPhysicsAsset(); Physics && Physics->GetPreviewMesh() != &Rig &&
+        Physics->GetOutermost()->GetName().StartsWith(BTB::PartArt::ArtRoot))
+    {
+        Physics->SetPreviewMesh(&Rig);
+        if (!SaveAsset(*Physics))
+        {
+            return false;
+        }
+    }
+    if (auto* Skeleton = Rig.GetSkeleton(); Skeleton && Skeleton->GetPreviewMesh() != &Rig &&
+        Skeleton->GetOutermost()->GetName().StartsWith(BTB::PartArt::ArtRoot))
+    {
+        Skeleton->SetPreviewMesh(&Rig);
+        if (!SaveAsset(*Skeleton))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 UStaticMesh* MakeBlockThumbnailMesh(UStaticMesh& Cube, const FIntVector& GridSize)
 {
     const FMeshDescription* CubeDescription = Cube.GetMeshDescription(0);
@@ -284,12 +314,17 @@ public:
     bool Render(UStaticMesh& Mesh, TArray<FColor>& Pixels)
     {
         MeshComponent->SetStaticMesh(&Mesh);
+        const bool bHover = BTB::PartArt::IsHoverMesh(Mesh);
+        MeshComponent->SetRelativeTransform(bHover ? BTB::PartArt::FitMesh(Mesh, FTransform::Identity) :
+            FTransform::Identity);
+        // Light the underside for Hover; the default studio light illuminates the top of other parts.
+        Scene.SetLightDirection(bHover ? FRotator(55, 32, 0) : FRotator(-45, -35, 0));
         FAssetCompilingManager::Get().FinishAllCompilation();
         // A capture has no settled viewport to request mips before the first frame.
         UTexture::ForceUpdateTextureStreaming();
         IStreamingManager::Get().StreamAllResources();
-        const FBoxSphereBounds Bounds = Mesh.GetBounds();
-        const FVector Direction = FRotator(24, 40, 0).Vector();
+        const FBoxSphereBounds Bounds = Mesh.GetBounds().TransformBy(MeshComponent->GetComponentTransform());
+        const FVector Direction = FRotator(bHover ? -48.0 : 24.0, 40.0, 0.0).Vector();
         Capture->SetWorldLocationAndRotation(Bounds.Origin + Direction * Bounds.SphereRadius * 4.4,
             (-Direction).Rotation());
         Scene.GetWorld()->SendAllEndOfFrameUpdates();
@@ -371,6 +406,11 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     }
     if (FParse::Param(*Params, TEXT("VerifyOnly")))
     {
+        if (!PartArt::LoadUniversalThrusterRig())
+        {
+            UE_LOG(LogTemp, Error, TEXT("The articulated universal thruster mesh is missing"));
+            return 1;
+        }
         auto* OriginalMaterial = LoadObject<UMaterial>(nullptr,
             *ObjectPath(FString(SourceRoot) + SharedPartMaterial));
         auto* CopiedMaterial = LoadObject<UMaterial>(nullptr, *ObjectPath(CopiedPackPackage(SharedPartMaterial)));
@@ -418,6 +458,11 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     }
 
     FPackCopy Pack(Registry);
+    auto* Rig = Cast<USkeletalMesh>(Pack.Copy(FString(SourceRoot) + UniversalThrusterRigPath));
+    if (!Rig || !FixRigPreviewLinks(*Rig))
+    {
+        return 1;
+    }
     // All matched models use this atlas. Visit it even when the meshes already exist on disk.
     auto* PartMaterial = Cast<UMaterial>(Pack.Copy(FString(SourceRoot) + SharedPartMaterial));
     if (!PartMaterial)
@@ -450,17 +495,34 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
         }
     }
     FPartIconStudio Studio;
+    if (FParse::Param(*Params, TEXT("PreviewHoverNozzle")))
+    {
+        auto* Mesh = PartArt::LoadMesh(TEXT("HoverThruster.prefab"));
+        TArray<FColor> Pixels;
+        if (!Mesh || !Studio.Render(*Mesh, Pixels))
+        {
+            return 1;
+        }
+        TArray64<uint8> Png;
+        FImageUtils::PNGCompressImageArray(FPartIconStudio::Size, FPartIconStudio::Size, Pixels, Png);
+        return FFileHelper::SaveArrayToFile(Png, *(FPaths::ProjectSavedDir() / TEXT("HoverNozzle.png"))) ? 0 : 1;
+    }
     const bool bRebake = FParse::Param(*Params, TEXT("RebakeIcons")) ||
         bRestoredUsage;
+    const bool bRebakeHover = FParse::Param(*Params, TEXT("RebakeHoverIcons"));
     int32 MatchCount = 0;
     for (const auto& Definition : Catalog)
     {
         const FString Prefab = FPaths::GetBaseFilename(Definition.UnityPath);
         const auto* Match = Algo::FindByPredicate(Sources, [&Prefab](const auto& Entry) { return Prefab == Entry.Prefab; });
-        if (Definition.bTurret && Match && !Cast<USkeletalMesh>(Pack.Copy(FString(SourceRoot) + Match->Mesh)))
+        if (Definition.bTurret && Match)
         {
-            UE_LOG(LogTemp, Error, TEXT("Cannot prepare articulated turret art for %s"), *Prefab);
-            return 1;
+            auto* Turret = Cast<USkeletalMesh>(Pack.Copy(FString(SourceRoot) + Match->Mesh));
+            if (!Turret || !FixRigPreviewLinks(*Turret))
+            {
+                UE_LOG(LogTemp, Error, TEXT("Cannot prepare articulated turret art for %s"), *Prefab);
+                return 1;
+            }
         }
         UStaticMesh* Mesh = PartArt::LoadMesh(Definition.UnityPath);
         if (Match && !Mesh)
@@ -498,7 +560,8 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
             auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
             Mesh = Cube ? MakeBlockThumbnailMesh(*Cube, Definition.GridSizeCells) : nullptr;
         }
-        if (!Mesh || !BakeIcon(Studio, *Mesh, PartArt::IconPackage(Definition.UnityPath), bRebake))
+        if (!Mesh || !BakeIcon(Studio, *Mesh, PartArt::IconPackage(Definition.UnityPath),
+            bRebake || (bRebakeHover && PartArt::IsHoverMesh(*Mesh))))
         {
             UE_LOG(LogTemp, Error, TEXT("Cannot render the workshop icon for %s"), *Prefab);
             return 1;

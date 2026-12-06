@@ -44,7 +44,8 @@ private:
     void DrawThreatMarkers(const class ABTBSiegeStage& Stage, TConstArrayView<const ABTBVehicle*> VisibleNameplates,
         TConstArrayView<FBox2D> Reserved);
     FBox2D DrawCombatFeed(const class ABTBSiegeStage& Stage);
-    void DrawPropulsion(const class ABTBSiegeStage& Stage, const FVector2D& Origin);
+    void DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerLabel, const FVector2D& Origin);
+    bool HandlePropulsionClick(FName BoxName);
     void DrawToolButtons(const class ABTBSiegeStage& Stage);
     void DrawDiagnostics(const FVector2D& Origin, float Width);
     void DrawDiagnosticOverlays(const class ABTBSiegeStage& Stage);
@@ -72,7 +73,7 @@ private:
     bool bDiagnosticsOpen = false;
     bool DiagnosticFlags[static_cast<int32>(EDiagnostic::Count)] = {};
     EDiagnosticTeam DiagnosticTeam = EDiagnosticTeam::All;
-    int32 PropulsionTab = 2;
+    int32 PropulsionTab = 0;
     int32 PropulsionPage = 0;
     double NextPropulsionSample = 0.0;
     TWeakObjectPtr<const ABTBVehicle> PropulsionOwner;

@@ -21,6 +21,7 @@
 class ABTBFragment;
 class ABTBRepairBot;
 class UBTBHullBody;
+class UPoseableMeshComponent;
 
 struct FBTBThrusterReading
 {
@@ -194,6 +195,9 @@ private:
     float GetHullMassKg() const;
     void StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
     void UpdateThrusterJets(float DeltaSeconds);
+    bool EnsureUniversalThrusterVisual(int32 PartIndex);
+    void UpdateUniversalThrusterVisual(int32 PartIndex, const FQuat& LocalNozzleRotation) const;
+    bool GetUniversalThrusterSockets(int32 PartIndex, TArray<FVector, TInlineAllocator<4>>& OutSockets) const;
     void InitializeStatusLamps(const TMap<FString, const BTB::Design::FDesignPartDefinition*>& CatalogById);
     void UpdateStatusLamps(float DeltaSeconds);
     void ApplyThrusterForce(const FVector& WorldForce, const FVector& LocalPositionCm);
@@ -259,6 +263,7 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<UStaticMesh>> PartMeshes;
     TMap<UStaticMesh*, UInstancedStaticMeshComponent*> ArtBatches;
+    TMap<int32, TWeakObjectPtr<UPoseableMeshComponent>> UniversalThrusterVisuals;
     BTB::Design::FDesignDocument Design;
     BTB::Design::FBlockGraph Graph;
     BTB::Assembly::FShipBody Body;
@@ -322,7 +327,7 @@ private:
         int32 PartIndex = INDEX_NONE;
         FVector LocalPositionCm = FVector::ZeroVector;
         FVector LocalForward = FVector::ForwardVector;
-        FVector LocalNozzleAxis = FVector::ForwardVector;
+        FQuat LocalNozzleRotation = FQuat::Identity;
         BTB::Flight::EThrusterKind Kind = BTB::Flight::EThrusterKind::Universal;
         float MaxForceKgCmPerSec2 = 0.0f;
         float CurrentForceKgCmPerSec2 = 0.0f;

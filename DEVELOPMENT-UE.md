@@ -382,6 +382,7 @@ flowchart TD
     H --> V["ABTBVehicle::StepPropulsion"]
     V --> K["FPropulsionControl::Evaluate → FThrustModel::AvailableAcceleration"]
     K --> L["主推方向投影 / 通用喷口限速对准"]
+    L --> VFX["UpdateUniversalThrusterVisual → 喷口子骨与喷焰锚"]
     L --> W["SetLoadRequested → 模拟固定步分配功率"]
     W --> M["确认供电 → AddForceAtLocation"]
     M --> X["GatherThrusterReadings → F1 面板与喷焰"]
@@ -682,6 +683,6 @@ Meridian 交战中双击出库盟友接管飞行。WASD 平移，Q/E 调高和�
 
 攻城战报来自 WaveDirector 接受的击杀结算，每条保留五秒。守卫致命命中记录其舰型，其他来源只显示被击毁的敌舰和待结奖励。宽屏右侧最多显示五条，并为舰船名牌保留排除区。
 
-攻城的 F1 抽屉跟随焦点舰，以 0.1 秒间隔读取 `ABTBVehicle::GatherThrusterReadings`。Hover 读取固定步的悬浮输出，主推与通用推进读取 `StepPropulsion` 实际施加的力，供电比例读取同一推进器的节点状态。抽屉打开时右侧优先显示推进数据。可用 P3 DX12 冒烟的 `-CapturePropulsion` 采样，命令与现场读数见 [Meridian 录像对照](Docs/Migration/Results/2026-12-05-meridian-video-comparison.md)。
+探索和攻城共用 [F1 推进器面板](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp)，页签依次为 Hover、Main、Universal。探索读取当前玩家舰，攻城跟随焦点舰。面板以 0.1 秒间隔从 `GatherThrusterReadings` 取实际推力与供电比例。探索可按住 Alt 点击页签，按 F1 或 Esc 关闭。[通用推进器姿态与喷焰锚](Source/BuiltToBreak/Private/Sim/Presentation/BTBUniversalThrusterVisual.cpp)来自 `StepPropulsion` 的实际喷口方向，底座保留原位；两种悬浮部件的 [共用网格与朝向](Source/BuiltToBreak/Private/Build/PartArt.cpp)也用于工坊预览。
 
 攻城的 F2 抽屉启用供电范围、连接线路、方块状态和飞行路线。覆盖盒与线路读取 `UBTBSimulationSubsystem` 的实时节点、分配状态和网络拓扑。受损方块读取舰体耐久，断连读取当前连接图，返航引导线与泊位控制共用目标点。开关可在关闭抽屉后继续显示，同屏可按阵营过滤。P3 DX12 冒烟可加 `-CaptureDiagnostics`。

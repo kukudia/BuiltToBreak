@@ -12,6 +12,7 @@
 #include "Combat/ProjectileLead.h"
 #include "Engine/GameInstance.h"
 #include "Components/LineBatchComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -171,7 +172,7 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         UStaticMesh* Art = Cached ? *Cached : MeshesByType.Add(DesignPart.TypeId,
             BTB::PartArt::LoadMesh(DesignPart.ResourcePath));
         PartMeshes[Part.PartIndex] = Art;
-        if (!ArticulatedTurretParts[Part.PartIndex])
+        if (!ArticulatedTurretParts[Part.PartIndex] && !EnsureUniversalThrusterVisual(Part.PartIndex))
         {
             VisualBatch.Add(Part, Tint, DesignPart, Art);
         }
@@ -338,7 +339,8 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
 
     HoverThrusters.Reset();
     HoverThrusterPartIndices.Reset();
-    PropulsionMounts.Reset();
+    // A hull rebuild remaps power nodes. Surviving nozzles keep their pose through that remap.
+    const TArray<FPropulsionMount> PreviousMounts = MoveTemp(PropulsionMounts);
     for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
     {
         if (!bPartAlive.IsValidIndex(PartIndex) || !bPartAlive[PartIndex])
@@ -385,9 +387,18 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
             Mount.PartIndex = PartIndex;
             Mount.LocalPositionCm = MountCm;
             Mount.LocalForward = Design.Parts[PartIndex].LocalTransform.GetUnitAxis(EAxis::X);
-            Mount.LocalNozzleAxis = Mount.LocalForward;
+            const auto* Previous = PreviousMounts.FindByPredicate([PartIndex](const FPropulsionMount& Entry)
+            {
+                return Entry.PartIndex == PartIndex;
+            });
+            Mount.LocalNozzleRotation = Previous ? Previous->LocalNozzleRotation :
+                Design.Parts[PartIndex].LocalTransform.GetRotation();
             Mount.Kind = Thrust.Kind;
             Mount.MaxForceKgCmPerSec2 = Thrust.MaxThrustN * ForceUnitsPerNewton;
+            if (Mount.Kind == BTB::Flight::EThrusterKind::Universal)
+            {
+                UpdateUniversalThrusterVisual(PartIndex, Mount.LocalNozzleRotation);
+            }
         }
     }
 
@@ -485,7 +496,7 @@ void ABTBVehicle::GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReading
     for (const auto& Mount : PropulsionMounts)
     {
         Add(Mount.PartIndex, Mount.PowerNodeIndex, Mount.Kind, Mount.CurrentForceKgCmPerSec2,
-            Mount.MaxForceKgCmPerSec2, Mount.LocalPositionCm, Mount.LocalNozzleAxis);
+            Mount.MaxForceKgCmPerSec2, Mount.LocalPositionCm, Mount.LocalNozzleRotation.GetForwardVector());
     }
 }
 
@@ -955,7 +966,7 @@ void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
         {
             continue;
         }
-        if (!ArticulatedTurretParts[PartIndex])
+        if (!ArticulatedTurretParts[PartIndex] && !EnsureUniversalThrusterVisual(PartIndex))
         {
             VisualBatch.Add(Body.Parts[PartIndex], PartColors[PartIndex], Design.Parts[PartIndex], PartMeshes[PartIndex]);
         }
@@ -972,6 +983,17 @@ void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
         if (bPartAlive.IsValidIndex(PartIndex))
         {
             bPartAlive[PartIndex] = true;
+        }
+    }
+    for (auto It = UniversalThrusterVisuals.CreateIterator(); It; ++It)
+    {
+        if (!IsPartAlive(It.Key()))
+        {
+            if (auto* Visual = It.Value().Get())
+            {
+                Visual->DestroyComponent();
+            }
+            It.RemoveCurrent();
         }
     }
     for (int32 Index = 0; Index < TurretRigs.Num(); ++Index)
@@ -1501,7 +1523,7 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
         BTB::Flight::FThrustSource& Source = Sources.AddDefaulted_GetRef();
         Source.Kind = Mount.Kind;
         Source.ThrustAxis = HullRotation.RotateVector(Mount.LocalForward);
-        Source.NozzleAxis = HullRotation.RotateVector(Mount.LocalNozzleAxis);
+        Source.NozzleAxis = HullRotation.RotateVector(Mount.LocalNozzleRotation.GetForwardVector());
         Source.MaxThrust = Mount.MaxForceKgCmPerSec2;
         Source.PowerSupplyEfficiency = States.IsValidIndex(Mount.PowerNodeIndex) &&
             PowerNodes.IsValidIndex(Mount.PowerNodeIndex) && PowerNodes[Mount.PowerNodeIndex].bEnabled
@@ -1519,9 +1541,13 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
 
     const FVector LocalTarget = HullRotation.UnrotateVector(PropulsionCommand.Direction);
     const bool bHasHeading = !LocalTarget.IsNearlyZero();
-    // Both baseline universal prefabs turn by 5 degrees per 60 Hz equivalent step.
+    // Match Unity LookRotation: the direction and world up together determine nozzle roll.
+    const FQuat TargetRotation = bHasHeading ? FRotationMatrix::MakeFromXZ(LocalTarget,
+        HullRotation.UnrotateVector(FVector::UpVector)).ToQuat() : FQuat::Identity;
+    // Both baseline universal prefabs cap the complete rotation at 5 degrees per 60 Hz step.
     constexpr double NozzleDegreesPerSecond = 300.0;
     constexpr double AlignedDot = 0.995;
+    const double MaxTurn = FMath::DegreesToRadians(NozzleDegreesPerSecond * ElapsedSimSeconds);
     for (int32 Index = 0; Index < PropulsionMounts.Num(); ++Index)
     {
         auto& Mount = PropulsionMounts[Index];
@@ -1530,12 +1556,11 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
         bool bAligned = bHasHeading;
         if (!bMain && bHasHeading)
         {
-            const FQuat Turn = FQuat::FindBetweenNormals(Mount.LocalNozzleAxis, LocalTarget);
-            const double Angle = Turn.GetAngle();
-            const double MaxTurn = FMath::DegreesToRadians(NozzleDegreesPerSecond * ElapsedSimSeconds);
-            Mount.LocalNozzleAxis = Angle <= MaxTurn ? LocalTarget :
-                FQuat::Slerp(FQuat::Identity, Turn, MaxTurn / Angle).RotateVector(Mount.LocalNozzleAxis);
-            bAligned = FVector::DotProduct(Mount.LocalNozzleAxis, LocalTarget) >= AlignedDot;
+            const double Angle = Mount.LocalNozzleRotation.AngularDistance(TargetRotation);
+            Mount.LocalNozzleRotation = Angle <= MaxTurn ? TargetRotation :
+                FQuat::Slerp(Mount.LocalNozzleRotation, TargetRotation, MaxTurn / Angle);
+            bAligned = FVector::DotProduct(Mount.LocalNozzleRotation.GetForwardVector(), LocalTarget) >= AlignedDot;
+            UpdateUniversalThrusterVisual(Mount.PartIndex, Mount.LocalNozzleRotation);
         }
         // The fixed main thruster projects input once here; the budget projects its resulting force again.
         const double Alignment = bMain ? FMath::Max(0.0, FVector::DotProduct(Source.ThrustAxis,
@@ -1550,7 +1575,8 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
         }
         Mount.CurrentForceKgCmPerSec2 = BTB::Flight::ScaleThrustByPower(RequestedForce,
             Source.PowerSupplyEfficiency, Source.MaxThrust);
-        ApplyThrusterForce(HullRotation.RotateVector(Mount.LocalNozzleAxis) * Mount.CurrentForceKgCmPerSec2,
+        ApplyThrusterForce(HullRotation.RotateVector(Mount.LocalNozzleRotation.GetForwardVector()) *
+            Mount.CurrentForceKgCmPerSec2,
             Mount.LocalPositionCm);
     }
 }
@@ -1585,10 +1611,10 @@ void ABTBVehicle::Tick(float DeltaSeconds)
     {
         Damage.ClearNewlyDestroyed();
     }
-    UpdateThrusterJets(DeltaSeconds);
     UpdateStatusLamps(DeltaSeconds);
     if (Unit.Slot == INDEX_NONE)
     {
+        UpdateThrusterJets(DeltaSeconds);
         return;
     }
     UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
@@ -1617,5 +1643,6 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         // Chaos consumes a force over the frame, so evaluate propulsion once even after catch-up.
         StepPropulsion(*Sim, ElapsedSteps * UBTBSimulationSubsystem::FixedStepSeconds);
     }
+    UpdateThrusterJets(DeltaSeconds);
     SubmitSimulationInput();
 }

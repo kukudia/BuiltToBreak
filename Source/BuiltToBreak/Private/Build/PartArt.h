@@ -4,16 +4,21 @@
 #include "CoreMinimal.h"
 
 class UInstancedStaticMeshComponent;
+class USkeletalMesh;
 class UStaticMesh;
 class UTexture2D;
 
 namespace BTB::PartArt
 {
 inline constexpr TCHAR ArtRoot[] = TEXT("/Game/BTB/Art");
+inline constexpr TCHAR UniversalThrusterRigPath[] = TEXT("Meshes/Weapons/SK_Prop_Turret_Base_Double_010");
 FString MeshPackage(const FString& UnityPath);
 FString IconPackage(const FString& UnityPath);
 UStaticMesh* LoadMesh(const FString& UnityPath);
+USkeletalMesh* LoadUniversalThrusterRig();
 UTexture2D* LoadIcon(const FString& UnityPath);
+bool IsHoverMesh(const UStaticMesh& Mesh);
+FVector HoverNozzleCenter(const UStaticMesh& Mesh);
 FTransform FitMesh(const UStaticMesh& Mesh, const FTransform& GridPose);
 int32 CountInstances(const UInstancedStaticMeshComponent& Fallback);
 void ClearBatches(TMap<UStaticMesh*, UInstancedStaticMeshComponent*>& Batches);

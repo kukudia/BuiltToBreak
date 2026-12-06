@@ -12,3 +12,9 @@
 - 固定基线导出检查：37 个部件定义一致。Editor 构建通过。
 - NullRHI：78 项，77 项通过，包括 `BTB.Sim.Vehicle` 的反向转向、停用、恢复和松键，`BTB.Power.Catalog` 的小型悬浮部件数据，以及正式菜单 PIE 的 `BTB.Editor.ExplorationPointer` 和 `BTB.Editor.WorldEntry`。唯一失败是 `BTB.Editor.SiegeSceneHangar` 等不到可见机库标记。
 - DX12 PIE：`BTB.Editor.SiegeSceneHangar` 通过。同一轮 `BTB.Editor.ExplorationPointer` 的 Alt 捕获断言失败，因此实际键鼠焦点仍需复测。未做推进器画面、工坊手动装配和 Unity 运行时对照。
+
+后续表现修复：探索和攻城共享 F1 面板，按 Hover、Main、Universal 排列；探索右侧常驻按钮，按住 Alt 后可点击。通用推进器的原骨架保留底座，喷口子骨和两股喷焰随实际喷口方向转动。两种 Hover 复用同一个模型，尺寸 1:2。DX12 素材预览确认圆形开口位于导入网格 +Y 面；装配、图标和喷焰共用将该面旋至局部 -Z 的变换。[资产来源、设置和烘焙命令](../PartArt.md)
+
+通用喷口按 Unity 的方向和世界上轴构造目标姿态，整个姿态以 300°/s 转向。这样反向或舰体倾斜时，喷口不会在朝向变化中额外瞬间翻转。两个喷焰锚从喷口当前骨骼姿态计算，施力方向使用同一姿态的前轴。
+
+本轮 Editor 构建通过。DX12 下 `BTB.Editor.ExplorationThrusters`、`BTB.Editor.SiegeSceneHangar`、`BTB.Sim.Vehicle`、`BTB.Sim.Fracture` 和 `BTB.Sim.VehicleTurretRig` 五项通过。探索测试验证关闭状态的入口按钮、F1 开关和页签切换；载具测试验证反向转向时喷口每步最多转动 5°、底座固定、未对准不出力。从模型下方取景的 `Saved/HoverNozzle.png` 可见喷口，两个工坊图标已重烘焙，独立验证读取 37 个图标和 81 个资产包。Standalone 飞行的实际键鼠和喷焰画面留作手动复核。
