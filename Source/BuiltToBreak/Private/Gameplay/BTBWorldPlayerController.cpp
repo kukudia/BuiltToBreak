@@ -27,7 +27,7 @@ void ABTBWorldPlayerController::BeginPlay()
     if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
     {
         MouseSensitivity = Settings->MouseSensitivity;
-        Settings->Apply();
+        Settings->Apply(GetWorld());
     }
 }
 
@@ -37,7 +37,7 @@ void ABTBWorldPlayerController::AdjustMasterVolume(float Delta)
     {
         Settings->MasterVolume = FMath::Clamp(Settings->MasterVolume + Delta, 0.0f, 1.0f);
         Settings->Save();
-        Settings->Apply();
+        Settings->Apply(GetWorld());
     }
 }
 

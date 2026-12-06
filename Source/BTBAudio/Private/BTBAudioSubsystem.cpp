@@ -172,6 +172,7 @@ void UBTBAudioSubsystem::ApplyBusGains()
             Submix->SetSubmixOutputVolume(World, Mixer.GetBusGain(Bus));
         }
     };
+    Apply(MasterSubmix, BTB::Audio::EAudioBus::Master);
     Apply(SFXSubmix, BTB::Audio::EAudioBus::SFX);
     Apply(UISubmix, BTB::Audio::EAudioBus::UI);
     Apply(MusicSubmix, BTB::Audio::EAudioBus::Music);

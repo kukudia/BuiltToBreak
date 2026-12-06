@@ -22,5 +22,6 @@ public:
     static const TCHAR* DefaultSlot();
     static UBTBGameSettings* LoadOrCreate(const FString& Slot = DefaultSlot());
     bool Save(const FString& Slot = DefaultSlot()) const;
-    void Apply() const;
+    // Uses the audio subsystem's master bus when the world owns one, else the audio device volume.
+    void Apply(UWorld* World) const;
 };

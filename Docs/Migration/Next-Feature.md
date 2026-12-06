@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第二十一段：主音量改走 `BTBAudio` Master 总线——`UBTBGameSettings::Apply` 优先取 GameInstance 的音频子系统并 `SetBusGain(Master)`，`ApplyBusGains` 同步 Master 子混音；没有音频子系统时退回音频设备的 transient primary volume。`PauseMenu` 断言调整后 Master 总线增益与存档一致。全量 `BTB` 套件 **93/93 通过**。M01 只剩菜单/暂停布局与美术对照、设置滑条/总线细项、工坊相机灵敏度。
+
 2026-12-07 第二十段：设置灵敏度扩散到正式镜头——探索相机、攻城自由镜头（`ReadBTBSiegeActions` 的 look delta）与试炼相机都乘用户灵敏度；世界控制器暴露 `GetMouseSensitivity`，`PauseMenu` 测试断言调整后控制器即时采用新值。全量 `BTB` 套件 **93/93 通过**。M01 只剩布局/美术对照、设置滑条/总线细项与工坊相机覆盖。
 
 2026-12-07 第十九段：M01 设置持久化接入——新增 `UBTBGameSettings`（`USaveGame`，槽 `BTBSettings`）保存主音量与鼠标灵敏度；主菜单/世界控制器启动时应用，暂停面板 VOL±/LOOK± 即时保存并刷新读数，探索相机转向使用灵敏度乘数。`BTB.Editor.PauseMenu` 扩展为暂停/恢复、探索重开、设置往返与读数校验（测试后写回原值）。见[暂停与设置记录](Results/2026-12-07-menu-pause-settings.md)。全量 `BTB` 套件 **93/93 通过**。M01 只剩布局/美术对照、滑条/总线细项与攻城/试炼镜头灵敏度。

@@ -1,6 +1,8 @@
 // Covers the production pause overlay and its restart path on the world controller.
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
+#include "Audio/AudioMix.h"
+#include "BTBAudioSubsystem.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Gameplay/BTBGameSettings.h"
@@ -71,6 +73,11 @@ bool FCheckPauseMenu::Update()
                 Controller->GetSettingsReadout().Contains(TEXT("VOL ")));
             Test->TestTrue(TEXT("The controller applies the saved sensitivity"),
                 Updated && FMath::IsNearlyEqual(Controller->GetMouseSensitivity(), Updated->MouseSensitivity, 0.001f));
+            UBTBAudioSubsystem* Audio = World->GetGameInstance()
+                ? World->GetGameInstance()->GetSubsystem<UBTBAudioSubsystem>() : nullptr;
+            Test->TestTrue(TEXT("The master audio bus follows the saved volume"),
+                Audio && Updated && FMath::IsNearlyEqual(Audio->GetMixer().GetBusGain(BTB::Audio::EAudioBus::Master),
+                    Updated->MasterVolume, 0.001f));
             Original->MasterVolume = OldVolume;
             Original->MouseSensitivity = OldSensitivity;
             Original->Save();

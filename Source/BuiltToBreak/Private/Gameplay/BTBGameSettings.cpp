@@ -1,7 +1,10 @@
 #include "Gameplay/BTBGameSettings.h"
 
 #include "AudioDevice.h"
+#include "BTBAudioSubsystem.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
 const TCHAR* UBTBGameSettings::DefaultSlot()
@@ -36,13 +39,25 @@ bool UBTBGameSettings::Save(const FString& Slot) const
     return UGameplayStatics::SaveGameToSlot(Copy, Slot, 0);
 }
 
-void UBTBGameSettings::Apply() const
+void UBTBGameSettings::Apply(UWorld* World) const
 {
+    const float Volume = FMath::Clamp(MasterVolume, 0.0f, 1.0f);
+    if (World)
+    {
+        if (UGameInstance* Instance = World->GetGameInstance())
+        {
+            if (UBTBAudioSubsystem* Audio = Instance->GetSubsystem<UBTBAudioSubsystem>())
+            {
+                Audio->SetBusGain(BTB::Audio::EAudioBus::Master, Volume);
+                return;
+            }
+        }
+    }
     if (GEngine)
     {
         if (FAudioDevice* Device = GEngine->GetMainAudioDeviceRaw())
         {
-            Device->SetTransientPrimaryVolume(FMath::Clamp(MasterVolume, 0.0f, 1.0f));
+            Device->SetTransientPrimaryVolume(Volume);
         }
     }
 }

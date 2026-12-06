@@ -47,7 +47,7 @@ void ABTBPlayableGameMode::StartPlay()
     // Apply the persisted master volume before the menu or trial produces audio.
     if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
     {
-        Settings->Apply();
+        Settings->Apply(GetWorld());
     }
     // The preview level has no floor. Give ships somewhere to land when hover is off.
     if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))

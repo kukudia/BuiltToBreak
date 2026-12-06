@@ -19,9 +19,9 @@
 ## 设置持久化
 
 - `UBTBGameSettings`（`USaveGame`，槽 `BTBSettings`）保存 `MasterVolume` 与 `MouseSensitivity`，读取时钳制范围。
-- 主音量通过主音频设备的 transient primary volume 应用；主菜单与世界控制器在启动时加载并应用。
+- 主音量通过 `BTBAudio` 的 Master 总线增益应用：`UBTBGameSettings::Apply` 优先取 GameInstance 的 `UBTBAudioSubsystem` 并 `SetBusGain(Master)`，`ApplyBusGains` 同步 Master 子混音；没有音频子系统时退回音频设备的 transient primary volume。主菜单与世界控制器在启动时加载并应用。
 - 鼠标灵敏度乘到探索相机、攻城自由镜头（`ReadBTBSiegeActions` 的 look delta）与试炼相机的鼠标转向增益；暂停面板的 VOL-/VOL+/LOOK-/LOOK+ 即时保存并刷新读数。
-- 设置面板为灰盒按钮，没有滑条/音量总线选择；工坊相机仍用固定增益，手柄输入未逐项验证。
+- 设置面板为灰盒按钮，没有滑条/总线细项选择；工坊相机仍用固定增益，手柄输入未逐项验证。
 
 ## 自动化
 
@@ -30,7 +30,7 @@
 - 暂停打开/关闭与世界 `IsGamePaused` 一致；
 - 覆盖层内 Resume 恢复；
 - 打开后触发 RESTART，等待新的探索世界就绪（车辆存在、未死亡、无暂停）；
-- 调整音量/灵敏度后重新加载设置断言持久化，并校验暂停读数；测试结束前写回原值。
+- 调整音量/灵敏度后重新加载设置断言持久化，并校验暂停读数、控制器灵敏度与 Master 总线增益；测试结束前写回原值。
 
 全量 `BTB` 套件连续通过（`Chronology-FullSuite.log`，93 项）。
 
