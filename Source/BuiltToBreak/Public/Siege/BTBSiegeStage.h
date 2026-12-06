@@ -68,6 +68,8 @@ public:
 
     const BTB::Siege::FSiegeMatch& GetMatch() const { return Match; }
     const BTB::Siege::FWaveDirector& GetWaveDirector() const { return Waves; }
+    // Host/test read: the finite island generated for this deployment and its playable boundary.
+    const ABTBSiegeIsland* GetIsland() const { return Island.Get(); }
     int32 GetHangarCount() const { return Bays.Num(); }
     FString GetHangarLabel(int32 Slot) const;
     FString GetHangarStatus(int32 Slot) const;
@@ -187,6 +189,10 @@ public:
 
     UPROPERTY(EditAnywhere, Category = "Siege|Island", meta = (ClampMin = "800"))
     float IslandDepthCm = 4000.0f;
+
+    // Sources ends the battle when the base core drops this far below the island surface.
+    UPROPERTY(EditAnywhere, Category = "Siege|Island", meta = (ClampMin = "1000"))
+    float IslandVoidDistanceCm = 8000.0f;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     int32 DeploymentCoinsPerBlock = 5;

@@ -11,7 +11,7 @@ ABTBSiegeIsland::ABTBSiegeIsland()
 }
 
 bool ABTBSiegeIsland::Initialize(const FBox& Bounds, int32 Seed, float MinimumWidthCm,
-    float EdgeMarginCm, float PreferredCellCm, float DepthCm, UMaterialInterface* Material)
+    float EdgeMarginCm, float PreferredCellCm, float DepthCm, UMaterialInterface* Material, float VoidDistanceCm)
 {
     constexpr int32 Surface = 28;
     const FVector Size = Bounds.GetSize();
@@ -59,6 +59,10 @@ bool ABTBSiegeIsland::Initialize(const FBox& Bounds, int32 Seed, float MinimumWi
     FoundationBounds = Bounds;
     const FVector Origin(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Max.Z - Surface * Cell);
     SetActorLocation(Origin);
+    // The playable surface sits at the base footprint's top, matching the source island bounds.
+    Playable.CenterCm = FVector(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Max.Z);
+    Playable.HalfCm = FVector2D(HalfCells.X * Cell, HalfCells.Y * Cell);
+    Playable.VoidDistanceCm = FMath::Max(100.0f, VoidDistanceCm);
     const auto Minimum = Session->WorldToColumn(FVector(-HalfCells.X * Cell, -HalfCells.Y * Cell, 0));
     const auto Maximum = Session->WorldToColumn(FVector(HalfCells.X * Cell - 1, HalfCells.Y * Cell - 1, 0));
     FActorSpawnParameters Params;

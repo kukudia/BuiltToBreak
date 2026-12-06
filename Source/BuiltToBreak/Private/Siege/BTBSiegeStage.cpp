@@ -712,7 +712,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     auto* TerrainMaterial = LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Game/BTB/World/Outpost/Materials/M_OutpostTerrain.M_OutpostTerrain"));
     const bool bGroundBuilt = Ground && Ground->Initialize(Footprint, IslandSeed, IslandMinimumWidthCm,
-        IslandEdgeMarginCm, IslandCellSizeCm, IslandDepthCm, TerrainMaterial);
+        IslandEdgeMarginCm, IslandCellSizeCm, IslandDepthCm, TerrainMaterial, IslandVoidDistanceCm);
     if (!bGroundBuilt || !Base->ConfigureSupport(StructureDesign, Catalog, *Ground, OutError) ||
         !Base->ConfigureRepairBays(StructureDesign, Catalog, BaseRepairBotClass, OutError))
     {
@@ -1462,7 +1462,10 @@ bool ABTBSiegeStage::SpawnAttacker(const BTB::Siege::FAttackerSpawnRequest& Requ
     const auto& Option = AttackerOptions[Request.OptionIndex];
     const double Angle = Request.AngleRad;
     const FVector Offset(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
-    const FVector Location = GetActorLocation() + Offset * (Request.RadiusM * 100.0f) + FVector(0.0, 0.0, 1200.0);
+    // The source rings spawns inside the finite island instead of a fixed radius around the core.
+    const FVector Location = Island.IsValid()
+        ? Island->GetPlayableBounds().SpawnPositionCm(Angle, Request.RadiusM * 100.0f)
+        : GetActorLocation() + Offset * (Request.RadiusM * 100.0f) + FVector(0.0, 0.0, 1200.0);
     const FRotator Rotation = (-Offset).Rotation();
 
     FString Error;
@@ -1803,6 +1806,7 @@ void ABTBSiegeStage::BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) 
         Snapshot.bAlive = !Snapshot.bDefeated;
         Snapshot.bBareHull = Attacker.Vehicle->GetRetainedPartCount() <= 1;
         Snapshot.bCanAct = Snapshot.bAlive;
+        Snapshot.bBeyondRecovery = Island.IsValid() && Island->BeyondRecovery(Attacker.Vehicle->GetCockpitLocation());
         Snapshot.PositionCm = Attacker.Vehicle->GetActorLocation();
     }
 }
@@ -2181,6 +2185,17 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     {
         ResolveDefeat(TEXT("Base core destroyed."));
         return;
+    }
+
+    // The source ends the battle when the deployed core follows its island into the void.
+    if (Match.GetPhase() != BTB::Siege::EPhase::Defeat && Island.IsValid() && Island->IsGenerated())
+    {
+        const UStaticMeshComponent* Core = DeployedBase.IsValid() ? DeployedBase->GetCoreComponent() : nullptr;
+        if (Core && Island->BeyondRecovery(Core->GetComponentLocation()))
+        {
+            ResolveDefeat(TEXT("The base core fell beyond the island."));
+            return;
+        }
     }
 
     const double Now = NowSeconds();
