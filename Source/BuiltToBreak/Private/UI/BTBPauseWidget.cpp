@@ -14,9 +14,10 @@ UBTBPauseWidget::UBTBPauseWidget(const FObjectInitializer& ObjectInitializer)
     SetIsFocusable(true);
 }
 
-void UBTBPauseWidget::SetActions(TFunction<void()> InResume, TFunction<void()> InMainMenu)
+void UBTBPauseWidget::SetActions(TFunction<void()> InResume, TFunction<void()> InRestart, TFunction<void()> InMainMenu)
 {
     ResumeAction = MoveTemp(InResume);
+    RestartAction = MoveTemp(InRestart);
     MainMenuAction = MoveTemp(InMainMenu);
 }
 
@@ -80,6 +81,18 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                     if (ResumeAction)
                     {
                         ResumeAction();
+                    }
+                })
+            ]
+            + SVerticalBox::Slot()
+            .AutoHeight()
+            .Padding(0.0, 0.0, 0.0, 8.0)
+            [
+                MakeButton(FText::FromString(TEXT("RESTART")), [this]()
+                {
+                    if (RestartAction)
+                    {
+                        RestartAction();
                     }
                 })
             ]

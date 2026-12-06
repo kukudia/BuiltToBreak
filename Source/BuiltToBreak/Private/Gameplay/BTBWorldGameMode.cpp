@@ -702,6 +702,27 @@ bool ABTBWorldGameMode::ReturnToWorkshop()
     return true;
 }
 
+bool ABTBWorldGameMode::RestartFromPause()
+{
+    if (ABTBSiegeStage* Siege = SiegeStage.Get(); Siege && Siege->IsStageReady())
+    {
+        RestartSiege();
+        return true;
+    }
+    if (bExplorationLost)
+    {
+        return RestartExploration();
+    }
+    FString Error;
+    if (!SettleExplorationCargo(Error))
+    {
+        CommandStatus = Error;
+        return false;
+    }
+    OpenFromMenu(this, DesignPath, BTB::Sim::EGameModeTarget::Exploration, SiegeBasePath);
+    return true;
+}
+
 bool ABTBWorldGameMode::RestartExploration()
 {
     if (!bExplorationLost)

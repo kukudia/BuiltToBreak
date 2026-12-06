@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第十八段：暂停菜单补 RESTART——`ABTBWorldGameMode::RestartFromPause` 在探索中先结算货物再重开当前构型，在攻城就绪时调用既有 `RestartSiege`；`BTB.Editor.PauseMenu` 扩展为暂停/恢复/重开三段，并等待重开后的探索重新就绪。全量 `BTB` 套件 **93/93 通过**。M01 只剩音量/鼠标设置页、独立持久化与菜单布局画面。
+
 2026-12-07 第十七段：M01 暂停菜单接入——新增 `UBTBPauseWidget`（Slate 灰盒，Resume/Main Menu）与世界控制器的 Esc 暂停/恢复：暂停时 `SetPause(true)`、UIOnly 输入与光标，Esc 在覆盖层内恢复；`BTB.Editor.PauseMenu` 验证打开/暂停、关闭/恢复与 Resume 路径。Esc 不再直接回主菜单，而是走暂停→Main Menu（与 Unity 的 PauseMenu 一致）；P 仍直接返航。暂停中的 Restart 与独立设置页仍待做。全量 `BTB` 套件 **93/93 通过**。
 
 2026-12-07 第十六段：U01-14 货舱视图补特殊部件标记——每个特殊物品在货舱内生成一个青色 ISM 方块，数量随库存更新；`CargoSpill` 断言特殊仓 2 个标记、金币仓 0 个，灯/液位/模型数量三项均通过（灰盒）。同时给 `WorldEntry` 的探索座舱爆炸加了出生列地形就绪等待，修复从攻城返回后流送未完成导致的空爆区采样。全量 `BTB` 套件 **92/92 通过**。Backlog 现为 **17 完成、54 部分完成、0 未实现**。

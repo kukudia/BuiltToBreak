@@ -53,6 +53,7 @@ void ABTBWorldPlayerController::TogglePause()
         }
         PauseWidget->SetActions(
             [this]() { ResumeGame(); },
+            [this]() { RestartFromPause(); },
             [this]()
             {
                 ResumeGame();
@@ -87,6 +88,20 @@ void ABTBWorldPlayerController::ResumeGame()
     }
     bShowMouseCursor = false;
     SetInputMode(FInputModeGameOnly());
+}
+
+void ABTBWorldPlayerController::RestartFromPause()
+{
+    if (!bPauseMenuOpen)
+    {
+        return;
+    }
+    ABTBWorldGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    ResumeGame();
+    if (Mode)
+    {
+        Mode->RestartFromPause();
+    }
 }
 
 void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)

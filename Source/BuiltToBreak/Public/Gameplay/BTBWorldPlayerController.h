@@ -20,6 +20,8 @@ public:
     // Esc toggles the production pause overlay; resume restores the previous input mode.
     void TogglePause();
     void ResumeGame();
+    // Restarts the current exploration or siege run from the pause overlay.
+    void RestartFromPause();
     bool IsPauseMenuOpen() const { return bPauseMenuOpen; }
 
 private:

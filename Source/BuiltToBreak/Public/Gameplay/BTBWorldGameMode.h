@@ -31,6 +31,8 @@ public:
     bool ReturnToMenu();
     bool ReturnToWorkshop();
     bool RestartExploration();
+    // Pause-menu restart: settles the current run and reopens its mode, including a live exploration.
+    bool RestartFromPause();
     bool IsExplorationLost() const { return bExplorationLost; }
     void RestartSiege();
 

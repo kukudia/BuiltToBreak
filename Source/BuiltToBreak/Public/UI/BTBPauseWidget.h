@@ -12,7 +12,7 @@ class BUILTTOBREAK_API UBTBPauseWidget : public UUserWidget
 
 public:
     UBTBPauseWidget(const FObjectInitializer& ObjectInitializer);
-    void SetActions(TFunction<void()> InResume, TFunction<void()> InMainMenu);
+    void SetActions(TFunction<void()> InResume, TFunction<void()> InRestart, TFunction<void()> InMainMenu);
 
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -20,5 +20,6 @@ protected:
 
 private:
     TFunction<void()> ResumeAction;
+    TFunction<void()> RestartAction;
     TFunction<void()> MainMenuAction;
 };
