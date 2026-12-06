@@ -8,6 +8,8 @@ class USceneComponent;
 
 namespace BTB::Presentation
 {
+using FTurretMuzzlePoses = TArray<FTransform, TInlineAllocator<2>>;
+
 struct FVehicleTurretRig
 {
     void Initialize(USceneComponent& Parent, const FTransform& PartPose, const FString& ResourcePath);
@@ -15,7 +17,7 @@ struct FVehicleTurretRig
     void AimAt(const FTransform& VehiclePose, const FVector& Target, float DeltaSeconds,
         float YawSpeed, float PitchSpeed, float MinPitch, float MaxPitch);
     FTransform GetMuzzlePose(const FTransform& VehiclePose) const;
-    void GetMuzzlePoses(const FTransform& VehiclePose, TArray<FTransform>& OutMuzzles) const;
+    void GetMuzzlePoses(const FTransform& VehiclePose, FTurretMuzzlePoses& OutMuzzles) const;
 
 private:
     void UpdateVisual() const;

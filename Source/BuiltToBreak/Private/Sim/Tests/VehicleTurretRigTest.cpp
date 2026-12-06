@@ -34,7 +34,7 @@ bool FBTBVehicleTurretRigTest::RunTest(const FString& Parameters)
     {
         BTB::Presentation::FVehicleTurretRig Rig;
         Rig.Initialize(*Parent, Mount, Path);
-        TArray<FTransform> Muzzles;
+        BTB::Presentation::FTurretMuzzlePoses Muzzles;
         Rig.GetMuzzlePoses(FTransform::Identity, Muzzles);
         TestEqual(TEXT("Single muzzle salvo has one ordered barrel"), Muzzles.Num(),
             FCString::Strstr(Path, TEXT("Double")) ? 2 : 1);

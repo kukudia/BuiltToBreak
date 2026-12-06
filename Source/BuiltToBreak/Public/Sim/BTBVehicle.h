@@ -122,7 +122,8 @@ public:
     bool TryGetTurretWorldLocation(int32 MountIndex, FVector& OutLocation) const;
     bool SetTurretTargetAvailable(int32 MountIndex, bool bAvailable);
     bool TryGetTurretMuzzle(int32 MountIndex, FTransform& OutMuzzle) const;
-    bool TryGetTurretMuzzles(int32 MountIndex, TArray<FTransform>& OutMuzzles) const;
+    bool TryGetTurretMuzzles(int32 MountIndex, BTB::Presentation::FTurretMuzzlePoses& OutMuzzles) const;
+    bool IsTurretVolleyReady(int32 MountIndex, double Now) const;
     const FBTBTurretWeapon& GetTurretWeapon(int32 MountIndex) const;
     const FBTBTurretShellWeapon* GetTurretShellWeapon(int32 MountIndex) const;
     float BeginTurretVolley(int32 MountIndex, double Now);

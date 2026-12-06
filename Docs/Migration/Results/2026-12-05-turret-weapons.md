@@ -7,7 +7,9 @@
 ```mermaid
 flowchart LR
     A["FireExplorationTurrets / PilotGuard"] --> C["FTurretFire::Fire"]
-    B["UpdateDefenderAI"] --> C
+    B["UpdateDefenderAI"] --> J["GrantDefenderTurretSearches"]
+    J --> K["按原炮口顺序重搜或检查锁定视线"]
+    K --> C
     C --> D["ABTBVehicle::BeginTurretVolley"]
     C --> E["LineTraceSingleByChannel"]
     C --> F["FTurretFire::Tick"]
@@ -18,6 +20,8 @@ flowchart LR
 ```
 
 [共享发射](../../../Source/BuiltToBreak/Private/Sim/TurretFire.cpp) · [探索入口](../../../Source/BuiltToBreak/Private/World/BTBWorldOutposts.cpp) · [攻城入口](../../../Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)
+
+正式攻城的炮塔规模检查、扫描上限与后续采样口径见[炮塔与开火性能](2026-12-06-turret-scaling.md)。
 
 当前 checkout 的 UE 5.9 Win64 Development Editor 编译通过。离屏 DX12 自动化 `BTB.Sim.TurretFire` 和 `BTB.Sim.VehicleTurretRig` 通过，覆盖即时激光、独立冷却、单管实弹延迟与继承速度、薄壁挡弹、动量以及双管同轮命中和炮口次序。正式菜单进入探索后的鼠标射击、Meridian 实战的击杀与奖励归属，以及画面对照待验。可在探索使用 Finch 构型，按住开火瞄准射程内据点或守卫，观察前后不同炮型的命中时机。在 Meridian 部署同类炮塔并在炮弹飞行期间切换接管，核对击杀计入发射时的操作者。
 

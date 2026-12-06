@@ -57,7 +57,8 @@ private:
     {
         TWeakObjectPtr<AActor> Shooter;
         FVector Position;
-        FVector Velocity;
+        FVector Direction;
+        double Speed;
         double LastUpdate;
         double ExpiresAt;
         double RemainingRange;

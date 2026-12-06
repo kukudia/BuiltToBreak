@@ -3,6 +3,7 @@
 
 #include "Components/LineBatchComponent.h"
 #include "Engine/World.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 
@@ -23,7 +24,12 @@ void DrawShot(UWorld& World, const FVector& Start, const FVector& End, FLinearCo
 
 bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearColor Color, FTurretImpact OnImpact)
 {
-    TArray<FTransform> Muzzles;
+    if (!Shooter.IsTurretVolleyReady(Mount, Now))
+    {
+        return false;
+    }
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_TurretVolley);
+    Presentation::FTurretMuzzlePoses Muzzles;
     if (!Shooter.TryGetTurretMuzzles(Mount, Muzzles))
     {
         return false;
@@ -45,7 +51,9 @@ bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearCol
             const FVector Start = Muzzle.GetLocation();
             const FVector Velocity = Shooter.GetHull()->GetPhysicsLinearVelocityAtPoint(Start) +
                 Muzzle.GetUnitAxis(EAxis::X) * Shell->SpeedCmPerSecond;
-            Shells.Add({&Shooter, Start, Velocity, Now, Now + Shell->Lifetime, Range, Shell->RadiusCm,
+            const double Speed = Velocity.Size();
+            Shells.Add({&Shooter, Start, Speed > UE_SMALL_NUMBER ? Velocity / Speed : FVector::ZeroVector,
+                Speed, Now, Now + Shell->Lifetime, Range, Shell->RadiusCm,
                 Damage, Shell->ImpulseNs * Efficiency * 100.0f, Color, OnImpact});
         }
         return true;
@@ -66,6 +74,7 @@ bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearCol
 
 void FTurretFire::Tick(UWorld& World, double Now)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_TurretShells);
     // Preserve volley order when two barrels hit in the same update.
     int32 Retained = 0;
     for (int32 Index = 0; Index < Shells.Num(); ++Index)
@@ -74,22 +83,21 @@ void FTurretFire::Tick(UWorld& World, double Now)
         const double StepSeconds = FMath::Max(0.0, FMath::Min(Now, Shell.ExpiresAt) - Shell.LastUpdate);
         if (StepSeconds > 0)
         {
-            const FVector Direction = Shell.Velocity.GetSafeNormal();
-            const double Distance = FMath::Min(Shell.RemainingRange, Shell.Velocity.Size() * StepSeconds);
-            const FVector End = Shell.Position + Direction * Distance;
+            const double Distance = FMath::Min(Shell.RemainingRange, Shell.Speed * StepSeconds);
+            const FVector End = Shell.Position + Shell.Direction * Distance;
             FHitResult Hit;
             FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBTurretShell), false, Shell.Shooter.Get());
             Query.bFindInitialOverlaps = true;
             if (World.SweepSingleByChannel(Hit, Shell.Position, End, FQuat::Identity, ECC_Visibility,
                 FCollisionShape::MakeSphere(Shell.Radius), Query))
             {
-                Shell.OnImpact(Hit, Shell.Damage, Direction * Shell.Impulse);
+                Shell.OnImpact(Hit, Shell.Damage, Shell.Direction * Shell.Impulse);
                 continue;
             }
             Shell.Position = End;
             Shell.RemainingRange -= Distance;
             Shell.LastUpdate = Now;
-            DrawShot(World, End - Direction * 12.0, End, Shell.Color, 0.0f, 4);
+            DrawShot(World, End - Shell.Direction * 12.0, End, Shell.Color, 0.0f, 4);
         }
         if (Now < Shell.ExpiresAt && Shell.RemainingRange > UE_KINDA_SMALL_NUMBER)
         {

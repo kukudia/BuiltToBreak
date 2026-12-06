@@ -20,6 +20,7 @@
 #include "Engine/StaticMeshActor.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Salvage/BTBLootDrop.h"
 #include "Salvage/CargoPersistence.h"
 #include "Sim/BTBVehicle.h"
@@ -27,6 +28,7 @@
 #include "Sim/FleetPilot.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Siege/BTBSiegeIsland.h"
+#include "Siege/DefenderTurretSearch.h"
 #include "Siege/BaseDesign.h"
 #include "Siege/BTBStructureActor.h"
 #include "Sim/BTBHullBody.h"
@@ -1738,106 +1740,140 @@ void ABTBSiegeStage::BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) 
 
 void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SiegeDefenderTurrets);
     UpdateHangarRoutes(DeltaSeconds, false);
     const double Now = NowSeconds();
+    // Reuse the roster storage even for large player designs. Entries are rebuilt after route updates.
+    DefenderCombatMounts.Reset();
     for (FHangarBay& Bay : Bays)
     {
         ABTBVehicle* Defender = Bay.Defender.Get();
         if (!Defender || Bay.RouteLeg != 2)
         {
             Bay.TurretTargets.Reset();
-            Bay.NextTurretSearchAt = 0.0;
+            Bay.NextTurretSearchAt.Reset();
             continue;
         }
-        const bool bSearch = Now >= Bay.NextTurretSearchAt;
+        const int32 MountCount = Defender->GetTurretMountsLocal().Num();
+        Bay.TurretTargets.SetNum(MountCount, EAllowShrinking::No);
+        if (Bay.NextTurretSearchAt.Num() != MountCount)
+        {
+            Bay.NextTurretSearchAt.Init(0.0, MountCount);
+        }
+        for (int32 Mount = 0; Mount < MountCount; ++Mount)
+        {
+            DefenderCombatMounts.Add({&Bay, Mount});
+        }
+    }
+    if (!Attackers.IsEmpty() || DefenderCombatMounts.IsEmpty())
+    {
+        BTB::Siege::GrantDefenderTurretSearches(DefenderCombatMounts.Num(), NextDefenderSearchMount, [&](int32 Index)
+        {
+            FDefenderCombatMount& Mount = DefenderCombatMounts[Index];
+            Mount.bSearch = Now >= Mount.Bay->NextTurretSearchAt[Mount.MountIndex];
+            return Mount.bSearch;
+        });
+    }
+
+    // Damage and line of sight can change after a laser hit. Keep the original resolution order.
+    for (const FDefenderCombatMount& Mount : DefenderCombatMounts)
+    {
+        FHangarBay& Bay = *Mount.Bay;
+        const int32 MountIndex = Mount.MountIndex;
+        ABTBVehicle* Defender = Bay.Defender.Get();
+        auto& Tracked = Bay.TurretTargets[MountIndex];
+        const bool bSearch = Mount.bSearch;
+        if (!bSearch && !Tracked.IsValid())
+        {
+            Defender->SetTurretTargetAvailable(MountIndex, false);
+            continue;
+        }
         if (bSearch)
         {
-            Bay.NextTurretSearchAt = Now + 0.2;
+            // Invalid or destroyed mounts should not claim a search slot on every frame.
+            Bay.NextTurretSearchAt[MountIndex] = Now + BTB::Siege::DefenderTurretSearchInterval;
         }
-        Bay.TurretTargets.SetNum(Defender->GetTurretMountsLocal().Num());
-        for (int32 MountIndex = 0; MountIndex < Bay.TurretTargets.Num(); ++MountIndex)
+        FTransform Muzzle;
+        if (!Defender->TryGetTurretMuzzle(MountIndex, Muzzle))
         {
-            auto& Tracked = Bay.TurretTargets[MountIndex];
-            FTransform Muzzle;
-            if (!Defender->TryGetTurretMuzzle(MountIndex, Muzzle))
+            Tracked.Reset();
+            Defender->SetTurretTargetAvailable(MountIndex, false);
+            continue;
+        }
+        const double RangeCm = Defender->GetTurretWeapon(MountIndex).RangeCm;
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeDefenderSight), false, Defender);
+        const auto FindSurface = [&](ABTBVehicle* Target, FHitResult& Hit)
+        {
+            if (!IsValid(Target) || Target->IsCockpitDestroyed())
             {
-                Tracked.Reset();
-                Defender->SetTurretTargetAvailable(MountIndex, false);
-                continue;
+                return false;
             }
-            const double RangeCm = Defender->GetTurretWeapon(MountIndex).RangeCm;
-            const FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeDefenderSight), false, Defender);
-            const auto FindSurface = [&](ABTBVehicle* Target, FHitResult& Hit)
+            const FVector Aim = Target->GetCockpitLocation();
+            return FVector::DistSquared(Muzzle.GetLocation(), Aim) <= FMath::Square(RangeCm) &&
+                GetWorld()->LineTraceSingleByChannel(Hit, Muzzle.GetLocation(), Aim, ECC_Visibility, Query) &&
+                Hit.GetActor() == Target;
+        };
+        FHitResult Surface;
+        if (bSearch)
+        {
+            TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SiegeTurretSearch);
+            Tracked.Reset();
+            double NearestDistanceSquared = FMath::Square(RangeCm);
+            for (const FSiegeAttacker& Attacker : Attackers)
             {
-                if (!IsValid(Target) || Target->IsCockpitDestroyed())
+                FHitResult Hit;
+                if (!FindSurface(Attacker.Vehicle, Hit))
                 {
-                    return false;
+                    continue;
                 }
-                const FVector Aim = Target->GetCockpitLocation();
-                return FVector::DistSquared(Muzzle.GetLocation(), Aim) <= FMath::Square(RangeCm) &&
-                    GetWorld()->LineTraceSingleByChannel(Hit, Muzzle.GetLocation(), Aim, ECC_Visibility, Query) &&
-                    Hit.GetActor() == Target;
-            };
-            FHitResult Surface;
-            if (bSearch)
-            {
-                Tracked.Reset();
-                double NearestDistanceSquared = FMath::Square(RangeCm);
-                for (const FSiegeAttacker& Attacker : Attackers)
+                const double DistanceSquared = FVector::DistSquared(Muzzle.GetLocation(), Hit.ImpactPoint);
+                if (DistanceSquared < NearestDistanceSquared)
                 {
-                    FHitResult Hit;
-                    if (!FindSurface(Attacker.Vehicle, Hit))
-                    {
-                        continue;
-                    }
-                    const double DistanceSquared = FVector::DistSquared(Muzzle.GetLocation(), Hit.ImpactPoint);
-                    if (DistanceSquared < NearestDistanceSquared)
-                    {
-                        NearestDistanceSquared = DistanceSquared;
-                        Tracked = Attacker.Vehicle;
-                        Surface = Hit;
-                    }
+                    NearestDistanceSquared = DistanceSquared;
+                    Tracked = Attacker.Vehicle;
+                    Surface = Hit;
                 }
             }
-            else if (!FindSurface(Tracked.Get(), Surface))
+        }
+        else if (!FindSurface(Tracked.Get(), Surface))
+        {
+            Tracked.Reset();
+        }
+        ABTBVehicle* NearestTarget = Tracked.Get();
+        if (!Defender->SetTurretTargetAvailable(MountIndex, NearestTarget != nullptr) ||
+            !Defender->AimTurretAt(MountIndex, Surface, Muzzle) ||
+            !Defender->IsTurretVolleyReady(MountIndex, Now))
+        {
+            continue;
+        }
+        // Ownership belongs to whoever controlled the ship when the volley was fired.
+        const int32 FiringDesign = Bay.DeployedDesignIndex;
+        const bool bPlayerCredit = Defender == GetPilotedShip();
+        if (DefenderFire.Fire(*Defender, MountIndex, Now, FLinearColor(0.29f, 0.87f, 1),
+            [this, FiringDesign, bPlayerCredit](const FHitResult& Impact, float Damage, const FVector& Impulse)
             {
-                Tracked.Reset();
-            }
-            ABTBVehicle* NearestTarget = Tracked.Get();
-            if (!Defender->SetTurretTargetAvailable(MountIndex, NearestTarget != nullptr) ||
-                !Defender->AimTurretAt(MountIndex, Surface, Muzzle))
-            {
-                continue;
-            }
-            // Ownership belongs to whoever controlled the ship when the volley was fired.
-            const FString Killer = DefenderOptions[Bay.DeployedDesignIndex].Name;
-            const bool bPlayerCredit = Defender == GetPilotedShip();
-            if (DefenderFire.Fire(*Defender, MountIndex, Now, FLinearColor(0.29f, 0.87f, 1),
-                [this, Killer, bPlayerCredit](const FHitResult& Impact, float Damage, const FVector& Impulse)
+                auto* Target = Cast<ABTBVehicle>(Impact.GetActor());
+                auto* Victim = Target ? Attackers.FindByPredicate([Target](const auto& Entry)
+                    { return Entry.Vehicle == Target; }) : nullptr;
+                if (!Victim || !Target->ApplyTurretImpact(Impact.ImpactPoint, Damage, NowSeconds(), Impulse))
                 {
-                    auto* Target = Cast<ABTBVehicle>(Impact.GetActor());
-                    auto* Victim = Target ? Attackers.FindByPredicate([Target](const auto& Entry)
-                        { return Entry.Vehicle == Target; }) : nullptr;
-                    if (!Victim || !Target->ApplyTurretImpact(Impact.ImpactPoint, Damage, NowSeconds(), Impulse))
-                    {
-                        return;
-                    }
-                    ++DefenderHitCount;
-                    if (Target->IsCockpitDestroyed())
-                    {
-                        Victim->Killer = Killer;
-                        Victim->bPlayerCredit = bPlayerCredit;
-                    }
-                    if (auto* Audio = FindCombatAudio(*GetWorld()))
-                    {
-                        Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, Impact.ImpactPoint);
-                    }
-                }))
-            {
+                    return;
+                }
+                ++DefenderHitCount;
+                if (Target->IsCockpitDestroyed())
+                {
+                    Victim->Killer = DefenderOptions[FiringDesign].Name;
+                    Victim->bPlayerCredit = bPlayerCredit;
+                }
                 if (auto* Audio = FindCombatAudio(*GetWorld()))
                 {
-                    Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, Muzzle.GetLocation());
+                    Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, Impact.ImpactPoint);
                 }
+            }))
+        {
+            if (auto* Audio = FindCombatAudio(*GetWorld()))
+            {
+                Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, Muzzle.GetLocation());
             }
         }
     }

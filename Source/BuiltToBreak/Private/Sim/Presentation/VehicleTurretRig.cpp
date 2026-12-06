@@ -203,7 +203,7 @@ FTransform FVehicleTurretRig::GetMuzzlePose(const FTransform& VehiclePose) const
     return FTransform(Horizontal * Vertical, Position) * Mount * VehiclePose;
 }
 
-void FVehicleTurretRig::GetMuzzlePoses(const FTransform& VehiclePose, TArray<FTransform>& OutMuzzles) const
+void FVehicleTurretRig::GetMuzzlePoses(const FTransform& VehiclePose, FTurretMuzzlePoses& OutMuzzles) const
 {
     OutMuzzles.Reset();
     if (Muzzles.IsEmpty())
@@ -242,7 +242,7 @@ void FVehicleTurretRig::UpdateVisual() const
     else if (FallbackBase.IsValid())
     {
         FallbackBase->SetRelativeTransform(FTransform(YawRotation(Yaw), YawPivot, FVector(0.62, 0.54, 0.34)) * Mount);
-        TArray<FTransform> Tips;
+        FTurretMuzzlePoses Tips;
         GetMuzzlePoses(FTransform::Identity, Tips);
         for (int32 Index = 0; Index < FallbackBarrels.Num(); ++Index)
         {

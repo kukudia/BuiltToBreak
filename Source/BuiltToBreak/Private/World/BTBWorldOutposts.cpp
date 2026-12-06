@@ -266,6 +266,8 @@ void ABTBWorldStage::PilotGuard(FOutpostGuard& Guard, ABTBVehicle& Player, doubl
         }
         return;
     }
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_OutpostGuardTurrets);
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBOutpostTurret), false, &Ship);
     for (int32 Index = 0; Index < Ship.GetTurretMountsLocal().Num(); ++Index)
     {
         FTransform Muzzle;
@@ -275,7 +277,6 @@ void ABTBWorldStage::PilotGuard(FOutpostGuard& Guard, ABTBVehicle& Player, doubl
             continue;
         }
         FHitResult Hit;
-        const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBOutpostTurret), false, &Ship);
         const double Range = Ship.GetTurretWeapon(Index).RangeCm;
         const bool bVisible = FVector::DistSquared(Muzzle.GetLocation(), View.TargetLocationCm) <= FMath::Square(Range) &&
             GetWorld()->LineTraceSingleByChannel(Hit, Muzzle.GetLocation(), View.TargetLocationCm,
@@ -299,6 +300,7 @@ void ABTBWorldStage::PilotGuard(FOutpostGuard& Guard, ABTBVehicle& Player, doubl
 void ABTBWorldStage::FireExplorationTurrets(ABTBVehicle& Player, const FVector& ViewOrigin,
     const FVector& ViewDirection, bool bTriggerHeld)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_ExplorationPlayerTurrets);
     UWorld& World = *GetWorld();
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBExplorationShot), false, &Player);
     FHitResult Aim;
@@ -316,7 +318,7 @@ void ABTBWorldStage::FireExplorationTurrets(ABTBVehicle& Player, const FVector& 
     for (int32 Index = 0; Index < Player.GetTurretMountsLocal().Num(); ++Index)
     {
         FTransform Muzzle;
-        if (!Player.TryGetTurretMuzzle(Index, Muzzle))
+        if (!bValidAim || !Player.TryGetTurretMuzzle(Index, Muzzle))
         {
             Player.SetTurretTargetAvailable(Index, false);
             continue;
@@ -325,7 +327,7 @@ void ABTBWorldStage::FireExplorationTurrets(ABTBVehicle& Player, const FVector& 
         // Aim at the same surface from each mount. Extending the endpoint avoids a grazing
         // intersection being lost to the trace's floating point end tolerance.
         const FVector ToAim = Aim.ImpactPoint - Muzzle.GetLocation();
-        const bool bTarget = bValidAim && ToAim.SizeSquared() <= FMath::Square(Player.GetTurretWeapon(Index).RangeCm) &&
+        const bool bTarget = ToAim.SizeSquared() <= FMath::Square(Player.GetTurretWeapon(Index).RangeCm) &&
             World.LineTraceSingleByChannel(Hit, Muzzle.GetLocation(), Aim.ImpactPoint + ToAim.GetSafeNormal() * 5.0,
                 ECC_Visibility, Query) && Hit.GetActor() == Aim.GetActor();
         if (!Player.SetTurretTargetAvailable(Index, bTarget) ||

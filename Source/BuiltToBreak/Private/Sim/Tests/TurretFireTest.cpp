@@ -77,7 +77,7 @@ bool FBTBTurretFireTest::RunTest(const FString& Parameters)
     };
     const double Now = World->GetTimeSeconds();
     const FLinearColor Color = FLinearColor::White;
-    TArray<FTransform> Muzzles;
+    BTB::Presentation::FTurretMuzzlePoses Muzzles;
 
     Shooter->TryGetTurretMuzzles(0, Muzzles);
     AActor* LaserPlate = AddPlate(Muzzles[0].TransformPosition(FVector(1600, 0, 0)), 80);

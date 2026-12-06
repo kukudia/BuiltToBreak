@@ -687,7 +687,7 @@ bool ABTBVehicle::TryGetTurretMuzzle(int32 MountIndex, FTransform& OutMuzzle) co
     return true;
 }
 
-bool ABTBVehicle::TryGetTurretMuzzles(int32 MountIndex, TArray<FTransform>& OutMuzzles) const
+bool ABTBVehicle::TryGetTurretMuzzles(int32 MountIndex, BTB::Presentation::FTurretMuzzlePoses& OutMuzzles) const
 {
     FVector Mount;
     if (!TryGetTurretWorldLocation(MountIndex, Mount) || !TurretRigs.IsValidIndex(MountIndex))
@@ -713,10 +713,14 @@ const FBTBTurretWeapon& ABTBVehicle::GetTurretWeapon(int32 MountIndex) const
     return LaserWeapon;
 }
 
+bool ABTBVehicle::IsTurretVolleyReady(int32 MountIndex, double Now) const
+{
+    return NextTurretVolley.IsValidIndex(MountIndex) && Now >= NextTurretVolley[MountIndex];
+}
+
 float ABTBVehicle::BeginTurretVolley(int32 MountIndex, double Now)
 {
-    if (!NextTurretVolley.IsValidIndex(MountIndex) || Now < NextTurretVolley[MountIndex] ||
-        !TurretPowerNodes.IsValidIndex(MountIndex))
+    if (!IsTurretVolleyReady(MountIndex, Now) || !TurretPowerNodes.IsValidIndex(MountIndex))
     {
         return 0;
     }

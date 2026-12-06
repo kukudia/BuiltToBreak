@@ -256,7 +256,7 @@ private:
         FVector Approach = FVector::ZeroVector;
         int32 RouteLeg = 0;
         bool bLaunchedThisWave = false;
-        double NextTurretSearchAt = 0.0;
+        TArray<double> NextTurretSearchAt;
         TArray<TWeakObjectPtr<ABTBVehicle>> TurretTargets;
     };
 
@@ -304,6 +304,15 @@ private:
     void FinalizeDestroyedShip(ABTBVehicle& Vehicle);
     void PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed);
     BTB::Combat::FTurretFire DefenderFire;
+    struct FDefenderCombatMount
+    {
+        FHangarBay* Bay;
+        int32 MountIndex;
+        bool bSearch = false;
+    };
+
+    TArray<FDefenderCombatMount> DefenderCombatMounts;
+    int32 NextDefenderSearchMount = 0;
     void ResolveDefeat(const TCHAR* Reason);
     void RestoreOverviewIfFocusLost();
     void ReleasePilot(bool bKeepFocus);
