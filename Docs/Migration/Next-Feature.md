@@ -1,6 +1,6 @@
 # 当前检查点
 
-2026-12-06 夜班交付四项：基地工坊 DOOR 开口切换、守方舰越界 `Scrap`、热栏右键清空、共用 HUD 核对；`BTB.Build` 8 项加 `BTB.Editor.HangarResize`、`BTB.Editor.HotbarMaterials`、`BTB.Editor.SiegeIslandBoundary` 共 11 项在 DX12 PIE 全部通过（`Saved/Logs/Chronology-Regression.log`）。全量 `BTB` 套件 88 项中 86 项通过、2 项失败：`BTB.Editor.WorldEntry` 的两条断言在单独运行和临时关闭守方越界检查后仍失败，属既有问题；`BTB.Editor.SiegeInterwaveSweep` 在全量套件中报“wave never cleared”，单独运行通过，属顺序／时序不稳定。证据见 `Saved/Logs/Chronology-FullSuite.log`、`WorldEntryAlone.log`。下一步 `03ac9ecc` 的移植方案已写入[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)。
+2026-12-06 夜班交付四项：基地工坊 DOOR 开口切换、守方舰越界 `Scrap`、热栏右键清空、共用 HUD 核对；`BTB.Build` 8 项加 `BTB.Editor.HangarResize`、`BTB.Editor.HotbarMaterials`、`BTB.Editor.SiegeIslandBoundary` 共 11 项在 DX12 PIE 全部通过（`Saved/Logs/Chronology-Regression.log`）。全量 `BTB` 套件 88 项中 86 项通过、2 项失败：`BTB.Editor.WorldEntry` 的两条断言在单独运行和临时关闭守方越界检查后仍失败，属既有问题；`BTB.Editor.SiegeInterwaveSweep` 在全量套件中报“wave never cleared”，单独运行通过，属顺序／时序不稳定。证据见 `Saved/Logs/Chronology-FullSuite.log`、`WorldEntryAlone.log`。`WorldEntry` 的点击资格要求 `Bay.RouteLeg == 2`，而测试在攻方出现后立即双击友舰；已在本地试过“等到 `GetLaunchedCount() > 0` 再点击”，但因同一分支会跳过后面的攻方压制，45 s 预算耗尽，改动已撤回。下轮应把点击等待与攻方压制分开，或让测试在出库完成后再开始结算计时。下一步 `03ac9ecc` 的移植方案已写入[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)。
 
 `34725ef3` 战间残骸回收已接入正式 Meridian 入口：整备期开启扫描带，攻方残骸按 4 s 带、0.25 s 间隔、每次 6 组预算回收，遵守 10 s 碎片展示期，跳过带前方、友军与建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 均 1/1 通过。剩余表现层（扫描带／周界／三行 HUD）未做。[本轮记录](Results/2026-12-06-interwave-sweep.md)
 
