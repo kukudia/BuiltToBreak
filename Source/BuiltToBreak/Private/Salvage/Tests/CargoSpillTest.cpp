@@ -41,15 +41,23 @@ bool FCheckCargoSpill::Update()
     }
 
     int32 CoinHoldIndex = INDEX_NONE;
+    int32 SpecialHoldIndex = INDEX_NONE;
     for (int32 Index = 0; Index < Design.Parts.Num(); ++Index)
     {
-        if (Design.Parts[Index].ResourcePath.EndsWith(TEXT("CoinHold.prefab"), ESearchCase::IgnoreCase))
+        const FString& Path = Design.Parts[Index].ResourcePath;
+        if (Path.EndsWith(TEXT("CoinHold.prefab"), ESearchCase::IgnoreCase))
         {
             CoinHoldIndex = Index;
-            break;
+        }
+        else if (SpecialHoldIndex == INDEX_NONE &&
+            (Path.EndsWith(TEXT("CargoHold.prefab"), ESearchCase::IgnoreCase) ||
+                Path.EndsWith(TEXT("TechnologyHold.prefab"), ESearchCase::IgnoreCase)))
+        {
+            SpecialHoldIndex = Index;
         }
     }
-    if (!Test->TestTrue(TEXT("The fixture owns a coin hold"), CoinHoldIndex != INDEX_NONE))
+    if (!Test->TestTrue(TEXT("The fixture owns a coin hold and a special hold"),
+        CoinHoldIndex != INDEX_NONE && SpecialHoldIndex != INDEX_NONE))
     {
         return true;
     }
@@ -57,6 +65,13 @@ bool FCheckCargoSpill::Update()
     Authored.Kind = BTB::Salvage::ECargoKind::Coins;
     Authored.Amount = 7;
     Design.Parts[CoinHoldIndex].Cargo = TArray<BTB::Salvage::FCargoItem>{Authored};
+    BTB::Salvage::FCargoItem SpecialA;
+    SpecialA.Kind = BTB::Salvage::ECargoKind::SpecialPart;
+    SpecialA.ResourcePath = TEXT("Assets/Resources/Blocks/Turret.prefab");
+    SpecialA.Amount = 1;
+    BTB::Salvage::FCargoItem SpecialB = SpecialA;
+    SpecialB.ResourcePath = TEXT("Assets/Resources/Blocks/CargoHold.prefab");
+    Design.Parts[SpecialHoldIndex].Cargo = TArray<BTB::Salvage::FCargoItem>{SpecialA, SpecialB};
 
     ABTBVehicle* Ship = World->SpawnActor<ABTBVehicle>(FVector(0, 0, 35000), FRotator::ZeroRotator);
     if (!Test->TestNotNull(TEXT("Cargo carrier"), Ship) ||
@@ -97,6 +112,13 @@ bool FCheckCargoSpill::Update()
     Test->TestTrue(TEXT("The coin gauge reads the bound contents"),
         Session->TryGetCargoVisual(Design.Parts[CoinHoldIndex].Id, CoinFill, bCoinPowered) &&
         FMath::IsNearlyEqual(CoinFill, 7.0f / 100.0f, 0.005f));
+    int32 SpecialCount = -1;
+    Test->TestTrue(TEXT("The special hold shows one marker per stored part"),
+        Session->TryGetCargoSpecialCount(Design.Parts[SpecialHoldIndex].Id, SpecialCount) &&
+        SpecialCount == 2);
+    int32 CoinSpecials = -1;
+    Test->TestTrue(TEXT("The coin hold has no special markers"),
+        Session->TryGetCargoSpecialCount(Design.Parts[CoinHoldIndex].Id, CoinSpecials) && CoinSpecials == 0);
 
     const int32 DropsBefore = Session->GetDropCount();
     const FTransform HoldPose = Ship->GetPartWorldTransform(CoinHoldIndex);

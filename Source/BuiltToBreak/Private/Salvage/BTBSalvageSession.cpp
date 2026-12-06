@@ -2,6 +2,7 @@
 #include "Salvage/BTBSalvageSession.h"
 
 #include "Bots/BTBCollectionBot.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -266,8 +267,22 @@ void UBTBSalvageSession::CreateCargoVisuals(ABTBVehicle& Vehicle)
         Visual.LampMaterial = Lamp->CreateDynamicMaterialInstance(0, Material);
         Lamp->RegisterComponent();
 
+        auto* SpecialModels = NewObject<UInstancedStaticMeshComponent>(&Vehicle);
+        SpecialModels->SetupAttachment(Hull);
+        SpecialModels->SetStaticMesh(Cube);
+        SpecialModels->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        SpecialModels->SetGenerateOverlapEvents(false);
+        SpecialModels->SetCastShadow(false);
+        if (UMaterialInstanceDynamic* Mid = SpecialModels->CreateDynamicMaterialInstance(0, Material))
+        {
+            Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.2f, 0.9f, 1.0f));
+            Mid->SetScalarParameterValue(TEXT("Strength"), 0.8f);
+        }
+        SpecialModels->RegisterComponent();
+
         Visual.Gauge = Gauge;
         Visual.Lamp = Lamp;
+        Visual.SpecialModels = SpecialModels;
         Visuals.Add(MoveTemp(Visual));
     }
     UpdateCargoVisuals();
@@ -287,9 +302,10 @@ void UBTBSalvageSession::UpdateCargoVisuals()
             [&Visual](const FHoldBinding& Candidate) { return Candidate.PartId == Visual.PartId; });
         UStaticMeshComponent* Gauge = Visual.Gauge.Get();
         UStaticMeshComponent* Lamp = Visual.Lamp.Get();
+        UInstancedStaticMeshComponent* SpecialModels = Visual.SpecialModels.Get();
         UMaterialInstanceDynamic* GaugeMaterial = Visual.GaugeMaterial.Get();
         UMaterialInstanceDynamic* LampMaterial = Visual.LampMaterial.Get();
-        if (!Binding || !Gauge || !Lamp || !GaugeMaterial || !LampMaterial)
+        if (!Binding || !Gauge || !Lamp || !SpecialModels || !GaugeMaterial || !LampMaterial)
         {
             continue;
         }
@@ -299,10 +315,31 @@ void UBTBSalvageSession::UpdateCargoVisuals()
         {
             Gauge->SetVisibility(false);
             Lamp->SetVisibility(false);
+            SpecialModels->SetVisibility(false);
             continue;
         }
         const auto& Part = Assembly.Parts[Visual.PartIndex];
         const FVector Half = Part.Box.SizeCm * 0.5;
+
+        // Special-part markers follow the stored items even when only the contents change.
+        const int32 SpecialCount = Binding->Hold->GetContents().FilterByPredicate(
+            [](const BTB::Salvage::FCargoItem& Item)
+            {
+                return Item.Kind == BTB::Salvage::ECargoKind::SpecialPart;
+            }).Num();
+        if (SpecialCount != Visual.LastSpecialCount)
+        {
+            SpecialModels->ClearInstances();
+            for (int32 Index = 0; Index < SpecialCount; ++Index)
+            {
+                const FVector Local(-Half.X * 0.25 + (Index % 3) * 14.0, 0.0,
+                    -Half.Z * 0.25 + (Index / 3) * 14.0);
+                const FVector Location = Part.Box.CenterCm + Part.Box.Rotation.RotateVector(Local);
+                SpecialModels->AddInstance(FTransform(Part.Box.Rotation, Location, FVector(0.09)));
+            }
+            Visual.LastSpecialCount = SpecialCount;
+        }
+        SpecialModels->SetVisibility(SpecialCount > 0);
         const float Fill = FMath::Clamp(Binding->Hold->GetUsed() /
             static_cast<float>(FMath::Max(1, Binding->Hold->GetCapacity())), 0.0f, 1.0f);
         const bool bPowered = Binding->Hold->IsOperational();
@@ -355,6 +392,10 @@ void UBTBSalvageSession::DestroyCargoVisuals()
         {
             Lamp->DestroyComponent();
         }
+        if (UInstancedStaticMeshComponent* SpecialModels = Visual.SpecialModels.Get())
+        {
+            SpecialModels->DestroyComponent();
+        }
     }
     Visuals.Reset();
 }
@@ -369,6 +410,18 @@ bool UBTBSalvageSession::TryGetCargoVisual(const FString& PartId, float& OutFill
     }
     OutFill = Visual->LastFill;
     bOutPowered = Visual->bLastPowered;
+    return true;
+}
+
+bool UBTBSalvageSession::TryGetCargoSpecialCount(const FString& PartId, int32& OutCount) const
+{
+    const FHoldVisual* Visual = Visuals.FindByPredicate(
+        [&PartId](const FHoldVisual& Candidate) { return Candidate.PartId == PartId; });
+    if (!Visual)
+    {
+        return false;
+    }
+    OutCount = FMath::Max(0, Visual->LastSpecialCount);
     return true;
 }
 

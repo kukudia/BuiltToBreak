@@ -1188,6 +1188,20 @@ bool FCheckBTBExplorationCockpitBurst::Update()
     {
         return true;
     }
+    // After returning from siege the spawn column may still be streaming in; wait for real terrain.
+    if (Stage->GetCellAt(Stage->GetSpawnPositionCm() - FVector(0, 0, 750)) ==
+        static_cast<uint8>(BTB::World::EVoxelMaterial::Air))
+    {
+        static double TerrainDeadline = 0.0;
+        if (TerrainDeadline == 0.0)
+        {
+            TerrainDeadline = FPlatformTime::Seconds() + 15.0;
+        }
+        if (FPlatformTime::Seconds() < TerrainDeadline)
+        {
+            return false;
+        }
+    }
     // The authored spawn is 600 cm above the surface; lower the fixture so its blast reaches terrain.
     Vehicle->SetActorLocation(Stage->GetSpawnPositionCm() - FVector(0.0, 0.0, 400.0), false,
         nullptr, ETeleportType::TeleportPhysics);

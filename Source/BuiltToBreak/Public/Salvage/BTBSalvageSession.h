@@ -54,6 +54,8 @@ public:
     // One surface gauge and power lamp per bound hold. The gauge shows normalized fill by kind.
     int32 GetCargoVisualCount() const { return Visuals.Num(); }
     bool TryGetCargoVisual(const FString& PartId, float& OutFill, bool& bOutPowered) const;
+    // Graybox special-part markers inside the hold; count follows the stored special items.
+    bool TryGetCargoSpecialCount(const FString& PartId, int32& OutCount) const;
 
 private:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -82,9 +84,11 @@ private:
         int32 PartIndex = INDEX_NONE;
         TWeakObjectPtr<UStaticMeshComponent> Gauge;
         TWeakObjectPtr<UStaticMeshComponent> Lamp;
+        TWeakObjectPtr<UInstancedStaticMeshComponent> SpecialModels;
         TWeakObjectPtr<UMaterialInstanceDynamic> GaugeMaterial;
         TWeakObjectPtr<UMaterialInstanceDynamic> LampMaterial;
         int32 LastRevision = -1;
+        int32 LastSpecialCount = -1;
         bool bLastPowered = false;
         float LastFill = -1.0f;
     };
