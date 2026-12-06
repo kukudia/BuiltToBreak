@@ -73,6 +73,10 @@
 
 报告：`Saved/Logs/unity-stacked.json`、`unity-wall.json`。
 
+## 正式入口调用链
+
+`BTB.Editor.WorldEntry` 在正式 Meridian 攻城入口记录到求解器调用：`solves=31`、`samples=1`、`pairs=0`、`corrections=0`（`Saved/Logs/WorldEntryRvo.log`）。这说明正式攻城确实通过 `ApplyAutonomousFlight` 提交样本；但该夹具在攻方出现后立即击杀，守方大部分时间处于机库引导，没有形成自然的两舰威胁对。正式波次的自然会车仍需专门场景（让攻守双方同时巡航）验证。
+
 这仍不是录像逐帧对照，也不是自然波次实航。
 
 ## 尚未完成

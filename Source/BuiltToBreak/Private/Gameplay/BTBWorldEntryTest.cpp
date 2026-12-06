@@ -30,6 +30,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Navigation/FleetAvoidanceSubsystem.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Salvage/BTBLootDrop.h"
@@ -1120,6 +1121,17 @@ bool FSettleBTBSiegeWave::Update()
             HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
             Test->TestTrue(TEXT("Starting the second wave requires another settlement"),
                 Stage->GetMatch().GetWave() == 2 && !Stage->WasReturnCargoSaved());
+        }
+    }
+    if (Wave == 2)
+    {
+        // Read-only evidence that the formal siege entry drives the shared fleet solver.
+        if (UBTBFleetAvoidanceSubsystem* Avoidance = World->GetSubsystem<UBTBFleetAvoidanceSubsystem>())
+        {
+            const BTB::Nav::FFleetAvoidanceStats& Stats = Avoidance->GetSolver().GetStats();
+            Test->AddInfo(FString::Printf(
+                TEXT("Fleet avoidance in the formal siege entry: pairs=%d corrections=%d solves=%d samples=%d"),
+                Stats.PairCount, Stats.CorrectionCount, Stats.SolveCount, Stats.SampleCount));
         }
     }
     return true;

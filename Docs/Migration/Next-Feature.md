@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第十四段：正式入口 RVO 调用链核对——`BTB.Editor.WorldEntry` 的正式 Meridian 攻城记录 `solves=30`、`samples=1`、`pairs=0`、`corrections=0`：入口确实通过 `ApplyAutonomousFlight` 提交样本；夹具即时击杀攻方、守方多数时间处于机库引导，未形成自然的两舰威胁对。正式波次的自然会车仍需专门场景（让攻守双方同时巡航）验证。全量 `BTB` 套件 **92/92 通过**。
+
 2026-12-07 第十三段：稳定性复跑——同一二进制连续两次全量 `BTB` 均 **92/92 通过**（`Chronology-FullSuite-A/B.log`），两次都包含 `WorldEntry`、`SiegeInterwaveSweep`、`FleetAvoidancePass` 与 `CargoSpill`，未再出现此前的连锁失败或天气闸门窗口失败。见[稳定化记录](Results/2026-12-06-worldentry-stability.md)。剩余工作集中在 55 项部分完成：RVO 自然波次与 20 舰战场帧时、Unity 录像逐帧、实机键鼠与美术表现。
 
 2026-12-06 第十二段：同机复跑 Unity 固定基线的 `stacked` 与 `wall` 航线：错层航线最小中心距 18.00 m、右舷偏移 ≤0.005 m、0 配对/0 修正；墙航线舰心峰值 34.70 m、越过墙厚时舰底 30.22 m、0 配对/0 修正、无损坏。两者与 UE 的"错层不配对"规则、静态避障通道分工一致。head-on/stacked/wall 三条固定航线的双端数值对照完成；录像逐帧、自然波次遭遇与 20 舰战场帧时仍待验。全量 `BTB` 套件保持 **92/92**，本轮无代码改动。
