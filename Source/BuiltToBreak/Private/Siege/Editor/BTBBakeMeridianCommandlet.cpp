@@ -50,6 +50,10 @@ UBTBBakeMeridianCommandlet::UBTBBakeMeridianCommandlet()
 int32 UBTBBakeMeridianCommandlet::Main(const FString& Params)
 {
 #if WITH_EDITOR
+    if (FParse::Param(*Params, TEXT("BakeRoofMaterial")))
+    {
+        return BTB::Editor::BakeMeridianRoofMaterial() ? 0 : 1;
+    }
     FString MapPath = TEXT("/Game/BTB/Maps/L_MeridianSiege");
     FParse::Value(*Params, TEXT("Map="), MapPath);
     if (!FPackageName::IsValidLongPackageName(MapPath))

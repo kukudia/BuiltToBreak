@@ -20,6 +20,7 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
@@ -184,6 +185,34 @@ void BTB::Editor::ApplyMeridianEnvironment(UWorld& World)
             break;
         }
     }
+}
+
+UMaterialInterface* BTB::Editor::BakeMeridianRoofMaterial()
+{
+    constexpr TCHAR Path[] = TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarRoof");
+    constexpr TCHAR Name[] = TEXT("M_MeridianHangarRoof");
+    if (FPackageName::DoesPackageExist(Path))
+    {
+        return LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarRoof.M_MeridianHangarRoof"));
+    }
+    auto* Material = NewObject<UMaterial>(CreatePackage(Path), Name, RF_Public | RF_Standalone);
+    Material->BlendMode = BLEND_Translucent;
+    Material->SetShadingModel(MSM_Unlit);
+    auto* Tint = NewObject<UMaterialExpressionConstant3Vector>(Material);
+    Tint->Constant = FLinearColor(0.07f, 0.19f, 0.25f);
+    auto* Opacity = NewObject<UMaterialExpressionScalarParameter>(Material);
+    Opacity->ParameterName = TEXT("Roof Opacity");
+    Opacity->DefaultValue = 0.045f;
+    Opacity->MaterialExpressionEditorY = 160;
+    Material->GetExpressionCollection().AddExpression(Tint);
+    Material->GetExpressionCollection().AddExpression(Opacity);
+    Material->GetEditorOnlyData()->EmissiveColor.Connect(0, Tint);
+    Material->GetEditorOnlyData()->Opacity.Connect(0, Opacity);
+    Material->PostEditChange();
+    FSavePackageArgs Args;
+    Args.TopLevelFlags = RF_Public | RF_Standalone;
+    const FString Filename = FPackageName::LongPackageNameToFilename(Path, FPackageName::GetAssetPackageExtension());
+    return UPackage::SavePackage(Material->GetOutermost(), Material, *Filename, Args) ? Material : nullptr;
 }
 
 int32 BTB::Editor::ApplyMeridianFinishes(UWorld& World)

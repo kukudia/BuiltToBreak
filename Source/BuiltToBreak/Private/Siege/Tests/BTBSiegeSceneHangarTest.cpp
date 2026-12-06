@@ -13,7 +13,9 @@
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Misc/AutomationTest.h"
+#include "Materials/MaterialInterface.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
@@ -55,6 +57,40 @@ bool FCheckBTBSiegeSceneHangar::Update()
     {
         return bTimedOut ? !Test->TestTrue(TEXT("Meridian stage and HUD are ready"), false) : false;
     }
+    int32 FrontRoofs = 0;
+    int32 RoofBayWalls = 0;
+    for (TActorIterator<ABTBSiegeHangar> Bay(World); Bay; ++Bay)
+    {
+        if (Bay->GetOwner() != Stage)
+        {
+            continue;
+        }
+        TInlineComponentArray<UStaticMeshComponent*> Panels(*Bay);
+        for (const UStaticMeshComponent* Panel : Panels)
+        {
+            if (Panel->GetFName() != TEXT("Ceiling"))
+            {
+                continue;
+            }
+            const UMaterialInterface* Material = Panel->GetMaterial(0);
+            Test->TestTrue(TEXT("Both entrance layouts retain a physically blocking shell panel"),
+                Panel->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics &&
+                Panel->GetCollisionResponseToChannel(ECC_PhysicsBody) == ECR_Block);
+            if (Bay->bRoofEntrance)
+            {
+                ++RoofBayWalls;
+                Test->TestTrue(TEXT("Roof-entry hangar front wall stays opaque and casts shadows"),
+                    Material && Material->GetBlendMode() == BLEND_Opaque && Panel->CastShadow);
+            }
+            else
+            {
+                ++FrontRoofs;
+                Test->TestTrue(TEXT("Front-entry ceiling is transparent and casts no shadow"),
+                    Material && Material->GetBlendMode() == BLEND_Translucent && !Panel->CastShadow);
+            }
+        }
+    }
+    Test->TestTrue(TEXT("Meridian contains front roofs and roof-entry walls"), FrontRoofs > 0 && RoofBayWalls > 0);
     for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
     {
         FVector Anchor;

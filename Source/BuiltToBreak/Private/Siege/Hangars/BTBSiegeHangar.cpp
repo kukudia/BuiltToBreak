@@ -3,12 +3,16 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
 ABTBSiegeHangar::ABTBSiegeHangar()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Roof(
+        TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarRoof.M_MeridianHangarRoof"));
+    RoofMaterial = Roof.Get();
     const FName ShellNames[] = {TEXT("Floor"), TEXT("Ceiling"), TEXT("Left"), TEXT("Right"), TEXT("Back")};
     for (const FName Name : ShellNames)
     {
@@ -35,6 +39,29 @@ void ABTBSiegeHangar::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
     ApplyGeometry();
+    ApplyRoofFinish();
+}
+
+void ABTBSiegeHangar::BeginPlay()
+{
+    Super::BeginPlay();
+    ApplyRoofFinish();
+}
+
+void ABTBSiegeHangar::ApplyRoofFinish()
+{
+    // The front-entry ceiling is a structural panel. Roof-entry bays have a front wall in this slot.
+    if (!bRoofEntrance && RoofMaterial)
+    {
+        Shell[1]->SetMaterial(0, RoofMaterial);
+        Shell[1]->SetCastShadow(false);
+    }
+    else if (Shell[1]->GetMaterial(0) == RoofMaterial)
+    {
+        // Switching an authored bay to a roof entrance must restore its opaque front wall.
+        Shell[1]->SetMaterial(0, Shell[0]->GetMaterial(0));
+        Shell[1]->SetCastShadow(true);
+    }
 }
 
 BTB::Siege::FHangarPlacement ABTBSiegeHangar::GetPlacement() const

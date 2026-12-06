@@ -694,6 +694,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         {
             Panel->SetMaterial(0, Panel->GetName().EndsWith(TEXT("Door")) ? DoorMaterial : ShellMaterial);
         }
+        Hangar->ApplyRoofFinish();
         FHangarBay& Bay = NewBays.AddDefaulted_GetRef();
         Bay.Placement = Hangar->GetPlacement();
         Bay.Hangar = Hangar;

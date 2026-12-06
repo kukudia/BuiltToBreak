@@ -16,6 +16,8 @@ class BUILTTOBREAK_API ABTBSiegeHangar : public AActor
 public:
     ABTBSiegeHangar();
     virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void BeginPlay() override;
+    void ApplyRoofFinish();
 
     BTB::Siege::FHangarPlacement GetPlacement() const;
     FVector GetApproachLocation(const FVector& DockLocation) const;
@@ -33,6 +35,9 @@ public:
 
     UPROPERTY(EditAnywhere, Category = "Hangar")
     bool bRoofEntrance = false;
+
+    UPROPERTY(EditAnywhere, Category = "Hangar")
+    TObjectPtr<UMaterialInterface> RoofMaterial;
 
 private:
     void ApplyGeometry();

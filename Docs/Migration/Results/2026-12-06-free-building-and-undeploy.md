@@ -21,4 +21,8 @@ Win64 Development Editor 构建及 `BTB.Build.AutoFootprint` 通过。测试从�
 
 `BTB.Editor.SiegeSceneHangar` DX12 PIE 通过。从正式菜单进入 Meridian，部署 475 币的 Finch，注入 10 点损伤后通过 HUD 退款 474 币，泊位清空，重复命令余额不变。已确认完整舰的报价等于购买价。日志为 `Saved/Logs/SiegeUndeploy-DX12.log`。有货采集舰、战斗阶段拒绝和碎片清理尚未单独实测。
 
-透明无投影顶棚和固定基线的部署占地上限仍待核对。实际鼠标输入和 UE／Unity 画面对照未运行。
+前门机库的结构顶棚使用可编辑的 `M_MeridianHangarRoof`，透明度 0.045，关闭阴影，保持原立方体和碰撞阻挡。屋顶入口的同一组件用作前墙，继续使用实体外壳材质并投影。项目内脚本在 UE 生成该材质，无外部纹理。再生成入口为 `UnrealEditor-Cmd BuiltToBreak.uproject -run=BTBBakeMeridian -BakeRoofMaterial -unattended -nullrhi`。命令保留已有材质修改。
+
+固定基线的 `BuildingFoundationData.MaximumSize = 64` 用于旧地基组件的夹值和据点生成拒绝，UE 据点生成已有 64 米同等上限。自动占地元数据允许保留较宽的编辑构型，未加新的通用存档限制。实际鼠标输入和 UE／Unity 画面对照未运行。
+
+Win64 Development Editor 构建、材质烘焙和重新启动 UE 后的 `BTB.Editor.SiegeSceneHangar` DX12 PIE 通过。用例检查正式 Meridian 两种机库的材质混合、阴影和碰撞响应。日志为 `Saved/Logs/BakeMeridianRoof.log` 和 `Saved/Logs/MeridianRoof-DX12.log`，未做顶棚截图对照。
