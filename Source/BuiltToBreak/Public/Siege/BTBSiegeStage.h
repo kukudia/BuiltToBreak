@@ -9,6 +9,7 @@
 #include "Salvage/WreckSalvage.h"
 #include "Siege/HangarRules.h"
 #include "Siege/PhaseClock.h"
+#include "Salvage/InterwaveSweep.h"
 #include "Siege/SiegeMatch.h"
 #include "Siege/WaveDirector.h"
 #include "Weather/WeatherDirector.h"
@@ -25,6 +26,7 @@ class ABTBSiegeHangar;
 class ABTBStructureActor;
 class ABTBDesignPreview;
 class ABTBSiegeIsland;
+class ABTBFragment;
 class ULineBatchComponent;
 
 struct FBTBSiegeCombatNotice
@@ -88,6 +90,12 @@ public:
     int32 GetDockedCount() const;
     int32 GetAttackerCount() const { return Attackers.Num(); }
     int32 GetAliveAttackerCount() const;
+    // Inter-wave salvage sweep: counts for the HUD and the formal-entry acceptance test.
+    bool IsSweepActive() const { return Sweep.IsActive(); }
+    int32 GetSweepRetiredGroups() const { return Sweep.GetRetiredGroups(); }
+    int32 GetSweepRetiredModules() const { return Sweep.GetRetiredModules(); }
+    int32 GetSweepPendingGroups() const { return Sweep.GetPendingGroups(); }
+    float GetSweepProgress() const { return Sweep.GetProgress(); }
     void CycleSpectatorTarget(APlayerController& Controller);
     void ToggleFreeSpectator(APlayerController& Controller);
     void MoveFreeSpectator(const FVector& LocalMove, const FVector2D& LookDelta, float DeltaSeconds);
@@ -193,6 +201,10 @@ public:
     // Sources ends the battle when the base core drops this far below the island surface.
     UPROPERTY(EditAnywhere, Category = "Siege|Island", meta = (ClampMin = "1000"))
     float IslandVoidDistanceCm = 8000.0f;
+
+    // Shared fragment display period before the inter-wave sweep may recycle a wreck. Tests shorten it.
+    UPROPERTY(EditAnywhere, Category = "Siege|Salvage", meta = (ClampMin = "0"))
+    float SweepMinimumFragmentLifetimeSeconds = 10.0f;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     int32 DeploymentCoinsPerBlock = 5;
@@ -347,6 +359,8 @@ private:
     void RemoveDockedDefender(FHangarBay& Bay);
     int64 GetDefenderTradeIn(const FHangarBay& Bay) const;
     void TickWeather(double Now);
+    // Feeds enemy debris into the inter-wave sweep and retires whatever it reports.
+    void TickInterwaveSweep(double Now);
     void ClearWeather();
     void MarkMilestone(const FString& Text);
     double NowSeconds() const;
@@ -389,6 +403,15 @@ private:
     TArray<FHangarBay> Bays;
     TArray<FDefenderOption> DefenderOptions;
     TArray<FSiegeAttacker> Attackers;
+    struct FSweepWreck
+    {
+        TWeakObjectPtr<ABTBFragment> Fragment;
+        double CapturedAt = 0.0;
+    };
+    BTB::Salvage::FInterwaveSweep Sweep;
+    TMap<FString, FSweepWreck> SweepWrecks;
+    int32 SweepWreckSerial = 0;
+    int32 SweepStartedWave = 0;
     BTB::Assembly::FShipBody DefenderBody;
     FString DefenderDisplayName;
     FString BaseDisplayName = TEXT("Meridian Airworks");

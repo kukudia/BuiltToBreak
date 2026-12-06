@@ -1511,6 +1511,16 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
         if (Attackers[Index].Vehicle->IsCockpitDestroyed())
         {
             FinalizeDestroyedShip(*Attackers[Index].Vehicle);
+            // Enemy debris stays on the field for the inter-wave salvage sweep to recycle.
+            for (const TObjectPtr<ABTBFragment>& Fragment : Attackers[Index].Vehicle->GetSpawnedFragments())
+            {
+                if (IsValid(Fragment))
+                {
+                    FSweepWreck& Wreck = SweepWrecks.Add(FString::FromInt(SweepWreckSerial++));
+                    Wreck.Fragment = Fragment;
+                    Wreck.CapturedAt = NowSeconds();
+                }
+            }
         }
         Attackers[Index].Vehicle->Destroy();
     }
@@ -2169,6 +2179,63 @@ void ABTBSiegeStage::ApplyBaseDamage(float Amount)
     CoreHealth = FMath::Max(0.0f, CoreHealth - Amount);
 }
 
+void ABTBSiegeStage::TickInterwaveSweep(double Now)
+{
+    const auto Phase = Match.GetPhase();
+    // The source starts one sweep per cleared wave, when refit begins.
+    if (Island.IsValid() && Match.GetWave() > SweepStartedWave &&
+        (Phase == BTB::Siege::EPhase::Returning || Phase == BTB::Siege::EPhase::Intermission))
+    {
+        const auto& Bounds = Island->GetPlayableBounds();
+        if (Bounds.IsValid())
+        {
+            SweepStartedWave = Match.GetWave();
+            Sweep.GetSettings().MinimumFragmentLifetimeSeconds = FMath::Max(0.0, SweepMinimumFragmentLifetimeSeconds);
+            const FVector Min(Bounds.CenterCm.X - Bounds.HalfCm.X, Bounds.CenterCm.Y - Bounds.HalfCm.Y,
+                Bounds.CenterCm.Z - 1000.0);
+            const FVector Max(Bounds.CenterCm.X + Bounds.HalfCm.X, Bounds.CenterCm.Y + Bounds.HalfCm.Y,
+                Bounds.CenterCm.Z + 2000.0);
+            Sweep.Begin(SweepStartedWave, Now, FBox(Min, Max));
+        }
+    }
+    if (!Sweep.IsActive())
+    {
+        return;
+    }
+
+    TArray<BTB::Salvage::FInterwaveCandidate> Candidates;
+    for (auto It = SweepWrecks.CreateIterator(); It; ++It)
+    {
+        ABTBFragment* Fragment = It.Value().Fragment.Get();
+        if (!IsValid(Fragment))
+        {
+            It.RemoveCurrent();
+            continue;
+        }
+        BTB::Salvage::FInterwaveCandidate& Candidate = Candidates.AddDefaulted_GetRef();
+        Candidate.Id = It.Key();
+        Candidate.LocationCm = Fragment->GetActorLocation();
+        Candidate.bEnemyWreck = true;
+        Candidate.ModuleCount = Fragment->GetPartCount();
+        // The shared fragment display period starts when the hull broke apart.
+        Candidate.RemainingLifetimeSeconds = FMath::Max(0.0,
+            Sweep.GetSettings().MinimumFragmentLifetimeSeconds - (Now - It.Value().CapturedAt));
+    }
+
+    const BTB::Salvage::FInterwaveSweepFrame Frame = Sweep.Tick(Now, Candidates);
+    for (const FString& Id : Frame.RetireIds)
+    {
+        if (FSweepWreck* Wreck = SweepWrecks.Find(Id))
+        {
+            if (ABTBFragment* Fragment = Wreck->Fragment.Get())
+            {
+                Fragment->Destroy();
+            }
+            SweepWrecks.Remove(Id);
+        }
+    }
+}
+
 void ABTBSiegeStage::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -2199,6 +2266,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     }
 
     const double Now = NowSeconds();
+    TickInterwaveSweep(Now);
     if (bEnableSalvage)
     {
         Salvage->UpdateCollection(DeltaSeconds);

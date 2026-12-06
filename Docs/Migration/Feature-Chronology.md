@@ -78,4 +78,4 @@ Thruster 已按 `ffd6dc00` 排在 F02，包含主推和通用推进的按需供�
 
 `3dce3209` 的八格快捷栏已存部件与材质：钉入只对结构方块记录材质，选择时两者一起回填，载入时丢弃失效条目，固定模块不带材质。DX12 PIE 通过 `BTB.Editor.HotbarMaterials`。右键清空、格间拖动换位、从部件栏拖入和逐部件详情行待做，条目保持部分完成。见[材质热栏](Results/2026-12-06-hotbar-materials.md)。
 
-`34725ef3` 的战间残骸回收已落地规则核心：按 4 s 扫描带、0.25 s 间隔、每次 6 组预算，保留碎片最短展示期与友军／建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 通过。正式入口枚举残骸、销毁与掉落衔接、HUD 与扫描带表现未接，条目仍属部分完成。见[战间残骸回收](Results/2026-12-06-interwave-sweep.md)。下一项仍是 `34725ef3` 的入口与表现接线。
+`34725ef3` 的战间残骸回收已接入正式 Meridian 入口：整备期按 4 s 扫描带、0.25 s 间隔、每次 6 组预算回收攻方残骸，保留 10 s 碎片展示期与友军／建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 通过。扫描带、周界与三行 HUD 未做，条目属部分完成。见[战间残骸回收](Results/2026-12-06-interwave-sweep.md)。下一项为同一提交的表现层。

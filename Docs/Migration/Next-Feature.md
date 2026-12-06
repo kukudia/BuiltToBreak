@@ -1,14 +1,8 @@
 # 当前检查点
 
-`34725ef3` 战间残骸回收的规则核心已落地：`BTB::Salvage::FInterwaveSweep` 按源的 4 s 扫描带、0.25 s 间隔、每次 6 组预算推进，遵守 10 s 碎片最短展示期，跳过带前方、友军、建筑与空组，带扫完且无待处理才收尾；`BTB.Salvage.InterwaveSweep` 1/1 通过。[本轮记录](Results/2026-12-06-interwave-sweep.md)
+`34725ef3` 战间残骸回收已接入正式 Meridian 入口：整备期开启扫描带，攻方残骸按 4 s 带、0.25 s 间隔、每次 6 组预算回收，遵守 10 s 碎片展示期，跳过带前方、友军与建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 均 1/1 通过。剩余表现层（扫描带／周界／三行 HUD）未做。[本轮记录](Results/2026-12-06-interwave-sweep.md)
 
-下一项是同一提交的入口与表现接线，按序：
-
-1. 在 `ABTBSiegeStage` 的整备期枚举敌方残骸组，构造 `FInterwaveCandidate`（模块数、剩余展示期、场景归属、友军/建筑保护），每帧把 `RetireIds` 转成销毁；若 `SpawnWreckLoot` 已在击毁时给过掉落，回收阶段只销毁，避免二次投放。
-2. 扫描活动期间让既有碎片计时让位（`OwnsRetirement`），扫描结束恢复。
-3. 复刻扫描带与周界（UE 用 DrawDebug 或 Niagara）和三行 HUD 文案（波次、进度、已回收／保留组数），再接 `BTB.Editor.SiegeIslandBoundary` 同类的正式 Meridian 入口验收。
-
-开工前确认源细节：`OwnsRetirement` 压制哪些旧计时、HUD 文案与颜色、回收粒子是否必需。`3dce3209` 剩余右键清空与格间拖动换位（详情行已接到统计面板），`5b1e61ef` 守方舰越界 `Scrap` 仍在待办。
+下一项是同一提交的表现层：扫描带与场地周界（UE 用 DrawDebug 或 Niagara）、三行 HUD 文案（波次、进度、已回收／保留与收尾提示）以及回收粒子；接在 `BTB.Editor.SiegeInterwaveSweep` 已验证的正式入口链路上。开工前确认源 HUD 的颜色与换行、`OwnsRetirement` 压制哪些旧计时。`3dce3209` 剩余右键清空与格间拖动换位（详情行已接到统计面板），`5b1e61ef` 守方舰越界 `Scrap` 仍在待办。
 
 `3dce3209` 的八格快捷栏已存部件与材质并通过 DX12 PIE，剩余部分见上。[材质热栏记录](Results/2026-12-06-hotbar-materials.md)
 
