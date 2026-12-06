@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第十五段：20 舰交火帧时采样（`BTBFleetEngagementGameMode`，Editor `-game`，1280×720 DX12，6 s 暖机 + 2×30 s 采样）：RVO 开 P95 11.16 / P99 11.61 ms，关 10.94 / 11.26 ms，差 **+0.22 ms（约 2%）**，均低于 12 ms 的 P2 预算；两档开火与命中数接近。限制是编辑器 `-game`、每档两轮、尾帧受 Editor GC 影响，只作开销量级参考。C02 只剩自然波次遭遇与 Unity 录像逐帧。
+
 2026-12-07 第十四段：正式入口 RVO 调用链核对——`BTB.Editor.WorldEntry` 的正式 Meridian 攻城记录 `solves=30`、`samples=1`、`pairs=0`、`corrections=0`：入口确实通过 `ApplyAutonomousFlight` 提交样本；夹具即时击杀攻方、守方多数时间处于机库引导，未形成自然的两舰威胁对。正式波次的自然会车仍需专门场景（让攻守双方同时巡航）验证。全量 `BTB` 套件 **92/92 通过**。
 
 2026-12-07 第十三段：稳定性复跑——同一二进制连续两次全量 `BTB` 均 **92/92 通过**（`Chronology-FullSuite-A/B.log`），两次都包含 `WorldEntry`、`SiegeInterwaveSweep`、`FleetAvoidancePass` 与 `CargoSpill`，未再出现此前的连锁失败或天气闸门窗口失败。见[稳定化记录](Results/2026-12-06-worldentry-stability.md)。剩余工作集中在 55 项部分完成：RVO 自然波次与 20 舰战场帧时、Unity 录像逐帧、实机键鼠与美术表现。
