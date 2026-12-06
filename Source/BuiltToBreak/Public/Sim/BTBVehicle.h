@@ -31,6 +31,7 @@ struct FBTBThrusterReading
     float PowerFraction = 0;
     FVector LocalMountCm = FVector::ZeroVector;
     int32 PartIndex = INDEX_NONE;
+    FVector LocalForceAxis = FVector::UpVector;
 };
 
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FBTBPartDestroyed, int32, const FString&, const FVector&);
@@ -191,7 +192,7 @@ private:
     void SpawnRepairBots(const TBitArray<>* PreviouslyAlive = nullptr);
     void SubmitSimulationInput();
     float GetHullMassKg() const;
-    void StepPropulsion();
+    void StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
     void UpdateThrusterJets(float DeltaSeconds);
     void InitializeStatusLamps(const TMap<FString, const BTB::Design::FDesignPartDefinition*>& CatalogById);
     void UpdateStatusLamps(float DeltaSeconds);
@@ -321,6 +322,7 @@ private:
         int32 PartIndex = INDEX_NONE;
         FVector LocalPositionCm = FVector::ZeroVector;
         FVector LocalForward = FVector::ForwardVector;
+        FVector LocalNozzleAxis = FVector::ForwardVector;
         BTB::Flight::EThrusterKind Kind = BTB::Flight::EThrusterKind::Universal;
         float MaxForceKgCmPerSec2 = 0.0f;
         float CurrentForceKgCmPerSec2 = 0.0f;

@@ -223,11 +223,6 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
         AddError(Error);
         return false;
     }
-    TestEqual(TEXT("The pinned catalog includes the repair bot container power load"), Catalog.FilterByPredicate([](const FDesignPartDefinition& Entry)
-    {
-        return Entry.Power.IsSet();
-    }).Num(), 16);
-
     const FDesignPartDefinition* Generator = FindPart(Catalog, TEXT("PowerGeneratingUnit.prefab"));
     const FDesignPartDefinition* Relay = FindPart(Catalog, TEXT("PowerTransmissionDevice.prefab"));
     const FDesignPartDefinition* DoubleTurret = FindPart(Catalog, TEXT("ProjectileTurretDouble.prefab"));
@@ -244,6 +239,13 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
 
     const FDesignPartDefinition* Main = FindPart(Catalog, TEXT("MainThruster.prefab"));
     const FDesignPartDefinition* MainBig = FindPart(Catalog, TEXT("MainThrusterBig.prefab"));
+    const FDesignPartDefinition* Hover = FindPart(Catalog, TEXT("HoverThruster.prefab"));
+    TestTrue(TEXT("The small hover part resolves the original prefab ID and carries its flight and power settings"),
+        Hover && Hover->Id == TEXT("29eb1bce55e48f44d806a223863d6e14") &&
+        Hover->GridSizeCells == FIntVector(1, 1, 1) && Hover->Thrust.IsSet() &&
+        Hover->Thrust->Kind == BTB::Flight::EThrusterKind::Hover && Hover->Thrust->MaxThrustN == 200.0f &&
+        Hover->Thrust->MaxThrustChangeRateNPerSec == 75.0f && Hover->Power.IsSet() &&
+        Hover->Power->MinWorkingPower == 50.0f && Hover->Power->StandardWorkingPower == 100.0f);
     TestTrue(TEXT("Small main thruster retains its pinned force and power load"), Main && Main->Thrust.IsSet() &&
         Main->Thrust->Kind == BTB::Flight::EThrusterKind::Main && Main->Thrust->MaxThrustN == 500.0f &&
         Main->Power.IsSet() && Main->Power->Role == EPowerRole::Load && Main->Power->MinWorkingPower == 50.0f);

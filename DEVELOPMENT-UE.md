@@ -379,8 +379,12 @@ flowchart TD
     H["ABTBVehicle::Tick → SubmitInput"] --> G
     G --> I["StepFixed → StepHover → 逐推进器力与稳定角速度"]
     I --> J["IUnitBody::ApplyHoverThrust / SetWorldAngularVelocity"]
-    K["FPropulsionControl::Evaluate"] --> L["FThrustModel::AvailableAcceleration 六向预算"]
-    L --> M["通用推进器 AddForceAtLocation"]
+    H --> V["ABTBVehicle::StepPropulsion"]
+    V --> K["FPropulsionControl::Evaluate → FThrustModel::AvailableAcceleration"]
+    K --> L["主推方向投影 / 通用喷口限速对准"]
+    L --> W["SetLoadRequested → 模拟固定步分配功率"]
+    W --> M["确认供电 → AddForceAtLocation"]
+    M --> X["GatherThrusterReadings → F1 面板与喷焰"]
     J --> N["Chaos 刚体"]
     M --> N
     O["碰撞队列 / ABTBVehicle::ApplyWeaponHit"] --> T["FDamageModel 记录首次归零的部件"]
@@ -391,7 +395,7 @@ flowchart TD
 
 [装配](Source/BTBRuntime/Private/Assembly/ShipAssembly.cpp) · [伤害](Source/BTBRuntime/Private/Combat/DamageModel.cpp) · [建造与撤销](Source/BTBRuntime/Private/Build/BuildGrid.cpp) · [计数器](Source/BTBRuntime/Private/Diag/StatChannel.cpp) · [推进控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) · [生产刚体](Source/BuiltToBreak/Private/Sim/BTBHullBody.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
-固定步内的悬浮输出经 `IUnitBody` 直接写入刚体，不依赖 Actor Tick 顺序；失电只停止输出，重力继续作用。通用推进器按每个固定步一次的六向预算与油门/制动迟滞施力。断裂仅规划当前刚体持有的部件。对已连通的主体，移除部件后先检查存活邻居之间是否仍连通，必要时重新划分所有存活部件。探索和攻城都接入了这条链路。复现命令与采样见 [断裂处理验收](Docs/Migration/Results/2026-12-04-fracture/index.md)。
+固定步内的悬浮输出经 `IUnitBody` 直接写入刚体。主推和通用推进共享飞控油门。通用喷口按已完成的模拟时间转向，Chaos 每帧接收一次该喷口的实际施力。HUD 和喷焰读取同一份输出，喷焰方向与实际推力相反。断裂仅规划当前刚体持有的部件。对已连通的主体，移除部件后先检查存活邻居之间是否仍连通，必要时重新划分所有存活部件。探索和攻城都接入了这条链路。复现命令与采样见 [断裂处理验收](Docs/Migration/Results/2026-12-04-fracture/index.md)。
 ## P1 Siege/天气调度核心
 
 纲领 §2.5 第 6 步的两项玩法在 P1 只落调度核心，表现与场景留到 P3：

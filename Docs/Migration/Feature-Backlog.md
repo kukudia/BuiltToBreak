@@ -260,8 +260,7 @@
   - 初稿实现：扩展 `Tools/Migration/export-design-parts.mjs` 与 `Config/DesignParts.json`；网格/碰撞/材质按 Prefab 导入；爆炸字段与 C01-1 同批。
 - [~] **F01 玩家/镜头/悬浮**：升降锁高、镜头和试炼死亡/观察已接入。正式探索已补 Alt 光标切换与镜头朝向锁定，专项 PIE 验证左右 Alt 交接及恢复捕获。实际键鼠与 Unity 数值仍待对照。固定 Unity 基线的正式探索每帧覆盖 Tab 镜头循环，未发现可持续的上下船入口。见 [探索操作与验收](Exploration.md)。
   - 初稿实现：`BTB::Input::FInputFrame` + `ABTBVehicle` 控制；`CameraBoom` 轨道；死亡/观察用 `FGameModeFlow` + HUD 事件。
-- [~] **F02 推进器飞行**：主/通用/悬浮推力和供电缩放已接入。巡航闭环与 Unity 数值对照待完成。面板/喷焰由 U01-7..9 承接。
-  - 初稿实现：`FThrustModel`/`FPropulsionControl` 六向预算；Main/Universal/Hover 挂点统一注册；失电按 `FPowerNodeState::SupplyEfficiency` 缩放。
+- [~] **F02 推进器飞行（`ffd6dc00`）**：主/通用/悬浮推力已接入。通用喷口按 300°/s 转向，对准后才请求供电并施力。主推按固定方向投影，两类推进都按工作功率缩放输出。小型悬浮推进器已进入 B06 目录。巡航闭环、Unity 手感和喷口模型对照待验。见 [推进器迁移与验收](Results/2026-12-06-thrusters.md)。
 - [~] **P01 供电**：需求切换和失电处理。无线供电网络及其调试视图已弃用。状态图标与灯由 U01-10..13 承接。
   - 核对负载启停和失电恢复，沿用现有供电状态驱动图标与灯。
 - [ ] **C02 敌舰行为**：构型/生成、局部规划、接近预测、清障/脱困。

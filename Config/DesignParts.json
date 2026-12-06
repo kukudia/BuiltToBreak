@@ -728,6 +728,25 @@
       "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 100, "standardWorkingPower": 100}
     },
     {
+      "partId": "29eb1bce55e48f44d806a223863d6e14",
+      "resourcePath": "Assets/Resources/Blocks/HoverThruster.prefab",
+      "role": "block",
+      "connection": {
+        "probeCenterCm": [0, 0, 22.5],
+        "autoOrient": true,
+        "connectors": [
+          {"positionCm": [0, 0, 50], "normal": [0, 0, 1]}
+        ]
+      },
+      "gridSizeCells": [1, 1, 1],
+      "massKg": 1,
+      "durability": 100,
+      "collision": {"sizeCm": [90, 90, 90], "speedThresholdCmPerSec": 200, "damagePerJoule": 0.1},
+      "explosion": {"enabled": true, "impulseNs": 500, "terrainEnergy": 50, "radiusCm": 500, "disconnectProbability": 0.375},
+      "thrust": {"kind": "hover", "maxThrustN": 200, "maxThrustChangeRateNPerSec": 75},
+      "power": {"role": "load", "offsetCm": [0, 0, 0], "minWorkingPower": 50, "standardWorkingPower": 100}
+    },
+    {
       "partId": "b9d48fbc79f4ade4cb5ee1a627afa779",
       "resourcePath": "Assets/Resources/Blocks/HoverThrusterBig.prefab",
       "role": "block",

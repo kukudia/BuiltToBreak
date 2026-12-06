@@ -1,4 +1,4 @@
-// Exercises the production vehicle: design assembly, Chaos hull, simulation registration and hover power.
+// Exercises the production Finch hull, including hover and steerable propulsion with live power allocation.
 #include "Sim/BTBVehicle.h"
 #include "Build/PartArt.h"
 
@@ -186,6 +186,72 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Releasing lift clears the command"), Vehicle->IsLiftHeld());
     TestTrue(TEXT("Releasing lift snaps the target to the current height"),
         FMath::IsNearlyEqual(Vehicle->GetTargetHeightCm(), Vehicle->GetHull()->GetComponentLocation().Z, 0.5f));
+
+    // A reverse command requires the initially forward nozzles to turn almost 180 degrees.
+    // Track one small universal thruster through alignment, power loss and restart.
+    Vehicle->SetHoverRequested(false);
+    Vehicle->GatherThrusterReadings(Thrusters);
+    const auto* SmallUniversal = Thrusters.FindByPredicate([](const FBTBThrusterReading& Reading)
+    {
+        return Reading.Name == TEXT("UniversalThruster");
+    });
+    if (!TestNotNull(TEXT("Finch has a small universal thruster"), SmallUniversal))
+    {
+        return false;
+    }
+    const int32 ThrusterPart = SmallUniversal->PartIndex;
+    const int32 ThrusterNode = Vehicle->GetPowerNodes().IndexOfByPredicate([ThrusterPart](const auto& Node)
+    {
+        return Node.PartIndex == ThrusterPart;
+    });
+    if (!TestTrue(TEXT("The universal thruster has a power node"), ThrusterNode != INDEX_NONE))
+    {
+        return false;
+    }
+    const auto CurrentThrust = [&]()
+    {
+        Vehicle->GatherThrusterReadings(Thrusters);
+        const auto* Reading = Thrusters.FindByPredicate([ThrusterPart](const auto& Entry)
+        {
+            return Entry.PartIndex == ThrusterPart;
+        });
+        return Reading ? Reading->CurrentNewtons : -1.0f;
+    };
+    const auto HasWorkRequest = [&]()
+    {
+        return Sim->GetPowerNodes(Vehicle->GetUnit())[ThrusterNode].bWorkRequested;
+    };
+    const auto AdvanceReverse = [&]()
+    {
+        // Keep the command stable in hull space and isolate turn time from speed feedback.
+        Vehicle->GetHull()->SetPhysicsLinearVelocity(FVector::ZeroVector);
+        Vehicle->SetReferenceVelocityCmPerSec(-Vehicle->GetHull()->GetForwardVector() * 1000.0f);
+        AdvanceFrame();
+    };
+    for (int32 Frame = 0; Frame < 15; ++Frame)
+    {
+        AdvanceReverse();
+    }
+    TestEqual(TEXT("A turning universal thruster produces no thrust"), CurrentThrust(), 0.0f);
+    TestFalse(TEXT("A turning universal thruster consumes no power"), HasWorkRequest());
+    for (int32 Frame = 0; Frame < 30; ++Frame)
+    {
+        AdvanceReverse();
+    }
+    TestTrue(TEXT("Once aligned the thruster requests power"), HasWorkRequest());
+    TestTrue(TEXT("The aligned and supplied thruster delivers force"), CurrentThrust() > 0.0f);
+    Vehicle->SetPowerNodeEnabled(ThrusterNode, false);
+    AdvanceReverse();
+    TestEqual(TEXT("Disabling the load stops thrust"), CurrentThrust(), 0.0f);
+    Vehicle->SetPowerNodeEnabled(ThrusterNode, true);
+    AdvanceReverse();
+    AdvanceReverse();
+    TestTrue(TEXT("An aligned thruster recovers after the load is enabled"), CurrentThrust() > 0.0f);
+    Vehicle->GetHull()->SetPhysicsLinearVelocity(FVector::ZeroVector);
+    Vehicle->SetReferenceVelocityCmPerSec(FVector::ZeroVector);
+    AdvanceFrame();
+    TestFalse(TEXT("Releasing the command clears the load request"), HasWorkRequest());
+    TestEqual(TEXT("Releasing the command clears thrust"), CurrentThrust(), 0.0f);
     return true;
 }
 #endif

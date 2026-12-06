@@ -385,6 +385,7 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
             Mount.PartIndex = PartIndex;
             Mount.LocalPositionCm = MountCm;
             Mount.LocalForward = Design.Parts[PartIndex].LocalTransform.GetUnitAxis(EAxis::X);
+            Mount.LocalNozzleAxis = Mount.LocalForward;
             Mount.Kind = Thrust.Kind;
             Mount.MaxForceKgCmPerSec2 = Thrust.MaxThrustN * ForceUnitsPerNewton;
         }
@@ -465,25 +466,26 @@ void ABTBVehicle::GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReading
     const auto* Output = Sim ? Sim->FindOutput(Unit) : nullptr;
     const bool bInFlight = Hull && Hull->IsSimulatingPhysics() && !IsCockpitDestroyed();
     const auto Add = [this, &OutReadings, States, bInFlight](int32 Part, int32 Node, BTB::Flight::EThrusterKind Kind,
-        float Force, float MaxForce, const FVector& LocalMountCm)
+        float Force, float MaxForce, const FVector& LocalMountCm, const FVector& LocalForceAxis)
     {
         const FString Name = FPaths::GetBaseFilename(Design.Parts[Part].ResourcePath);
         const float Power = States.IsValidIndex(Node) && PowerNodes.IsValidIndex(Node) && PowerNodes[Node].bEnabled
             ? States[Node].SupplyEfficiency : 0.0f;
         OutReadings.Add({Name.IsEmpty() ? Design.Parts[Part].TypeId : Name, Kind,
-            bInFlight ? Force / ForceUnitsPerNewton : 0.0f, MaxForce / ForceUnitsPerNewton, Power, LocalMountCm, Part});
+            bInFlight ? Force / ForceUnitsPerNewton : 0.0f, MaxForce / ForceUnitsPerNewton, Power, LocalMountCm, Part,
+            LocalForceAxis});
     };
     for (int32 Index = 0; Index < HoverThrusters.Num(); ++Index)
     {
         const auto& Mount = HoverThrusters[Index];
         const float Force = Output && Output->HoverForces.IsValidIndex(Index) ? Output->HoverForces[Index] : 0.0f;
         Add(HoverThrusterPartIndices[Index], Mount.PowerNodeIndex, BTB::Flight::EThrusterKind::Hover, Force,
-            Mount.MaxForce, Mount.LocalPositionCm);
+            Mount.MaxForce, Mount.LocalPositionCm, FVector::UpVector);
     }
     for (const auto& Mount : PropulsionMounts)
     {
         Add(Mount.PartIndex, Mount.PowerNodeIndex, Mount.Kind, Mount.CurrentForceKgCmPerSec2,
-            Mount.MaxForceKgCmPerSec2, Mount.LocalPositionCm);
+            Mount.MaxForceKgCmPerSec2, Mount.LocalPositionCm, Mount.LocalNozzleAxis);
     }
 }
 
@@ -1472,10 +1474,24 @@ void ABTBVehicle::SubmitSimulationInput()
     Sim->SubmitInput(Unit, Input);
 }
 
-void ABTBVehicle::StepPropulsion()
+void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds)
 {
-    UBTBSimulationSubsystem* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
-    const auto States = Sim ? Sim->GetPowerStates(Unit) : TConstArrayView<BTB::Power::FPowerNodeState>();
+    using BTB::Flight::EThrusterKind;
+    const bool bCanApplyThrust = Hull->IsSimulatingPhysics() && !IsCockpitDestroyed();
+    if (!bCanApplyThrust)
+    {
+        Propulsion.Reset();
+        PropulsionCommand = {};
+        for (FPropulsionMount& Mount : PropulsionMounts)
+        {
+            Mount.CurrentForceKgCmPerSec2 = 0.0f;
+            Sim.SetLoadRequested(Unit, Mount.PowerNodeIndex, false);
+        }
+        return;
+    }
+
+    const auto States = Sim.GetPowerStates(Unit);
+    const FQuat HullRotation = Hull->GetComponentQuat();
     // Capacity is evaluated for the heading the controller asks about, so build the sources from the live nodes.
     TArray<BTB::Flight::FThrustSource> Sources;
     Sources.Reserve(PropulsionMounts.Num());
@@ -1484,38 +1500,58 @@ void ABTBVehicle::StepPropulsion()
         Mount.CurrentForceKgCmPerSec2 = 0.0f;
         BTB::Flight::FThrustSource& Source = Sources.AddDefaulted_GetRef();
         Source.Kind = Mount.Kind;
-        Source.ThrustAxis = Hull->GetComponentQuat().RotateVector(Mount.LocalForward);
-        Source.NozzleAxis = Source.ThrustAxis;
+        Source.ThrustAxis = HullRotation.RotateVector(Mount.LocalForward);
+        Source.NozzleAxis = HullRotation.RotateVector(Mount.LocalNozzleAxis);
         Source.MaxThrust = Mount.MaxForceKgCmPerSec2;
         Source.PowerSupplyEfficiency = States.IsValidIndex(Mount.PowerNodeIndex) &&
             PowerNodes.IsValidIndex(Mount.PowerNodeIndex) && PowerNodes[Mount.PowerNodeIndex].bEnabled
             ? States[Mount.PowerNodeIndex].SupplyEfficiency
             : 0.0f;
-        Source.bAlignsToDirection = Mount.Kind == BTB::Flight::EThrusterKind::Universal;
+        Source.bAlignsToDirection = Mount.Kind == EThrusterKind::Universal;
     }
     PropulsionCommand = Propulsion.Evaluate(Hull->GetPhysicsLinearVelocity(), ReferenceVelocityCmPerSec,
         Hull->GetForwardVector(), bBrakeRequested, BrakingAccelerationCmPerSecSquared, ThrottleResponsePerSecond,
-        1.0f / 60.0f, Hull->GetLinearDamping(),
+        ElapsedSimSeconds, Hull->GetLinearDamping(),
         [&Sources, this](const FVector& Direction)
         {
             return BTB::Flight::FThrustModel::AvailableAcceleration(Sources, Direction, GetHullMassKg());
         });
 
-    if (PropulsionCommand.Throttle <= 0.0f || PropulsionCommand.Direction.IsNearlyZero())
-    {
-        return;
-    }
+    const FVector LocalTarget = HullRotation.UnrotateVector(PropulsionCommand.Direction);
+    const bool bHasHeading = !LocalTarget.IsNearlyZero();
+    // Both baseline universal prefabs turn by 5 degrees per 60 Hz equivalent step.
+    constexpr double NozzleDegreesPerSecond = 300.0;
+    constexpr double AlignedDot = 0.995;
     for (int32 Index = 0; Index < PropulsionMounts.Num(); ++Index)
     {
+        auto& Mount = PropulsionMounts[Index];
         const auto& Source = Sources[Index];
-        const bool bMain = Source.Kind == BTB::Flight::EThrusterKind::Main;
-        const FVector ForceAxis = bMain ? Source.ThrustAxis : PropulsionCommand.Direction;
+        const bool bMain = Source.Kind == EThrusterKind::Main;
+        bool bAligned = bHasHeading;
+        if (!bMain && bHasHeading)
+        {
+            const FQuat Turn = FQuat::FindBetweenNormals(Mount.LocalNozzleAxis, LocalTarget);
+            const double Angle = Turn.GetAngle();
+            const double MaxTurn = FMath::DegreesToRadians(NozzleDegreesPerSecond * ElapsedSimSeconds);
+            Mount.LocalNozzleAxis = Angle <= MaxTurn ? LocalTarget :
+                FQuat::Slerp(FQuat::Identity, Turn, MaxTurn / Angle).RotateVector(Mount.LocalNozzleAxis);
+            bAligned = FVector::DotProduct(Mount.LocalNozzleAxis, LocalTarget) >= AlignedDot;
+        }
         // The fixed main thruster projects input once here; the budget projects its resulting force again.
-        const double Alignment = bMain ? FMath::Max(0.0, FVector::DotProduct(ForceAxis, PropulsionCommand.Direction)) : 1.0;
-        const double Force = PropulsionCommand.Throttle * Alignment * Source.MaxThrust *
-            FMath::Clamp(Source.PowerSupplyEfficiency, 0.0f, 1.0f);
-        PropulsionMounts[Index].CurrentForceKgCmPerSec2 = Force;
-        ApplyThrusterForce(ForceAxis * Force, PropulsionMounts[Index].LocalPositionCm);
+        const double Alignment = bMain ? FMath::Max(0.0, FVector::DotProduct(Source.ThrustAxis,
+            PropulsionCommand.Direction)) : 1.0;
+        const float RequestedForce = bAligned ? PropulsionCommand.Throttle * Alignment * Source.MaxThrust : 0.0f;
+        const bool bRequested = RequestedForce > 0.0f;
+        // Idle loads report full potential supply. Only a working allocation authorizes actual force.
+        if (!Sim.SetLoadRequested(Unit, Mount.PowerNodeIndex, bRequested) || !bRequested ||
+            !States.IsValidIndex(Mount.PowerNodeIndex) || !States[Mount.PowerNodeIndex].bWorking)
+        {
+            continue;
+        }
+        Mount.CurrentForceKgCmPerSec2 = BTB::Flight::ScaleThrustByPower(RequestedForce,
+            Source.PowerSupplyEfficiency, Source.MaxThrust);
+        ApplyThrusterForce(HullRotation.RotateVector(Mount.LocalNozzleAxis) * Mount.CurrentForceKgCmPerSec2,
+            Mount.LocalPositionCm);
     }
 }
 
@@ -1579,7 +1615,7 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         }
         bLiftWasHeld = bLiftHeld;
         // Chaos consumes a force over the frame, so evaluate propulsion once even after catch-up.
-        StepPropulsion();
+        StepPropulsion(*Sim, ElapsedSteps * UBTBSimulationSubsystem::FixedStepSeconds);
     }
     SubmitSimulationInput();
 }

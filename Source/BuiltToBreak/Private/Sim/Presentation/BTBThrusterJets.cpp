@@ -41,9 +41,7 @@ void ABTBVehicle::UpdateThrusterJets(float DeltaSeconds)
         const bool bHover = Reading.Kind == EThrusterKind::Hover;
         const bool bLarge = Reading.Name.EndsWith(TEXT("Big"));
         const int32 Count = bHover ? 1 : (Reading.Kind == EThrusterKind::Main && bLarge ? 4 : 2);
-        const FVector Axis = bHover ? -FVector::UpVector :
-            Reading.Kind == EThrusterKind::Main ? -Pose.GetUnitAxis(EAxis::X) :
-            -Hull->GetComponentTransform().InverseTransformVectorNoScale(PropulsionCommand.Direction).GetSafeNormal();
+        const FVector Axis = -Reading.LocalForceAxis;
         if (Axis.IsNearlyZero())
         {
             continue;
