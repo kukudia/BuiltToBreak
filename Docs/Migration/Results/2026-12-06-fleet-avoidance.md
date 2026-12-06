@@ -42,8 +42,30 @@
 
 全量 `BTB` 套件在 `WorldEntry` 稳定化后跑出 90/90（新增 `BTB.Editor.CargoSpill` 前）与 91/91（含该测试与上面的 20 舰求解断言）两次全绿；`BTB.Editor.WorldEntry` 与 `BTB.Editor.SiegeInterwaveSweep` 均通过。见 `Saved/Logs/Chronology-FullSuite.log`。
 
+## 物理穿越夹具
+
+`BTB.Editor.FleetAvoidancePass` 在 `L_Exploration` PIE 中生成两艘 Finch（半径 895 cm、间距 2,685 cm），每帧用正式 `ApplyAutonomousFlight` 驱动，直到两舰交换 X 顺序。实测 3.7 s 完成穿越，最小中心距 **1,986.1 cm**（半径和 1,790 cm，约 11% 余量），配对 29、修正 338（`Saved/Logs/FleetPass.log`）。
+
+这是悬浮、推进器、Chaos 与 ORCA 一起参与的物理穿越，不是纯命令链；仍不是 Unity 录像的逐帧对照，也不覆盖据点守军与攻城攻击舰的自然波次。
+
+## 固定基线 Unity 同航线
+
+本机用固定基线的 `Builds/RvoDefaultOn/HY-Sandbox.exe`（`-batchmode -nographics`、Null 设备）复跑 `head-on` 航线：
+
+| 指标 | `-no-fleet-rvo` 关闭 | 默认开启 |
+|---|---:|---:|
+| 航线完成 | 是 | 是 |
+| 最小中心距 | 26.89 m | 27.70 m |
+| 各舰右舷偏移 | 0.00 m | 14.17 m |
+| RVO 配对 / 修正 | 0 / 0 | 2 / 20 |
+| 损坏模块 | 0 | 0 |
+
+报告：`Saved/Logs/unity-head-on.json`、`unity-head-on-off.json`。UE 物理夹具：两舰交换位置、最小中心距 19.86 m（半径和 17.90 m）、29 配对/338 修正、无驾驶舱损失。两套飞船的包围盒、速度和采样时长不同，数值不可直接相减；可对照的是"开启后向右舷分流、均完成穿越、无损坏"。
+
+这仍不是录像逐帧对照，也不是自然波次实航。
+
 ## 尚未完成
 
-- 正式探索据点守军与 Meridian 攻击舰各一组对头航线的实际穿越：记录最小水平间距、修正次数、是否绕圈或抖动。
-- 满编攻城（20 舰）时单次求解耗时与 P95 帧时采样；当前只记录 `LastSolveMilliseconds`，夹具中低于计时分辨率。
-- Unity 固定基线同航线录像对照，以及 `-no-fleet-rvo` 双端配对行为对比。
+- 正式探索据点守军与 Meridian 攻击舰在自然波次中的对头遭遇：记录最小水平间距、修正次数、是否绕圈或抖动。
+- 满编攻城（20 舰）时单次求解耗时与 P95 帧时采样；当前规则夹具为 0.007 ms/次，战场帧时仍未采样。
+- Unity 同航线数值已在本机复跑；录像逐帧对照与 `-no-fleet-rvo` 双端行为对比仍待做。
