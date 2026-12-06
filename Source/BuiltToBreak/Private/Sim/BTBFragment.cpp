@@ -1,18 +1,51 @@
 // Creates a detached rigid body and transfers motion from the original hull's center of mass.
 #include "Sim/BTBFragment.h"
 
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/Presentation/VehicleVisuals.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 ABTBFragment::ABTBFragment()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = 0.5f;
     Hull = CreateDefaultSubobject<UBTBHullBody>(TEXT("Hull"));
     SetRootComponent(Hull);
     VisualParts = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("VisualParts"));
     VisualParts->SetupAttachment(Hull);
     BTB::Presentation::ConfigureVehicleInstances(*VisualParts);
+}
+
+bool ABTBFragment::AccumulateFarTime(float DistanceCm, float DeltaSeconds, float MaxDistanceCm,
+    float GraceSeconds, float& InOutFarSeconds)
+{
+    if (DistanceCm <= MaxDistanceCm)
+    {
+        InOutFarSeconds = 0.0f;
+        return false;
+    }
+    InOutFarSeconds += FMath::Max(0.0f, DeltaSeconds);
+    return InOutFarSeconds >= GraceSeconds;
+}
+
+void ABTBFragment::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+    const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+    if (!Pawn)
+    {
+        FarSeconds = 0.0f;
+        return;
+    }
+    const float Distance = FVector::Dist(GetActorLocation(), Pawn->GetActorLocation());
+    const float Step = PrimaryActorTick.TickInterval > 0.0f ? PrimaryActorTick.TickInterval : DeltaSeconds;
+    if (AccumulateFarTime(Distance, Step, CullDistanceCm, CullGraceSeconds, FarSeconds))
+    {
+        Destroy();
+    }
 }
 
 void ABTBFragment::LifeSpanExpired()

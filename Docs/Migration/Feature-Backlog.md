@@ -60,9 +60,10 @@
   - 实现：`ABTBStructureActor` 复用 `BTB::Assembly::FShipBody`（boxes/mass）+ `FBlockGraph`/face mask + `FDamageModel`；爆炸 cut face 后 `FStructureSupport` 重算，失撑组转 `ABTBFragment`。
   - 验收：建筑断边/坍塌/残骸与 Unity 样本一致。
 
-- [~] **C01-8 爆炸释放货物与残骸**（货舱掉落与碎片寿命已对齐；200 m 距离清理未单列）
+- [~] **C01-8 爆炸释放货物与残骸**（货舱掉落、10 s 寿命与 200 m 距离清理已实现；32 组上限待补）
   - 实现：`UBTBSalvageSession::BindCarrier` 订阅 `OnPartDestroyed` → `ReleaseCarrierHold`，被毁货舱按原内容生成掉落；建筑货舱走结构销毁路径（R01-7）。`BTB.Editor.CargoSpill` 验证 7 枚金币只掉一次、数量一致、释放后不再计数。`ABTBVehicle::FragmentLifeSeconds` 默认 10 s，`ABTBFragment::LifeSpanExpired` 先广播 `OnFragmentExpired` 再销毁，回收会话在同一 tick 转换残骸。
-  - 待验收：Unity 的 200 m 距离清理（1 s 检查、远离 10 s 后回收）未单独实现；当前所有碎片在 10 s 统一回收，远处残骸不会滞留。双端残骸清理录像对照待做。
+  - `ABTBFragment` 每 0.5 s 检查与玩家的距离：超过 `CullDistanceCm`（默认 20000）累计 `CullGraceSeconds`（默认 10 s）后销毁，回到近处立即清零；`BTB.Sim.FragmentCleanup` 覆盖近距重置、远距累计与到点回收。
+  - 待验收：Unity 的 32 组清理上限未单列；双端残骸清理录像对照待做。
 
 - [x] **T01-1 攻城波次天气与闸门**（正式 Meridian PIE 验证；[运行证据](Results/2026-12-05-siege-weather.md)）
   - 实现：`ABTBSiegeStage` 持 `FWeatherDirector`；`BeginWave` 调 `BeginWave(Now)`，`Tick` 以 `CoreActor` 为焦点，`Match.SetWaveObjectivePending(Weather.HasEvent())`；退出 `Clear`。
@@ -319,7 +320,7 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 | C01-5 径向耐久伤害 | 按决定关闭 | `ExplosionDamageSession.cs:13-31`；唯一调用 `BlueprintStructureRegistry.cs:353-374`，现有脚本/场景/Prefab 中未找到运行时调用者 | UE 只有单体 `FDamageModel::ApplyDamage`（`DamageModel.h:88`）；D-39 记录不启用邻近扣血 | 决定已记录；若未来启用，半径/衰减与遮挡单独测试 |
 | C01-6 批次、连锁与驾驶舱爆炸 | 部分 | `DestroyManager.cs:110-180`；`ExplosionDamageSession.cs:78-132` | `BTBVehicle.cpp:415-453` 的驾驶舱“爆炸”只有 16 条线框和音效，不扣耐久、不断边、不施加冲量；无爆炸批次/连锁 | 驾驶舱按 1000/100/10/0.375 走同一爆炸链；同批次先断边后冲量，免伤期阻止即时连锁 |
 | C01-7 建筑断边与坍塌 | 部分 | `ExplosionPropagation.cs:53-81`、`BlueprintStructureRegistry.cs:324-374` | 攻城模块毁坏或地形变化后重算存活连接组，失去全部地锚的组移交 Chaos。正式 PIE 验证地基移除后两块共用一个物理碎片 | 正式探索 PIE 验证挖除体素地基后模块转为模拟刚体。爆炸概率断边、机库壳、动态碎片跨流送恢复和整场坍塌对照待做 |
-| C01-8 爆炸释放货物与残骸 | 部分 | `DestroyManager.cs:134-137`；`CargoHold.cs:253-277` | `BindCarrier` 订阅 `OnPartDestroyed` 释放货舱，`BTB.Editor.CargoSpill` 验证 7 枚金币只掉一次；`FragmentLifeSeconds` 已对齐 10 s，到期先转换再销毁 | 货舱掉落与寿命已验收；Unity 200 m 距离清理与 32 组上限未单列 |
+| C01-8 爆炸释放货物与残骸 | 部分 | `DestroyManager.cs:134-137`；`CargoHold.cs:253-277` | `BindCarrier` 订阅 `OnPartDestroyed` 释放货舱，`BTB.Editor.CargoSpill` 验证 7 枚金币只掉一次；`FragmentLifeSeconds` 已对齐 10 s，`ABTBFragment` 200 m/10 s 距离回收由 `BTB.Sim.FragmentCleanup` 覆盖 | 货舱掉落、寿命与 200 m 清理已验收；32 组上限与录像对照待做 |
 
 待运行确认：正式 Build 场景的 `DestroyManager` 实例是否就是探索/攻城附加场景使用的那一个（两场景都没有自己的实例）；实际冲量手感；随机断边分布；建筑径向扣血是否确属不可达；爆炸冲量造成的后续碰撞是否在免伤期后形成二次破坏。
 

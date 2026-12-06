@@ -1,7 +1,7 @@
 # 剩余验收审计（2026-12-07）
 
 - 条目：**71**（17 完成、**54 部分**、0 未实现）
-- 全量套件：**94/94**（`Saved/Logs/Chronology-FullSuite.log`）
+- 全量套件：**95/95**（`Saved/Logs/Chronology-FullSuite.log`）
 - 最近提交：`eca4409 Summary: Measure large structure submission cost`
 - 明细与证据链接仍在 [Feature-Backlog](../Feature-Backlog.md)；本页只按"下一步怎么关"分组，避免逐条重复。
 
@@ -9,7 +9,7 @@
 
 | 条目 | 剩余 | 关闭方式 |
 | --- | --- | --- |
-| C01-8 残骸距离清理 | Unity 1 s 检查、远离 10 s 后回收；UE 目前统一 10 s 寿命 | 在 `ABTBFragment` 加 200 m 距离回收，扩展 `CargoSpill`/碎片测试 |
+| C01-8 残骸距离清理 | 200 m/10 s 已实现（`BTB.Sim.FragmentCleanup`）；32 组上限与录像对照未做 | 32 组上限与双端录像对照 |
 | S01-5 六机库 | 规则上限 6，示例只有 1/2/4 库 | 加 6 库基地布局样本，验证泊位与可部署舰型 |
 | S01-8 基地驻军编辑 | 基地工坊缺驻军编辑与画面 | 基地页接驻军选择，补原子保存 PIE |
 | W01-5 同负载帧预算 | 结构提交已测（1 批/113 实例/4.6–5.1 ms） | 建筑+载具+碎片同屏 P95 采样 |
