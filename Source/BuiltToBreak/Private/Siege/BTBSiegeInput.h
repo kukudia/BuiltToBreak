@@ -80,7 +80,8 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         FVector ViewLocation;
         FRotator ViewRotation;
         Controller.GetPlayerViewPoint(ViewLocation, ViewRotation);
-        Ship->ApplyInputFrame(ReadBTBFlightInput(Controller), ViewRotation.Yaw);
+        Ship->ApplyInputFrame(ReadBTBFlightInput(Controller), ViewRotation.Yaw,
+            BTB::Flight::EPropulsionSteering::InputHeading);
         return;
     }
     if (Stage.IsFreeSpectator())

@@ -94,7 +94,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     const float FrameDistance = FMath::Max(3200.0f, static_cast<float>(FMath::Max(Extent.X, Extent.Y) * 3.5));
     Vehicle->SetCameraOrbit(CameraYaw, CameraPitch, FrameDistance * OrbitScale);
 
-    Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), CameraYaw);
+    Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), CameraYaw, BTB::Flight::EPropulsionSteering::InputHeading);
     const bool bFireHeld = IsInputKeyDown(EKeys::LeftMouseButton);
     // A click begun with the pointer released must end before it can become a fire command.
     bFireRequiresRelease = bFireHeld && (bReleasePointer || bFireRequiresRelease);

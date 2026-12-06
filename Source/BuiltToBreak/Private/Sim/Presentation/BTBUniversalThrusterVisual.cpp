@@ -4,11 +4,44 @@
 #include "Build/PartArt.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Math/RotationMatrix.h"
 #include "Misc/Paths.h"
+#include "Sim/BTBHullBody.h"
 
 namespace
 {
 const FName NozzleBone(TEXT("SK_Prop_Turret_MissileLarge_Base_Double_01"));
+}
+
+void ABTBVehicle::UpdateThrusterPresentation(float DeltaSeconds)
+{
+    if (!FApp::CanEverRender())
+    {
+        return;
+    }
+
+    bool bHasUniversal = false;
+    const FVector LocalWorldUp = Hull->GetComponentQuat().UnrotateVector(FVector::UpVector);
+    // Preserve the Unity prefab's turn rate, sampled at the presentation frame rate.
+    const double MaxTurn = FMath::DegreesToRadians(300.0 * DeltaSeconds);
+    for (FPropulsionMount& Mount : PropulsionMounts)
+    {
+        if (Mount.Kind != BTB::Flight::EThrusterKind::Universal)
+        {
+            continue;
+        }
+        bHasUniversal = true;
+        if (!Hull->IsSimulatingPhysics() || IsCockpitDestroyed() || Mount.LocalForceAxis.IsNearlyZero())
+        {
+            continue;
+        }
+        const FQuat Target = FRotationMatrix::MakeFromXZ(Mount.LocalForceAxis, LocalWorldUp).ToQuat();
+        const double Angle = Mount.LocalVisualRotation.AngularDistance(Target);
+        Mount.LocalVisualRotation = Angle <= MaxTurn ? Target :
+            FQuat::Slerp(Mount.LocalVisualRotation, Target, MaxTurn / Angle);
+        UpdateUniversalThrusterVisual(Mount.PartIndex, Mount.LocalVisualRotation);
+    }
+    UpdateThrusterJets(DeltaSeconds, bHasUniversal);
 }
 
 bool ABTBVehicle::EnsureUniversalThrusterVisual(int32 PartIndex)

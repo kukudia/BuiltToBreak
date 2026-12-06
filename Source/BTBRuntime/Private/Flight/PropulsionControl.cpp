@@ -58,7 +58,8 @@ void FPropulsionControl::Reset()
 FPropulsionCommand FPropulsionControl::Evaluate(const FVector& VelocityCmPerSec,
     const FVector& ReferenceVelocityCmPerSec, const FVector& FallbackHeading, bool bRequestBrake,
     float BrakingAccelerationCmPerSecSquared, float ResponsePerSecond, float DeltaTime,
-    float LinearDampingPerSecond, TFunctionRef<float(const FVector& Direction)> AvailableAccelerationCmPerSecSquared)
+    float LinearDampingPerSecond, TFunctionRef<float(const FVector& Direction)> AvailableAccelerationCmPerSecSquared,
+    EPropulsionSteering Steering)
 {
     FPropulsionCommand Command;
     if (!FMath::IsFinite(DeltaTime) || DeltaTime <= 0.0f)
@@ -77,10 +78,11 @@ FPropulsionCommand FPropulsionControl::Evaluate(const FVector& VelocityCmPerSec,
         : Horizontal(FallbackHeading).GetSafeNormal();
     const float AlongSpeed = static_cast<float>(FVector::DotProduct(Velocity, Heading));
     const bool bStopping = TargetSpeed < StoppingSpeedCmPerSec;
+    const bool bGuideHeading = Steering == EPropulsionSteering::VelocityCorrection;
     // Cruising has an explicit overspeed hysteresis so the nozzles do not flip at zero error.
     bBraking = Speed > BrakingSpeedCmPerSec &&
         (bStopping || (bRequestBrake && Speed > TargetSpeed + BrakeRequestMarginCmPerSec) ||
-            AlongSpeed > TargetSpeed + (bBraking ? BrakingMarginCmPerSec : IdleMarginCmPerSec));
+            (bGuideHeading && AlongSpeed > TargetSpeed + (bBraking ? BrakingMarginCmPerSec : IdleMarginCmPerSec)));
 
     FVector Acceleration = FVector::ZeroVector;
     FVector CommandHeading = Heading;
@@ -102,7 +104,8 @@ FPropulsionCommand FPropulsionControl::Evaluate(const FVector& VelocityCmPerSec,
     else
     {
         const float Angle = Speed > TurningSpeedCmPerSec ? PlanarAngleDegrees(Velocity, Heading) : 0.0f;
-        bTurning = Angle > (bTurning ? TurningExitDegrees : TurningEnterDegrees);
+        // Direct pilot input owns heading; speed feedback can change the throttle but cannot steer across it.
+        bTurning = bGuideHeading && Angle > (bTurning ? TurningExitDegrees : TurningEnterDegrees);
         // PhysX adds force before damping each step; feed forward the steady-state drag so proportional throttle
         // does not sit permanently under speed.
         const float Damping = FMath::Max(0.0f, LinearDampingPerSecond);

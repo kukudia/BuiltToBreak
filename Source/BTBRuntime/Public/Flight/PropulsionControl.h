@@ -5,9 +5,15 @@
 
 namespace BTB::Flight
 {
+enum class EPropulsionSteering : uint8
+{
+    VelocityCorrection,
+    InputHeading
+};
+
 struct FPropulsionCommand
 {
-    // World-space unit heading the nozzles should point at.
+    // World-space unit thrust heading. Presentation may still be turning toward it.
     FVector Direction = FVector::ZeroVector;
     float Throttle = 0.0f;
     bool bBraking = false;
@@ -28,7 +34,8 @@ public:
     FPropulsionCommand Evaluate(const FVector& VelocityCmPerSec, const FVector& ReferenceVelocityCmPerSec,
         const FVector& FallbackHeading, bool bRequestBrake, float BrakingAccelerationCmPerSecSquared,
         float ResponsePerSecond, float DeltaTime, float LinearDampingPerSecond,
-        TFunctionRef<float(const FVector& Direction)> AvailableAccelerationCmPerSecSquared);
+        TFunctionRef<float(const FVector& Direction)> AvailableAccelerationCmPerSecSquared,
+        EPropulsionSteering Steering = EPropulsionSteering::VelocityCorrection);
 
 private:
     float Throttle = 0.0f;

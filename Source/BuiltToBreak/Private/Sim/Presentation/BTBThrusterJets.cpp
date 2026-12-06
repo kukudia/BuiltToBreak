@@ -1,12 +1,13 @@
 // Converts simulated force into one instanced plume batch on each visible vehicle.
 #include "Sim/BTBVehicle.h"
 
+#include "Algo/BinarySearch.h"
 #include "Build/PartArt.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RotationMatrix.h"
 #include "Sim/BTBHullBody.h"
 
-void ABTBVehicle::UpdateThrusterJets(float DeltaSeconds)
+void ABTBVehicle::UpdateThrusterJets(float DeltaSeconds, bool bHasUniversal)
 {
     if (!ThrusterJets->GetStaticMesh() || !FApp::CanEverRender())
     {
@@ -23,7 +24,7 @@ void ABTBVehicle::UpdateThrusterJets(float DeltaSeconds)
         return;
     }
     TimeUntilJetSample -= DeltaSeconds;
-    if (TimeUntilJetSample > 0.0f)
+    if (!bHasUniversal && TimeUntilJetSample > 0.0f)
     {
         return;
     }
@@ -43,7 +44,19 @@ void ABTBVehicle::UpdateThrusterJets(float DeltaSeconds)
         const bool bHover = Reading.Kind == EThrusterKind::Hover;
         const bool bLarge = Reading.Name.EndsWith(TEXT("Big"));
         const int32 Count = bHover ? 1 : (Reading.Kind == EThrusterKind::Main && bLarge ? 4 : 2);
-        const FVector Axis = -Reading.LocalForceAxis;
+        const bool bUniversal = Reading.Kind == EThrusterKind::Universal;
+        FQuat NozzleRotation = FQuat::Identity;
+        if (bUniversal)
+        {
+            // Registration orders mounts by part index. Use the pose updated earlier this frame.
+            const int32 Index = Algo::LowerBoundBy(PropulsionMounts, Reading.PartIndex, &FPropulsionMount::PartIndex);
+            if (!PropulsionMounts.IsValidIndex(Index) || PropulsionMounts[Index].PartIndex != Reading.PartIndex)
+            {
+                continue;
+            }
+            NozzleRotation = PropulsionMounts[Index].LocalVisualRotation;
+        }
+        const FVector Axis = bUniversal ? -NozzleRotation.GetForwardVector() : -Reading.LocalForceAxis;
         if (Axis.IsNearlyZero())
         {
             continue;
@@ -59,12 +72,10 @@ void ABTBVehicle::UpdateThrusterJets(float DeltaSeconds)
         {
             Sockets.Add(BTB::PartArt::FitMesh(*Mesh, Pose).TransformPosition(BTB::PartArt::HoverNozzleCenter(*Mesh)));
         }
-        else if (Reading.Kind != EThrusterKind::Universal ||
-            !GetUniversalThrusterSockets(Reading.PartIndex, Sockets))
+        else if (!bUniversal || !GetUniversalThrusterSockets(Reading.PartIndex, Sockets))
         {
-            const FVector Exhaust = Reading.Kind == EThrusterKind::Universal ? Axis : SocketAxis;
-            const FVector NozzleSide = Reading.Kind == EThrusterKind::Universal ?
-                FRotationMatrix::MakeFromXZ(Reading.LocalForceAxis, FVector::UpVector).GetUnitAxis(EAxis::Y) : Side;
+            const FVector Exhaust = bUniversal ? Axis : SocketAxis;
+            const FVector NozzleSide = bUniversal ? NozzleRotation.GetRightVector() : Side;
             for (int32 Nozzle = 0; Nozzle < Count; ++Nozzle)
             {
                 Sockets.Add(Reading.LocalMountCm + Exhaust * (bLarge ? 53.0 : 51.0) +

@@ -188,7 +188,7 @@ void ABTBPlayablePlayerController::PlayerTick(float DeltaSeconds)
     Frame.SetButton(BTB::Input::EInputButton::LiftDown, IsInputKeyDown(EKeys::E));
     Frame.SetButton(BTB::Input::EInputButton::Brake, IsInputKeyDown(EKeys::LeftShift));
     Frame.SetButton(BTB::Input::EInputButton::Fire, IsInputKeyDown(EKeys::LeftMouseButton));
-    Vehicle->ApplyInputFrame(Frame, CameraYaw);
+    Vehicle->ApplyInputFrame(Frame, CameraYaw, BTB::Flight::EPropulsionSteering::InputHeading);
 
     const bool bHoverHeld = Frame.HasButton(BTB::Input::EInputButton::Hover);
     if (bHoverHeld && !bPreviousHoverHeld)

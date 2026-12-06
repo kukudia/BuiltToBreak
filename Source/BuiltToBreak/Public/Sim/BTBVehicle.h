@@ -77,7 +77,8 @@ public:
 
     // Unified input entry used by both the player controller and the fleet AI. The frame is the only
     // command source for movement, lift, brake and the hover edge; ViewYaw orients forward/strafe.
-    void ApplyInputFrame(const BTB::Input::FInputFrame& Frame, float ViewYawDegrees);
+    void ApplyInputFrame(const BTB::Input::FInputFrame& Frame, float ViewYawDegrees,
+        BTB::Flight::EPropulsionSteering Steering = BTB::Flight::EPropulsionSteering::VelocityCorrection);
     bool HasInputFrame() const { return bHasInputFrame; }
     bool ConsumeFirePressed();
     float GetViewYawDegrees() const { return ViewYawDegrees; }
@@ -194,7 +195,8 @@ private:
     void SubmitSimulationInput();
     float GetHullMassKg() const;
     void StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
-    void UpdateThrusterJets(float DeltaSeconds);
+    void UpdateThrusterPresentation(float DeltaSeconds);
+    void UpdateThrusterJets(float DeltaSeconds, bool bHasUniversal);
     bool EnsureUniversalThrusterVisual(int32 PartIndex);
     void UpdateUniversalThrusterVisual(int32 PartIndex, const FQuat& LocalNozzleRotation) const;
     bool GetUniversalThrusterSockets(int32 PartIndex, TArray<FVector, TInlineAllocator<4>>& OutSockets) const;
@@ -272,6 +274,7 @@ private:
     BTB::Combat::FContactDamageResolver ContactResolver;
     BTB::Flight::FPropulsionControl Propulsion;
     BTB::Flight::FPropulsionCommand PropulsionCommand;
+    BTB::Flight::EPropulsionSteering PropulsionSteering = BTB::Flight::EPropulsionSteering::VelocityCorrection;
     BTB::Sim::FUnitHandle Unit;
     TBitArray<> bPartAlive;
     TArray<TObjectPtr<ABTBFragment>> SpawnedFragments;
@@ -327,7 +330,8 @@ private:
         int32 PartIndex = INDEX_NONE;
         FVector LocalPositionCm = FVector::ZeroVector;
         FVector LocalForward = FVector::ForwardVector;
-        FQuat LocalNozzleRotation = FQuat::Identity;
+        FVector LocalForceAxis = FVector::ForwardVector;
+        FQuat LocalVisualRotation = FQuat::Identity;
         BTB::Flight::EThrusterKind Kind = BTB::Flight::EThrusterKind::Universal;
         float MaxForceKgCmPerSec2 = 0.0f;
         float CurrentForceKgCmPerSec2 = 0.0f;

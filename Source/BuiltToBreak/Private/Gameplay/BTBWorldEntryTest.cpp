@@ -1525,11 +1525,14 @@ bool FCheckBTBExplorationThrusters::Update()
         Test->AddError(TEXT("The official Exploration entry did not start"));
         return true;
     }
-    const auto SendF1 = [Controller](EInputEvent Event)
+    const auto SendKey = [Controller](const FKey& Key, EInputEvent Event)
     {
-        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F1, Event,
+        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(Key, Event,
             Event == IE_Pressed ? 1.0f : 0.0f));
     };
+    const FKey DriveKeys[] = {EKeys::W, EKeys::D, EKeys::S, EKeys::A};
+    const FVector DriveHeadings[] = {FVector::ForwardVector, FVector::RightVector,
+        -FVector::ForwardVector, -FVector::RightVector};
     const auto Tab = [HUD](int32 Number)
     {
         return HUD->GetHitBoxWithName(FName(TEXT("SiegePropulsionTab"), Number));
@@ -1542,7 +1545,7 @@ bool FCheckBTBExplorationThrusters::Update()
             break;
         }
         Test->TestFalse(TEXT("The visible Thrusters button starts with the panel closed"), HUD->IsPropulsionOpen());
-        SendF1(IE_Pressed);
+        SendKey(EKeys::F1, IE_Pressed);
         ++*Phase;
         return false;
     case 1:
@@ -1552,7 +1555,7 @@ bool FCheckBTBExplorationThrusters::Update()
             break;
         }
         Test->TestTrue(TEXT("The first tab is selected by default"), !Tab(1));
-        SendF1(IE_Released);
+        SendKey(EKeys::F1, IE_Released);
         ++*Phase;
         return false;
     case 2:
@@ -1576,20 +1579,55 @@ bool FCheckBTBExplorationThrusters::Update()
         {
             break;
         }
-        SendF1(IE_Pressed);
+        SendKey(EKeys::F1, IE_Pressed);
+        ++*Phase;
+        return false;
+    case 4:
+        SendKey(EKeys::F1, IE_Released);
+        Test->TestFalse(TEXT("F1 closes the Exploration thruster panel"), HUD->IsPropulsionOpen());
+        SendKey(DriveKeys[0], IE_Pressed);
         ++*Phase;
         return false;
     default:
-        SendF1(IE_Released);
-        Test->TestFalse(TEXT("F1 closes the Exploration thruster panel"), HUD->IsPropulsionOpen());
-        return true;
+        const int32 Index = *Phase - 5;
+        const ABTBVehicle* Vehicle = Mode->GetPlayerVehicle();
+        const FVector Expected = FRotator(0, Vehicle->GetViewYawDegrees(), 0).RotateVector(DriveHeadings[Index]);
+        if (!Vehicle->GetPropulsionCommand().Direction.Equals(Expected, 0.001))
+        {
+            break;
+        }
+        TArray<FBTBThrusterReading> Readings;
+        Vehicle->GatherThrusterReadings(Readings);
+        const bool bHasPoweredUniversal = Readings.ContainsByPredicate([](const FBTBThrusterReading& Row)
+        {
+            return Row.Kind == BTB::Flight::EThrusterKind::Universal && Row.CurrentNewtons > 0.0f;
+        });
+        if (Index == 0 && !bHasPoweredUniversal)
+        {
+            // Allow initial load allocation; subsequent directions must have power on their first step.
+            break;
+        }
+        Test->TestTrue(FString::Printf(TEXT("%s applies universal thrust as soon as its heading is published"),
+            *DriveKeys[Index].ToString()), bHasPoweredUniversal);
+        SendKey(DriveKeys[Index], IE_Released);
+        if (Index == UE_ARRAY_COUNT(DriveKeys) - 1)
+        {
+            return true;
+        }
+        SendKey(DriveKeys[Index + 1], IE_Pressed);
+        ++*Phase;
+        return false;
     }
     if (FPlatformTime::Seconds() < *Deadline)
     {
         return false;
     }
-    SendF1(IE_Released);
-    Test->AddError(FString::Printf(TEXT("Exploration thruster panel did not reach phase %d"), *Phase));
+    SendKey(EKeys::F1, IE_Released);
+    for (const FKey& Key : DriveKeys)
+    {
+        SendKey(Key, IE_Released);
+    }
+    Test->AddError(FString::Printf(TEXT("Exploration thruster check did not reach phase %d"), *Phase));
     return true;
 }
 

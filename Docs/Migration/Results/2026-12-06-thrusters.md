@@ -1,5 +1,9 @@
 # Thruster 迁移与验收
 
+最新复测：正式探索中模拟 W → D → S → A，每次新方向首次进入物理命令时，已供电的通用推进器仍有推力。玩家飞行方向取相机相对输入，制动按原规则；AI 保留速度误差导引。对照 Unity 固定基线确认其转向速率为 300°/s，并且原版有喷口对准门槛；UE 按切键不断推的要求去掉该门槛，动画继续按每帧增量转向，双喷焰跟随骨骼。下面的对准门槛记录是早期验收历史。
+
+UE 5.9 Editor 增量构建通过。DX12 通过 `BTB.Editor.ExplorationThrusters`、`BTB.Flight.Propulsion`、`BTB.Sim.Fracture`、`BTB.Sim.Vehicle` 和 `BTB.Sim.VehicleTurretRig`；载具测试覆盖方向切换、断电恢复，以及 120 Hz 下没有新物理步时喷口和喷焰实例仍在转动。记录：`Saved/Logs/Thruster-Input-Final.log`。未做 Standalone 的实际键鼠和画面对照。
+
 主推进器在 Unity 主线 `ffd6dc00` 进入，通用和悬浮推进器在 `3c1e6eca` 加入；UE 时间线将其并入 F02。固定基线 `a07efb538dd96963cad2bf084ca840326cdeeade` 的 `Assets/Scenes/Build.unity` 在部件栏引用了两种尺寸的悬浮推进器。UE 已有主推、通用和悬浮运行逻辑、攻城 F1 读数与喷焰；核对后补齐小型悬浮推进器、通用喷口对准以及主推/通用推进负载。
 
 - 小型悬浮使用原版 GUID `29eb1bce55e48f44d806a223863d6e14`、1 kg、上侧单连接点、200 N、75 N/s，供电门槛和额定功率为 50/100。它由工坊现有部件目录发现，沿用通用方块美术回退。
