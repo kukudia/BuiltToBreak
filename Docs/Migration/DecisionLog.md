@@ -507,3 +507,13 @@ L1 脚本改为每次运行使用独立输出目录，并在汇总中记录 chec
 追加 trace 复现 `Saved/BTBBench/L1-trace-142204/` 显示慢帧期间 `ConditionalCollectGarbage`/`FRealtimeGC_PerformReachabilityAnalysis` 约 19 ms，RenderThread/GPU 同步等待；驾驶与炮塔阶段峰值均低于 2 ms。尝试 `-DisablePlugin=PythonScriptPlugin` 仍会挂载该 Editor 插件，单轮 max 36.288 ms、tail 0.00693，仍未通过且不能作为修复证据。
 
 复测先确认普通命令行参数未覆盖设备配置优先级，随后改用 `-ForceDPCVars=gc.PauseGCTimeLimitSeconds=0`，并把生效值与结束时暂停状态写入报告。三轮正式复测全部通过：P95 10.628–12.715 ms、P99 13.990–14.156 ms、max 16.913–17.563 ms、tail 0.00023–0.00039、显存 559.4–561.5 MB，开火/命中有效。证据：`Saved/BTBBench/L1-effective-gc/`；GC 采样状态为 limit 0 且 paused。L1 通过结论仅适用于该固定 Editor 夹具和当前机器/RHI。
+
+## D-39 C01-5 径向耐久伤害不启用（2026-12-06）
+
+Unity `ExplosionDamageSession.ApplyTargets` 的唯一正式调用者是 `BlueprintStructureRegistry.DamageSphere`，而该函数在运行时没有调用者（仅 `Assets/Editor` 的基准/验证代码调用）。正式爆炸的可见范围效果是概率断边、冲量和地形坑，不直接扣邻近部件或建筑的耐久；UE 因此维持单目标 `FDamageModel::ApplyDamage`，不为爆炸添加半径扣血。
+
+| 项 | 决策 |
+|---|---|
+| 默认行为 | 爆炸不扣邻近耐久，避免把 Unity 的编辑器专有路径当成正式玩法 |
+| 后续入口 | 若产品确认启用，再按 `center/parts/radius/base/falloff` 实现，并单独验收半径边界、衰减与遮挡 |
+| 记录 | Feature-Backlog C01-5 标记为按决定关闭；ParityMatrix C01 行同步 |

@@ -79,6 +79,25 @@ bool FCheckCargoSpill::Update()
     Session->BindCarrier(*Ship, 10000.0f);
     Test->TestEqual(TEXT("Binding restores the authored coins"), Session->CountRetainedCargo(BTB::Salvage::ECargoKind::Coins), 7);
 
+    int32 ExpectedHolds = 0;
+    for (const BTB::Design::FDesignPart& Part : Design.Parts)
+    {
+        if (Part.ResourcePath.EndsWith(TEXT("CargoHold.prefab"), ESearchCase::IgnoreCase) ||
+            Part.ResourcePath.EndsWith(TEXT("CoinHold.prefab"), ESearchCase::IgnoreCase) ||
+            Part.ResourcePath.EndsWith(TEXT("TechnologyHold.prefab"), ESearchCase::IgnoreCase))
+        {
+            ++ExpectedHolds;
+        }
+    }
+    Session->UpdateCollection(1.0f / 60.0f);
+    Test->TestEqual(TEXT("Every bound hold gets a gauge and a power lamp"),
+        Session->GetCargoVisualCount(), ExpectedHolds);
+    float CoinFill = -1.0f;
+    bool bCoinPowered = false;
+    Test->TestTrue(TEXT("The coin gauge reads the bound contents"),
+        Session->TryGetCargoVisual(Design.Parts[CoinHoldIndex].Id, CoinFill, bCoinPowered) &&
+        FMath::IsNearlyEqual(CoinFill, 7.0f / 100.0f, 0.005f));
+
     const int32 DropsBefore = Session->GetDropCount();
     const FTransform HoldPose = Ship->GetPartWorldTransform(CoinHoldIndex);
     Ship->ApplyWeaponHit(HoldPose.GetLocation(), 1.0e6f, World->GetTimeSeconds());

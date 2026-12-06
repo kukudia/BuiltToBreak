@@ -25,6 +25,16 @@
 
 相关回归：`BTB.Editor.CargoSpill`、`BTB.Editor.WorldEntry`、`BTB.Editor.SiegeInterwaveSweep` 与四个 `BTB.Salvage` 测试均通过（`Saved/Logs/FragmentLifetime.log`）。
 
+## 货舱视图（U01-14）
+
+`UBTBSalvageSession` 现在为每个绑定货舱创建两枚灰盒组件：
+
+- 液位条：引擎立方体 + `M_StatusLamp`，高度按 `FCargoHold::GetUsed() / GetCapacity()` 缩放；金币、特殊件、科技分别用金、青、紫。空仓隐藏。
+- 电源灯：引擎球体 + 同一材质，绿色=可工作，红色=失电，强度沿用状态灯的 1.3 / 0.5。
+- 组件装配在货舱外表面，随 `BindCarrier` 创建、`UnbindCarrier` 销毁；货舱被摧毁后隐藏。更新由 `ApplyPower` 内的 revision 比较驱动，仅在内容或供电变化时写材质。
+
+`BTB.Editor.CargoSpill` 断言每个绑定货舱都有视图、金币仓读数为 `7/100`，并保持原有的掉落与去重断言。特殊部件模型尚未逐件摆放。
+
 ## 尚未对齐
 
 - Unity 每 1 s 检查一次、对玩家 200 m 外的无驾驶舱组在远离 10 s 后回收，并在回收前复查距离。UE 当前让所有碎片在 10 s 统一过期，远处残骸不会滞留，但该距离规则没有单独实现。

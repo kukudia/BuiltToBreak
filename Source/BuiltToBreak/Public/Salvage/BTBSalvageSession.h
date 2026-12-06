@@ -11,6 +11,9 @@ class ABTBFragment;
 class ABTBCollectionBot;
 class ABTBLootDrop;
 class ABTBVehicle;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMeshComponent;
 namespace BTB::Design
 {
 struct FDesignDocument;
@@ -48,6 +51,9 @@ public:
     void CarryLoot(const FString& DropId, AActor* Collector);
     int32 DeliverBotCargo(const FString& DropId, const FString& HoldId);
     TArray<BTB::Salvage::FCargoOwnerRecord> CaptureReturnRecords() const;
+    // One surface gauge and power lamp per bound hold. The gauge shows normalized fill by kind.
+    int32 GetCargoVisualCount() const { return Visuals.Num(); }
+    bool TryGetCargoVisual(const FString& PartId, float& OutFill, bool& bOutPowered) const;
 
 private:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -56,6 +62,9 @@ private:
     void TrackFragment(ABTBFragment& Fragment, TConstArrayView<int32> Parts,
         const BTB::Design::FDesignDocument& Design);
     void ApplyPower();
+    void CreateCargoVisuals(ABTBVehicle& Vehicle);
+    void UpdateCargoVisuals();
+    void DestroyCargoVisuals();
     ABTBLootDrop* FindLootDrop(const FString& DropId) const;
     static int32 FindPowerNode(const ABTBVehicle& Vehicle, int32 PartIndex);
 
@@ -67,6 +76,24 @@ private:
         int32 PartIndex = INDEX_NONE;
     };
 
+    struct FHoldVisual
+    {
+        FString PartId;
+        int32 PartIndex = INDEX_NONE;
+        TWeakObjectPtr<UStaticMeshComponent> Gauge;
+        TWeakObjectPtr<UStaticMeshComponent> Lamp;
+        TWeakObjectPtr<UMaterialInstanceDynamic> GaugeMaterial;
+        TWeakObjectPtr<UMaterialInstanceDynamic> LampMaterial;
+        int32 LastRevision = -1;
+        bool bLastPowered = false;
+        float LastFill = -1.0f;
+    };
+
+    // Graybox status lamp material; the same asset drives the vehicle's condition lenses.
+    UPROPERTY(EditAnywhere, Category = "Salvage|Visual")
+    TSoftObjectPtr<UMaterialInterface> CargoStatusMaterial = TSoftObjectPtr<UMaterialInterface>(
+        FSoftObjectPath(TEXT("/Game/BTB/Vehicles/FX/M_StatusLamp.M_StatusLamp")));
+
     UPROPERTY()
     TArray<TObjectPtr<ABTBLootDrop>> Drops;
 
@@ -75,6 +102,7 @@ private:
 
     TWeakObjectPtr<ABTBVehicle> Carrier;
     TArray<FHoldBinding> Holds;
+    TArray<FHoldVisual> Visuals;
     TMap<FString, int32> BotParts;
     FString OwnerId = TEXT("salvage-carrier");
     float AttractRangeCm = 10000.0f;

@@ -762,7 +762,7 @@ bool FCheckBTBSiegeEntry::Update()
                 Stage->WaveWeatherChance = 0.0f;
                 // The carrier may take a while to clear its launch route; keep the tornado alive long
                 // enough that the weather gate is observed after the raiders die. Return still settles
-                // inside the 45 s wave budget.
+                // inside the 60 s wave budget.
                 Stage->ConfigureWeatherForTest(BTB::Weather::EWeatherEvent::Tornado, 1.0f, 30.0f);
                 Stage->SalvageSpecialPartChanceOverride = 0.0f;
                 Stage->SalvageMaximumDrops = 2;
@@ -941,7 +941,7 @@ bool FSettleBTBSiegeWave::Update()
         Stage->Tags.Add(EnemyViewRestored);
     }
     if (Stage->GetReturnSettlements() < Wave && Phase != BTB::Siege::EPhase::Defeat &&
-        FPlatformTime::Seconds() - StartTime < 45.0)
+        FPlatformTime::Seconds() - StartTime < 60.0)
     {
         if (Wave == 1 && Stage->GetMatch().GetPendingAttackers() == 0 &&
             Stage->GetMatch().GetActiveAttackers() == 0 && Stage->GetMatch().IsWaveObjectivePending())

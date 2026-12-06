@@ -2,9 +2,14 @@
 #include "Salvage/BTBSalvageSession.h"
 
 #include "Bots/BTBCollectionBot.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "Salvage/BTBLootDrop.h"
 #include "Sim/BTBFragment.h"
+#include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 
 void UBTBSalvageSession::Start(int32 Seed)
@@ -113,6 +118,7 @@ void UBTBSalvageSession::UnbindCarrier()
     }
     Bots.Reset();
     BotParts.Reset();
+    DestroyCargoVisuals();
     Holds.Reset();
     Carrier.Reset();
 }
@@ -202,6 +208,168 @@ void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeC
         Bot->Initialize(this, &Vehicle, HomeOffset, BotConfig, BotId);
         Bots.Add(Bot);
     }
+    CreateCargoVisuals(Vehicle);
+}
+
+void UBTBSalvageSession::CreateCargoVisuals(ABTBVehicle& Vehicle)
+{
+    DestroyCargoVisuals();
+    if (!FApp::CanEverRender())
+    {
+        return;
+    }
+    UMaterialInterface* Material = CargoStatusMaterial.LoadSynchronous();
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    UBTBHullBody* Hull = Vehicle.GetHull();
+    if (!Material || !Cube || !Sphere || !Hull)
+    {
+        return;
+    }
+
+    const auto& Assembly = Vehicle.GetAssembly();
+    for (const FHoldBinding& Binding : Holds)
+    {
+        if (!Assembly.Parts.IsValidIndex(Binding.PartIndex))
+        {
+            continue;
+        }
+        const auto& Part = Assembly.Parts[Binding.PartIndex];
+        const FVector Half = Part.Box.SizeCm * 0.5;
+
+        FHoldVisual Visual;
+        Visual.PartId = Binding.PartId;
+        Visual.PartIndex = Binding.PartIndex;
+
+        auto* Gauge = NewObject<UStaticMeshComponent>(&Vehicle);
+        Gauge->SetupAttachment(Hull);
+        Gauge->SetStaticMesh(Cube);
+        Gauge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Gauge->SetGenerateOverlapEvents(false);
+        Gauge->SetCastShadow(false);
+        Gauge->SetRelativeRotation(Part.Box.Rotation);
+        Gauge->SetRelativeLocation(Part.Box.CenterCm);
+        Gauge->SetRelativeScale3D(FVector(0.05, 0.1, 0.1));
+        Visual.GaugeMaterial = Gauge->CreateDynamicMaterialInstance(0, Material);
+        Gauge->RegisterComponent();
+
+        auto* Lamp = NewObject<UStaticMeshComponent>(&Vehicle);
+        Lamp->SetupAttachment(Hull);
+        Lamp->SetStaticMesh(Sphere);
+        Lamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Lamp->SetGenerateOverlapEvents(false);
+        Lamp->SetCastShadow(false);
+        Lamp->SetRelativeRotation(Part.Box.Rotation);
+        Lamp->SetRelativeLocation(Part.Box.CenterCm + Part.Box.Rotation.RotateVector(
+            FVector(Half.X + 3.0, 0.0, Half.Z * 0.85)));
+        Lamp->SetRelativeScale3D(FVector(0.12, 0.12, 0.12));
+        Visual.LampMaterial = Lamp->CreateDynamicMaterialInstance(0, Material);
+        Lamp->RegisterComponent();
+
+        Visual.Gauge = Gauge;
+        Visual.Lamp = Lamp;
+        Visuals.Add(MoveTemp(Visual));
+    }
+    UpdateCargoVisuals();
+}
+
+void UBTBSalvageSession::UpdateCargoVisuals()
+{
+    ABTBVehicle* Vehicle = Carrier.Get();
+    if (!Vehicle || Visuals.IsEmpty())
+    {
+        return;
+    }
+    const auto& Assembly = Vehicle->GetAssembly();
+    for (FHoldVisual& Visual : Visuals)
+    {
+        const FHoldBinding* Binding = Holds.FindByPredicate(
+            [&Visual](const FHoldBinding& Candidate) { return Candidate.PartId == Visual.PartId; });
+        UStaticMeshComponent* Gauge = Visual.Gauge.Get();
+        UStaticMeshComponent* Lamp = Visual.Lamp.Get();
+        UMaterialInstanceDynamic* GaugeMaterial = Visual.GaugeMaterial.Get();
+        UMaterialInstanceDynamic* LampMaterial = Visual.LampMaterial.Get();
+        if (!Binding || !Gauge || !Lamp || !GaugeMaterial || !LampMaterial)
+        {
+            continue;
+        }
+
+        const bool bAlive = Vehicle->IsPartAlive(Visual.PartIndex) && Assembly.Parts.IsValidIndex(Visual.PartIndex);
+        if (!bAlive)
+        {
+            Gauge->SetVisibility(false);
+            Lamp->SetVisibility(false);
+            continue;
+        }
+        const auto& Part = Assembly.Parts[Visual.PartIndex];
+        const FVector Half = Part.Box.SizeCm * 0.5;
+        const float Fill = FMath::Clamp(Binding->Hold->GetUsed() /
+            static_cast<float>(FMath::Max(1, Binding->Hold->GetCapacity())), 0.0f, 1.0f);
+        const bool bPowered = Binding->Hold->IsOperational();
+        const int32 Revision = Binding->Hold->GetRevision();
+        if (Revision == Visual.LastRevision && bPowered == Visual.bLastPowered && Fill == Visual.LastFill)
+        {
+            continue;
+        }
+        Visual.LastRevision = Revision;
+        Visual.bLastPowered = bPowered;
+        Visual.LastFill = Fill;
+
+        const float BarHeight = FMath::Max(2.0f, Part.Box.SizeCm.Z * 0.55f * Fill);
+        const FVector BarSize(FMath::Max(2.0f, Part.Box.SizeCm.X * 0.08f),
+            FMath::Max(2.0f, Part.Box.SizeCm.Y * 0.16f), BarHeight);
+        Gauge->SetRelativeScale3D(BarSize / 100.0f);
+        Gauge->SetRelativeLocation(Part.Box.CenterCm + Part.Box.Rotation.RotateVector(
+            FVector(Half.X + 3.0, 0.0, -Half.Z + BarHeight * 0.5f)));
+        Gauge->SetVisibility(Fill > 0.001f);
+
+        FLinearColor KindColor(1.0f, 0.75f, 0.1f, 1.0f);
+        switch (Binding->Hold->GetKind())
+        {
+        case BTB::Salvage::ECargoKind::SpecialPart:
+            KindColor = FLinearColor(0.2f, 0.9f, 1.0f);
+            break;
+        case BTB::Salvage::ECargoKind::Technology:
+            KindColor = FLinearColor(0.75f, 0.4f, 1.0f);
+            break;
+        default:
+            break;
+        }
+        GaugeMaterial->SetVectorParameterValue(TEXT("Tint"), KindColor);
+        GaugeMaterial->SetScalarParameterValue(TEXT("Strength"), 1.0f);
+        LampMaterial->SetVectorParameterValue(TEXT("Tint"),
+            bPowered ? FLinearColor(0.2f, 1.0f, 0.3f) : FLinearColor(1.0f, 0.15f, 0.1f));
+        LampMaterial->SetScalarParameterValue(TEXT("Strength"), bPowered ? 1.3f : 0.5f);
+    }
+}
+
+void UBTBSalvageSession::DestroyCargoVisuals()
+{
+    for (FHoldVisual& Visual : Visuals)
+    {
+        if (UStaticMeshComponent* Gauge = Visual.Gauge.Get())
+        {
+            Gauge->DestroyComponent();
+        }
+        if (UStaticMeshComponent* Lamp = Visual.Lamp.Get())
+        {
+            Lamp->DestroyComponent();
+        }
+    }
+    Visuals.Reset();
+}
+
+bool UBTBSalvageSession::TryGetCargoVisual(const FString& PartId, float& OutFill, bool& bOutPowered) const
+{
+    const FHoldVisual* Visual = Visuals.FindByPredicate(
+        [&PartId](const FHoldVisual& Candidate) { return Candidate.PartId == PartId; });
+    if (!Visual)
+    {
+        return false;
+    }
+    OutFill = Visual->LastFill;
+    bOutPowered = Visual->bLastPowered;
+    return true;
 }
 
 void UBTBSalvageSession::RestoreRefittedHolds(const ABTBVehicle& Vehicle)
@@ -301,6 +469,7 @@ void UBTBSalvageSession::ApplyPower()
             Simulation->SetLoadRequested(Defender->GetUnit(), Node, !Bot->IsDocked() || Bot->GetMission().HasTarget());
         }
     }
+    UpdateCargoVisuals();
 }
 
 void UBTBSalvageSession::UpdateCollection(float DeltaSeconds)

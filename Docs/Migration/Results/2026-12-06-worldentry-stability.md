@@ -24,7 +24,7 @@
 
 - 单独运行：`BTB.Editor.WorldEntry` **Success**（`Saved/Logs/WorldEntryAlone.log`）。
 - 全量 `BTB` 套件：**90/90 通过**（`Saved/Logs/Chronology-FullSuite.log`），其中 `BTB.Editor.WorldEntry` 与之前顺序不稳定的 `BTB.Editor.SiegeInterwaveSweep` 均通过。此前记录的 `WorldEntry` 两条断言失败不再出现。
-- 加入 `BTB.Editor.CargoSpill` 与 20 舰求解断言后，全量套件再次 **91/91 通过**（同一条日志路径）；在继续修复基地被攻方打穿与天气闸门窗口后，最近一次 91/91 仍然全绿，`WorldEntry` 与 `SiegeInterwaveSweep` 均通过。
+- 加入 `BTB.Editor.CargoSpill` 与 20 舰求解断言后，全量套件再次 **91/91 通过**（同一条日志路径）；在继续修复基地被攻方打穿与天气闸门窗口后，最近一次 91/91 仍然全绿，`WorldEntry` 与 `SiegeInterwaveSweep` 均通过。改 60 s 波次预算后的最终全量同样 **91/91**。
 
 ## 残余不稳定
 
@@ -32,7 +32,9 @@
 
 修复：等待可驾驶守方期间把 `BaseWeaponDamage` 置 0，只让夹具的基地保持存活；修理、失败与结构伤害仍分别由 `ApplyBaseDamage`、注入伤害和地形编辑等显式入口覆盖，不依赖攻方 DPS。
 
-同轮另一次失败只剩“The test observed the weather gate with no attackers”：双击门控把击杀攻方推迟到守方出库之后，而夹具的龙卷风只持续 18 s；出库较慢时天气在击杀前结束，天气闸门窗口消失。现在波次 1 的龙卷风时长改为 30 s，返航仍能在 45 s 预算内结算；该断言的失败消息会带出 `t/phase/banner`。
+同轮另一次失败只剩“The test observed the weather gate with no attackers”：双击门控把击杀攻方推迟到守方出库之后，而夹具的龙卷风只持续 18 s；出库较慢时天气在击杀前结束，天气闸门窗口消失。现在波次 1 的龙卷风时长改为 30 s，返航仍能在波次预算内结算；该断言的失败消息会带出 `t/phase/banner`。
+
+延长龙卷风后又暴露预算口径问题：latent command 的 `StartTime` 在命令构造时就开始计时，包含地图加载、菜单导航、部署与出库等待。原来的 45 s 对 30 s 天气加返航偏紧，现改为 60 s，仍由 120 s 的总超时兜底。
 
 失败消息现在还携带判定时的 `deployed`、`coins`、`preview`、`status`、`can0`、`can2`、`stored`、`expected` 与是否已写盘。
 

@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-06 第九段：U01-14 货舱视图接入灰盒：每个绑定货舱一条按内容缩放的液位条（金币/特殊件/科技为金/青/紫）与一盏供电灯（绿/红），由 `FCargoHold` revision 驱动；`BTB.Editor.CargoSpill` 断言每仓都有视图且金币仓读数 7/100。C01-5 径向耐久伤害按 [DecisionLog D-39](DecisionLog.md) 记录为不启用并关闭条目（Unity 无运行时调用者）。`WorldEntry` 波次预算从 45 s 提到 60 s：latent `StartTime` 含地图加载与菜单，30 s 龙卷风加返航在旧预算下会超时。全量 `BTB` 套件 **91/91 通过**。未实现只剩 M02 BattleAttract。
+
 2026-12-06 第七段：`WorldEntry` 的偶发失败拆成两个夹具问题并修复。等待可驾驶守方期间把 `BaseWeaponDamage` 置 0，避免攻方把核心打穿（曾出现 `status=Base core destroyed.`，整波未结算）；波次 1 龙卷风时长改为 30 s，保证击杀攻方时天气闸门仍可观测（此前 18 s 会在出库较慢时提前结束）。`SiegeInterwaveSweep` 的 `The wave never cleared` 定位为夹具未关闭天气，`BeginWave` 前把 `WaveWeatherChance` 置 0。全量 `BTB` 套件 **91/91 通过**，两项自动化连续绿。Backlog 同步：删除 3 条重复 W01 行；B02/B03/B06/R02/W02/X01/M01/V01/U01-1/U01-5 按现有实现改为部分完成。**未实现只剩 U01-14 货舱视图、C01-5 径向伤害（产品待定）、M02 BattleAttract 三项。**
 
 2026-12-06 第四段：`ABTBVehicle::FragmentLifeSeconds` 从 30 s 对齐到 Unity 的 10 s 最短寿命；`ABTBFragment::LifeSpanExpired` 先广播转换再销毁，`BTB.Editor.CargoSpill`、`BTB.Editor.WorldEntry`、`BTB.Editor.SiegeInterwaveSweep` 与四个 `BTB.Salvage` 测试通过。C01-8 只剩 Unity 的 200 m 距离清理与 32 组上限未单列。全量套件结果见[货舱掉落记录](Results/2026-12-06-cargo-spill.md)。下一项转向待验收清单里最早可推进的条目。

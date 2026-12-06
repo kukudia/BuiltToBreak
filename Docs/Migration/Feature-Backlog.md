@@ -173,9 +173,9 @@
   - 短标签显示连接、耐久或供电异常，按部件投影，受其他物体遮挡并随时间脉冲。
   - 待验收：损伤、断连、失电的专题场景，以及独立碎片、图标美术与淡出。
 
-- [ ] **U01-14 货舱视图**（缺实现；Unity `CargoHoldView`）
-  - 实现：`UCargoHoldVisualComponent`：灯 MID（空/半/满/未供电）、液位 mesh、特殊部件 ISM；绑定 `FCargoHold` revision。
-  - 验收：灯/液位/模型数量正确。
+- [~] **U01-14 货舱视图**（灰盒液位条与电源灯已接入；特殊部件模型摆放待做）
+  - 现状：`UBTBSalvageSession` 为每个绑定货舱生成 `M_StatusLamp` 液位条与电源灯，按 `FCargoHold` 的 revision 与供电状态更新；`BTB.Editor.CargoSpill` 验证每个货舱都有视图且金币仓读数 7/100。
+  - 待验收：特殊部件模型逐件摆放，空/半/满与失电近景画面对照。
 
 - [~] **U01-17 掉落标签/信标**（Meridian 已接入并验证拥挤标签，探索与 Unity 动画对照待验）
   - Meridian 显示名称、数量、分类信标和生成闪光。标签避让，空间不足时保留信标。掉落短时散落，网格悬浮、自转，入仓逻辑沿用既有吸附和采集机。
@@ -183,9 +183,9 @@
 
 ## 表现、对照与产品待定
 
-- [ ] **C01-5 径向耐久伤害（产品待定）**（源码未接；Unity `ApplyTargets` 仅编辑器调用）
-  - 实现：若确认启用，`FDamageModel::ApplyRadialDamage(center, parts, radius, base, falloff)`，可选 `LineTrace` 遮挡；默认关闭，保持正式爆炸不扣邻近耐久。
-  - 验收：记录产品决定；启用时半径/衰减/遮挡单独测试。
+- [x] **C01-5 径向耐久伤害（已记录产品决定，不启用）**（源码仅编辑器调用；UE 维持单目标扣血）
+  - 决定：见 [DecisionLog D-39](DecisionLog.md)。Unity 正式爆炸没有运行时径向扣血调用者，UE 不为爆炸添加邻近耐久伤害。
+  - 后续：若产品要求启用，再实现 `ApplyRadialDamage(center, parts, radius, base, falloff)` 并单独验收半径、衰减与遮挡。
 
 - [x] **T01-4 探索天气结束清理**（UE 已验收。[运行证据](Results/2026-12-05-weather-cleanup.md)）
   - 自然结束或退出探索时即时回收流星和龙卷。攻城天气沿 T01-1 接入。
@@ -313,10 +313,10 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 | C01-2 半径概率断边 | 已接入 | `ExplosionPropagation.cs:26-84` | 毁坏源按源部件原点和目录半径独立采样当前刚体内活部件，再于重组前双向清边 | 确定性拓扑覆盖断边双向性、稳定索引和旧图不变；随机分布实测待补 |
 | C01-3 冲量与碰撞免伤 | 已接入 | `ExplosionPropagation.cs:86-180`；`Build.unity:33893-33896` | 当前重组后的动态部件和碎片按最近点、线性衰减、0.75 缩放、50m/s 限值偏心施力；同载具开启 1 s 碰撞免伤 | 编译与自动化通过；仍需 DX12 速度和旋转实测 |
 | C01-4 地形球形破坏 | 已接入 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | 探索世界会对已生成体素按球形能量累计，土/岩/金属硬度 20/60/100，编辑后重建触及列及接缝；无新结构支撑系统 | `BTB.World.VoxelBlast` 覆盖范围边界、材料阈值、累积能量和列边界；支撑重算依赖 W01 |
-| C01-5 径向耐久伤害 | 源码未接 | `ExplosionDamageSession.cs:13-31`；唯一调用 `BlueprintStructureRegistry.cs:353-374`，现有脚本/场景/Prefab 中未找到运行时调用者 | UE 只有单体 `FDamageModel::ApplyDamage`（`DamageModel.h:88`），无半径/衰减 API | 先记录产品决定：默认不为爆炸启用邻近扣血；若启用，则半径/衰减与断边分开测试 |
+| C01-5 径向耐久伤害 | 按决定关闭 | `ExplosionDamageSession.cs:13-31`；唯一调用 `BlueprintStructureRegistry.cs:353-374`，现有脚本/场景/Prefab 中未找到运行时调用者 | UE 只有单体 `FDamageModel::ApplyDamage`（`DamageModel.h:88`）；D-39 记录不启用邻近扣血 | 决定已记录；若未来启用，半径/衰减与遮挡单独测试 |
 | C01-6 批次、连锁与驾驶舱爆炸 | 部分 | `DestroyManager.cs:110-180`；`ExplosionDamageSession.cs:78-132` | `BTBVehicle.cpp:415-453` 的驾驶舱“爆炸”只有 16 条线框和音效，不扣耐久、不断边、不施加冲量；无爆炸批次/连锁 | 驾驶舱按 1000/100/10/0.375 走同一爆炸链；同批次先断边后冲量，免伤期阻止即时连锁 |
 | C01-7 建筑断边与坍塌 | 部分 | `ExplosionPropagation.cs:53-81`、`BlueprintStructureRegistry.cs:324-374` | 攻城模块毁坏或地形变化后重算存活连接组，失去全部地锚的组移交 Chaos。正式 PIE 验证地基移除后两块共用一个物理碎片 | 正式探索 PIE 验证挖除体素地基后模块转为模拟刚体。爆炸概率断边、机库壳、动态碎片跨流送恢复和整场坍塌对照待做 |
-| C01-8 爆炸释放货物与残骸 | 缺实现 | `DestroyManager.cs:134-137`；`CargoHold.cs:253-277` | 攻城有残骸转换，但爆炸不释放玩家/建筑货舱；碎片 30 s 自动消失，非源清理时序 | 被爆炸摧毁的货舱按源规则释放为掉落；残骸寿命/距离清理与 Unity 对照 |
+| C01-8 爆炸释放货物与残骸 | 部分 | `DestroyManager.cs:134-137`；`CargoHold.cs:253-277` | `BindCarrier` 订阅 `OnPartDestroyed` 释放货舱，`BTB.Editor.CargoSpill` 验证 7 枚金币只掉一次；`FragmentLifeSeconds` 已对齐 10 s，到期先转换再销毁 | 货舱掉落与寿命已验收；Unity 200 m 距离清理与 32 组上限未单列 |
 
 待运行确认：正式 Build 场景的 `DestroyManager` 实例是否就是探索/攻城附加场景使用的那一个（两场景都没有自己的实例）；实际冲量手感；随机断边分布；建筑径向扣血是否确属不可达；爆炸冲量造成的后续碰撞是否在免伤期后形成二次破坏。
 
