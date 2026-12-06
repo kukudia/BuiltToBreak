@@ -1647,6 +1647,17 @@ void ABTBSiegeStage::TeleportAttackersForSalvageTest(const FVector& Center, floa
     }
 }
 
+void ABTBSiegeStage::TeleportDefendersForTest(const FVector& Location)
+{
+    for (FHangarBay& Bay : Bays)
+    {
+        if (ABTBVehicle* Defender = Bay.Defender.Get())
+        {
+            Defender->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+        }
+    }
+}
+
 void ABTBSiegeStage::SpawnSalvageDropForTest(const FVector& Position, bool bSpecialPart)
 {
     BTB::Salvage::FCargoItem Item;
@@ -2058,6 +2069,15 @@ bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBas
             continue;
         }
         const bool bAtDock = IsDefenderDocked(Bay);
+        // Unity SiegeIsland retires any live defender whose cockpit leaves the finite island.
+        if (Vehicle && !bAtDock && Island.IsValid() && Island->BeyondRecovery(Vehicle->GetCockpitLocation()))
+        {
+            MarkMilestone(FString::Printf(TEXT("%s fell beyond the island; scrapped"), *Bay.Placement.Id));
+            Vehicle->Destroy();
+            Bay.Defender.Reset();
+            Bay.RouteLeg = 0;
+            Vehicle = nullptr;
+        }
         const bool bPreviewing = Bays.IsValidIndex(PreviewHangar) && &Bay == &Bays[PreviewHangar];
         const bool bNeedsDoor = bPreviewing || (Vehicle && (bReturningToBase ? !bAtDock : Bay.RouteLeg < 2));
         Hangar->AdvanceDoor(DeltaSeconds, bNeedsDoor);

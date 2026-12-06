@@ -21,6 +21,7 @@ struct FIslandProbe
     int32 Step = 0;
     double WaitUntil = 0.0;
     int32 NoticesBefore = 0;
+    int32 DeployedBefore = 0;
     int64 CoinsBefore = 0;
 };
 }
@@ -139,6 +140,24 @@ bool FCheckSiegeIslandBoundary::Update()
         return false;
     }
 
+    if (Probe->Step == 4)
+    {
+        // The stage checks the same island limits every tick for live, undocked defenders.
+        if (Stage->GetDeployedCount() > 0)
+        {
+            if (Now > Probe->WaitUntil)
+            {
+                Test->AddError(TEXT("The defender below the island was not scrapped"));
+                return true;
+            }
+            return false;
+        }
+        Test->TestTrue(TEXT("The defender below the island is scrapped"), Probe->DeployedBefore > 0);
+        Test->TestTrue(TEXT("The battle continues after the defender is scrapped"),
+            Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle);
+        return true;
+    }
+
     // The shared wave director retires the stranded hulls on its next tick.
     if (Stage->GetAttackerCount() > 0)
     {
@@ -155,7 +174,17 @@ bool FCheckSiegeIslandBoundary::Update()
     Test->TestTrue(TEXT("The battle continues after the escape"),
         Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle);
     Test->TestFalse(TEXT("The base core remains inside the island"), Island->BeyondRecovery(Bounds.CenterCm));
-    return true;
+
+    // Unity SiegeIsland also retires defenders whose cockpit leaves the finite island.
+    Probe->DeployedBefore = Stage->GetDeployedCount();
+    if (!Test->TestTrue(TEXT("A live defender remains for the boundary check"), Probe->DeployedBefore > 0))
+    {
+        return true;
+    }
+    Stage->TeleportDefendersForTest(Bounds.CenterCm - FVector(0.0, 0.0, Bounds.VoidDistanceCm + 500.0f));
+    Probe->WaitUntil = Now + 10.0;
+    Probe->Step = 4;
+    return false;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegeIslandTest, "BTB.Editor.SiegeIslandBoundary",

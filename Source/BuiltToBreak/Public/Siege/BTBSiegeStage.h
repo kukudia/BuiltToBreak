@@ -158,6 +158,8 @@ public:
     bool AreSalvageBotsIdle() const;
     // Test/smoke helper: moves the current attackers into salvage range without changing their damage path.
     void TeleportAttackersForSalvageTest(const FVector& Center, float RadiusCm, float HeightCm);
+    // Test/smoke helper: moves every live defender without changing its guidance or damage state.
+    void TeleportDefendersForTest(const FVector& Location);
     // Test/smoke helper: places one authored packet through the normal drop/claim/deliver path.
     void SpawnSalvageDropForTest(const FVector& Position, bool bSpecialPart);
 
