@@ -78,4 +78,6 @@ Thruster 已按 `ffd6dc00` 排在 F02，包含主推和通用推进的按需供�
 
 `3dce3209` 的八格快捷栏已存部件与材质：钉入只对结构方块记录材质，选择时两者一起回填，载入时丢弃失效条目，固定模块不带材质。DX12 PIE 通过 `BTB.Editor.HotbarMaterials`。右键清空、格间拖动换位、从部件栏拖入和逐部件详情行待做，条目保持部分完成。见[材质热栏](Results/2026-12-06-hotbar-materials.md)。
 
-`34725ef3` 的战间残骸回收已接入正式 Meridian 入口：整备期按 4 s 扫描带、0.25 s 间隔、每次 6 组预算回收攻方残骸，保留 10 s 碎片展示期与友军／建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 通过。扫描带与周界用调试线、HUD 用两行文本，均为灰盒，回收粒子与实际画面对照待做。见[战间残骸回收](Results/2026-12-06-interwave-sweep.md)。下一项为 `d7fb4a29` 供电垂直停靠的剩余验收。
+`34725ef3` 的战间残骸回收已接入正式 Meridian 入口：整备期按 4 s 扫描带、0.25 s 间隔、每次 6 组预算回收攻方残骸，保留 10 s 碎片展示期与友军／建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 通过。扫描带与周界用调试线、HUD 用两行文本，均为灰盒，回收粒子与实际画面对照待做。见[战间残骸回收](Results/2026-12-06-interwave-sweep.md)。
+
+`d7fb4a29` 的机库开口方向已接入基地工坊：选中机库后 `DOOR` 按钮在前门／顶门间切换，改动写入构型并随撤销重做恢复；数据、壳体和顶门航线沿用已有实现。`BTB.Editor.HangarResize` 1/1 通过（前门落盘、撤销回顶门、重做回前门）。实际鼠标点选、工坊开口画面，以及前门接触、完整出库交接、屋顶泊位运行和失电处置仍待验。见[机库开口方向](Results/2026-12-06-hangar-entrance.md)。下一项为 `5548afc0` 共用战斗 HUD。

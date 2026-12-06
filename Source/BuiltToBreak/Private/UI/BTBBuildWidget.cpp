@@ -348,6 +348,10 @@ void UBTBBuildWidget::BuildLayout()
         }
         AddBuildColumnRow(HangarResizePanel, Row, 3.0f);
     }
+    HangarDoorButton = MakeEntry(TEXT("HangarDoor"), TEXT("HangarDoor"), TEXT("DOOR: FRONT"),
+        FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+    HangarDoorButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildColumnRow(HangarResizePanel, HangarDoorButton, 3.0f);
     AddBuildColumnRow(RightColumn, HangarResizePanel, 8.0f);
     OutpostButton = MakeEntry(TEXT("OpenOutpost"), TEXT("OpenOutpost"), TEXT("OUTPOST GARRISON"),
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
@@ -855,6 +859,11 @@ void UBTBBuildWidget::Refresh()
         const auto& Size = SelectedBlock->Dimensions;
         HangarSizeText->SetText(FText::FromString(FString::Printf(TEXT("Hangar interior  %d W × %d D × %d H m"),
             FMath::Max(1, Size.Y - 2), FMath::Max(1, Size.X - 2), FMath::Max(1, Size.Z - 2))));
+        if (HangarDoorButton)
+        {
+            HangarDoorButton->SetLabel(SelectedBlock->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Roof
+                ? TEXT("DOOR: ROOF") : TEXT("DOOR: FRONT"));
+        }
     }
     const bool bBuilding = Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BuildingDesign;
     OutpostButton->SetVisibility(bBuilding ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
@@ -966,6 +975,11 @@ void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
     if (Payload.RemoveFromStart(TEXT("HangarResize")))
     {
         EmitIntent(TEXT("HangarResize"), FString(), FCString::Atoi(*Payload));
+        return;
+    }
+    if (Payload == TEXT("HangarDoor"))
+    {
+        EmitIntent(TEXT("HangarDoor"));
         return;
     }
     if (Payload == TEXT("OpenOutpost") || Payload == TEXT("CloseOutpost"))

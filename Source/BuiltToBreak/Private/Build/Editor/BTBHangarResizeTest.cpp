@@ -113,6 +113,35 @@ bool FCheckBTBHangarResize::Update()
         Workshop.GetSession().GetBlocks()[0].CenterCm.Equals(Center));
     Test->TestTrue(TEXT("Redo restores the expanded height"), Workshop.Redo(Error) &&
         Workshop.GetSession().GetBlocks()[0].Dimensions == FIntVector(6, 6, 8));
+
+    // The DOOR control is the source ChangeHangarEntranceAction exposed from the base workshop.
+    const auto ClickDoor = [this, Widget]()
+    {
+        TArray<UWidget*> Widgets;
+        Widget->WidgetTree->GetAllWidgets(Widgets);
+        for (auto* Child : Widgets)
+        {
+            if (auto* Button = Cast<UBTBBuildEntryButton>(Child);
+                Button && Button->GetName().StartsWith(TEXT("HangarDoor")))
+            {
+                Button->OnEntryClicked.Broadcast(TEXT("HangarDoor"));
+                return;
+            }
+        }
+        Test->AddError(TEXT("The hangar door control is missing"));
+    };
+    ClickDoor();
+    Test->TestTrue(TEXT("The door control flips the bay to a front entrance"),
+        Workshop.GetSelectedBlock() &&
+        Workshop.GetSelectedBlock()->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Front);
+    FDesignDocument Flipped;
+    Test->TestTrue(TEXT("The entrance choice persists to the base library"), Library.Load(
+        EBuildTargetKind::BaseDesign, TEXT("Resize"), Catalog, Flipped, Error) &&
+        Flipped.Parts[0].HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Front);
+    Test->TestTrue(TEXT("Undo restores the roof entrance"), Workshop.Undo(Error) &&
+        Workshop.GetSelectedBlock()->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Roof);
+    Test->TestTrue(TEXT("Redo restores the front entrance"), Workshop.Redo(Error) &&
+        Workshop.GetSelectedBlock()->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Front);
     return true;
 }
 

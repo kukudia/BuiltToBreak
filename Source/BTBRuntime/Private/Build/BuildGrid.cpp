@@ -362,6 +362,34 @@ bool FBuildSession::ResizeHangar(int32 BlockId, int32 LocalAxis, int32 DeltaMete
     return true;
 }
 
+bool FBuildSession::SetHangarEntrance(int32 BlockId, Siege::EHangarEntrance Entrance, FString& OutReason)
+{
+    const int32 Index = Blocks.IndexOfByPredicate([BlockId](const FPlacedBlock& Block) { return Block.Id == BlockId; });
+    const auto* Definition = Blocks.IsValidIndex(Index) ? FindDefinition(Blocks[Index].PartTypeId) : nullptr;
+    if (!Definition || !Definition->bHangar)
+    {
+        OutReason = TEXT("Select a hangar first.");
+        return false;
+    }
+    if (Entrance != Siege::EHangarEntrance::Front && Entrance != Siege::EHangarEntrance::Roof)
+    {
+        OutReason = TEXT("Hangars only support a front or roof entrance.");
+        return false;
+    }
+    const FPlacedBlock& Before = Blocks[Index];
+    if (Before.HangarEntrance.Get(Siege::EHangarEntrance::Front) == Entrance)
+    {
+        OutReason = TEXT("The hangar already faces that way.");
+        return false;
+    }
+    FPlacedBlock After = Before;
+    After.HangarEntrance = Entrance;
+    Push({Before, After});
+    Blocks[Index] = MoveTemp(After);
+    OutReason.Reset();
+    return true;
+}
+
 void FBuildSession::Push(const FAction& Action)
 {
     UndoStack.Add(Action);

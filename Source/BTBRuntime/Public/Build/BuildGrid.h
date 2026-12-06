@@ -72,6 +72,8 @@ public:
     bool Rotate(int32 BlockId, const FQuat& RequestedRotation, FString& OutReason);
     bool Move(int32 BlockId, const FVector& DeltaCm, FString& OutReason);
     bool ResizeHangar(int32 BlockId, int32 LocalAxis, int32 DeltaMeters, FString& OutReason);
+    // Unity ChangeHangarEntranceAction; the old entrance stays in the undo stack with the exact block.
+    bool SetHangarEntrance(int32 BlockId, Siege::EHangarEntrance Entrance, FString& OutReason);
 
     bool Undo();
     bool Redo();

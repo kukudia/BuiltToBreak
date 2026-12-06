@@ -681,6 +681,10 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     {
         bHandled = Workshop->ResizeSelectedHangar(Index / 2, Index % 2 == 0 ? -2 : 2, Error);
     }
+    else if (Intent == TEXT("HangarDoor"))
+    {
+        bHandled = Workshop->ToggleSelectedHangarEntrance(Error);
+    }
     else if (Intent == TEXT("OutpostApply"))
     {
         FVector DeploymentCm;

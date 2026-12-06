@@ -1082,6 +1082,34 @@ bool FBuildWorkshop::ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FS
     return true;
 }
 
+bool FBuildWorkshop::ToggleSelectedHangarEntrance(FString& OutError)
+{
+    if (!Session || Target.Kind != EBuildTargetKind::BaseDesign)
+    {
+        OutError = TEXT("Change hangar entrances in the base workshop.");
+        return false;
+    }
+    const FPlacedBlock* Block = GetSelectedBlock();
+    if (!Block)
+    {
+        OutError = TEXT("Select a hangar first.");
+        return false;
+    }
+    const auto Current = Block->HangarEntrance.Get(Siege::EHangarEntrance::Front);
+    const auto Next = Current == Siege::EHangarEntrance::Roof
+        ? Siege::EHangarEntrance::Front : Siege::EHangarEntrance::Roof;
+    if (!Session->SetHangarEntrance(SelectedBlockId, Next, OutError))
+    {
+        return false;
+    }
+    UpdateStats();
+    Autosave();
+    Status = FString::Printf(TEXT("Hangar entrance: %s"),
+        Next == Siege::EHangarEntrance::Roof ? TEXT("ROOF") : TEXT("FRONT"));
+    Broadcast(EBuildAction::Resized, SelectedBlockId);
+    return true;
+}
+
 bool FBuildWorkshop::RotateSelected(const FVector& WorldAxis, float Degrees, FString& OutError)
 {
     const FPlacedBlock* Block = GetSelectedBlock();

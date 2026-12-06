@@ -46,8 +46,8 @@
   - 实现：`FStructureSnapshot {Parts, Durability, Cargo, Anchored, Velocity, AngularVelocity}`；`ABTBStructureActor::Capture/Restore`；重访按 footprint 列就绪后分帧恢复。
   - 验收：损坏/货物/锚定/速度保持；不重复生成。
 
-- [~] **S01-2 基地设计契约**（Unity Meridian 构型已往返，运行时接入与机库编辑待做）
-  - 基地工坊可选择核心，保存带地基的草稿。构型读写保存核心、地基和机库入口，部署校验检查唯一核心、非据点、地基和 1–6 座有效机库。
+- [~] **S01-2 基地设计契约**（Unity Meridian 构型已往返，入口编辑已接，运行时与画面验证待做）
+  - 基地工坊可选择核心，保存带地基的草稿。构型读写保存核心、地基和机库入口，部署校验检查唯一核心、非据点、地基和 1–6 座有效机库。入口可在尺寸面板用 DOOR 按钮切换前门／顶门，改动写盘并随撤销重做恢复；`BTB.Editor.HangarResize` 覆盖落盘与撤销重做。
   - 在 UE commandlet 中导入 Unity 原版 Meridian，保存再读后比对全部 612 个部件，以及核心、地基和四座机库入口。将核心 ID 改为不存在的值后拒绝校验。
 
 - [~] **S01-3 运行时基地部署**（Meridian 正式入口已生成可破坏模块；自选构型和地基支撑待做）
@@ -210,8 +210,8 @@
   - 实现：`UWeatherSettingsDataAsset` 承载全部参数；种子从 `FWorldSession`/stage 传入；若需同序列，实现 `FUnityRandom`（System.Random 算法）适配层，否则记录差异。
   - 验收：参数可资产调整；同种子可复现或差异有记录。
 
-- [~] **S01-8 基地工坊编辑与保存**（部分；UE 基地页无机库/核心/驻军）
-  - 实现：`BTBBuildWidget` 基地页接 `FBaseDesignValidator`、核心选择、机库块放置/净空预览；保存/重载与旧档兼容。
+- [~] **S01-8 基地工坊编辑与保存**（部分；基地页已有核心、机库尺寸与开口编辑，驻军与画面待做）
+  - 实现：`BTBBuildWidget` 基地页接 `FBaseDesignValidator`、核心选择、机库块放置/净空预览、2 m 扩缩与 DOOR 开口切换；保存/重载与旧档兼容。
   - 验收：工坊改基地→保存→菜单选中→攻城部署闭环。
 
 - [~] **R01-8 货物类型、币种与科技消费者**（部分/范围另议；Unity `CoinManager` 空壳）

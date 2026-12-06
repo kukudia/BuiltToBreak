@@ -143,6 +143,8 @@ public:
     bool DeleteSelected(FString& OutError);
     bool SetSelectedAsBaseCore(FString& OutError);
     bool ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FString& OutError);
+    // Flips the selected bay between its front and roof opening; the design stores the choice.
+    bool ToggleSelectedHangarEntrance(FString& OutError);
     // Duplicates instead of moving when bDuplicate is set (Unity Shift+move).
     bool MoveSelected(const FVector& WorldAxis, int32 Steps, bool bDuplicate, FString& OutError);
     // Copies one adjacent part toward the snapped drag target and advances selection on success.

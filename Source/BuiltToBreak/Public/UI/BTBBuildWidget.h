@@ -159,6 +159,9 @@ private:
     TObjectPtr<UTextBlock> HangarSizeText;
 
     UPROPERTY()
+    TObjectPtr<UBTBBuildEntryButton> HangarDoorButton;
+
+    UPROPERTY()
     TObjectPtr<UBTBBuildEntryButton> OutpostButton;
 
     UPROPERTY()
