@@ -9,7 +9,7 @@
 | `416d7853` 结构材质 | 闭环（断裂粒子与画面对照除外） | `f7d38b1` | 构建；`BTB.Editor.StructuralMaterials` DX12 PIE 1/1 |
 | `5b1e61ef` 攻城浮岛出生环与越界回收 | 主体闭环（守方舰 `Scrap` 除外） | `8d58fe1` | 构建；`BTB.Siege.IslandSpawn` 1/1；`BTB.Editor.SiegeIslandBoundary` 1/1；`BTB.Siege.DefenderTurretSearch` 复跑 1/1 |
 | `3dce3209` 快捷栏材质与详情行 | 部分完成（缺右键清空与拖动换位） | `8d2ddfe`、`47c5dec` | 构建；`BTB.Editor.HotbarMaterials` 1/1；`BTB.Editor.StructuralMaterials` 含详情行断言 1/1 |
-| `34725ef3` 战间残骸回收 | 部分完成（缺扫描带／周界／HUD 表现） | `1744932`、`4b3fce1`、`f3903c9` | 构建；`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 各 1/1（正式 Meridian 入口），六条用例合并回归 6/6 |
+| `34725ef3` 战间残骸回收 | 闭环（灰盒表现，未做粒子与画面对照） | `1744932`、`4b3fce1`、`f3903c9`、`64255a1`、`c087107` | 构建；`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 各 1/1（正式 Meridian 入口）；扫描带／周界／HUD 已接 |
 | 交接文档 | — | `369311f` | 本文件的前一版 |
 
 `369311f` 之后又补了统计面板详情行、扫描带横轴修正与战间回收入口，交接内容以本文件为准。
@@ -24,7 +24,7 @@
 ## 实际验证与未验
 
 - 全部通过项均为本机实际执行：构建日志、`Saved/Logs/Chronology-*.log` 的 `Test Completed. Result={Success}` 与进程退出码 0。收尾前用同一进程跑完本轮六条用例的合并回归，6/6 通过：`BTB.Salvage.InterwaveSweep`、`BTB.Editor.StructuralMaterials`、`BTB.Editor.HotbarMaterials`、`BTB.Siege.IslandSpawn`、`BTB.Editor.SiegeIslandBoundary`、`BTB.Editor.SiegeInterwaveSweep`（`Chronology-NightFinal2.log`）。
-- 未做：四类玩法的实际画面／键鼠对照；玻璃过绘制成本；守方舰越界 `Scrap`；热栏右键清空与拖动换位；战间扫描的扫描带、周界、三行 HUD 与回收粒子；长时战斗与打包版。
+- 未做：四类玩法的实际画面／键鼠对照；玻璃过绘制成本；守方舰越界 `Scrap`；热栏右键清空与拖动换位；战间回收粒子与扫描画面核对；长时战斗与打包版。
 - 只测本轮新增用例与本轮改动的相邻用例，未重跑无关玩法自动化。
 
 ## 工作区遗留
