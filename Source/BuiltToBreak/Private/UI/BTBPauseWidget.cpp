@@ -21,6 +21,23 @@ void UBTBPauseWidget::SetActions(TFunction<void()> InResume, TFunction<void()> I
     MainMenuAction = MoveTemp(InMainMenu);
 }
 
+void UBTBPauseWidget::SetSettingsActions(TFunction<void(float)> InVolume, TFunction<void(float)> InSensitivity,
+    TFunction<FString()> InReadout)
+{
+    VolumeAction = MoveTemp(InVolume);
+    SensitivityAction = MoveTemp(InSensitivity);
+    SettingsReadout = MoveTemp(InReadout);
+    RefreshSettings();
+}
+
+void UBTBPauseWidget::RefreshSettings()
+{
+    if (SettingsText.IsValid() && SettingsReadout)
+    {
+        SettingsText->SetText(FText::FromString(SettingsReadout()));
+    }
+}
+
 FReply UBTBPauseWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
     if (InKeyEvent.GetKey() == EKeys::Escape)
@@ -106,6 +123,73 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                         MainMenuAction();
                     }
                 })
+            ]
+            + SVerticalBox::Slot()
+            .AutoHeight()
+            .HAlign(HAlign_Center)
+            .Padding(0.0, 18.0, 0.0, 4.0)
+            [
+                SAssignNew(SettingsText, STextBlock)
+                .Text(FText::FromString(SettingsReadout ? SettingsReadout() : FString()))
+                .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+            ]
+            + SVerticalBox::Slot()
+            .AutoHeight()
+            .HAlign(HAlign_Center)
+            [
+                SNew(SHorizontalBox)
+                + SHorizontalBox::Slot()
+                .AutoWidth()
+                .Padding(4.0)
+                [
+                    MakeButton(FText::FromString(TEXT("VOL -")), [this]()
+                    {
+                        if (VolumeAction)
+                        {
+                            VolumeAction(-0.1f);
+                        }
+                        RefreshSettings();
+                    })
+                ]
+                + SHorizontalBox::Slot()
+                .AutoWidth()
+                .Padding(4.0)
+                [
+                    MakeButton(FText::FromString(TEXT("VOL +")), [this]()
+                    {
+                        if (VolumeAction)
+                        {
+                            VolumeAction(0.1f);
+                        }
+                        RefreshSettings();
+                    })
+                ]
+                + SHorizontalBox::Slot()
+                .AutoWidth()
+                .Padding(4.0)
+                [
+                    MakeButton(FText::FromString(TEXT("LOOK -")), [this]()
+                    {
+                        if (SensitivityAction)
+                        {
+                            SensitivityAction(-0.25f);
+                        }
+                        RefreshSettings();
+                    })
+                ]
+                + SHorizontalBox::Slot()
+                .AutoWidth()
+                .Padding(4.0)
+                [
+                    MakeButton(FText::FromString(TEXT("LOOK +")), [this]()
+                    {
+                        if (SensitivityAction)
+                        {
+                            SensitivityAction(0.25f);
+                        }
+                        RefreshSettings();
+                    })
+                ]
             ]
         ];
 }

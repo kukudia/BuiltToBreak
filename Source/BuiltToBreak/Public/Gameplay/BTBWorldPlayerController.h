@@ -14,6 +14,7 @@ class BUILTTOBREAK_API ABTBWorldPlayerController : public APlayerController
 
 public:
     ABTBWorldPlayerController();
+    virtual void BeginPlay() override;
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual void SetupInputComponent() override;
     void ResetExplorationPointer();
@@ -23,6 +24,9 @@ public:
     // Restarts the current exploration or siege run from the pause overlay.
     void RestartFromPause();
     bool IsPauseMenuOpen() const { return bPauseMenuOpen; }
+    void AdjustMasterVolume(float Delta);
+    void AdjustMouseSensitivity(float Delta);
+    FString GetSettingsReadout() const;
 
 private:
     void DigTerrain();
@@ -40,6 +44,7 @@ private:
     float OrbitScale = 1.0f;
     bool bFireRequiresRelease = false;
     bool bPauseMenuOpen = false;
+    float MouseSensitivity = 1.0f;
 
     UPROPERTY()
     TObjectPtr<UBTBPauseWidget> PauseWidget;

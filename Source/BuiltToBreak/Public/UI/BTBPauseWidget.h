@@ -13,6 +13,9 @@ class BUILTTOBREAK_API UBTBPauseWidget : public UUserWidget
 public:
     UBTBPauseWidget(const FObjectInitializer& ObjectInitializer);
     void SetActions(TFunction<void()> InResume, TFunction<void()> InRestart, TFunction<void()> InMainMenu);
+    void SetSettingsActions(TFunction<void(float)> InVolume, TFunction<void(float)> InSensitivity,
+        TFunction<FString()> InReadout);
+    void RefreshSettings();
 
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -22,4 +25,8 @@ private:
     TFunction<void()> ResumeAction;
     TFunction<void()> RestartAction;
     TFunction<void()> MainMenuAction;
+    TFunction<void(float)> VolumeAction;
+    TFunction<void(float)> SensitivityAction;
+    TFunction<FString()> SettingsReadout;
+    TSharedPtr<class STextBlock> SettingsText;
 };

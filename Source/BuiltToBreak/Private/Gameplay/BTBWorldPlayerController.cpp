@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
 #include "Gameplay/BTBFlightInput.h"
+#include "Gameplay/BTBGameSettings.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "InputCoreTypes.h"
 #include "Siege/BTBSiegeInput.h"
@@ -18,6 +19,46 @@ ABTBWorldPlayerController::ABTBWorldPlayerController()
     // Keep processing the pause overlay and its Esc binding while the world is paused.
     bShouldPerformFullTickWhenPaused = true;
     PrimaryActorTick.bTickEvenWhenPaused = true;
+}
+
+void ABTBWorldPlayerController::BeginPlay()
+{
+    Super::BeginPlay();
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        MouseSensitivity = Settings->MouseSensitivity;
+        Settings->Apply();
+    }
+}
+
+void ABTBWorldPlayerController::AdjustMasterVolume(float Delta)
+{
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        Settings->MasterVolume = FMath::Clamp(Settings->MasterVolume + Delta, 0.0f, 1.0f);
+        Settings->Save();
+        Settings->Apply();
+    }
+}
+
+void ABTBWorldPlayerController::AdjustMouseSensitivity(float Delta)
+{
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        Settings->MouseSensitivity = FMath::Clamp(Settings->MouseSensitivity + Delta, 0.25f, 4.0f);
+        MouseSensitivity = Settings->MouseSensitivity;
+        Settings->Save();
+    }
+}
+
+FString ABTBWorldPlayerController::GetSettingsReadout() const
+{
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        return FString::Printf(TEXT("VOL %d%%    LOOK %.2f"),
+            FMath::RoundToInt(Settings->MasterVolume * 100.0f), Settings->MouseSensitivity);
+    }
+    return FString();
 }
 
 void ABTBWorldPlayerController::SetupInputComponent()
@@ -62,6 +103,10 @@ void ABTBWorldPlayerController::TogglePause()
                     WorldMode->ReturnToMenu();
                 }
             });
+        PauseWidget->SetSettingsActions(
+            [this](float Delta) { AdjustMasterVolume(Delta); },
+            [this](float Delta) { AdjustMouseSensitivity(Delta); },
+            [this]() { return GetSettingsReadout(); });
     }
     PauseWidget->AddToViewport(200);
     bPauseMenuOpen = true;
@@ -169,7 +214,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
         float MouseX = 0.0f;
         float MouseY = 0.0f;
         GetInputMouseDelta(MouseX, MouseY);
-        CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f);
+        CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f * MouseSensitivity);
         CameraPitch = FMath::Clamp(CameraPitch - MouseY * 0.2f, -60.0f, 30.0f);
     }
     // The selected design can be far larger than Finch. Frame its horizontal extent at the default zoom.

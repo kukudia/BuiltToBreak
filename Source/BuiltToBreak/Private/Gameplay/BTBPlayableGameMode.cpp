@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Components/StaticMeshComponent.h"
 #include "Gameplay/BTBPlayableHUD.h"
+#include "Gameplay/BTBGameSettings.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/DateTime.h"
@@ -43,6 +44,11 @@ FString ABTBPlayableGameMode::GetDefaultDesignPath()
 void ABTBPlayableGameMode::StartPlay()
 {
     Super::StartPlay();
+    // Apply the persisted master volume before the menu or trial produces audio.
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        Settings->Apply();
+    }
     // The preview level has no floor. Give ships somewhere to land when hover is off.
     if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
     {

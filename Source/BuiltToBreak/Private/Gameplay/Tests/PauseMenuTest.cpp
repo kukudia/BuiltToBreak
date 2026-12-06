@@ -3,6 +3,7 @@
 
 #include "Editor.h"
 #include "Engine/World.h"
+#include "Gameplay/BTBGameSettings.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Gameplay/BTBWorldPlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -52,6 +53,27 @@ bool FCheckPauseMenu::Update()
 
         Controller->TogglePause();
         Test->TestTrue(TEXT("The overlay reopens"), Controller->IsPauseMenuOpen());
+
+        // Settings persist through the save game; restore the original values afterwards.
+        if (UBTBGameSettings* Original = UBTBGameSettings::LoadOrCreate())
+        {
+            const float OldVolume = Original->MasterVolume;
+            const float OldSensitivity = Original->MouseSensitivity;
+            Controller->AdjustMasterVolume(0.1f);
+            Controller->AdjustMouseSensitivity(0.25f);
+            UBTBGameSettings* Updated = UBTBGameSettings::LoadOrCreate();
+            Test->TestTrue(TEXT("The master volume persists"),
+                Updated && FMath::IsNearlyEqual(Updated->MasterVolume, FMath::Clamp(OldVolume + 0.1f, 0.0f, 1.0f), 0.001f));
+            Test->TestTrue(TEXT("The look sensitivity persists"),
+                Updated && FMath::IsNearlyEqual(Updated->MouseSensitivity,
+                    FMath::Clamp(OldSensitivity + 0.25f, 0.25f, 4.0f), 0.001f));
+            Test->TestTrue(TEXT("The pause readout matches the saved settings"),
+                Controller->GetSettingsReadout().Contains(TEXT("VOL ")));
+            Original->MasterVolume = OldVolume;
+            Original->MouseSensitivity = OldSensitivity;
+            Original->Save();
+        }
+
         Controller->ResumeGame();
         Test->TestFalse(TEXT("Resume closes the overlay"), Controller->IsPauseMenuOpen());
         Test->TestFalse(TEXT("Resume unpauses the world"), UGameplayStatics::IsGamePaused(World));

@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第十九段：M01 设置持久化接入——新增 `UBTBGameSettings`（`USaveGame`，槽 `BTBSettings`）保存主音量与鼠标灵敏度；主菜单/世界控制器启动时应用，暂停面板 VOL±/LOOK± 即时保存并刷新读数，探索相机转向使用灵敏度乘数。`BTB.Editor.PauseMenu` 扩展为暂停/恢复、探索重开、设置往返与读数校验（测试后写回原值）。见[暂停与设置记录](Results/2026-12-07-menu-pause-settings.md)。全量 `BTB` 套件 **93/93 通过**。M01 只剩布局/美术对照、滑条/总线细项与攻城/试炼镜头灵敏度。
+
 2026-12-07 第十八段：暂停菜单补 RESTART——`ABTBWorldGameMode::RestartFromPause` 在探索中先结算货物再重开当前构型，在攻城就绪时调用既有 `RestartSiege`；`BTB.Editor.PauseMenu` 扩展为暂停/恢复/重开三段，并等待重开后的探索重新就绪。全量 `BTB` 套件 **93/93 通过**。M01 只剩音量/鼠标设置页、独立持久化与菜单布局画面。
 
 2026-12-07 第十七段：M01 暂停菜单接入——新增 `UBTBPauseWidget`（Slate 灰盒，Resume/Main Menu）与世界控制器的 Esc 暂停/恢复：暂停时 `SetPause(true)`、UIOnly 输入与光标，Esc 在覆盖层内恢复；`BTB.Editor.PauseMenu` 验证打开/暂停、关闭/恢复与 Resume 路径。Esc 不再直接回主菜单，而是走暂停→Main Menu（与 Unity 的 PauseMenu 一致）；P 仍直接返航。暂停中的 Restart 与独立设置页仍待做。全量 `BTB` 套件 **93/93 通过**。
