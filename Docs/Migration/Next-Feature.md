@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第十七段：M01 暂停菜单接入——新增 `UBTBPauseWidget`（Slate 灰盒，Resume/Main Menu）与世界控制器的 Esc 暂停/恢复：暂停时 `SetPause(true)`、UIOnly 输入与光标，Esc 在覆盖层内恢复；`BTB.Editor.PauseMenu` 验证打开/暂停、关闭/恢复与 Resume 路径。Esc 不再直接回主菜单，而是走暂停→Main Menu（与 Unity 的 PauseMenu 一致）；P 仍直接返航。暂停中的 Restart 与独立设置页仍待做。全量 `BTB` 套件 **93/93 通过**。
+
 2026-12-07 第十六段：U01-14 货舱视图补特殊部件标记——每个特殊物品在货舱内生成一个青色 ISM 方块，数量随库存更新；`CargoSpill` 断言特殊仓 2 个标记、金币仓 0 个，灯/液位/模型数量三项均通过（灰盒）。同时给 `WorldEntry` 的探索座舱爆炸加了出生列地形就绪等待，修复从攻城返回后流送未完成导致的空爆区采样。全量 `BTB` 套件 **92/92 通过**。Backlog 现为 **17 完成、54 部分完成、0 未实现**。
 
 2026-12-07 第十五段：20 舰交火帧时采样（`BTBFleetEngagementGameMode`，Editor `-game`，1280×720 DX12，6 s 暖机 + 2×30 s 采样）：RVO 开 P95 11.16 / P99 11.61 ms，关 10.94 / 11.26 ms，差 **+0.22 ms（约 2%）**，均低于 12 ms 的 P2 预算；两档开火与命中数接近。限制是编辑器 `-game`、每档两轮、尾帧受 Editor GC 影响，只作开销量级参考。C02 只剩自然波次遭遇与 Unity 录像逐帧。

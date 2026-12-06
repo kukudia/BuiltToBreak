@@ -1,0 +1,60 @@
+// Covers the production pause overlay on the world controller.
+#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+
+#include "Editor.h"
+#include "Engine/World.h"
+#include "Gameplay/BTBWorldPlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/AutomationTest.h"
+#include "Tests/AutomationEditorCommon.h"
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckPauseMenu, FAutomationTestBase*, Test);
+
+bool FCheckPauseMenu::Update()
+{
+    const FWorldContext* Context = GEditor->GetPIEWorldContext();
+    UWorld* World = Context ? Context->World() : nullptr;
+    if (!World)
+    {
+        if (FPlatformTime::Seconds() - StartTime > 60.0)
+        {
+            Test->AddError(TEXT("Exploration PIE did not start"));
+            return true;
+        }
+        return false;
+    }
+    ABTBWorldPlayerController* Controller = Cast<ABTBWorldPlayerController>(World->GetFirstPlayerController());
+    if (!Test->TestNotNull(TEXT("The world controller owns the pause overlay"), Controller))
+    {
+        return true;
+    }
+
+    Test->TestFalse(TEXT("Pause starts closed"), Controller->IsPauseMenuOpen());
+    Controller->TogglePause();
+    Test->TestTrue(TEXT("The pause overlay opens"), Controller->IsPauseMenuOpen());
+    Test->TestTrue(TEXT("Opening the overlay pauses the world"), UGameplayStatics::IsGamePaused(World));
+    Controller->TogglePause();
+    Test->TestFalse(TEXT("The pause overlay closes"), Controller->IsPauseMenuOpen());
+    Test->TestFalse(TEXT("Closing the overlay resumes the world"), UGameplayStatics::IsGamePaused(World));
+
+    Controller->TogglePause();
+    Test->TestTrue(TEXT("The overlay reopens"), Controller->IsPauseMenuOpen());
+    Controller->ResumeGame();
+    Test->TestFalse(TEXT("Resume closes the overlay"), Controller->IsPauseMenuOpen());
+    Test->TestFalse(TEXT("Resume unpauses the world"), UGameplayStatics::IsGamePaused(World));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBPauseMenuTest, "BTB.Editor.PauseMenu",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBPauseMenuTest::RunTest(const FString& Parameters)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_Exploration")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckPauseMenu(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
+#endif

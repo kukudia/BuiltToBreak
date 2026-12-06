@@ -1,6 +1,7 @@
 // World input: routes each mode and translates exploration controls into camera and vehicle commands.
 #include "Gameplay/BTBWorldPlayerController.h"
 
+#include "Blueprint/UserWidget.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
 #include "Gameplay/BTBFlightInput.h"
@@ -9,7 +10,15 @@
 #include "Siege/BTBSiegeInput.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
+#include "UI/BTBPauseWidget.h"
 #include "World/BTBWorldStage.h"
+
+ABTBWorldPlayerController::ABTBWorldPlayerController()
+{
+    // Keep processing the pause overlay and its Esc binding while the world is paused.
+    bShouldPerformFullTickWhenPaused = true;
+    PrimaryActorTick.bTickEvenWhenPaused = true;
+}
 
 void ABTBWorldPlayerController::SetupInputComponent()
 {
@@ -18,9 +27,66 @@ void ABTBWorldPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::X, IE_Pressed, this, &ABTBWorldPlayerController::BuildTerrain);
     InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABTBWorldPlayerController::EnterSiegeMode);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &ABTBWorldPlayerController::ExitSiegeMode);
-    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::ReturnToMenu);
+    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::TogglePause);
     InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ABTBWorldPlayerController::ReturnExplorationCargo);
     InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &ABTBWorldPlayerController::ZoomOrbit);
+}
+
+void ABTBWorldPlayerController::TogglePause()
+{
+    if (bPauseMenuOpen)
+    {
+        ResumeGame();
+        return;
+    }
+    ABTBWorldGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    if (!Mode || Mode->IsExplorationLost())
+    {
+        return;
+    }
+    if (!PauseWidget)
+    {
+        PauseWidget = CreateWidget<UBTBPauseWidget>(this, UBTBPauseWidget::StaticClass());
+        if (!PauseWidget)
+        {
+            return;
+        }
+        PauseWidget->SetActions(
+            [this]() { ResumeGame(); },
+            [this]()
+            {
+                ResumeGame();
+                if (ABTBWorldGameMode* WorldMode = GetWorld() ? GetWorld()->GetAuthGameMode<ABTBWorldGameMode>() : nullptr)
+                {
+                    WorldMode->ReturnToMenu();
+                }
+            });
+    }
+    PauseWidget->AddToViewport(200);
+    bPauseMenuOpen = true;
+    SetPause(true);
+    bShowMouseCursor = true;
+    FInputModeUIOnly InputMode;
+    InputMode.SetWidgetToFocus(PauseWidget->TakeWidget());
+    InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+    SetInputMode(InputMode);
+    PauseWidget->SetKeyboardFocus();
+}
+
+void ABTBWorldPlayerController::ResumeGame()
+{
+    if (!bPauseMenuOpen)
+    {
+        return;
+    }
+    bPauseMenuOpen = false;
+    SetPause(false);
+    if (PauseWidget)
+    {
+        PauseWidget->RemoveFromParent();
+    }
+    bShowMouseCursor = false;
+    SetInputMode(FInputModeGameOnly());
 }
 
 void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)

@@ -5,15 +5,22 @@
 #include "GameFramework/PlayerController.h"
 #include "BTBWorldPlayerController.generated.h"
 
+class UBTBPauseWidget;
+
 UCLASS()
 class BUILTTOBREAK_API ABTBWorldPlayerController : public APlayerController
 {
     GENERATED_BODY()
 
 public:
+    ABTBWorldPlayerController();
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual void SetupInputComponent() override;
     void ResetExplorationPointer();
+    // Esc toggles the production pause overlay; resume restores the previous input mode.
+    void TogglePause();
+    void ResumeGame();
+    bool IsPauseMenuOpen() const { return bPauseMenuOpen; }
 
 private:
     void DigTerrain();
@@ -30,4 +37,8 @@ private:
     float CameraPitch = -14.0f;
     float OrbitScale = 1.0f;
     bool bFireRequiresRelease = false;
+    bool bPauseMenuOpen = false;
+
+    UPROPERTY()
+    TObjectPtr<UBTBPauseWidget> PauseWidget;
 };

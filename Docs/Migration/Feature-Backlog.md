@@ -234,8 +234,9 @@
 
 这些组尚未逐代码核对，先列核对入口和初稿技术方向；下一轮展开时按 P0/P1/P2 同样的 `实现/验收` 格式细化为可验收任务，不直接按组名估算。
 
-- [~] **M01 主菜单/暂停/设置**：主菜单、模式/构型切换、地形预览与返回上下文已接入；暂停菜单与设置持久化待做。
-  - 现状：`UBTBMainMenuWidget`/`BTBMenuDesignPreview` 覆盖构型、画质预设、探索/攻城/试炼/工坊入口与返回菜单（U02 已验）；没有独立暂停菜单，也没有 `FBTBSettings` 持久化层。
+- [~] **M01 主菜单/暂停/设置**：主菜单与画质持久化已接入；Esc 暂停覆盖层（Resume/Main Menu）已接入，重开与设置页待做。
+  - 现状：`UBTBMainMenuWidget`/`BTBMenuDesignPreview` 覆盖构型、画质预设、探索/攻城/试炼/工坊入口与返回菜单；`UBTBPauseWidget` + `ABTBWorldPlayerController` 提供 Esc 暂停、恢复与回主菜单，`BTB.Editor.PauseMenu` 验证暂停/恢复；图形质量走 `UGameUserSettings::SaveSettings`。
+  - 待做：暂停中的 Restart（按模式重开）、音量/鼠标等设置页与独立持久化、菜单布局画面。
 - [x] **M02 BattleAttract 待机展示**（按 D-40 决定不重建；主菜单保留构型预览）
   - 决定：Unity 的 Attract 是纯展示背景（内置基地/四舰、65 s 循环、不读玩家蓝图、不写存档）；UE 重建需要独立关卡与美术，且不携带玩法规则。记录见 [DecisionLog D-40](DecisionLog.md)。
   - 差异：主菜单没有循环战斗演出，保留所选构型的实时预览；若产品重启，按 D-40 的独立 GameMode/关卡方案实现。
