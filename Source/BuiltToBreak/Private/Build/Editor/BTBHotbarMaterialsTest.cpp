@@ -77,6 +77,14 @@ bool FCheckHotbarMaterials::Update()
     Test->TestEqual(TEXT("Choosing the slot restores the part"), Workshop.GetPendingPartId(), Block->Id);
     Test->TestEqual(TEXT("Choosing the slot restores the finish"), Workshop.GetPendingMaterialId(), FString(TEXT("glass")));
 
+    // Unity BuildHotbarSlot clears the slot on a right click; an empty slot must not select anything.
+    Widget->ClearHotbarSlot(3);
+    GConfig->GetString(TEXT("BTB.WorkshopHotbar"), TEXT("3"), Stored, GGameUserSettingsIni);
+    Test->TestEqual(TEXT("Clearing a slot empties its preference"), Stored, FString());
+    const FString PendingBefore = Workshop.GetPendingPartId();
+    Widget->UseHotbar(3, false);
+    Test->TestEqual(TEXT("An empty slot keeps the current part"), Workshop.GetPendingPartId(), PendingBefore);
+
     // A fixed module keeps its authored values, so the slot must not carry a finish.
     Workshop.SetPendingPart(Fixed->Id, Error);
     Workshop.SetPendingMaterial(TEXT("wood"));

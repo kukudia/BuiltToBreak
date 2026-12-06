@@ -40,6 +40,8 @@ public:
     bool IsTextInputFocused() const;
     bool BlocksWorldInput() const;
     void UseHotbar(int32 Index, bool bAssign);    void Back();
+    // Unity BuildHotbar.Clear: right-clicking a slot empties it and persists the preference.
+    void ClearHotbarSlot(int32 Index);
     FString GetTargetLabel() const;
     FString GetStatusLabel() const;
     FString GetStatsLabel() const;
@@ -53,6 +55,7 @@ public:
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
     virtual void NativeDestruct() override;
+    virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
     void BuildLayout();

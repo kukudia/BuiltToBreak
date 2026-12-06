@@ -6,7 +6,7 @@
 
 `d7fb4a29` 的机库开口方向已补玩家入口：基地工坊选中机库后可用 `DOOR` 按钮在前门／顶门间切换，改动即时写盘并进入撤销重做。`BTB.Editor.HangarResize` 1/1 通过（前门落盘、撤销回顶门、重做回前门）。前门接触、完整出库交接、屋顶泊位运行和失电处置仍是运行验收项，按本轮要求不重复测试已写好的导引代码。见[机库开口方向](Results/2026-12-06-hangar-entrance.md)。
 
-下一项按时间线为 `5548afc0` 共用战斗 HUD，之后是 `6e49aa8e` Meridian 示例与 `8a8be0ff` 随机天气的核对。`3dce3209` 剩余右键清空与格间拖动换位（详情行已接到统计面板）。`5b1e61ef` 的守方未停泊舰越界已改为按源移出编成，`BTB.Editor.SiegeIslandBoundary` 1/1 通过（部署数归零、仍处 Battle）；实际驾驶镜头与画面对照待做，见[攻城浮岛](Results/2026-12-06-siege-island.md)。
+下一项按时间线为 `5548afc0` 共用战斗 HUD，之后是 `6e49aa8e` Meridian 示例与 `8a8be0ff` 随机天气的核对。`3dce3209` 的右键清空已接入并通过 `BTB.Editor.HotbarMaterials`（清空写盘、空格不响应），剩余格间拖动换位与从部件栏拖入（详情行已接到统计面板）。`5b1e61ef` 的守方未停泊舰越界已改为按源移出编成，`BTB.Editor.SiegeIslandBoundary` 1/1 通过（部署数归零、仍处 Battle）；实际驾驶镜头与画面对照待做，见[攻城浮岛](Results/2026-12-06-siege-island.md)。
 
 `3dce3209` 的八格快捷栏已存部件与材质并通过 DX12 PIE，剩余部分见上。[材质热栏记录](Results/2026-12-06-hotbar-materials.md)
 

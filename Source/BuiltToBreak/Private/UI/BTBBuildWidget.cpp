@@ -1250,6 +1250,37 @@ FString UBTBBuildWidget::GetHintLabel() const
     return HintText ? HintText->GetText().ToString() : FString();
 }
 
+void UBTBBuildWidget::ClearHotbarSlot(int32 Index)
+{
+    if (!HotbarParts.IsValidIndex(Index) || !HotbarMaterials.IsValidIndex(Index) || HotbarParts[Index].IsEmpty())
+    {
+        return;
+    }
+    HotbarParts[Index].Reset();
+    HotbarMaterials[Index].Reset();
+    PersistHotbarSlot(Index);
+    RefreshHotbar();
+}
+
+FReply UBTBBuildWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+    // The source clears a slot with a right click. Slate buttons only consume the left button, so the
+    // right press reaches the widget; hit-test the eight slot widgets directly.
+    if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
+    {
+        for (int32 Index = 0; Index < HotbarButtons.Num(); ++Index)
+        {
+            if (HotbarButtons[Index] &&
+                HotbarButtons[Index]->GetCachedGeometry().IsUnderLocation(InMouseEvent.GetScreenSpacePosition()))
+            {
+                ClearHotbarSlot(Index);
+                return FReply::Handled();
+            }
+        }
+    }
+    return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+}
+
 void UBTBBuildWidget::NativeDestruct()
 {
     if (auto* BuildStage = Stage.Get())

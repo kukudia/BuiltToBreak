@@ -76,7 +76,7 @@ Thruster 已按 `ffd6dc00` 排在 F02，包含主推和通用推进的按需供�
 
 `5b1e61ef` 的有限攻城浮岛已有运行时生成。本轮补齐岛内出生环与越界回收：攻方按源算法夹进岛内，低于 80 m 或横向超出 200 m 的攻方按撤离结算，基地核心越界直接判负。守方未停泊舰同样每 tick 复查越界并移出编成，夹具验证部署数归零且仍处 Battle。规则 `BTB.Siege.IslandSpawn` 与正式 Meridian 入口的 `BTB.Editor.SiegeIslandBoundary` 通过。守方越界的实际驾驶与画面对照待做。见[攻城浮岛](Results/2026-12-06-siege-island.md)。
 
-`3dce3209` 的八格快捷栏已存部件与材质：钉入只对结构方块记录材质，选择时两者一起回填，载入时丢弃失效条目，固定模块不带材质。DX12 PIE 通过 `BTB.Editor.HotbarMaterials`。右键清空、格间拖动换位、从部件栏拖入和逐部件详情行待做，条目保持部分完成。见[材质热栏](Results/2026-12-06-hotbar-materials.md)。
+`3dce3209` 的八格快捷栏已存部件与材质：钉入只对结构方块记录材质，选择时两者一起回填，载入时丢弃失效条目，固定模块不带材质。DX12 PIE 通过 `BTB.Editor.HotbarMaterials`。右键清空也已接入（命中格清空并写盘，空选择无副作用）；格间拖动换位和从部件栏拖入待做，条目保持部分完成。见[材质热栏](Results/2026-12-06-hotbar-materials.md)。
 
 `34725ef3` 的战间残骸回收已接入正式 Meridian 入口：整备期按 4 s 扫描带、0.25 s 间隔、每次 6 组预算回收攻方残骸，保留 10 s 碎片展示期与友军／建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 通过。扫描带与周界用调试线、HUD 用两行文本，均为灰盒，回收粒子与实际画面对照待做。见[战间残骸回收](Results/2026-12-06-interwave-sweep.md)。
 
