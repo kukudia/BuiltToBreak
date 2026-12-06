@@ -8,7 +8,7 @@
 2. 扫描活动期间让既有碎片计时让位（`OwnsRetirement`），扫描结束恢复。
 3. 复刻扫描带与周界（UE 用 DrawDebug 或 Niagara）和三行 HUD 文案（波次、进度、已回收／保留组数），再接 `BTB.Editor.SiegeIslandBoundary` 同类的正式 Meridian 入口验收。
 
-开工前确认源细节：`OwnsRetirement` 压制哪些旧计时、HUD 文案与颜色、回收粒子是否必需。`3dce3209` 剩余右键清空与拖动换位、`5b1e61ef` 守方舰越界 `Scrap` 仍在待办。
+开工前确认源细节：`OwnsRetirement` 压制哪些旧计时、HUD 文案与颜色、回收粒子是否必需。`3dce3209` 剩余右键清空与格间拖动换位（详情行已接到统计面板），`5b1e61ef` 守方舰越界 `Scrap` 仍在待办。
 
 `3dce3209` 的八格快捷栏已存部件与材质并通过 DX12 PIE，剩余部分见上。[材质热栏记录](Results/2026-12-06-hotbar-materials.md)
 

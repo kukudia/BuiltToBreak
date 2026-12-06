@@ -80,6 +80,11 @@ bool FCheckStructuralMaterials::Update()
         Selector->GetOptionAtIndex(3).Contains(TEXT("6")));
     Selector->SetSelectedIndex(3);
     Test->TestEqual(TEXT("Selector applies glass through the controller"), Workshop.GetPendingMaterialId(), FString(TEXT("glass")));
+    // The quick bar detail mirrors the source's HP/MASS/COINS line for the pending part.
+    Widget->RefreshStats();
+    const FString Detail = Widget->GetStatsLabel();
+    Test->TestTrue(TEXT("Stats detail shows the pending glass finish"),
+        Detail.Contains(TEXT("GLASS")) && Detail.Contains(TEXT("240")) && Detail.Contains(TEXT("48")));
     const FVector RayOrigin(500, 500, 500);
     Workshop.SetCameraLocation(RayOrigin);
     if (!Workshop.PlacePreview(RayOrigin, -FVector::UpVector, Error) ||
@@ -127,6 +132,15 @@ bool FCheckStructuralMaterials::Update()
     Incompatible.MaterialId = TEXT("glass");
     Test->TestFalse(TEXT("Functional module cannot acquire a structural material"),
         FDesignStore::Save(Root / TEXT("invalid.design.json"), Catalog, Invalid, Error));
+
+    // Fixed modules report the source's "module material fixed" detail instead of finish numbers.
+    if (Test->TestTrue(TEXT("Select the cockpit"), Workshop.SetPendingPart(Cockpit->Id, Error)))
+    {
+        Widget->RefreshStats();
+        Test->TestTrue(TEXT("Fixed modules report a fixed finish"),
+            Widget->GetStatsLabel().Contains(TEXT("MODULE MATERIAL FIXED")));
+    }
+    Workshop.SetPendingPart(Block->Id, Error);
     for (const auto& Material : StructuralMaterials())
     {
         const auto* Surface = BTB::PartArt::LoadStructuralSurface(Material.Id);

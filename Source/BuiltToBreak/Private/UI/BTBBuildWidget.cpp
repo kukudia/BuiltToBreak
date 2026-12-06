@@ -779,10 +779,33 @@ void UBTBBuildWidget::RefreshStats()
         return;
     }
     const BTB::Build::FBuildWorkshopStats& Stats = Workshop->GetStats();
-    StatsText->SetText(FText::FromString(FString::Printf(
+    FString Text = FString::Printf(
         TEXT("BLOCKS %d   TYPES %d   COCKPITS %d\nMASS %.2f t   DURABILITY %.0f\nPOWER %.0f / %.0f"),
         Stats.BlockCount, Stats.UniquePartTypes, Stats.CockpitCount, Stats.MassKg / 1000.0, Stats.MaxDurability,
-        Stats.RequiredPower, Stats.GeneratorOutput)));
+        Stats.RequiredPower, Stats.GeneratorOutput);
+    // The source quick build bar details the pending part and the numbers its finish will produce.
+    if (Workshop->GetTool() == BTB::Build::EBuildTool::Build)
+    {
+        if (const auto* Part = Workshop->FindPart(Workshop->GetPendingPartId()))
+        {
+            const FString Name = FPaths::GetBaseFilename(Part->UnityPath);
+            const FVector Cells(Part->GridSizeCells);
+            if (BTB::Design::SupportsStructuralMaterial(*Part))
+            {
+                const auto Properties = BTB::Design::ResolveStructuralProperties(*Part,
+                    Workshop->GetPendingMaterialId(), Cells);
+                const auto* Material = BTB::Design::FindStructuralMaterial(Workshop->GetPendingMaterialId());
+                const FString MaterialLabel = Material ? FString(Material->Label).ToUpper() : FString(TEXT("FIXED"));
+                Text += FString::Printf(TEXT("\n%s · %s   HP %.0f   MASS %.1f   COINS %lld"), *Name,
+                    *MaterialLabel, Properties.Durability, Properties.MassKg, Properties.Coins);
+            }
+            else
+            {
+                Text += FString::Printf(TEXT("\n%s   MODULE MATERIAL FIXED"), *Name);
+            }
+        }
+    }
+    StatsText->SetText(FText::FromString(Text));
 }
 
 void UBTBBuildWidget::Refresh()

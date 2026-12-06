@@ -29,9 +29,11 @@ UE 5.9 CL 60738873 在用户 checkout 的 Win64 Development Editor 构建通过�
 & 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe' (Resolve-Path BuiltToBreak.uproject).Path -dx12 -unattended '-ExecCmds=Automation RunTests BTB.Editor.HotbarMaterials' '-TestExit=Automation Test Queue Empty' '-log=Chronology-HotbarMaterials.log'
 ```
 
+补齐：统计面板新增当前待放部件的详情行，结构方块显示 `名称 · 材质  HP／MASS／COINS`（按体积与材质速率算），固定模块显示 `MODULE MATERIAL FIXED`，与源快捷栏的详情行同义；源把它放在热栏下方，UE 放在统计面板，位置不同但信息一致。
+
 ## 未验与差异
 
 - 右键清空、格间指针拖动换位、从部件栏拖入填格未移植。UE 的库行是 `UBTBBuildEntryButton`，只有左键事件；做指针拖动需要自绘可接收右键与拖放的格子控件，本轮未动，条目保持部分完成。
-- 没有源里的详情行（`部件名 · 材质 HP／MASS／COINS`）与拖动预览图标；UE 用统计面板显示总质量／耐久，未加逐部件材质说明。
+- 没有源里的拖动预览图标；详情行的位置与排版与源不同（统计面板 vs 热栏下方），未做画面对照。
 - 未做实际鼠标与画面核对：格子两行文本、材质后缀在小窗口下的截断，以及数字键在文本输入或暂停面板打开时的互斥只按既有输入路由推断。
 - 存档校验在运行时按当前目录执行，未测试目录缩减后的旧配置升级画面；配置键仍为 `BTB.WorkshopHotbar`，与源 `HY.BuildHotbar.v1` 不互通（UE 与 Unity 各自保存）。
