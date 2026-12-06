@@ -387,9 +387,21 @@ void UBTBBuildWidget::BuildLayout()
     UHorizontalBox* Hotbar = WidgetTree->ConstructWidget<UHorizontalBox>(
         UHorizontalBox::StaticClass(), TEXT("WorkshopHotbar"));
     HotbarParts.SetNum(8);
+    HotbarMaterials.SetNum(8);
     for (int32 Index = 0; Index < HotbarParts.Num(); ++Index)
     {
-        GConfig->GetString(TEXT("BTB.WorkshopHotbar"), *FString::FromInt(Index), HotbarParts[Index], GGameUserSettingsIni);
+        FString Stored;
+        GConfig->GetString(TEXT("BTB.WorkshopHotbar"), *FString::FromInt(Index), Stored, GGameUserSettingsIni);
+        // Legacy entries stored the part id alone; slots only gained a finish with structural materials.
+        FString Part;
+        FString Material;
+        if (!Stored.Split(TEXT("|"), &Part, &Material))
+        {
+            Part = Stored;
+            Material.Reset();
+        }
+        HotbarParts[Index] = Part;
+        HotbarMaterials[Index] = Material;
         UBTBBuildEntryButton* HotbarButton = MakeEntry(TEXT("Hotbar"), FString::FromInt(Index), FString(), Style.PanelColor, 12);
         HotbarButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleHotbarClicked);
         HotbarButtons.Add(HotbarButton);
@@ -1096,22 +1108,46 @@ void UBTBBuildWidget::HandleHotbarClicked(FString Payload)
     UseHotbar(FCString::Atoi(*Payload), false);
 }
 
+void UBTBBuildWidget::PersistHotbarSlot(int32 Index)
+{
+    if (!HotbarParts.IsValidIndex(Index) || !HotbarMaterials.IsValidIndex(Index))
+    {
+        return;
+    }
+    const FString Value = HotbarMaterials[Index].IsEmpty()
+        ? HotbarParts[Index] : HotbarParts[Index] + TEXT("|") + HotbarMaterials[Index];
+    GConfig->SetString(TEXT("BTB.WorkshopHotbar"), *FString::FromInt(Index), *Value, GGameUserSettingsIni);
+    GConfig->Flush(false, GGameUserSettingsIni);
+}
+
 void UBTBBuildWidget::UseHotbar(int32 Index, bool bAssign)
 {
-    if (!Workshop || !HotbarParts.IsValidIndex(Index) || (PausePanel && PausePanel->IsVisible()))
+    if (!Workshop || !HotbarParts.IsValidIndex(Index) || !HotbarMaterials.IsValidIndex(Index) ||
+        (PausePanel && PausePanel->IsVisible()))
     {
         return;
     }
     if (bAssign && Workshop->GetTool() == BTB::Build::EBuildTool::Build)
     {
-        HotbarParts[Index] = Workshop->GetPendingPartId();
-        GConfig->SetString(TEXT("BTB.WorkshopHotbar"), *FString::FromInt(Index), *HotbarParts[Index], GGameUserSettingsIni);
-        GConfig->Flush(false, GGameUserSettingsIni);
+        const auto* Part = Workshop->FindPart(Workshop->GetPendingPartId());
+        if (!Part)
+        {
+            return;
+        }
+        HotbarParts[Index] = Part->Id;
+        // Only structural blocks carry a finish; the source clears it for fixed modules.
+        HotbarMaterials[Index] = BTB::Design::SupportsStructuralMaterial(*Part)
+            ? Workshop->GetPendingMaterialId() : FString();
+        PersistHotbarSlot(Index);
         RefreshHotbar();
     }
     else if (!bAssign && !HotbarParts[Index].IsEmpty())
     {
         EmitIntent(TEXT("Part"), HotbarParts[Index]);
+        if (!HotbarMaterials[Index].IsEmpty())
+        {
+            EmitIntent(TEXT("StructuralMaterial"), HotbarMaterials[Index]);
+        }
     }
 }
 
@@ -1119,11 +1155,35 @@ void UBTBBuildWidget::RefreshHotbar()
 {
     for (int32 Index = 0; Index < HotbarButtons.Num(); ++Index)
     {
-        const FString& Id = HotbarParts[Index];
-        const auto* Part = Workshop->GetCatalog().FindByPredicate([&Id](const auto& Entry) { return Entry.Id == Id; });
+        FString Id = HotbarParts.IsValidIndex(Index) ? HotbarParts[Index] : FString();
+        FString Material = HotbarMaterials.IsValidIndex(Index) ? HotbarMaterials[Index] : FString();
+        const auto* Part = Id.IsEmpty() ? nullptr : Workshop->FindPart(Id);
+        bool bDirty = false;
+        if (!Id.IsEmpty() && !Part)
+        {
+            // The source drops slots whose part or finish no longer resolves.
+            HotbarParts[Index].Reset();
+            Id.Reset();
+            bDirty = true;
+        }
+        if (!Material.IsEmpty() && (!Part || !BTB::Design::SupportsStructuralMaterial(*Part) ||
+            !BTB::Design::FindStructuralMaterial(Material)))
+        {
+            HotbarMaterials[Index].Reset();
+            Material.Reset();
+            bDirty = true;
+        }
+        if (bDirty)
+        {
+            PersistHotbarSlot(Index);
+        }
+        const bool bStructural = Part && BTB::Design::SupportsStructuralMaterial(*Part);
         const FString PartName = Part ? FPaths::GetBaseFilename(Part->UnityPath) : TEXT("-");
-        HotbarButtons[Index]->SetLabel(FString::Printf(TEXT("%d  %s"), Index + 1, *PartName));
-        const bool bActive = Part && Workshop->GetTool() == BTB::Build::EBuildTool::Build && Workshop->GetPendingPartId() == Id;
+        HotbarButtons[Index]->SetLabel(Material.IsEmpty()
+            ? FString::Printf(TEXT("%d  %s"), Index + 1, *PartName)
+            : FString::Printf(TEXT("%d  %s · %s"), Index + 1, *PartName, *Material.ToUpper()));
+        const bool bActive = Part && Workshop->GetTool() == BTB::Build::EBuildTool::Build &&
+            Workshop->GetPendingPartId() == Id && (!bStructural || Material == Workshop->GetPendingMaterialId());
         HotbarButtons[Index]->SetBackgroundColor(bActive ? FLinearColor(0.08f, 0.38f, 0.5f) : UBTBUISettings::Get().PanelColor);
     }
 }

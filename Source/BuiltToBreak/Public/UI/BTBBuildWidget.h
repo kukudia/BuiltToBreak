@@ -39,8 +39,7 @@ public:
     FString GetNameInput() const;
     bool IsTextInputFocused() const;
     bool BlocksWorldInput() const;
-    void UseHotbar(int32 Index, bool bAssign);
-    void Back();
+    void UseHotbar(int32 Index, bool bAssign);    void Back();
     FString GetTargetLabel() const;
     FString GetStatusLabel() const;
     FString GetStatsLabel() const;
@@ -61,6 +60,8 @@ private:
     void SelectLibraryDesign(const FString& Name);
     void RebuildPartPalette();
     void RefreshToolButtons();
+    // Saves one slot as "part|material" (the source stores both in its preference blob).
+    void PersistHotbarSlot(int32 Index);
     void HandleWorkshopChanged();
     void RefreshHotbar();
     void SetLibraryOpen(bool bOpen);
@@ -230,6 +231,8 @@ private:
     FString PreviewedDesign;
     TOptional<BTB::Build::EBuildTargetKind> PreviewedKind;
     TArray<FString> HotbarParts;
+    // Parallel to HotbarParts: the structural finish pinned with the slot, empty for fixed modules.
+    TArray<FString> HotbarMaterials;
     bool bUpdatingDebugCheck = false;
     bool bRefreshingOutpost = false;
     FString OutpostTarget;
