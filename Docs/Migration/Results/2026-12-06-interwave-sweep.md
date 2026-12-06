@@ -11,11 +11,11 @@
 `BTB::Salvage::FInterwaveSweep` 只保留规则，世界层负责提供候选、执行销毁和表现：
 
 - `Begin(completedWave, time, area)`：只有更大的波次号能开启新一轮，重复或更旧的波次忽略（同源 `if (completedWave <= wave) return`）。
-- 扫描带按 `Progress = clamp(elapsed / max(0.5, sweepSeconds))` 从 `Area.Min.Z` 走到 `Area.Max.Z`；扫描间隔与每组预算独立可配。
+- 扫描带按 `Progress = clamp(elapsed / max(0.5, sweepSeconds))` 从 `Area.Min.Y` 走到 `Area.Max.Y`；源的横向 Z 轴在 UE 对到 Y。扫描间隔与每组预算独立可配。
 - 候选过滤：非敌、受保护、模块数为 0 的组不进入待处理集合。
 - 每组第一次被看到时开始计时；`MinimumFragmentLifetimeSeconds`（默认 10 s，与共享碎片期一致）和候选自带的剩余展示期都必须为零才可回收。
-- 带前方（`z > bandZ` 且进度未满）的组跳过；带扫完后不再限制位置。
-- 每次扫描最多回收 `GroupsPerScan` 组，回收顺序按 Z 升序，保证结果确定；`PendingGroups` 等于本次可处理组数减本次回收数。
+- 带前方（`y > bandY` 且进度未满）的组跳过；带扫完后不再限制位置。
+- 每次扫描最多回收 `GroupsPerScan` 组，回收顺序按 Y 升序，保证结果确定；`PendingGroups` 等于本次可处理组数减本次回收数。
 - 只在进度已满且待处理为 0 时结束；`OwnsRetirement()` 在活动期间为真，供世界层暂停其它退场计时。
 
 ## 验证

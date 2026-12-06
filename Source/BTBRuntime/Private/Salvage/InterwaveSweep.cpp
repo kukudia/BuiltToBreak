@@ -9,7 +9,8 @@ namespace
 double BandPosition(const FBox& Area, double Elapsed, double Duration)
 {
     const double Fraction = Duration > 0.0 ? FMath::Frac(Elapsed / Duration) : 0.0;
-    return FMath::Lerp(Area.Min.Z, Area.Max.Z, Fraction);
+    // The source sweeps its horizontal Z axis; UE keeps that ground plane on Y.
+    return FMath::Lerp(Area.Min.Y, Area.Max.Y, Fraction);
 }
 }
 
@@ -28,7 +29,7 @@ void FInterwaveSweep::Begin(int32 CompletedWave, double TimeSeconds, const FBox&
     RetiredModules = 0;
     PendingGroups = 0;
     Progress = 0.0f;
-    BandZCm = Area.Min.Z;
+    BandYCm = Area.Min.Y;
     bActive = true;
     bComplete = false;
 }
@@ -45,7 +46,7 @@ FInterwaveSweepFrame FInterwaveSweep::Tick(double TimeSeconds, TConstArrayView<F
     const double Duration = FMath::Max(0.5, Settings.SweepSeconds);
     const double Elapsed = FMath::Max(0.0, TimeSeconds - StartedAt);
     Progress = static_cast<float>(FMath::Clamp(Elapsed / Duration, 0.0, 1.0));
-    BandZCm = BandPosition(Area, Elapsed, Duration);
+    BandYCm = BandPosition(Area, Elapsed, Duration);
 
     if (TimeSeconds >= NextScanAt)
     {
@@ -70,7 +71,7 @@ FInterwaveSweepFrame FInterwaveSweep::Tick(double TimeSeconds, TConstArrayView<F
         }
         Eligible.Sort([](const FInterwaveCandidate& A, const FInterwaveCandidate& B)
         {
-            return A.LocationCm.Z < B.LocationCm.Z;
+            return A.LocationCm.Y < B.LocationCm.Y;
         });
 
         const int32 Budget = FMath::Max(1, Settings.GroupsPerScan);
@@ -90,7 +91,7 @@ FInterwaveSweepFrame FInterwaveSweep::Tick(double TimeSeconds, TConstArrayView<F
             {
                 continue;
             }
-            if (!bBandArrived && Candidate->LocationCm.Z > BandZCm)
+            if (!bBandArrived && Candidate->LocationCm.Y > BandYCm)
             {
                 continue;
             }
@@ -112,7 +113,7 @@ FInterwaveSweepFrame FInterwaveSweep::Tick(double TimeSeconds, TConstArrayView<F
     }
     Frame.PendingGroups = PendingGroups;
     Frame.Progress = Progress;
-    Frame.BandZCm = BandZCm;
+    Frame.BandYCm = BandYCm;
     Frame.bActive = bActive;
     Frame.bComplete = bComplete;
     return Frame;

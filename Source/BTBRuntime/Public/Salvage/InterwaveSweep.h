@@ -39,7 +39,7 @@ struct FInterwaveSweepFrame
     int32 RetiredModules = 0;
     int32 PendingGroups = 0;
     float Progress = 0.0f;
-    double BandZCm = 0.0;
+    double BandYCm = 0.0;
     bool bActive = false;
     bool bComplete = false;
 };
@@ -63,7 +63,7 @@ public:
     int32 GetRetiredModules() const { return RetiredModules; }
     int32 GetPendingGroups() const { return PendingGroups; }
     float GetProgress() const { return Progress; }
-    double GetBandZCm() const { return BandZCm; }
+    double GetBandYCm() const { return BandYCm; }
     const FInterwaveSweepSettings& GetSettings() const { return Settings; }
     FInterwaveSweepSettings& GetSettings() { return Settings; }
 
@@ -78,7 +78,7 @@ private:
     int32 RetiredModules = 0;
     int32 PendingGroups = 0;
     float Progress = 0.0f;
-    double BandZCm = 0.0;
+    double BandYCm = 0.0;
     bool bActive = false;
     bool bComplete = false;
 };

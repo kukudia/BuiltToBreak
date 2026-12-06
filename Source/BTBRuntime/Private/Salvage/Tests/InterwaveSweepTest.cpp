@@ -9,14 +9,14 @@ using namespace BTB::Salvage;
 
 namespace
 {
-// The band starts at the area's minimum Z, so a wreck at a lower Z is behind it.
+// The band starts at the area's minimum Y, so a wreck at a lower Y is behind it.
 const FBox Field(FVector(-1000.0, -1000.0, -1000.0), FVector(1000.0, 1000.0, 1000.0));
 
-FInterwaveCandidate MakeWreck(const TCHAR* Id, double Z, int32 Modules = 3)
+FInterwaveCandidate MakeWreck(const TCHAR* Id, double Y, int32 Modules = 3)
 {
     FInterwaveCandidate Candidate;
     Candidate.Id = Id;
-    Candidate.LocationCm = FVector(0.0, 0.0, Z);
+    Candidate.LocationCm = FVector(0.0, Y, 0.0);
     Candidate.bEnemyWreck = true;
     Candidate.ModuleCount = Modules;
     return Candidate;
@@ -69,7 +69,7 @@ bool FBTBInterwaveSweepTest::RunTest(const FString& Parameters)
         Wrecks.Add(MakeWreck(TEXT("behind"), -900.0));
         Wrecks.Add(MakeWreck(TEXT("ahead"), 900.0));
         const FInterwaveSweepFrame Frame = Sweep.Tick(0.5, Wrecks);
-        TestEqual(TEXT("The band sits between the two wrecks"), Frame.BandZCm, -500.0, 1.0);
+        TestEqual(TEXT("The band sits between the two wrecks"), Frame.BandYCm, -500.0, 1.0);
         if (TestEqual(TEXT("Only the wreck behind the band retires"), Frame.RetireIds.Num(), 1))
         {
             TestEqual(TEXT("The behind wreck is the one"), Frame.RetireIds[0], FString(TEXT("behind")));
