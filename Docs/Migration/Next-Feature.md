@@ -1,12 +1,18 @@
 # 当前检查点
 
-`3dce3209` 的八格快捷栏已存部件与材质：钉入只对四种结构方块记录材质，选择时两者一起回填并同步材质下拉框，载入或刷新时丢弃失效部件、失效材质和落在固定模块上的材质；固定模块只存部件。DX12 PIE 通过 `BTB.Editor.HotbarMaterials`。[本轮记录](Results/2026-12-06-hotbar-materials.md)
+`34725ef3` 战间残骸回收的规则核心已落地：`BTB::Salvage::FInterwaveSweep` 按源的 4 s 扫描带、0.25 s 间隔、每次 6 组预算推进，遵守 10 s 碎片最短展示期，跳过带前方、友军、建筑与空组，带扫完且无待处理才收尾；`BTB.Salvage.InterwaveSweep` 1/1 通过。[本轮记录](Results/2026-12-06-interwave-sweep.md)
 
-下一项是 `34725ef3` 战间残骸回收（Unity `SiegeCleanupSweep`）：整备期在场地内跑一遍 4 s 扫描带，每 0.25 s 最多回收 6 组敌方残骸，保留最短物理展示期，友方残骸与既有掉落不动，HUD 显示波次、进度、已回收与保留组数，扫完且无待处理时收尾。UE 现状：攻方被击毁时按既有规则产生残骸与掉落，残骸按自身寿命回收，没有整备期扫描，也没有回收预算与 HUD 行；`BTB.Editor.SiegeIslandBoundary` 已验证正式入口可以起波与结算。缺口按序：残骸组登记与敌方/友方判定、带预算的逐次回收、扫描期间的 `OwnsRetirement` 互斥、HUD 与扫描带表现。前两项应先做成可自动化的核心规则，再接正式入口。
+下一项是同一提交的入口与表现接线，按序：
 
-`3dce3209` 剩余的右键清空、格间指针拖动换位与从部件栏拖入需要自绘热栏格子控件；`5b1e61ef` 的守方舰越界 `Scrap` 仍留在待办。
+1. 在 `ABTBSiegeStage` 的整备期枚举敌方残骸组，构造 `FInterwaveCandidate`（模块数、剩余展示期、场景归属、友军/建筑保护），每帧把 `RetireIds` 转成销毁；若 `SpawnWreckLoot` 已在击毁时给过掉落，回收阶段只销毁，避免二次投放。
+2. 扫描活动期间让既有碎片计时让位（`OwnsRetirement`），扫描结束恢复。
+3. 复刻扫描带与周界（UE 用 DrawDebug 或 Niagara）和三行 HUD 文案（波次、进度、已回收／保留组数），再接 `BTB.Editor.SiegeIslandBoundary` 同类的正式 Meridian 入口验收。
 
-`416d7853` 结构材质本身已通过 DX12 PIE，材质断裂粒子与实际画面对照待做。[结构材质记录](Results/2026-12-06-structural-materials.md)
+开工前确认源细节：`OwnsRetirement` 压制哪些旧计时、HUD 文案与颜色、回收粒子是否必需。`3dce3209` 剩余右键清空与拖动换位、`5b1e61ef` 守方舰越界 `Scrap` 仍在待办。
+
+`3dce3209` 的八格快捷栏已存部件与材质并通过 DX12 PIE，剩余部分见上。[材质热栏记录](Results/2026-12-06-hotbar-materials.md)
+
+`416d7853` 结构材质与 `5b1e61ef` 攻城浮岛主体都已通过 DX12 PIE，材质断裂粒子与实际画面对照待做。[结构材质记录](Results/2026-12-06-structural-materials.md) · [攻城浮岛记录](Results/2026-12-06-siege-island.md)
 
 [部件表制作](PartCatalogAuthoring.md) 已覆盖 UE 目录现有的主要数值。分散在各玩法模块的字段仍记在 B06。
 
