@@ -103,7 +103,7 @@ flowchart LR
 
 ### 自主舰局部航线
 
-[探索据点守军](Source/BuiltToBreak/Private/World/BTBWorldOutposts.cpp)和[攻城攻击舰](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)共用[舰体航线适配](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)。适配层保存每艘舰的航点，使用真实世界碰撞查询检验舰体净空，并把航点转换为现有悬浮目标和输入帧。 [三维搜索](Source/BTBRuntime/Private/Navigation/LocalFlightPath.cpp)没有世界或刚体所有权。
+[探索据点守军](Source/BuiltToBreak/Private/World/BTBWorldOutposts.cpp)和[攻城攻击舰](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)共用[舰体航线适配](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)。适配层保存每艘舰的航点并扫掠真实碰撞几何。飞控提交前，[远场感知与预测](Source/BTBRuntime/Private/Navigation/FlightPerception.cpp)读取缓存的障碍和相对运动，必要时提前降速或让行。三维搜索和预测都不拥有刚体；实际施力仍由供电推进控制。下图为源码推导，[本轮验证](Docs/Migration/Results/2026-12-06-flight-perception.md)另记。
 
 ```mermaid
 flowchart LR
@@ -111,9 +111,11 @@ flowchart LR
     S["ABTBSiegeStage::UpdateAttackerAI"] --> A
     A --> B{"舰体扫掠 / 缓存航段"}
     B -->|"无路线且受阻，重试间隔已过"| P["FLocalFlightPath::Find"]
-    P -->|"找到：升降优先，其次 3D A*"| C["SetTargetHeightCm / ApplyInputFrame"]
-    P -->|"无路：制动，稍后重试"| C
-    B -->|"可直行或可跟随缓存"| C
+    P -->|"找到：升降优先，其次 3D A*"| V["ApplyFlightIntent：每舰缓存 Chaos 障碍位置与速度"]
+    P -->|"无路：制动，稍后重试"| V
+    B -->|"可直行或可跟随缓存"| V
+    V --> N["ChooseFlightVelocity：远场预读 / 近场相对扫掠"]
+    N -->|"继续、减速、让行或停止"| C["SetTargetHeightCm / ApplyInputFrame"]
     C --> D["ABTBVehicle::Tick → SubmitSimulationInput / StepPropulsion"]
 ```
 

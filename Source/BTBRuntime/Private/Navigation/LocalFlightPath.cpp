@@ -22,7 +22,7 @@ struct FQueueEntry
     bool operator<(const FQueueEntry& Other) const { return Score < Other.Score; }
 };
 
-const FIntVector Steps[] = {
+const FIntVector FlightGridNeighborOffsets[] = {
     {0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}
 };
 }
@@ -98,7 +98,7 @@ bool FLocalFlightPath::Find(const FVector& Start, const FVector& Goal, double Cr
             return true;
         }
 
-        for (const FIntVector& Step : Steps)
+        for (const FIntVector& Step : FlightGridNeighborOffsets)
         {
             const FIntVector Key = Entry.Cell + Step;
             const FVector Next = Position(Key);

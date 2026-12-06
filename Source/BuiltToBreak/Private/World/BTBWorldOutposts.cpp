@@ -256,7 +256,7 @@ void ABTBWorldStage::PilotGuard(FOutpostGuard& Guard, ABTBVehicle& Player, doubl
     View.FireRangeCm = FireDistanceCm;
     View.TimeSeconds = Now;
     View.Slot = Slot;
-    Ship.ApplyAutonomousFlight(View);
+    Ship.ApplyAutonomousFlight(View, &Player);
     if (FVector::DistSquared(View.LocationCm, View.TargetLocationCm) > FMath::Square(FireDistanceCm))
     {
         for (int32 Index = 0; Index < Ship.GetTurretMountsLocal().Num(); ++Index)

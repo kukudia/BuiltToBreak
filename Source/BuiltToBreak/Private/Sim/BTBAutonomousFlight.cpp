@@ -2,6 +2,7 @@
 #include "Sim/BTBVehicle.h"
 
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "Navigation/LocalFlightPath.h"
 #include "Sim/FleetPilot.h"
 #include "Sim/BTBHullBody.h"
@@ -13,9 +14,11 @@ constexpr double HeightToleranceCm = 55.0;
 constexpr double WaypointToleranceCm = 100.0;
 constexpr double RetryIntervalSeconds = 2.0;
 constexpr double MaxRouteSpeedCmPerSec = 600.0;
+constexpr double SensorIntervalSeconds = 0.5;
+constexpr int32 MaxSensorHits = 8192;
 }
 
-void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View)
+void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View, const AActor* TaskTarget)
 {
     using BTB::Nav::FLocalFlightPath;
     const auto Tactical = BTB::AI::FFleetPilot::Evaluate(View);
@@ -79,10 +82,107 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View)
     const FVector2D Move = Tactical.Frame.GetMoveAxis();
     const FVector TacticalHeading = FRotator(0.0, Tactical.ViewYawDegrees, 0.0).RotateVector(
         FVector(Move.X, Move.Y, 0.0)).GetSafeNormal2D();
+    const FRotator ViewYaw(0.0, Tactical.ViewYawDegrees, 0.0);
+    const double BaseSpeed = FMath::Max(1.0f, MaxMoveSpeedCmPerSec);
+    const bool bApproaching = Distance > View.PreferredRangeCm + WaypointToleranceCm;
+    const auto ApplyFlightIntent = [&](BTB::Input::FInputFrame Frame, const FVector& Desired, double Height)
+    {
+        const FBox HullBounds = Bounds.TransformBy(Hull->GetComponentTransform());
+        BTB::Nav::FFlightIntent Intent;
+        Intent.Center = HullBounds.GetCenter();
+        Intent.Extent = HullBounds.GetExtent();
+        Intent.Velocity = Velocity;
+        Intent.Desired = Desired;
+        Intent.HeightDelta = Height - Start.Z;
+        Intent.CruiseSpeed = FMath::Max(MaxRouteSpeedCmPerSec, Desired.Size2D());
+        // Use a conservative response estimate; powered propulsion still decides actual acceleration.
+        Intent.Acceleration = FMath::Clamp(static_cast<double>(BrakingAccelerationCmPerSecSquared), 25.0, 400.0);
+        Intent.Time = View.TimeSeconds;
+        Intent.LookAheadSeconds = FlightLookAheadSeconds;
+        const double HullLength = FMath::Max(HullBounds.GetSize().X, HullBounds.GetSize().Y);
+        const double TravelSpeed = FMath::Max(Velocity.Size(), Intent.CruiseSpeed);
+        Intent.LookAhead = FMath::Clamp(FMath::Max3(static_cast<double>(MinimumFlightLookAheadCm),
+            HullLength * FlightLookAheadHullLengths, TravelSpeed * FlightLookAheadSeconds), 2000.0, 16000.0);
+
+        if (FlightPerception.CapturedAt < 0.0 || View.TimeSeconds < FlightPerception.CapturedAt ||
+            View.TimeSeconds - FlightPerception.CapturedAt >= SensorIntervalSeconds ||
+            FlightPerceptionTarget.Get() != TaskTarget)
+        {
+            FlightPerception.CapturedAt = View.TimeSeconds;
+            FlightPerceptionTarget = TaskTarget;
+            FlightPerception.Obstacles.Reset();
+            FCollisionObjectQueryParams SensorTypes = Types;
+            SensorTypes.AddObjectTypesToQuery(ECC_PhysicsBody);
+            FCollisionQueryParams SensorQuery = Query;
+            if (TaskTarget)
+            {
+                SensorQuery.AddIgnoredActor(TaskTarget);
+            }
+            TArray<FOverlapResult> Overlaps;
+            const double Reach = FMath::Max(Intent.LookAhead, 3.0 * TravelSpeed) + 2400.0;
+            GetWorld()->OverlapMultiByObjectType(Overlaps, Intent.Center, FQuat::Identity, SensorTypes,
+                FCollisionShape::MakeBox(Intent.Extent + FVector(Reach)), SensorQuery);
+            FlightPerception.bSaturated = Overlaps.Num() >= MaxSensorHits;
+            if (!FlightPerception.bSaturated)
+            {
+                for (const FOverlapResult& Overlap : Overlaps)
+                {
+                    const UPrimitiveComponent* Component = Overlap.GetComponent();
+                    if (!Component ||
+                        Component->GetCollisionResponseToChannel(Hull->GetCollisionObjectType()) != ECR_Block ||
+                        Hull->GetCollisionResponseToChannel(Component->GetCollisionObjectType()) != ECR_Block)
+                    {
+                        continue;
+                    }
+                    const FBox ObstacleBounds = Component->Bounds.GetBox();
+                    if (!Component->IsSimulatingPhysics())
+                    {
+                        FlightPerception.Obstacles.Add({ObstacleBounds});
+                        continue;
+                    }
+                    FlightPerception.Obstacles.Add({ObstacleBounds,
+                        Component->GetPhysicsLinearVelocityAtPoint(ObstacleBounds.GetCenter()),
+                        Component->GetPhysicsAngularVelocityInRadians().Size(), true});
+                }
+            }
+        }
+
+        TArray<FVector, TInlineAllocator<4>> Legs;
+        for (int32 Index = AutonomousWaypoint; Index < AutonomousRoute.Num() && Legs.Num() < 4; ++Index)
+        {
+            Legs.Add(AutonomousRoute[Index] + Intent.Center - Start);
+        }
+        if (Legs.IsEmpty() && !Desired.IsNearlyZero())
+        {
+            const double DirectDistance = bApproaching
+                ? FMath::Min(Intent.LookAhead, FMath::Max(0.0, Distance - View.PreferredRangeCm))
+                : Intent.LookAhead;
+            Legs.Add(Intent.Center + Desired.GetSafeNormal2D() * DirectDistance + FVector(0, 0, Intent.HeightDelta));
+        }
+        const FVector Selected = BTB::Nav::ChooseFlightVelocity(FlightPerception, Intent, Legs,
+            [&](const FVector& Candidate)
+            {
+                return Clear(Start, Start + Candidate.GetSafeNormal2D() * LookAhead);
+            }).Velocity;
+        if (FlightPerception.bSaturated)
+        {
+            Height = Start.Z;
+        }
+        if (!Selected.Equals(Desired, 0.1) || FlightPerception.bSaturated)
+        {
+            Frame.SetButton(BTB::Input::EInputButton::Brake, Selected.Size2D() < Desired.Size2D() || Selected.IsNearlyZero());
+            const double CommandSpeed = BaseSpeed *
+                (Frame.HasButton(BTB::Input::EInputButton::Boost) ? BoostMultiplier : 1.0f);
+            const FVector Local = ViewYaw.UnrotateVector(Selected) / FMath::Max(1.0, CommandSpeed);
+            Frame.MoveX = BTB::Input::FInputFrame::Quantize(Local.X);
+            Frame.MoveY = BTB::Input::FInputFrame::Quantize(Local.Y);
+        }
+        SetTargetHeightCm(Height);
+        ApplyInputFrame(Frame, Tactical.ViewYawDegrees);
+    };
     const bool bMotionClear = Speed <= 25.0 || Clear(Start, Start + Velocity.GetSafeNormal2D() * LookAhead);
     const bool bTacticalClear = TacticalHeading.IsNearlyZero() || Clear(Start, Start + TacticalHeading * LookAhead);
     const FVector LocalGoal = Start + (Goal - Start).GetClampedToMaxSize(Settings.RadiusCm);
-    const bool bApproaching = Distance > View.PreferredRangeCm + WaypointToleranceCm;
     bool bFollowing = AutonomousRoute.IsValidIndex(AutonomousWaypoint);
     if (bFollowing && View.TimeSeconds >= NextAutonomousPlanAt &&
         FVector::DistSquared2D(View.TargetLocationCm, AutonomousDestination) > FMath::Square(Settings.CellCm * 2.0))
@@ -128,8 +228,10 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View)
     if (!bFollowing && bMotionClear && bTacticalClear && !bApproachBlocked)
     {
         const FVector Cruise(Start.X, Start.Y, AutonomousCruiseHeight.GetValue());
-        SetTargetHeightCm(Clear(Start, Cruise) ? Cruise.Z : Start.Z);
-        ApplyInputFrame(Tactical.Frame, Tactical.ViewYawDegrees);
+        const double SpeedLimit = BaseSpeed *
+            (Tactical.Frame.HasButton(BTB::Input::EInputButton::Boost) ? BoostMultiplier : 1.0f);
+        ApplyFlightIntent(Tactical.Frame, TacticalHeading * FMath::Min(1.0, Move.Size()) * SpeedLimit,
+            Clear(Start, Cruise) ? Cruise.Z : Start.Z);
         return;
     }
 
@@ -139,10 +241,11 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View)
     Frame.MoveY = 0;
     Frame.SetButton(BTB::Input::EInputButton::Boost, false);
     FVector DesiredVelocity = FVector::ZeroVector;
+    double TargetHeight = GetTargetHeightCm();
     if (bFollowing)
     {
         const FVector Point = AutonomousRoute[AutonomousWaypoint];
-        SetTargetHeightCm(Point.Z);
+        TargetHeight = Point.Z;
         const double Remaining = FVector::Dist2D(Start, Point);
         const double TurnSpeed = FMath::Sqrt(2.0 * FMath::Max(1.0,
             static_cast<double>(BrakingAccelerationCmPerSecSquared)) * FMath::Max(0.0, Remaining - WaypointToleranceCm));
@@ -157,5 +260,5 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View)
         FMath::Max(1.0f, MaxMoveSpeedCmPerSec);
     Frame.MoveX = BTB::Input::FInputFrame::Quantize(LocalMove.X);
     Frame.MoveY = BTB::Input::FInputFrame::Quantize(LocalMove.Y);
-    ApplyInputFrame(Frame, Tactical.ViewYawDegrees);
+    ApplyFlightIntent(Frame, DesiredVelocity, TargetHeight);
 }

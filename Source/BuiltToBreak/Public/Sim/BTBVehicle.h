@@ -12,6 +12,7 @@
 #include "Flight/PropulsionControl.h"
 #include "GameFramework/Actor.h"
 #include "Input/InputFrame.h"
+#include "Navigation/FlightPerception.h"
 #include "Navigation/NavigationQuery.h"
 #include "Sim/BTBSimulationSubsystem.h"
 #include "Sim/VehicleTurretRig.h"
@@ -85,7 +86,8 @@ public:
     void ApplyInputFrame(const BTB::Input::FInputFrame& Frame, float ViewYawDegrees,
         BTB::Flight::EPropulsionSteering Steering = BTB::Flight::EPropulsionSteering::VelocityCorrection);
     bool HasInputFrame() const { return bHasInputFrame; }
-    void ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View);
+    void ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View, const AActor* TaskTarget = nullptr);
+    FVector GetReferenceVelocityCmPerSec() const { return ReferenceVelocityCmPerSec; }
     bool ConsumeFirePressed();
     float GetViewYawDegrees() const { return ViewYawDegrees; }
 
@@ -176,6 +178,15 @@ public:
     UPROPERTY(EditAnywhere, Category = "Flight")
     float BoostMultiplier = 1.5f;
 
+    UPROPERTY(EditAnywhere, Category = "Flight|Autonomous", meta = (ClampMin = "2000", ClampMax = "16000", Units = "cm"))
+    float MinimumFlightLookAheadCm = 8000.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Flight|Autonomous", meta = (ClampMin = "0"))
+    float FlightLookAheadHullLengths = 8.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Flight|Autonomous", meta = (ClampMin = "1", Units = "s"))
+    float FlightLookAheadSeconds = 10.0f;
+
     // Damage-driven fracture can be disabled for benchmarks that must keep the hull intact.
     UPROPERTY(EditAnywhere, Category = "Combat")
     bool bEnableFracture = true;
@@ -201,6 +212,8 @@ private:
     double NextAutonomousPlanAt = 0.0;
     FVector AutonomousDestination = FVector::ZeroVector;
     TOptional<double> AutonomousCruiseHeight;
+    BTB::Nav::FFlightPerception FlightPerception;
+    TWeakObjectPtr<const AActor> FlightPerceptionTarget;
 
     void EmitCockpitBurstIfDestroyed();
     bool bCockpitBurstEmitted = false;

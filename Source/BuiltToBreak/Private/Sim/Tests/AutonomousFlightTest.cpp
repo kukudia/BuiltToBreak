@@ -21,7 +21,7 @@ struct FAutonomousFlightSample
     int32 InitialContacts = 0;
 };
 
-const FVector Origin(0, 0, 35000);
+const FVector AutonomousFlightFixtureOrigin(0, 0, 35000);
 
 void AddBarrier(UWorld& World, const FVector& Center, const FVector& Extents)
 {
@@ -31,7 +31,7 @@ void AddBarrier(UWorld& World, const FVector& Center, const FVector& Extents)
     Shape->InitBoxExtent(Extents);
     Shape->SetCollisionProfileName(TEXT("BlockAll"));
     Shape->RegisterComponent();
-    Shape->SetWorldLocation(Origin + Center);
+    Shape->SetWorldLocation(AutonomousFlightFixtureOrigin + Center);
 }
 }
 
@@ -53,7 +53,7 @@ bool FCheckAutonomousFlight::Update()
     }
     if (!Sample->Ship.IsValid())
     {
-        auto* Ship = World->SpawnActor<ABTBVehicle>(Origin, FRotator::ZeroRotator);
+        auto* Ship = World->SpawnActor<ABTBVehicle>(AutonomousFlightFixtureOrigin, FRotator::ZeroRotator);
         if (!Test->TestNotNull(TEXT("Spawn the independent flight fixture"), Ship))
         {
             return true;
@@ -81,7 +81,7 @@ bool FCheckAutonomousFlight::Update()
     }
 
     auto& Ship = *Sample->Ship.Get();
-    const FVector Offset = Ship.GetActorLocation() - Origin;
+    const FVector Offset = Ship.GetActorLocation() - AutonomousFlightFixtureOrigin;
     Sample->GreatestSideCm = FMath::Max(Sample->GreatestSideCm, FMath::Abs(Offset.Y));
     if (Offset.X > 2800.0)
     {
@@ -99,7 +99,7 @@ bool FCheckAutonomousFlight::Update()
 
     BTB::AI::FFleetUnitView View;
     View.LocationCm = Ship.GetActorLocation();
-    View.TargetLocationCm = Origin + FVector(7500, 0, 0);
+    View.TargetLocationCm = AutonomousFlightFixtureOrigin + FVector(7500, 0, 0);
     View.PreferredRangeCm = 1500.0f;
     View.TimeSeconds = World->GetTimeSeconds();
     Ship.ApplyAutonomousFlight(View);
