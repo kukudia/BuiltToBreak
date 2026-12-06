@@ -85,9 +85,9 @@
   - 实现：`ABTBSiegeIsland` 用 `FWorldSession` 体素列按 foundation/footprint 生成浮岛、空气边界与可修复台面；`FIslandBounds` 提供 12 m 离岸、14 m 高度的刷怪环夹取；`ABTBSiegeStage` 每 tick 回收越界攻方、守方与核心。
   - 验收：footprint 改变→岛尺寸/刷怪环改变；基地不下陷。`BTB.Siege.IslandSpawn` 与 `BTB.Editor.SiegeIslandBoundary` 通过；实际画面与换基地构型仍待验。
 
-- [~] **S01-5 机库数量/净空**（部分；UE 固定 4 库）
+- [~] **S01-5 机库数量/净空**（规则支持 1–6；示例 1/1/2/4；6 库规则层已验，完整 6 库布局待做）
   - 实现：`FHangarRules` 从设计机库块生成 `Bays`；1–6 座；`HangarFitsBlueprint` 用 `FShipBody::BoundsCm`；净空/占用/扣费在 `DeployDefender`。
-  - 验收：1/2/4/6 库样本泊位/可部署舰型/拒绝原因正确。
+  - 验收：`BTB.Siege.Hangar` 验证 6 库通过默认上限、第 7 库拒绝，Meridian 4 库通过，重/轻机库净空按 Finch 实际包围盒判定。完整 6 库基地布局的泊位与可部署舰型仍待做。
 
 - [~] **S01-6 敌编成与波次选择**（正式 HUD 可选编成，默认三舰型且最多 4 艘在场）
   - 实现：优先读取工坊 EnemyDesigns 里的有效舰型，空库使用固定源的 Finch、Pike、Manta。攻城 HUD 可切换随机或指定舰型。FWaveDirector 同时最多 4 艘，精英波按块数选最大舰型。
@@ -355,7 +355,7 @@ UE 目前只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写�
 | S01-2 基地设计契约 | 部分 | `SiegeConstructionSettings.cs:47-79`；`SiegeBase.cs:88-112` | 工坊可选核心，Meridian 原始样本通过基地校验和 JSON 往返。基地工坊已有 2 m 扩缩与 DOOR 前门／顶门切换，落盘与撤销重做通过 `BTB.Editor.HangarResize` | 基地 JSON 能表达唯一核心、1–6 座机库、地基；坏档给出原因且不启动。换基地构型进入攻城的运行时对照待做 |
 | S01-3 运行时基地部署与核心 | 部分 | `SiegeGameplayStage.cs:161-179,207-235`；`SiegeBase.cs:88-121` | Meridian 按构型部署独立模块和机库，核心耐久来自模块，屋面受损跨波保留 | 验证自选基地布局、地基支撑及机库破坏 |
 | S01-4 浮岛地形与刷怪环 | 已实现 | `SiegeGameplayStage.cs:179`；`SiegeIsland.cs` 按地基包围盒生成 | 运行时体素浮岛、刷怪环夹取、攻方／守方／核心越界回收；规则与正式入口自动化通过 | 实际画面、换基地 footprint 与长时间战斗表现待验 |
-| S01-5 机库数量/净空 | 部分 | 示例 1/1/2/4 座，上限 6；`HangarRules.cs:8-17` | 固定 4 座；B04 已有净空/占用校验 | 1/2/4/6 座基地的泊位、可部署舰型与拒绝原因正确 |
+| S01-5 机库数量/净空 | 部分 | 示例 1/1/2/4 座，上限 6；`HangarRules.cs:8-17` | 规则 1–6 座；`BTB.Siege.Hangar` 验证 6 库通过默认上限、第 7 库拒绝，B04 已有净空/占用校验 | 1/2/4/6 座基地的泊位、可部署舰型与拒绝原因正确；完整 6 库布局待做 |
 | S01-6 敌编成与波次选择 | 部分 | `SiegeGameplayStage.cs:140-159,412-418`；`Combat.asset` | HUD 可切换随机及有效编成，默认 Finch、Pike、Manta。UE 上限 4，精英选块数最多 | PIE 验证 HUD 选择和 Manta 连续两波。规则自动化验证并发限制与精英选重，正式场景第 3/5 波待验 |
 | S01-7 经济、修缮与重试 | 部分 | `Combat.asset:30-34,40`；`SiegeBase.cs:123-175` | 起始 6000，战间按损失耐久和缺件报价。正式 HUD PIE 验证两波后扣 36 币并恢复屋面，不重复扣费 | 实测占位拒绝与两端报价，验证自选基地重试 |
 | S01-8 基地工坊编辑与保存 | 部分 | `SiegeBaseWorkshop.cs`；`BuildingOutpostEditor.cs` | 工坊 BASE 页可建/存，但无机库/核心/驻军编辑，攻城不消费 | 工坊改基地后保存、菜单选中、攻城部署三步闭环 |

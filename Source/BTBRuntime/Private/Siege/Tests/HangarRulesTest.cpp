@@ -176,6 +176,13 @@ bool FBTBSiegeHangarRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The lift bay is roof-facing"), Meridian[1].Entrance == EHangarEntrance::Roof);
     TestTrue(TEXT("The fixture keeps the 22 m heavy bay"), Meridian[0].Size.WidthM == 22);
 
+    // Six is the supported ceiling: the seventh is rejected below with the same limits.
+    TArray<FHangarPlacement> Six = Meridian;
+    Six.Add(Meridian[0]);
+    Six.Add(Meridian[1]);
+    TestEqual(TEXT("A six-hangar base keeps six slots"), Six.Num(), 6);
+    TestTrue(TEXT("Six hangars fit the default budget"), ValidateHangars(Six, Limits, Error));
+
     // Validation rejects a tilted, undersized or over-budget base.
     {
         TArray<FHangarPlacement> Tilted = Meridian;
