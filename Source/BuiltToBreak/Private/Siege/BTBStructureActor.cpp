@@ -217,6 +217,7 @@ void ABTBStructureActor::BuildModuleVisualBatches()
             Batch->SetCanEverAffectNavigation(false);
             Batch->SetCastShadow(State.MaterialId != TEXT("glass"));
             Batch->RegisterComponent();
+            VisualBatches.Add(Batch);
         }
         FTransform Pose = Module->GetRelativeTransform();
         if (State.Current <= 0.0f)
@@ -226,6 +227,19 @@ void ABTBStructureActor::BuildModuleVisualBatches()
         State.Batch = Batch;
         State.BatchSlot = Batch->AddInstance(Pose);
     }
+}
+
+int32 ABTBStructureActor::GetVisualInstanceCount() const
+{
+    int32 Count = 0;
+    for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Batch : VisualBatches)
+    {
+        if (const UInstancedStaticMeshComponent* Component = Batch.Get())
+        {
+            Count += Component->GetInstanceCount();
+        }
+    }
+    return Count;
 }
 void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent)
 {

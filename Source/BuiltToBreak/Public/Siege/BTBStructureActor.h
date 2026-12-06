@@ -34,6 +34,9 @@ public:
     float GetCoreHealth() const;
     float GetCoreMaxHealth() const;
     int32 GetModuleCount() const { return ModuleHealth.Num(); }
+    // Visible batches group modules by mesh/material; per-module components stay collision-only.
+    int32 GetVisualBatchCount() const { return VisualBatches.Num(); }
+    int32 GetVisualInstanceCount() const;
     bool IsModuleAlive(int32 Index) const;
     bool IsModuleRepairable(int32 Index) const;
     FTransform GetModuleWorldTransform(int32 Index) const;
@@ -69,6 +72,7 @@ private:
     // Components remain registered with the actor as stable identities for damage and future repairs.
     TMap<UStaticMeshComponent*, FModuleHealth> ModuleHealth;
     TArray<UStaticMeshComponent*> OrderedModules;
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> VisualBatches;
     TArray<TArray<FVector>> GroundAnchors;
     TBitArray<> InitiallySupported;
     BTB::Design::FBlockGraph SupportGraph;

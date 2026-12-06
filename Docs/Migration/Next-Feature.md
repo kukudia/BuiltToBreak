@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第二十二段：W01-5 结构提交采样——新增 `BTB.Editor.StructureBudget`：113 模块在同一网格/材质下合并为 **1 个可见批次、113 个实例**，构建耗时 **4.6–5.1 ms**（编辑器两轮，含组件注册与批次创建）；断言批次=1、实例=模块数、构建 <250 ms。全量 `BTB` 套件 **94/94 通过**。W01-5 剩余同负载帧预算与残骸预算。
+
 2026-12-07 第二十一段：主音量改走 `BTBAudio` Master 总线——`UBTBGameSettings::Apply` 优先取 GameInstance 的音频子系统并 `SetBusGain(Master)`，`ApplyBusGains` 同步 Master 子混音；没有音频子系统时退回音频设备的 transient primary volume。`PauseMenu` 断言调整后 Master 总线增益与存档一致。全量 `BTB` 套件 **93/93 通过**。M01 只剩菜单/暂停布局与美术对照、设置滑条/总线细项、工坊相机灵敏度。
 
 2026-12-07 第二十段：设置灵敏度扩散到正式镜头——探索相机、攻城自由镜头（`ReadBTBSiegeActions` 的 look delta）与试炼相机都乘用户灵敏度；世界控制器暴露 `GetMouseSensitivity`，`PauseMenu` 测试断言调整后控制器即时采用新值。全量 `BTB` 套件 **93/93 通过**。M01 只剩布局/美术对照、设置滑条/总线细项与工坊相机覆盖。
