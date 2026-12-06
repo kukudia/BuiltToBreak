@@ -26,6 +26,17 @@
 - 全量 `BTB` 套件：**90/90 通过**（`Saved/Logs/Chronology-FullSuite.log`），其中 `BTB.Editor.WorldEntry` 与之前顺序不稳定的 `BTB.Editor.SiegeInterwaveSweep` 均通过。此前记录的 `WorldEntry` 两条断言失败不再出现。
 - 加入 `BTB.Editor.CargoSpill` 与 20 舰求解断言后，全量套件再次 **91/91 通过**（同一条日志路径）；在继续修复基地被攻方打穿与天气闸门窗口后，最近一次 91/91 仍然全绿，`WorldEntry` 与 `SiegeInterwaveSweep` 均通过。改 60 s 波次预算后的最终全量同样 **91/91**。
 
+## 连续复跑（2026-12-07）
+
+同一二进制连续两次全量 `BTB`（92 项）：
+
+| 运行 | 结果 | 日志 |
+|---|---|---|
+| A | **92/92 通过** | `Saved/Logs/Chronology-FullSuite-A.log` |
+| B | **92/92 通过** | `Saved/Logs/Chronology-FullSuite-B.log` |
+
+两次都包含 `WorldEntry`、`SiegeInterwaveSweep`、`FleetAvoidancePass` 与 `CargoSpill`，未再出现此前的连锁失败或天气闸门窗口失败。
+
 ## 残余不稳定
 
 2026-12-06 再次复现并定位：一次 91 项全量运行中，Wave 1 没有结算，失败消息显示 `status=Base core destroyed.`、余额 `5525`（只有一次部署，没有修缮或回收）、`GetMatch().GetWave()` 仍为 `1`。原因是双击门控让测试在守方出库期间保留攻方；若航母在出库航线上损失或出库耗时过长，攻方持续射击核心会把基地打进 `Defeat`，后续整备断言随之连锁失败。
