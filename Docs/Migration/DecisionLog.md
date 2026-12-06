@@ -517,3 +517,16 @@ Unity `ExplosionDamageSession.ApplyTargets` 的唯一正式调用者是 `Bluepri
 | 默认行为 | 爆炸不扣邻近耐久，避免把 Unity 的编辑器专有路径当成正式玩法 |
 | 后续入口 | 若产品确认启用，再按 `center/parts/radius/base/falloff` 实现，并单独验收半径边界、衰减与遮挡 |
 | 记录 | Feature-Backlog C01-5 标记为按决定关闭；ParityMatrix C01 行同步 |
+
+## D-40 M02 BattleAttract 不重建（2026-12-06）
+
+Unity 的 `BattleAttract.unity` 是主菜单的纯展示背景：`BattleAttractStage` 用内置基地与四舰槽位跑 65 s 一轮的演出，炮塔伤害与射程被调低，阵亡/越界舰按槽位替换，不读玩家蓝图、不结算金币、不写存档；主菜单按钮 `battleAttract` 进入，Esc 退出（`MainMenuController`）。
+
+UE 主菜单已经用 `BTBMenuDesignPreview` 展示当前选中构型的实时 3D 预览，攻城/探索的 AI 与武器链也能被正式入口复用。重建演出场景需要独立关卡、固定镜头、专用灯光与美术布置，并额外隔离一条不写存档的 AI 战斗循环；它不携带玩法规则，属于纯表现层。
+
+| 项 | 决策 |
+|---|---|
+| 是否重建 | 不重建。保留主菜单的构型预览作为背景；不把 Attract 战斗塞进正式攻城 Stage，避免存档/结算路径被误用 |
+| 差异 | 主菜单没有循环战斗演出；玩家看到的仍是所选舰的静态轮廓/实时预览 |
+| 若产品重启 | 新增 `ABTBBattleAttractGameMode` + 独立关卡，只读构型、专用相机、禁用写盘入口，再补演出编排与美术；不挂生产 PlayerController |
+| 记录 | Feature-Backlog M02 按决定关闭；U02 行同步 |

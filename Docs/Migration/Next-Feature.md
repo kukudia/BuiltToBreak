@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-06 第十段：M02 BattleAttract 按 [DecisionLog D-40](DecisionLog.md) 决定不重建。Unity 的 Attract 是纯展示背景（内置基地/四舰、65 s 循环、不读玩家蓝图、不写存档），UE 主菜单已用 `BTBMenuDesignPreview` 展示所选构型的实时预览；重建需要独立关卡、美术与隔离的 AI 战斗循环，不携带玩法规则。Backlog 现为 **16 完成、55 部分完成、0 未实现**，剩余部分完成主要是 Unity 数值/画面对照、实机键鼠与美术表现。全量 `BTB` 套件最近一次 **91/91 通过**，本轮无代码改动。
+
 2026-12-06 第九段：U01-14 货舱视图接入灰盒：每个绑定货舱一条按内容缩放的液位条（金币/特殊件/科技为金/青/紫）与一盏供电灯（绿/红），由 `FCargoHold` revision 驱动；`BTB.Editor.CargoSpill` 断言每仓都有视图且金币仓读数 7/100。C01-5 径向耐久伤害按 [DecisionLog D-39](DecisionLog.md) 记录为不启用并关闭条目（Unity 无运行时调用者）。`WorldEntry` 波次预算从 45 s 提到 60 s：latent `StartTime` 含地图加载与菜单，30 s 龙卷风加返航在旧预算下会超时。全量 `BTB` 套件 **91/91 通过**。未实现只剩 M02 BattleAttract。
 
 2026-12-06 第七段：`WorldEntry` 的偶发失败拆成两个夹具问题并修复。等待可驾驶守方期间把 `BaseWeaponDamage` 置 0，避免攻方把核心打穿（曾出现 `status=Base core destroyed.`，整波未结算）；波次 1 龙卷风时长改为 30 s，保证击杀攻方时天气闸门仍可观测（此前 18 s 会在出库较慢时提前结束）。`SiegeInterwaveSweep` 的 `The wave never cleared` 定位为夹具未关闭天气，`BeginWave` 前把 `WaveWeatherChance` 置 0。全量 `BTB` 套件 **91/91 通过**，两项自动化连续绿。Backlog 同步：删除 3 条重复 W01 行；B02/B03/B06/R02/W02/X01/M01/V01/U01-1/U01-5 按现有实现改为部分完成。**未实现只剩 U01-14 货舱视图、C01-5 径向伤害（产品待定）、M02 BattleAttract 三项。**
