@@ -6,6 +6,7 @@
 class UInstancedStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
+class UMaterialInterface;
 class UTexture2D;
 
 namespace BTB::PartArt
@@ -14,6 +15,9 @@ inline constexpr TCHAR ArtRoot[] = TEXT("/Game/BTB/Art");
 inline constexpr TCHAR UniversalThrusterRigPath[] = TEXT("Meshes/Weapons/SK_Prop_Turret_Base_Double_010");
 FString MeshPackage(const FString& UnityPath);
 FString IconPackage(const FString& UnityPath);
+UMaterialInterface* LoadStructuralSurface(const FString& MaterialId);
+void AddStructuralInstance(UInstancedStaticMeshComponent& Root, const FString& MaterialId, const FTransform& Pose);
+void ClearStructuralInstances(UInstancedStaticMeshComponent& Root);
 UStaticMesh* LoadMesh(const FString& UnityPath);
 USkeletalMesh* LoadUniversalThrusterRig();
 UTexture2D* LoadIcon(const FString& UnityPath);

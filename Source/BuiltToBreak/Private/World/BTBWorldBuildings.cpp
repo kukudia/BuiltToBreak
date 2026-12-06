@@ -1,5 +1,7 @@
 // Owns live and dormant instances of buildings placed by exploration's site planner.
 #include "World/BTBWorldStage.h"
+#include "Build/PartArt.h"
+#include "Design/StructuralMaterials.h"
 
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -102,7 +104,7 @@ void ABTBWorldStage::ClearStreamedBuildings()
         }
     }
     StreamedBuildings.Reset();
-    BuildingPartDurability.Reset();
+    BuildingPartIndices.Reset();
 }
 
 void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
@@ -191,7 +193,12 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
     do
     {
         const auto& Part = Design.Parts[Next->BuiltModules++];
-        Actor->AddModule(Part.LocalTransform, BuildingPartDurability.FindChecked(Part.TypeId), false, *Mesh, Material);
+        const auto& Definition = BuildingCatalog[BuildingPartIndices.FindChecked(Part.TypeId)];
+        const auto Properties = BTB::Design::ResolveStructuralProperties(Definition, Part.MaterialId,
+            Part.LocalTransform.GetScale3D());
+        auto* Surface = BTB::PartArt::LoadStructuralSurface(Part.MaterialId);
+        Actor->AddModule(Part.LocalTransform, Properties.Durability, false, *Mesh, Surface ? Surface : Material,
+            Part.MaterialId);
     }
     while (Next->BuiltModules < Design.Parts.Num() && FPlatformTime::Seconds() < FinishBy);
     if (Next->BuiltModules == Design.Parts.Num())
@@ -201,7 +208,7 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
             Actor->RestoreModuleHealth(Next->Health);
             Next->Health.Reset();
         }
-        Actor->BuildModuleVisualBatch(*Mesh, Material);
+        Actor->BuildModuleVisualBatches();
         Actor->SetActorHiddenInGame(false);
         Actor->SetActorEnableCollision(true);
         const FBox& Footprint = Next->Site.FootprintCm;

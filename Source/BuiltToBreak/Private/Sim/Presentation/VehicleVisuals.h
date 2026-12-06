@@ -33,6 +33,7 @@ public:
 
 private:
     TMap<UStaticMesh*, TArray<FTransform>> ArtPoses;
+    TMap<FString, TArray<FTransform>> StructuralPoses;
     TArray<FTransform> Transforms;
     TArray<float> InstanceColors;
 };

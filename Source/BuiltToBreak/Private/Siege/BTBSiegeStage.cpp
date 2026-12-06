@@ -1,5 +1,7 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
+#include "Build/PartArt.h"
+#include "Design/StructuralMaterials.h"
 #include "Input/InputFrame.h"
 #include "Design/BTBDesignPreview.h"
 
@@ -645,10 +647,11 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         });
         if (!Placement)
         {
-            const FVector Size = Part.LocalTransform.GetScale3D();
-            ReplacementValue += FMath::RoundToInt64(Size.X * Size.Y * Size.Z * BaseCoinsPerCell(Part));
-            ++ReferenceModuleCount;
             const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
+            const auto Properties = BTB::Design::ResolveStructuralProperties(*Definition, Part.MaterialId,
+                Part.LocalTransform.GetScale3D(), BaseCoinsPerCell(Part));
+            ReplacementValue += Properties.Coins;
+            ++ReferenceModuleCount;
             const bool bCore = Part.Id.Equals(Design.CorePartId, ESearchCase::CaseSensitive);
             UMaterialInterface* Finish = bCore ? CoreMaterial : ModuleMaterial;
             const FTransform WorldPose = Part.LocalTransform * BasePose;
@@ -665,7 +668,11 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
                     }
                 }
             }
-            Base->AddModule(Part.LocalTransform, Definition->MaxDurability, bCore, *Mesh, Finish);
+            if (auto* Surface = BTB::PartArt::LoadStructuralSurface(Part.MaterialId))
+            {
+                Finish = Surface;
+            }
+            Base->AddModule(Part.LocalTransform, Properties.Durability, bCore, *Mesh, Finish, Part.MaterialId);
             StructureDesign.Parts.Add(Part);
             continue;
         }

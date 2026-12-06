@@ -23,13 +23,13 @@ class BUILTTOBREAK_API ABTBStructureActor : public AActor
 public:
     ABTBStructureActor();
     void AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
-        UMaterialInterface* Material);
+        UMaterialInterface* Material, const FString& MaterialId = FString());
     bool ApplyModuleDamage(UPrimitiveComponent& Component, float Damage);
     void ApplyModuleBlast(const FVector& Center, double Radius, double Damage);
     FBTBStructureModuleDestroyed OnModuleDestroyed;
     void CaptureModuleHealth(TArray<float>& OutHealth) const;
     void RestoreModuleHealth(TConstArrayView<float> Health);
-    void BuildModuleVisualBatch(UStaticMesh& Mesh, UMaterialInterface* Material);
+    void BuildModuleVisualBatches();
     UStaticMeshComponent* GetCoreComponent() const { return Core; }
     float GetCoreHealth() const;
     float GetCoreMaxHealth() const;
@@ -61,6 +61,9 @@ private:
         float Current = 0.0f;
         float Maximum = 0.0f;
         int32 Index = INDEX_NONE;
+        FString MaterialId;
+        UInstancedStaticMeshComponent* Batch = nullptr;
+        int32 BatchSlot = INDEX_NONE;
     };
 
     // Components remain registered with the actor as stable identities for damage and future repairs.
@@ -85,8 +88,6 @@ private:
     bool bSupportDirty = false;
     bool SpawnDebris(TConstArrayView<int32> ModuleIndices);
     void SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent);
-    UPROPERTY(Transient)
-    TObjectPtr<UInstancedStaticMeshComponent> ModuleVisualBatch;
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> Core;
 };

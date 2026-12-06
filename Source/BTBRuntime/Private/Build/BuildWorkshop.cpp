@@ -1,6 +1,7 @@
 // Implements the workshop coordinator. Every public edit validates first, commits to the session, then
 // autosaves so the source's "save on every edit" behaviour survives a crash between actions.
 #include "Build/BuildWorkshop.h"
+#include "Design/StructuralMaterials.h"
 
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
@@ -154,6 +155,16 @@ FString FBuildWorkshop::PartDisplayName(const Design::FDesignPartDefinition& Def
 {
     FString Name = FPaths::GetBaseFilename(Definition.UnityPath);
     return Name.IsEmpty() ? Definition.Id : Name;
+}
+
+bool FBuildWorkshop::SetPendingMaterial(const FString& Id)
+{
+    if (!Design::FindStructuralMaterial(Id))
+    {
+        return false;
+    }
+    PendingMaterialId = Id;
+    return true;
 }
 
 bool FBuildWorkshop::SetPendingPart(const FString& PartTypeId, FString& OutError)
@@ -875,7 +886,9 @@ bool FBuildWorkshop::PlacePreview(const FVector& RayOrigin, const FVector& RayDi
         OutError = Preview.Reason.IsEmpty() ? TEXT("The preview cannot be placed.") : Preview.Reason;
         return false;
     }
-    if (!Session->Place(Preview.PartTypeId, Preview.CenterCm, Preview.Rotation, OutError))
+    const auto* Selected = FindPart(Preview.PartTypeId);
+    const FString MaterialId = Selected && Design::SupportsStructuralMaterial(*Selected) ? PendingMaterialId : FString();
+    if (!Session->Place(Preview.PartTypeId, Preview.CenterCm, Preview.Rotation, OutError, MaterialId))
     {
         return false;
     }
@@ -1021,7 +1034,7 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
     {
         const FString PartTypeId = Block->PartTypeId;
         const FQuat Rotation = Block->Rotation;
-        if (!Session->Place(PartTypeId, Candidate, Rotation, OutError))
+        if (!Session->Place(PartTypeId, Candidate, Rotation, OutError, Block->MaterialId))
         {
             return false;
         }
@@ -1174,8 +1187,9 @@ void FBuildWorkshop::UpdateStats()
         {
             continue;
         }
-        Stats.MassKg += Definition->MassKg;
-        Stats.MaxDurability += Definition->MaxDurability;
+        const auto Properties = Design::ResolveStructuralProperties(*Definition, Block.MaterialId, FVector(Block.Dimensions));
+        Stats.MassKg += Properties.MassKg;
+        Stats.MaxDurability += Properties.Durability;
         Stats.CockpitCount += Definition->bCockpit ? 1 : 0;
         if (Definition->Power.IsSet())
         {

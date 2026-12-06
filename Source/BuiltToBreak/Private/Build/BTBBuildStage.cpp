@@ -1,6 +1,7 @@
 // Workshop presentation. The actor never edits the construct: it mirrors the core session, draws the
 // grid/ghost/connectors/selection through DrawDebug and plays build audio plus transient wire pulses.
 #include "Build/BTBBuildStage.h"
+#include "Design/StructuralMaterials.h"
 #include "Build/PartArt.h"
 
 #include "BTBAudioSubsystem.h"
@@ -270,6 +271,7 @@ void ABTBBuildStage::ResetBlockVisuals()
 {
     Parts->ClearInstances();
     BTB::PartArt::ClearBatches(ArtBatches);
+    BTB::PartArt::ClearStructuralInstances(*Parts);
     RevealMeshesByType.Reset();
     RenderedBlockCount = 0;
     RenderedMassKg = 0.0;
@@ -292,11 +294,18 @@ void ABTBBuildStage::AppendBlockVisuals(int32 EndIndex)
         {
             Mesh = RevealMeshesByType.Add(Definition->Id, BTB::PartArt::LoadMesh(Definition->UnityPath));
         }
-        BTB::PartArt::AddInstance(*Parts, ArtBatches, Mesh,
-            FTransform(Block.Rotation, Block.CenterCm, Scale));
+        const FTransform Pose(Block.Rotation, Block.CenterCm, Scale);
+        if (Block.MaterialId.IsEmpty())
+        {
+            BTB::PartArt::AddInstance(*Parts, ArtBatches, Mesh, Pose);
+        }
+        else
+        {
+            BTB::PartArt::AddStructuralInstance(*Parts, Block.MaterialId, Pose);
+        }
         if (Definition)
         {
-            RenderedMassKg += Definition->MassKg;
+            RenderedMassKg += BTB::Design::ResolveStructuralProperties(*Definition, Block.MaterialId, Scale).MassKg;
             if (Definition->Power.IsSet())
             {
                 const auto& Power = Definition->Power.GetValue();

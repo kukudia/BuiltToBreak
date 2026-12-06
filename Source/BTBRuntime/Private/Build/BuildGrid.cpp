@@ -1,5 +1,6 @@
 // Implements the grid anchor math and the undo stack for editing one construct.
 #include "Build/BuildGrid.h"
+#include "Design/StructuralMaterials.h"
 #include "Misc/Guid.h"
 
 namespace BTB::Build
@@ -199,7 +200,7 @@ bool FBuildSession::ValidatePose(const FPlacedBlock& Candidate, int32 IgnoreBloc
 }
 
 bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCenterCm,
-    const FQuat& RequestedRotation, FString& OutReason)
+    const FQuat& RequestedRotation, FString& OutReason, const FString& MaterialId)
 {
     FPlacedBlock Block;
     if (!BuildCandidate(PartTypeId, RequestedCenterCm, RequestedRotation, Block, OutReason))
@@ -207,6 +208,13 @@ bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCen
         return false;
     }
 
+    if (!MaterialId.IsEmpty() && (!Design::FindStructuralMaterial(MaterialId) ||
+        !Design::SupportsStructuralMaterial(*FindDefinition(PartTypeId))))
+    {
+        OutReason = TEXT("Unsupported structural material.");
+        return false;
+    }
+    Block.MaterialId = MaterialId;
     ++NextBlockId;
     Block.DesignPartId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
     Blocks.Add(Block);
@@ -434,6 +442,7 @@ Design::FDesignDocument FBuildSession::ExportDesign(const FString& DesignId) con
         Part.SourceFields = Block.SourceFields;
         Part.HangarEntrance = Block.HangarEntrance;
         Part.TypeId = Block.PartTypeId;
+        Part.MaterialId = Block.MaterialId;
         if (const Design::FDesignPartDefinition* Definition = FindDefinition(Block.PartTypeId))
         {
             Part.ResourcePath = Definition->UnityPath;
@@ -488,6 +497,7 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
         FPlacedBlock& Block = Candidate.AddDefaulted_GetRef();
         Block.Id = Candidate.Num() - 1;
         Block.PartTypeId = Part.TypeId;
+        Block.MaterialId = Part.MaterialId;
         Block.DesignPartId = Part.Id;
         Block.Cargo = Part.Cargo;
         Block.SourceFields = Part.SourceFields;

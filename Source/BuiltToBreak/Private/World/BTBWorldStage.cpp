@@ -64,7 +64,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
         BuildingLibrary.Load(BTB::Build::FBuildLibrary(), BuildingCatalog);
         for (const auto& Entry : BuildingCatalog)
         {
-            BuildingPartDurability.Add(Entry.Id, Entry.MaxDurability);
+            BuildingPartIndices.Add(Entry.Id, static_cast<int32>(&Entry - BuildingCatalog.GetData()));
         }
         for (const FString& Error : BuildingLibrary.GetErrors())
         {

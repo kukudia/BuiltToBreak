@@ -13,6 +13,7 @@ struct FPlacedBlock
 {
     int32 Id = INDEX_NONE;
     FString PartTypeId;
+    FString MaterialId;
     FIntVector Dimensions = FIntVector(1, 1, 1);
     FVector CenterCm = FVector::ZeroVector;
     FQuat Rotation = FQuat::Identity;
@@ -62,7 +63,7 @@ public:
 
     // Snaps the requested pose, rejects unknown parts, a second cockpit and overlapping placements.
     bool Place(const FString& PartTypeId, const FVector& RequestedCenterCm, const FQuat& RequestedRotation,
-        FString& OutReason);
+        FString& OutReason, const FString& MaterialId = FString());
     // Same checks as Place without mutating the construct or history. Ghost previews use this.
     bool ValidatePlacement(const FString& PartTypeId, const FVector& RequestedCenterCm,
         const FQuat& RequestedRotation, FString& OutReason) const;

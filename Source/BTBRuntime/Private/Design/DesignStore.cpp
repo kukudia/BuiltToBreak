@@ -1,5 +1,6 @@
 // Loads and saves exchange designs. Only validated documents replace the caller's current design.
 #include "Design/DesignStore.h"
+#include "Design/StructuralMaterials.h"
 
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
@@ -369,6 +370,11 @@ bool ResolvePart(FDesignPart& Part, const FDesignCatalog* Catalog, bool bLegacy,
             *Part.Id, *Part.TypeId, *Part.ResourcePath);
         return false;
     }
+    if (!Part.MaterialId.IsEmpty() && !SupportsStructuralMaterial(*Definition))
+    {
+        Error = FString::Printf(TEXT("Structural material is unsupported on instance %s"), *Part.Id);
+        return false;
+    }
     Part.TypeId = Definition->Id;
     Part.ResourcePath = Definition->UnityPath;
     Part.bTurret = Definition->bTurret;
@@ -576,6 +582,13 @@ bool Decode(const TSharedPtr<FJsonObject>& Root, const FDesignCatalog* Catalog,
                 }
             }
         }
+        const auto Material = (*Block)->TryGetField(TEXT("materialId"));
+        if (Material && !Material->IsNull() && (!Material->TryGetString(Part.MaterialId) ||
+            (!Part.MaterialId.IsEmpty() && !FindStructuralMaterial(Part.MaterialId))))
+        {
+            Error = FString::Printf(TEXT("Invalid structural material on instance %s"), *Part.Id);
+            return false;
+        }
         if (!ResolvePart(Part, Catalog, bLegacy, Error))
         {
             return false;
@@ -681,6 +694,14 @@ TSharedRef<FJsonObject> Encode(const FDesignDocument& Design)
         auto Block = CopyFields(Part.SourceFields);
         Block->SetStringField(TEXT("id"), Part.Id);
         Block->SetStringField(TEXT("partId"), Part.TypeId);
+        if (!Part.MaterialId.IsEmpty())
+        {
+            Block->SetStringField(TEXT("materialId"), Part.MaterialId);
+        }
+        else
+        {
+            Block->RemoveField(TEXT("materialId"));
+        }
         if (Part.ResourcePath.IsEmpty())
         {
             Block->RemoveField(TEXT("resourcePath"));

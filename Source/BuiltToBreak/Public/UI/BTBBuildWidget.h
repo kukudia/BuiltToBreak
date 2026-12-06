@@ -74,6 +74,9 @@ private:
     void HandleDesignEntryClicked(FString Payload);
 
     UFUNCTION()
+    void HandleStructuralMaterial(FString Label, ESelectInfo::Type SelectionType);
+
+    UFUNCTION()
     void HandlePartEntryClicked(FString Payload);
 
     UFUNCTION()
@@ -162,6 +165,9 @@ private:
 
     UPROPERTY()
     TObjectPtr<UComboBoxString> OutpostDefender;
+
+    UPROPERTY()
+    TObjectPtr<UComboBoxString> StructuralMaterialSelector;
 
     UPROPERTY()
     TObjectPtr<UComboBoxString> OutpostEnemy;

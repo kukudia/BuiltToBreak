@@ -5,6 +5,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -33,6 +34,55 @@ FString MeshPackage(const FString& UnityPath)
 FString IconPackage(const FString& UnityPath)
 {
     return FString(ArtRoot) / TEXT("Workshop/T_Part_") + FPaths::GetBaseFilename(UnityPath);
+}
+
+UMaterialInterface* LoadStructuralSurface(const FString& MaterialId)
+{
+    return MaterialId.IsEmpty() ? nullptr : LoadOptional<UMaterialInterface>(
+        FString(ArtRoot) / TEXT("Structure/M_Structure_") + MaterialId);
+}
+
+void ClearStructuralInstances(UInstancedStaticMeshComponent& Root)
+{
+    for (USceneComponent* Child : Root.GetAttachChildren())
+    {
+        if (auto* Batch = Cast<UInstancedStaticMeshComponent>(Child); Batch && Batch->ComponentHasTag(TEXT("StructuralSurface")))
+        {
+            Batch->ClearInstances();
+        }
+    }
+}
+
+void AddStructuralInstance(UInstancedStaticMeshComponent& Root, const FString& MaterialId, const FTransform& Pose)
+{
+    const FName MaterialTag(*MaterialId);
+    for (USceneComponent* Child : Root.GetAttachChildren())
+    {
+        if (auto* Batch = Cast<UInstancedStaticMeshComponent>(Child); Batch && Batch->ComponentHasTag(MaterialTag))
+        {
+            Batch->AddInstance(Pose);
+            return;
+        }
+    }
+    auto* Surface = LoadStructuralSurface(MaterialId);
+    if (!Surface)
+    {
+        Root.AddInstance(Pose);
+        return;
+    }
+    auto* Owner = Root.GetOwner();
+    auto* Batch = NewObject<UInstancedStaticMeshComponent>(Owner);
+    Owner->AddInstanceComponent(Batch);
+    Batch->ComponentTags = {TEXT("StructuralSurface"), MaterialTag};
+    Batch->SetMobility(Root.Mobility);
+    Batch->SetupAttachment(&Root);
+    Batch->SetStaticMesh(Root.GetStaticMesh());
+    Batch->SetMaterial(0, Surface);
+    Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Batch->SetCanEverAffectNavigation(false);
+    Batch->SetCastShadow(MaterialId != TEXT("glass"));
+    Batch->RegisterComponent();
+    Batch->AddInstance(Pose);
 }
 
 UStaticMesh* LoadMesh(const FString& UnityPath)

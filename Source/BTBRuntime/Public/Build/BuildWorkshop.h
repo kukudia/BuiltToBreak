@@ -1,4 +1,4 @@
-﻿// Ports Unity's BuildManager coordination without engine actors: one active design target, grid edits
+// Ports Unity's BuildManager coordination without engine actors: one active design target, grid edits
 // with undo/redo, single-cockpit/structure rules, ghost placement queries, statistics and autosave.
 // The world layer owns rendering, input, UI, audio and debug drawing; the core only publishes events.
 #pragma once
@@ -87,6 +87,8 @@ public:
     // Unity BuildType. Leaving Build clears the pending part, as SetBuildType does in the source.
     EBuildTool GetTool() const { return Tool; }
     void SetTool(EBuildTool InTool);
+    bool SetPendingMaterial(const FString& Id);
+    const FString& GetPendingMaterialId() const { return PendingMaterialId; }
     const FString& GetPendingPartId() const { return PendingPartId; }
     bool SetPendingPart(const FString& PartTypeId, FString& OutError);
     const FQuat& GetPendingRotation() const { return PendingRotation; }
@@ -190,6 +192,7 @@ private:
     int32 SelectedBlockId = INDEX_NONE;
     EBuildTool Tool = EBuildTool::Select;
     FString PendingPartId;
+    FString PendingMaterialId = TEXT("metal");
     FQuat PendingRotation = FQuat::Identity;
     FVector CameraLocationCm = FVector(0.0f, -1000.0f, 400.0f);
     float GridSizeCm = DefaultGridSizeCm;

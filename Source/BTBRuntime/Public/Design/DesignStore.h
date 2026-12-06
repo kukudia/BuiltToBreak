@@ -15,6 +15,7 @@ struct FDesignPart
 {
     FString Id;
     FString TypeId;
+    FString MaterialId;
     FString ResourcePath;
     // UE centimeters and forward/right/up axes. Scale stores the integer grid dimensions.
     FTransform LocalTransform = FTransform::Identity;

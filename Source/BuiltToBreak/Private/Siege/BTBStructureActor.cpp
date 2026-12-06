@@ -16,7 +16,7 @@ ABTBStructureActor::ABTBStructureActor()
 }
 
 void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
-    UMaterialInterface* Material)
+    UMaterialInterface* Material, const FString& MaterialId)
 {
     auto* Component = NewObject<UStaticMeshComponent>(this);
     AddInstanceComponent(Component);
@@ -26,7 +26,11 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     Component->SetMaterial(0, Material);
     Component->SetCollisionProfileName(TEXT("BlockAll"));
     Component->RegisterComponent();
-    ModuleHealth.Add(Component, {MaxHealth, MaxHealth, OrderedModules.Num()});
+    ModuleHealth.Add(Component, {MaxHealth, MaxHealth, OrderedModules.Num(), MaterialId});
+    if (MaterialId == TEXT("glass"))
+    {
+        Component->SetCastShadow(false);
+    }
     OrderedModules.Add(Component);
     if (bCore)
     {
@@ -192,34 +196,37 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     return false;
 }
 
-void ABTBStructureActor::BuildModuleVisualBatch(UStaticMesh& Mesh, UMaterialInterface* Material)
+void ABTBStructureActor::BuildModuleVisualBatches()
 {
-    check(!ModuleVisualBatch);
-    ModuleVisualBatch = NewObject<UInstancedStaticMeshComponent>(this);
-    AddInstanceComponent(ModuleVisualBatch);
-    ModuleVisualBatch->SetupAttachment(RootComponent);
-    ModuleVisualBatch->SetStaticMesh(&Mesh);
-    ModuleVisualBatch->SetMaterial(0, Material);
-    ModuleVisualBatch->SetCollisionProfileName(TEXT("NoCollision"));
-    ModuleVisualBatch->SetCanEverAffectNavigation(false);
-
-    TArray<FTransform> Instances;
-    Instances.Reserve(OrderedModules.Num());
+    TMap<TPair<UStaticMesh*, UMaterialInterface*>, UInstancedStaticMeshComponent*> Batches;
     for (auto* Module : OrderedModules)
     {
-        // The component still provides stable per-module collisions and health.
+        auto& State = ModuleHealth.FindChecked(Module);
+        check(!State.Batch);
+        // The original component keeps its collision, health, and stable gameplay identity.
         Module->SetHiddenInGame(true);
+        auto*& Batch = Batches.FindOrAdd({Module->GetStaticMesh(), Module->GetMaterial(0)});
+        if (!Batch)
+        {
+            Batch = NewObject<UInstancedStaticMeshComponent>(this);
+            AddInstanceComponent(Batch);
+            Batch->SetupAttachment(RootComponent);
+            Batch->SetStaticMesh(Module->GetStaticMesh());
+            Batch->SetMaterial(0, Module->GetMaterial(0));
+            Batch->SetCollisionProfileName(TEXT("NoCollision"));
+            Batch->SetCanEverAffectNavigation(false);
+            Batch->SetCastShadow(State.MaterialId != TEXT("glass"));
+            Batch->RegisterComponent();
+        }
         FTransform Pose = Module->GetRelativeTransform();
-        if (ModuleHealth.FindChecked(Module).Current <= 0.0f)
+        if (State.Current <= 0.0f)
         {
             Pose.SetScale3D(FVector::ZeroVector);
         }
-        Instances.Add(Pose);
+        State.Batch = Batch;
+        State.BatchSlot = Batch->AddInstance(Pose);
     }
-    ModuleVisualBatch->AddInstances(Instances, false, false, false);
-    ModuleVisualBatch->RegisterComponent();
 }
-
 void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent)
 {
     if (!bPresent)
@@ -236,7 +243,8 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
     }
     Module.SetVisibility(bPresent);
     Module.SetCollisionEnabled(bPresent ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
-    if (ModuleVisualBatch)
+    const auto& State = ModuleHealth.FindChecked(&Module);
+    if (State.Batch)
     {
         // Reserve the slot so repeated destroys and repairs can't shift another module's visible identity.
         FTransform Pose = Module.GetRelativeTransform();
@@ -244,7 +252,7 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
         {
             Pose.SetScale3D(FVector::ZeroVector);
         }
-        ModuleVisualBatch->UpdateInstanceTransform(Index, Pose, false, true);
+        State.Batch->UpdateInstanceTransform(State.BatchSlot, Pose, false, true);
     }
 }
 

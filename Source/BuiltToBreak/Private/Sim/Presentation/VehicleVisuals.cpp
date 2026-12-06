@@ -56,6 +56,11 @@ FVehicleVisualBatch::FVehicleVisualBatch(int32 PartCount)
 void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor Tint,
     const Design::FDesignPart& DesignPart, UStaticMesh* ArtMesh)
 {
+    if (!DesignPart.MaterialId.IsEmpty())
+    {
+        StructuralPoses.FindOrAdd(DesignPart.MaterialId).Add(DesignPart.LocalTransform);
+        return;
+    }
     if (ArtMesh)
     {
         ArtPoses.FindOrAdd(ArtMesh).Add(DesignPart.LocalTransform);
@@ -79,10 +84,18 @@ void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh,
         }
     }
     Mesh.ClearInstances();
+    PartArt::ClearStructuralInstances(Mesh);
     if (!Transforms.IsEmpty())
     {
         Mesh.AddInstances(Transforms, false, false, false);
         Mesh.SetCustomData(0, Transforms.Num() - 1, InstanceColors);
+    }
+    for (const auto& [Id, Poses] : StructuralPoses)
+    {
+        for (const auto& Pose : Poses)
+        {
+            PartArt::AddStructuralInstance(Mesh, Id, Pose);
+        }
     }
 }
 }

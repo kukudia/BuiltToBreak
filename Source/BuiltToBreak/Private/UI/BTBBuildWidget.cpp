@@ -1,6 +1,7 @@
 // Presents workshop tools, hotbar and the design library; the controller owns edits.
 #include "UI/BTBBuildWidget.h"
 #include "Build/PartArt.h"
+#include "Design/StructuralMaterials.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Build/BTBBuildStage.h"
@@ -271,6 +272,20 @@ void UBTBBuildWidget::BuildLayout()
         }
         AddBuildColumnRow(RightColumn, Row, 4.0f);
     }
+
+    auto* Surface = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("StructuralMaterial"));
+    for (const auto& Material : BTB::Design::StructuralMaterials())
+    {
+        // The source overlay labels each option with its price per cubic metre.
+        Surface->AddOption(FString::Printf(TEXT("%s  ·  %d/m³"), Material.Label, Material.CoinsPerCell));
+    }
+    Surface->SetSelectedIndex(0);
+    Surface->OnSelectionChanged.AddDynamic(this, &UBTBBuildWidget::HandleStructuralMaterial);
+    StructuralMaterialSelector = Surface;
+    auto* SurfaceLabel = MakeBuildText(WidgetTree, TEXT("SurfaceLabel"), 11, Style.AccentColor);
+    SurfaceLabel->SetText(FText::FromString(TEXT("MATERIAL FOR NEW STRUCTURAL BLOCKS")));
+    AddBuildColumnRow(RightColumn, SurfaceLabel, 3.0f);
+    AddBuildColumnRow(RightColumn, Surface, 6.0f);
 
     PartList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildPartList"));
     USizeBox* PartSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("BuildPartSize"));
@@ -718,6 +733,23 @@ void UBTBBuildWidget::RefreshToolButtons()
                                                            : FLinearColor(0.08f, 0.14f, 0.2f, 0.95f));
         }
     }
+    if (StructuralMaterialSelector)
+    {
+        // Keep the dropdown on the session's pending finish; this also repairs the index after a
+        // rebuild. The resulting echo intent is idempotent.
+        const auto Materials = BTB::Design::StructuralMaterials();
+        for (int32 Index = 0; Index < Materials.Num(); ++Index)
+        {
+            if (Workshop->GetPendingMaterialId() == Materials[Index].Id)
+            {
+                if (StructuralMaterialSelector->GetSelectedIndex() != Index)
+                {
+                    StructuralMaterialSelector->SetSelectedIndex(Index);
+                }
+                break;
+            }
+        }
+    }
 }
 
 void UBTBBuildWidget::RefreshStats()
@@ -863,6 +895,18 @@ void UBTBBuildWidget::SelectLibraryDesign(const FString& Name)
         LibraryPreview->Clear();
         LibraryPreviewStatus->SetText(FText::FromString(Name.IsEmpty() ? TEXT("Select a saved target.")
             : FString::Printf(TEXT("%s  |  %s"), *Name, *Error)));
+    }
+}
+
+void UBTBBuildWidget::HandleStructuralMaterial(FString Label, ESelectInfo::Type)
+{
+    for (const auto& Material : BTB::Design::StructuralMaterials())
+    {
+        if (Label.StartsWith(Material.Label, ESearchCase::CaseSensitive))
+        {
+            EmitIntent(TEXT("StructuralMaterial"), Material.Id);
+            return;
+        }
     }
 }
 

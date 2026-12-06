@@ -1027,6 +1027,7 @@ bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
         RebuildAliveMask({});
         VisualParts->ClearInstances();
         BTB::PartArt::ClearBatches(ArtBatches);
+        BTB::PartArt::ClearStructuralInstances(*VisualParts);
         Hull->SetSimulatePhysics(false);
         Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         if (Unit.Slot != INDEX_NONE)

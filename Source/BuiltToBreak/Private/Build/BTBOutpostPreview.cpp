@@ -20,6 +20,7 @@ void ABTBBuildStage::ClearOutpostPreview()
     {
         OutpostPreviewParts->ClearInstances();
         BTB::PartArt::ClearBatches(OutpostPreviewBatches);
+        BTB::PartArt::ClearStructuralInstances(*OutpostPreviewParts);
         OutpostPreviewLines->Flush();
     }
 }
@@ -84,7 +85,14 @@ FString ABTBBuildStage::ShowOutpostPreview(const BTB::Design::FOutpostDefinition
                 Cached = &MeshesByType.Add(Part.TypeId,
                     Definition ? BTB::PartArt::LoadMesh(Definition->UnityPath) : nullptr);
             }
-            BTB::PartArt::AddInstance(*OutpostPreviewParts, OutpostPreviewBatches, *Cached, PartPose);
+            if (Part.MaterialId.IsEmpty())
+            {
+                BTB::PartArt::AddInstance(*OutpostPreviewParts, OutpostPreviewBatches, *Cached, PartPose);
+            }
+            else
+            {
+                BTB::PartArt::AddStructuralInstance(*OutpostPreviewParts, Part.MaterialId, PartPose);
+            }
         }
         Bounds.Add(GuardBounds);
     }

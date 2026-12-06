@@ -645,6 +645,10 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         BuildWidget->SetToast(Summary.IsEmpty() ? TEXT("Unity's save directory was not found.") : Summary, !bImported);
         return;
     }
+    else if (Intent == TEXT("StructuralMaterial"))
+    {
+        bHandled = Workshop->SetPendingMaterial(Value);
+    }
     else if (Intent == TEXT("Part"))
     {
         bHandled = Workshop->SetPendingPart(Value, Error);

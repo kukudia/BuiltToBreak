@@ -1,5 +1,6 @@
 // Resolves part boxes into mass properties and keeps fracture planning independent of engine physics.
 #include "Assembly/ShipAssembly.h"
+#include "Design/StructuralMaterials.h"
 
 namespace BTB::Assembly
 {
@@ -203,8 +204,10 @@ bool FShipBody::Build(const Design::FDesignDocument& Design, const Design::FDesi
 
         FPartPhysics Part;
         Part.PartIndex = PartIndex;
-        Part.MassKg = Definition->MassKg;
-        Part.MaxDurability = Definition->MaxDurability;
+        const auto Properties = Design::ResolveStructuralProperties(*Definition, Source.MaterialId,
+            Source.LocalTransform.GetScale3D());
+        Part.MassKg = Properties.MassKg;
+        Part.MaxDurability = Properties.Durability;
         Part.CollisionSpeedThresholdCmPerSec = Definition->Collision.SpeedThresholdCmPerSec;
         Part.DamagePerJoule = Definition->Collision.DamagePerJoule;
         Part.Explosion = Definition->Explosion;

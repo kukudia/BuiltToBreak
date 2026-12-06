@@ -198,7 +198,7 @@ private:
     };
     TMap<FIntPoint, FStreamedBuilding> StreamedBuildings;
     TArray<FIntPoint> OutpostColumns;
-    TMap<FString, float> BuildingPartDurability;
+    TMap<FString, int32> BuildingPartIndices;
     FVector Focus = FVector::ZeroVector;
     double StartedAt = 0.0;
     BTB::Combat::FTurretFire TurretFire;
