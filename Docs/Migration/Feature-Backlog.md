@@ -72,9 +72,9 @@
   - 实现：`ABTBStructureActor` 复用 `BTB::Assembly::FShipBody`（boxes/mass）+ `FBlockGraph`/face mask + `FDamageModel`；爆炸 cut face 后 `FStructureSupport` 重算，失撑组转 `ABTBFragment`。
   - 验收：建筑断边/坍塌/残骸与 Unity 样本一致。
 
-- [~] **C01-8 爆炸释放货物与残骸**（货舱掉落已接入并自动化；碎片寿命仍为 30 s，源最短 10 s）
-  - 实现：`UBTBSalvageSession::BindCarrier` 订阅 `OnPartDestroyed` → `ReleaseCarrierHold`，被毁货舱按原内容生成掉落；建筑货舱走结构销毁路径（R01-7）。`BTB.Editor.CargoSpill` 验证 7 枚金币只掉一次、数量一致、释放后不再计数。
-  - 待验收：`FragmentLifeSeconds` 对齐 Unity 的 10 s 最短寿命；残骸转掉落时序与距离清理对照。
+- [~] **C01-8 爆炸释放货物与残骸**（货舱掉落与碎片寿命已对齐；200 m 距离清理未单列）
+  - 实现：`UBTBSalvageSession::BindCarrier` 订阅 `OnPartDestroyed` → `ReleaseCarrierHold`，被毁货舱按原内容生成掉落；建筑货舱走结构销毁路径（R01-7）。`BTB.Editor.CargoSpill` 验证 7 枚金币只掉一次、数量一致、释放后不再计数。`ABTBVehicle::FragmentLifeSeconds` 默认 10 s，`ABTBFragment::LifeSpanExpired` 先广播 `OnFragmentExpired` 再销毁，回收会话在同一 tick 转换残骸。
+  - 待验收：Unity 的 200 m 距离清理（1 s 检查、远离 10 s 后回收）未单独实现；当前所有碎片在 10 s 统一回收，远处残骸不会滞留。双端残骸清理录像对照待做。
 
 - [x] **T01-1 攻城波次天气与闸门**（正式 Meridian PIE 验证；[运行证据](Results/2026-12-05-siege-weather.md)）
   - 实现：`ABTBSiegeStage` 持 `FWeatherDirector`；`BeginWave` 调 `BeginWave(Now)`，`Tick` 以 `CoreActor` 为焦点，`Match.SetWaveObjectivePending(Weather.HasEvent())`；退出 `Clear`。

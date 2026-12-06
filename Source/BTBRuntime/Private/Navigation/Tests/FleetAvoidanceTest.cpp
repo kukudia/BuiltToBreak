@@ -133,6 +133,42 @@ bool FBTBFleetAvoidanceTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Only the nearest eight neighbors are kept"), Center.GetNeighborCount(), 8);
     }
 
+    // Twenty converging hulls exercise the full pair set; one solve must stay far below a frame.
+    {
+        FFleetAvoidance Solver;
+        Solver.Reset();
+        TArray<FFleetAvoidanceSample> Samples;
+        Samples.Reserve(20);
+        for (int32 Index = 0; Index < 20; ++Index)
+        {
+            const double Angle = 2.0 * 3.14159265358979323846 * Index / 20.0;
+            const FVector2D Position(4000.0 * FMath::Cos(Angle), 4000.0 * FMath::Sin(Angle));
+            Samples.Add(MakeSample(Index, Position, -Position.GetSafeNormal() * 600.0));
+        }
+        double TotalMs = 0.0;
+        int32 Solves = 0;
+        for (int32 Frame = 0; Frame <= 60; ++Frame)
+        {
+            const int32 Before = Solver.GetStats().SolveCount;
+            for (const FFleetAvoidanceSample& Sample : Samples)
+            {
+                Solver.Evaluate(Frame * FixedDelta, FixedDelta, Sample);
+            }
+            if (Solver.GetStats().SolveCount > Before)
+            {
+                TotalMs += Solver.GetStats().LastSolveMilliseconds;
+                ++Solves;
+            }
+        }
+        const double AverageMs = Solves > 0 ? TotalMs / Solves : 0.0;
+        UE_LOG(LogTemp, Display,
+            TEXT("FleetAvoidance solve: %.3f ms average over %d solves (pairs=%d corrections=%d)"),
+            AverageMs, Solves, Solver.GetStats().PairCount, Solver.GetStats().CorrectionCount);
+        TestTrue(TEXT("A converging fleet produces pairs"), Solver.GetStats().PairCount > 0);
+        TestTrue(TEXT("A converging fleet applies corrections"), Solver.GetStats().CorrectionCount > 0);
+        TestTrue(TEXT("A 20-hull solve stays under two milliseconds"), AverageMs < 2.0);
+    }
+
     return true;
 }
 #endif

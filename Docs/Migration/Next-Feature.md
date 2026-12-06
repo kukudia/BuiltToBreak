@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-06 第四段：`ABTBVehicle::FragmentLifeSeconds` 从 30 s 对齐到 Unity 的 10 s 最短寿命；`ABTBFragment::LifeSpanExpired` 先广播转换再销毁，`BTB.Editor.CargoSpill`、`BTB.Editor.WorldEntry`、`BTB.Editor.SiegeInterwaveSweep` 与四个 `BTB.Salvage` 测试通过。C01-8 只剩 Unity 的 200 m 距离清理与 32 组上限未单列。全量套件结果见[货舱掉落记录](Results/2026-12-06-cargo-spill.md)。下一项转向待验收清单里最早可推进的条目。
+
 2026-12-06 第三段夜班：`BTB.Editor.WorldEntry` 的两条失败已定位为测试自身的时序假设，不是玩法缺陷。双击友舰现在等到守方出库到集结点（`RouteLeg == 2`）后再执行，攻方压制只在点击序列完成后开始；返航倒计时断言改为对照关卡的 120 秒配置上限，不再写死 59 秒。新增 `IsDefenderPilotable` / `HasPilotableDefender` 收拢原有点击判据，玩家行为不变。单独运行与全量 `BTB` 套件（90 项）均通过。见[稳定化记录](Results/2026-12-06-worldentry-stability.md)。同一轮补了 `BTB.Editor.CargoSpill`：被毁货舱按原内容只掉一次，覆盖 C01-8 的货舱部分（见[记录](Results/2026-12-06-cargo-spill.md)）。下一项是 C01-8 剩余部分：碎片/残骸寿命从 30 s 对齐源的 10 s 最短寿命，以及残骸转掉落时序与距离清理。
 
 2026-12-06 第二段夜班：`03ac9ecc`/`fbdb05a2` 的舰队水平会车已接入共用自律飞控。每 0.1 s 用上一帧快照求解，保留 2.5 s 水平与高度过滤、8 邻居、对头右舷 0.35 偏置、修正门控与过期清理；RVO2 只移入 ORCA Agent 层，静态障碍、路径和高度仍由现有飞控负责。默认开启，`-no-fleet-rvo` 与 `BTB.FleetRVO 0` 关闭。`BTB.Nav.FleetAvoidance` 与 `BTB.Editor.FleetAvoidance` 通过（正式探索 PIE：15 个配对样本、170 次修正、2 舰间距 2,685 cm）。全量 `BTB` 套件 90 项中 89 项通过、1 项失败，仍是既有 `BTB.Editor.WorldEntry` 的两条断言；`BTB.Editor.SiegeInterwaveSweep` 本轮通过。证据见[本轮记录](Results/2026-12-06-fleet-avoidance.md)。下一项按最早未闭环回到 `C01-8` 爆炸释放货舱；两舰物理穿越、20 舰求解耗时与 Unity 录像对照仍挂在 C02。

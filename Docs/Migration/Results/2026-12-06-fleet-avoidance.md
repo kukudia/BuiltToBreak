@@ -36,7 +36,11 @@
 
 这段夹具只证明正式调用链会提交样本、应用修正并在开关关闭时停止；没有让两舰在物理推进下实际穿越，也没有与 Unity 录像逐帧对照。
 
-全量 `BTB` 套件（同一次 DX12 运行，`Saved/Logs/Chronology-FullSuite.log`）：90 项中 89 项通过、1 项失败。失败仍是既有 `BTB.Editor.WorldEntry` 的“Two allied clicks transfer flight and camera control”和“Recovery starts a fresh countdown before the income settles”两条断言，与本次改动无关；`BTB.Editor.SiegeInterwaveSweep` 本轮通过，顺序不稳定问题未复现。新增两项均通过。
+## 求解耗时
+
+`BTB.Nav.FleetAvoidance` 追加了一个 20 舰收敛夹具：20 个样本沿半径 4,000 cm 圆周向心飞行，半径 1,500 cm、期望速度 600 cm/s，连续 1 秒按 1/60 s 提交。11 次求解共记录 1,000 个配对与 1,100 次修正，单次求解平均 **0.007 ms**（`Saved/Logs/Chronology-FullSuite.log`）。这是纯规则层 CPU 时间，不含战斗帧的物理与渲染；满编攻城帧时仍待采样。
+
+全量 `BTB` 套件在 `WorldEntry` 稳定化后跑出 90/90（新增 `BTB.Editor.CargoSpill` 前）与 91/91（含该测试与上面的 20 舰求解断言）两次全绿；`BTB.Editor.WorldEntry` 与 `BTB.Editor.SiegeInterwaveSweep` 均通过。见 `Saved/Logs/Chronology-FullSuite.log`。
 
 ## 尚未完成
 

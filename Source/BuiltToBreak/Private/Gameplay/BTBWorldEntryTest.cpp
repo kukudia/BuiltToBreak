@@ -1058,11 +1058,17 @@ bool FSettleBTBSiegeWave::Update()
                     Stage->GetPreviewHangar() == INDEX_NONE && Stage->GetMatch().GetCoins() == BeforeSelection);
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
                 HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
-                Test->TestTrue(TEXT("Deploying the selected ship fills its bay and spends its quote"),
+                Test->TestTrue(FString::Printf(
+                    TEXT("Deploying the selected ship fills its bay (deployed=%d/%d coins=%lld/%lld preview=%d status=%s)"),
+                    Stage->GetDeployedCount(), BeforeDeploy + 1, Stage->GetMatch().GetCoins(), BeforeSelection,
+                    Stage->GetPreviewHangar(), *Stage->GetStatus()),
                     Stage->GetDeployedCount() == BeforeDeploy + 1 &&
                     Stage->GetMatch().GetCoins() < BeforeSelection &&
                     Stage->GetPreviewHangar() == INDEX_NONE);
-                Test->TestTrue(TEXT("The carrier stays protected while a docked reserve can be exchanged"),
+                Test->TestTrue(FString::Printf(
+                    TEXT("The carrier stays protected while a docked reserve can be exchanged (can0=%d can2=%d deployed=%d)"),
+                    Stage->CanChangeHangarDesign(0) ? 1 : 0, Stage->CanChangeHangarDesign(2) ? 1 : 0,
+                    Stage->GetDeployedCount()),
                     !Stage->CanChangeHangarDesign(0) && Stage->CanChangeHangarDesign(2));
                 const int64 AfterDeployment = Stage->GetMatch().GetCoins();
                 Stage->CycleSpectatorTarget(*Controller);
@@ -1088,7 +1094,10 @@ bool FSettleBTBSiegeWave::Update()
     }
     Test->TestTrue(TEXT("Automatic wave return saved cargo"), Stage->WasReturnCargoSaved());
     const int32 CollectedCoins = Stage->GetSalvageStoredCoinCount();
-    Test->TestTrue(TEXT("New wreck coins joined the preloaded cargo"), CollectedCoins > *ExpectedCoins);
+    Test->TestTrue(FString::Printf(
+        TEXT("New wreck coins joined the preloaded cargo (stored=%d expected=%d saved=%d wave=%d)"),
+        CollectedCoins, *ExpectedCoins, Stage->WasReturnCargoSaved() ? 1 : 0, Stage->GetMatch().GetWave()),
+        CollectedCoins > *ExpectedCoins);
     *ExpectedCoins = CollectedCoins;
     CheckSavedCoins(*Test, DesignFile, CollectedCoins);
     if (Wave == 1)

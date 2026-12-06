@@ -191,8 +191,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "Combat")
     bool bEnableFracture = true;
 
-    UPROPERTY(EditAnywhere, Category = "Combat")
-    float FragmentLifeSeconds = 30.0f;
+    // Unity keeps wrecks for at least SalvageSettings.minimumFragmentLifetime (10 s) before cleanup.
+    // Expiry broadcasts OnFragmentExpired, so the salvage session converts the wreck on the same tick.
+    UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "0.1", Units = "s"))
+    float FragmentLifeSeconds = 10.0f;
 
     UPROPERTY(EditDefaultsOnly, Category = "Vehicle|Repair")
     TSubclassOf<ABTBRepairBot> RepairBotClass;

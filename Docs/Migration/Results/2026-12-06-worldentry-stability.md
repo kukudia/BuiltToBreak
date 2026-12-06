@@ -23,7 +23,14 @@
 ```
 
 - 单独运行：`BTB.Editor.WorldEntry` **Success**（`Saved/Logs/WorldEntryAlone.log`）。
-- 全量 `BTB` 套件（90 项，`Saved/Logs/Chronology-FullSuite.log`）：**90 项全部通过**，其中 `BTB.Editor.WorldEntry` 与之前顺序不稳定的 `BTB.Editor.SiegeInterwaveSweep` 均通过。此前记录的 `WorldEntry` 两条断言失败不再出现。
+- 全量 `BTB` 套件：**90/90 通过**（`Saved/Logs/Chronology-FullSuite.log`），其中 `BTB.Editor.WorldEntry` 与之前顺序不稳定的 `BTB.Editor.SiegeInterwaveSweep` 均通过。此前记录的 `WorldEntry` 两条断言失败不再出现。
+- 加入 `BTB.Editor.CargoSpill` 与 20 舰求解断言后，全量套件再次 **91/91 通过**（同一条日志路径）。
+
+## 残余不稳定
+
+在 91 项的一次全量运行里，`WorldEntry` 曾在第 2 波整备段失败：部署、航母保护、备用舰交换、残骸金币与存档回读断言连续失败。下一次全量运行未复现，单独运行也未复现。该段失败与地形/残骸遮挡、航母在波次中损失或天气末段命中都有关，暂未锁定单一原因。
+
+失败消息现在携带判定时的 `deployed`、`coins`、`preview`、`status`、`can0`、`can2`、`stored`、`expected` 与是否已写盘，下一次复现可直接定位是时相、余额、遮挡还是航母损失。
 
 ## 说明
 

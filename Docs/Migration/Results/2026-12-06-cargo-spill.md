@@ -19,7 +19,14 @@
 
 结果：**Success**（`Saved/Logs/CargoSpill.log`）。武器致死与爆炸共用同一条 `Damage → FractureDestroyedParts → OnPartDestroyed` 路径，因此该夹具同时覆盖爆炸毁货舱。
 
+## 残骸寿命
+
+`ABTBVehicle::FragmentLifeSeconds` 已从 30 s 改为 10 s，与 Unity `SalvageSettings.minimumFragmentLifetime` / `cleanupDelay` 一致。`ABTBFragment::LifeSpanExpired` 先广播 `OnFragmentExpired`，回收会话在销毁前完成概率转换，因此不存在“先销毁后丢失掉落”的顺序问题。
+
+相关回归：`BTB.Editor.CargoSpill`、`BTB.Editor.WorldEntry`、`BTB.Editor.SiegeInterwaveSweep` 与四个 `BTB.Salvage` 测试均通过（`Saved/Logs/FragmentLifetime.log`）。
+
 ## 尚未对齐
 
-- 碎片/残骸寿命：UE `ABTBVehicle::FragmentLifeSeconds` 固定 30 s；Unity `SalvageSettings.minimumFragmentLifetime` 与 `cleanupDelay` 均为 10 s，且预算压力下可以更久。
-- Unity 在单位清理时才对残骸做 `WreckSalvage.ConvertGroup`（概率掉落），UE 对已毁部件即时转换、对脱离碎片在过期时转换；时序与距离清理规则尚未逐项对照。
+- Unity 每 1 s 检查一次、对玩家 200 m 外的无驾驶舱组在远离 10 s 后回收，并在回收前复查距离。UE 当前让所有碎片在 10 s 统一过期，远处残骸不会滞留，但该距离规则没有单独实现。
+- Unity 用 `maxUselessControlUnitGroups = 32` 限制无用组数量；UE 没有对应的组数量上限。
+- 双端残骸清理时序的录像对照仍待做。
