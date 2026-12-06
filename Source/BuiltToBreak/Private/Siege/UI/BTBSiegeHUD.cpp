@@ -980,36 +980,6 @@ void ABTBSiegeHUD::DrawHUD()
         const FString& Status = WorldMode->GetCommandStatus().IsEmpty()
             ? WorldMode->GetModeFlow().GetStatus() : WorldMode->GetCommandStatus();
         DrawText(Status, FLinearColor(1.0f, 0.80f, 0.45f), 42, bExploring ? 117 : 91, GEngine->GetSmallFont(), 1.2f);
-        // Inter-wave salvage scan: status line plus the band and perimeter the source draws in 3D.
-        if (Stage && !bExploring && (Stage->IsSweepActive() || Stage->IsSweepComplete()))
-        {
-            const FString SweepText = Stage->IsSweepActive()
-                ? FString::Printf(TEXT("SALVAGE SCAN  ·  WAVE %d  ·  %d%%\n%d WRECKS / %d MODULES RECYCLED  ·  %d RETAINED"),
-                    Stage->GetMatch().GetWave(), FMath::RoundToInt(Stage->GetSweepProgress() * 100.0f),
-                    Stage->GetSweepRetiredGroups(), Stage->GetSweepRetiredModules(), Stage->GetSweepPendingGroups())
-                : FString::Printf(TEXT("SALVAGE COMPLETE  ·  %d WRECKS / %d MODULES\nFRIENDLY WRECKS PRESERVED"),
-                    Stage->GetSweepRetiredGroups(), Stage->GetSweepRetiredModules());
-            DrawText(SweepText, FLinearColor(0.32f, 1.0f, 0.85f), 42, 117, GEngine->GetSmallFont(), 1.2f);
-            if (const ABTBSiegeIsland* Ground = Stage->GetIsland(); Ground && Ground->IsGenerated())
-            {
-                const auto& Bounds = Ground->GetPlayableBounds();
-                const double Y = Stage->IsSweepActive() ? Stage->GetSweepBandYCm() : Bounds.CenterCm.Y;
-                const FVector Min(Bounds.CenterCm.X - Bounds.HalfCm.X, Bounds.CenterCm.Y - Bounds.HalfCm.Y,
-                    Bounds.CenterCm.Z + 40.0);
-                const FVector Max(Bounds.CenterCm.X + Bounds.HalfCm.X, Bounds.CenterCm.Y + Bounds.HalfCm.Y,
-                    Bounds.CenterCm.Z + 40.0);
-                if (Stage->IsSweepActive())
-                {
-                    DrawDebugLine(GetWorld(), FVector(Min.X, Y, Min.Z), FVector(Max.X, Y, Min.Z),
-                        FColor(80, 255, 220), false, -1.0f, 0, 4.0f);
-                }
-                const FColor Perimeter(60, 170, 160);
-                DrawDebugLine(GetWorld(), Min, FVector(Max.X, Min.Y, Min.Z), Perimeter, false, -1.0f, 0, 2.0f);
-                DrawDebugLine(GetWorld(), FVector(Max.X, Min.Y, Min.Z), Max, Perimeter, false, -1.0f, 0, 2.0f);
-                DrawDebugLine(GetWorld(), Max, FVector(Min.X, Max.Y, Min.Z), Perimeter, false, -1.0f, 0, 2.0f);
-                DrawDebugLine(GetWorld(), FVector(Min.X, Max.Y, Min.Z), Min, Perimeter, false, -1.0f, 0, 2.0f);
-            }
-        }
         if (bShowWeather)
         {
             DrawText(WeatherBanner, FLinearColor(1.0f, 0.72f, 0.32f), 42, 143, GEngine->GetSmallFont(), 1.3f);
@@ -1190,7 +1160,37 @@ void ABTBSiegeHUD::DrawHUD()
         DrawText(Stage->GetWeatherBanner(), FLinearColor(1.0f, 0.72f, 0.32f),
             42, BasePanelBottom - 5.0f, GEngine->GetSmallFont(), 1.3f);
     }
-    if (WorldMode && Stage && Stage->IsStageReady())
+    // Inter-wave salvage scan: the band sweeps the field while the status panel reports progress.
+    if (Stage && (Stage->IsSweepActive() || Stage->IsSweepComplete()))
+    {
+        const FString SweepText = Stage->IsSweepActive()
+            ? FString::Printf(TEXT("SALVAGE SCAN   WAVE %d   %d%%   %d WRECKS / %d MODULES   %d RETAINED"),
+                Stage->GetMatch().GetWave(), FMath::RoundToInt(Stage->GetSweepProgress() * 100.0f),
+                Stage->GetSweepRetiredGroups(), Stage->GetSweepRetiredModules(), Stage->GetSweepPendingGroups())
+            : FString::Printf(TEXT("SALVAGE COMPLETE   %d WRECKS / %d MODULES   FRIENDLY WRECKS PRESERVED"),
+                Stage->GetSweepRetiredGroups(), Stage->GetSweepRetiredModules());
+        DrawText(SweepText, FLinearColor(0.32f, 1.0f, 0.85f), 42, 252.0f + RefitRowHeight,
+            GEngine->GetSmallFont(), 1.15f);
+        if (const ABTBSiegeIsland* Ground = Stage->GetIsland(); Ground && Ground->IsGenerated())
+        {
+            const auto& Bounds = Ground->GetPlayableBounds();
+            const FVector Min(Bounds.CenterCm.X - Bounds.HalfCm.X, Bounds.CenterCm.Y - Bounds.HalfCm.Y,
+                Bounds.CenterCm.Z + 40.0);
+            const FVector Max(Bounds.CenterCm.X + Bounds.HalfCm.X, Bounds.CenterCm.Y + Bounds.HalfCm.Y,
+                Bounds.CenterCm.Z + 40.0);
+            if (Stage->IsSweepActive())
+            {
+                const double BandY = Stage->GetSweepBandYCm();
+                DrawDebugLine(GetWorld(), FVector(Min.X, BandY, Min.Z), FVector(Max.X, BandY, Min.Z),
+                    FColor(80, 255, 220), false, -1.0f, 0, 4.0f);
+            }
+            const FColor Perimeter(60, 170, 160);
+            DrawDebugLine(GetWorld(), Min, FVector(Max.X, Min.Y, Min.Z), Perimeter, false, -1.0f, 0, 2.0f);
+            DrawDebugLine(GetWorld(), FVector(Max.X, Min.Y, Min.Z), Max, Perimeter, false, -1.0f, 0, 2.0f);
+            DrawDebugLine(GetWorld(), Max, FVector(Min.X, Max.Y, Min.Z), Perimeter, false, -1.0f, 0, 2.0f);
+            DrawDebugLine(GetWorld(), FVector(Min.X, Max.Y, Min.Z), Min, Perimeter, false, -1.0f, 0, 2.0f);
+        }
+    }    if (WorldMode && Stage && Stage->IsStageReady())
     {
         DrawText(FString::Printf(TEXT("Salvage held   Parts %d   |   Coins %d   |   Collectors %d"),
             Stage->GetSalvageStoredSpecialCount(), Stage->GetSalvageStoredCoinCount(), Stage->GetSalvageBotCount()),

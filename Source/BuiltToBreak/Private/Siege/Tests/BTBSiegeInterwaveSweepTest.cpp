@@ -8,10 +8,13 @@
 #include "Engine/World.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "Gameplay/BTBWorldGameMode.h"
+#include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -19,6 +22,8 @@ struct FSweepProbe
 {
     int32 Step = 0;
     double WaitUntil = 0.0;
+    bool bShotRequested = false;
+    FString ShotPath;
 };
 }
 
@@ -40,6 +45,22 @@ bool FCheckSiegeInterwaveSweep::Update()
         return false;
     }
     auto* Mode = World->GetAuthGameMode<ABTBWorldGameMode>();
+
+    if (Probe->Step == 5)
+    {
+        // The capture path writes asynchronously; the test ends only once the evidence exists.
+        if (IFileManager::Get().FileExists(*Probe->ShotPath))
+        {
+            Test->AddInfo(FString::Printf(TEXT("Scan screenshot: %s"), *Probe->ShotPath));
+            return true;
+        }
+        if (Now > Probe->WaitUntil)
+        {
+            Test->AddError(FString::Printf(TEXT("Scan screenshot was not written: %s"), *Probe->ShotPath));
+            return true;
+        }
+        return false;
+    }
 
     if (Probe->Step == 0)
     {
@@ -122,6 +143,7 @@ bool FCheckSiegeInterwaveSweep::Update()
             }
             return false;
         }
+
         if (Stage->IsSweepActive() || Stage->GetSweepRetiredGroups() > 0)
         {
             Probe->Step = 4;
@@ -140,7 +162,15 @@ bool FCheckSiegeInterwaveSweep::Update()
     // The band has crossed and nothing is pending, so the sweep retires itself.
     if (Stage->IsSweepActive())
     {
-        if (Now > Probe->WaitUntil)
+        if (Stage->IsSweepActive() && Stage->GetSweepProgress() >= 0.5f && !Probe->bShotRequested)
+        {
+            // Keep one frame of the live scan as evidence; the file is checked before the test ends.
+            Probe->bShotRequested = true;
+            Probe->ShotPath = FPaths::ConvertRelativePathToFull(
+                FPaths::ProjectSavedDir() / TEXT("Screenshots/SiegeInterwaveSweep.png"));
+            IFileManager::Get().MakeDirectory(*FPaths::GetPath(Probe->ShotPath), true);
+            FScreenshotRequest::RequestScreenshot(Probe->ShotPath, true, false);
+        }        if (Now > Probe->WaitUntil)
         {
             Test->AddError(TEXT("The inter-wave sweep did not finish"));
             return true;
@@ -149,6 +179,16 @@ bool FCheckSiegeInterwaveSweep::Update()
     }
     Test->TestTrue(TEXT("The sweep recycled enemy modules"), Stage->GetSweepRetiredModules() > 0);
     Test->TestEqual(TEXT("Nothing remains pending"), Stage->GetSweepPendingGroups(), 0);
+    if (Probe->bShotRequested && !IFileManager::Get().FileExists(*Probe->ShotPath))
+    {
+        Probe->Step = 5;
+        Probe->WaitUntil = Now + 20.0;
+        return false;
+    }
+    if (Probe->bShotRequested)
+    {
+        Test->AddInfo(FString::Printf(TEXT("Scan screenshot: %s"), *Probe->ShotPath));
+    }
     return true;
 }
 
