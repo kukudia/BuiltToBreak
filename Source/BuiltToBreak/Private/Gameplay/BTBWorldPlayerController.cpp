@@ -176,7 +176,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
             return;
         }
         FString Status = Mode->GetCommandStatus();
-        ReadBTBSiegeActions(*this, *Siege, Status);
+        ReadBTBSiegeActions(*this, *Siege, Status, MouseSensitivity);
         Mode->SetCommandStatus(Status);
         return;
     }

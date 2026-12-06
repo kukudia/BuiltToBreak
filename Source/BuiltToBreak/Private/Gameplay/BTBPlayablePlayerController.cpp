@@ -3,6 +3,7 @@
 
 #include "BTBAudioSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Gameplay/BTBGameSettings.h"
 #include "Gameplay/BTBPlayableGameMode.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Input/InputFrame.h"
@@ -18,6 +19,10 @@
 void ABTBPlayablePlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        MouseSensitivity = Settings->MouseSensitivity;
+    }
     EnsureWidgets();
 }
 
@@ -171,7 +176,7 @@ void ABTBPlayablePlayerController::PlayerTick(float DeltaSeconds)
     {
         float MouseX, MouseY;
         GetInputMouseDelta(MouseX, MouseY);
-        CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f);
+        CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f * MouseSensitivity);
     }
     Vehicle->SetCameraYaw(CameraYaw);
 

@@ -57,6 +57,7 @@ private:
     TObjectPtr<UBTBMainMenuWidget> MenuWidget;
 
     float CameraYaw = 0.0f;
+    float MouseSensitivity = 1.0f;
     double NextShotTime = 0.0;
     bool bMenuLibraryInitialized = false;
     bool bPreviousHoverHeld = false;

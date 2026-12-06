@@ -69,6 +69,8 @@ bool FCheckPauseMenu::Update()
                     FMath::Clamp(OldSensitivity + 0.25f, 0.25f, 4.0f), 0.001f));
             Test->TestTrue(TEXT("The pause readout matches the saved settings"),
                 Controller->GetSettingsReadout().Contains(TEXT("VOL ")));
+            Test->TestTrue(TEXT("The controller applies the saved sensitivity"),
+                Updated && FMath::IsNearlyEqual(Controller->GetMouseSensitivity(), Updated->MouseSensitivity, 0.001f));
             Original->MasterVolume = OldVolume;
             Original->MouseSensitivity = OldSensitivity;
             Original->Save();

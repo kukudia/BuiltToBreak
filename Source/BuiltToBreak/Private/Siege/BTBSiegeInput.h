@@ -10,7 +10,8 @@
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 
-inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status)
+inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status,
+    float LookSensitivity = 1.0f)
 {
     auto* SiegeHUD = Controller.GetHUD<ABTBSiegeHUD>();
     if (SiegeHUD)
@@ -97,7 +98,8 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
             Controller.GetInputMouseDelta(MouseX, MouseY);
         }
         Stage.MoveFreeSpectator(FVector(Axis(EKeys::W, EKeys::S), Axis(EKeys::D, EKeys::A),
-            Axis(EKeys::E, EKeys::Q)), FVector2D(MouseX, MouseY), Controller.GetWorld()->GetDeltaSeconds());
+            Axis(EKeys::E, EKeys::Q)), FVector2D(MouseX, MouseY) * LookSensitivity,
+            Controller.GetWorld()->GetDeltaSeconds());
         return;
     }
     const FKey SlotKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};

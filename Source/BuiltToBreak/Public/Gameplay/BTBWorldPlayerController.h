@@ -27,6 +27,7 @@ public:
     void AdjustMasterVolume(float Delta);
     void AdjustMouseSensitivity(float Delta);
     FString GetSettingsReadout() const;
+    float GetMouseSensitivity() const { return MouseSensitivity; }
 
 private:
     void DigTerrain();
