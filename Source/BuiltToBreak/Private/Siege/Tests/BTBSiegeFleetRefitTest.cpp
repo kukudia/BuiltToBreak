@@ -32,6 +32,7 @@ struct FFleetRefitProbe
     double SettledAt = 0.0;
     FVector DockLocation = FVector::ZeroVector;
     bool bObservedPoweredRecovery = false;
+    bool bObservedPoweredLaunch = false;
     int64 DockedPrice = INDEX_NONE;
     int32 ContactsBeforeRecovery = 0;
     FString SavePath;
@@ -174,6 +175,12 @@ bool FRunBTBSiegeFleetRefit::Update()
     auto& Damage = Ship->GetDamageModel();
     if (Probe->Step == 2)
     {
+        if (Match.GetPhase() == EPhase::Battle && Stage->GetLaunchedCount() == 0 &&
+            Ship->GetHull()->IsSimulatingPhysics() && Ship->HasPoweredHangarGuidance() &&
+            FVector::Dist(Probe->DockLocation, Ship->GetActorLocation()) > 100.0)
+        {
+            Probe->bObservedPoweredLaunch = true;
+        }
         if (Stage->GetAliveAttackerCount() > 0)
         {
             Stage->DestroyAttackers();
@@ -221,6 +228,7 @@ bool FRunBTBSiegeFleetRefit::Update()
         return false;
     }
     Test->TestEqual(TEXT("Return settles only once"), Stage->GetReturnSettlements(), 1);
+    Test->TestTrue(TEXT("The defender launched under power with Chaos active"), Probe->bObservedPoweredLaunch);
     Test->TestTrue(TEXT("The returning ship flew under power with Chaos active"), Probe->bObservedPoweredRecovery);
     Test->TestTrue(TEXT("A docked defender is parked at its original berth"),
         !Ship->GetHull()->IsSimulatingPhysics() && Ship->GetActorLocation().Equals(Probe->DockLocation, 1.0));

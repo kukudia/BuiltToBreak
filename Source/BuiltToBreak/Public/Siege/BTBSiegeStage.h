@@ -266,6 +266,8 @@ private:
         int64 PurchasePrice = 0;
         FTransform Dock = FTransform::Identity;
         FVector Approach = FVector::ZeroVector;
+        FVector RecoveryCruiseStart = FVector::ZeroVector;
+        FVector RecoveryCruiseEnd = FVector::ZeroVector;
         int32 RouteLeg = 0;
         double RecoveryElapsedSeconds = 0.0;
         double RecoveryDisabledSeconds = 0.0;
@@ -308,7 +310,7 @@ private:
     bool IsDefenderDocked(const FHangarBay& Bay) const;
     FString RepairFleetBetweenWaves();
     static FVector GetServiceWaypoint(const FHangarBay& Bay, bool bReturning);
-    bool GuideDefenderToDock(FHangarBay& Bay, float DeltaSeconds);
+    bool AdvanceHangarFlight(FHangarBay& Bay, float DeltaSeconds, bool bReturning);
     void TickRecoveryClock(float DeltaSeconds);
     void UpdateAttackerAI(float DeltaSeconds);
     void BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) const;

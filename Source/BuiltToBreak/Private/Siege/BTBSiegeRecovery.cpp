@@ -1,14 +1,19 @@
-// Advances one defender's return through the assigned hangar before allowing fleet settlement.
+// Advances powered departures and returns through the assigned hangar's entrance corridor.
 #include "Siege/BTBSiegeStage.h"
 
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 
-bool ABTBSiegeStage::GuideDefenderToDock(FHangarBay& Bay, float DeltaSeconds)
+bool ABTBSiegeStage::AdvanceHangarFlight(FHangarBay& Bay, float DeltaSeconds, bool bReturningToDock)
 {
     ABTBVehicle& Ship = *Bay.Defender.Get();
     UBTBHullBody& Hull = *Ship.GetHull();
+    if (!Hull.IsSimulatingPhysics() && !Bay.Hangar->IsDoorOpen())
+    {
+        // A ship waiting at its berth has no reason to wake and settle against the floor.
+        return false;
+    }
     Bay.RecoveryElapsedSeconds += DeltaSeconds;
     if (!Hull.IsSimulatingPhysics())
     {
@@ -18,7 +23,8 @@ bool ABTBSiegeStage::GuideDefenderToDock(FHangarBay& Bay, float DeltaSeconds)
     if (Bay.RecoveryElapsedSeconds >= RecoveryTimeoutSeconds ||
         Bay.RecoveryDisabledSeconds >= RecoveryDisabledGraceSeconds)
     {
-        MarkMilestone(FString::Printf(TEXT("Recovery aborted in %s: %s"), *Bay.Placement.Id,
+        MarkMilestone(FString::Printf(TEXT("%s aborted in %s: %s"),
+            bReturningToDock ? TEXT("Recovery") : TEXT("Launch"), *Bay.Placement.Id,
             Bay.RecoveryElapsedSeconds >= RecoveryTimeoutSeconds ? TEXT("navigation timeout") :
             TEXT("insufficient powered propulsion or lift")));
         Ship.ClearHangarGuidance();
@@ -29,23 +35,23 @@ bool ABTBSiegeStage::GuideDefenderToDock(FHangarBay& Bay, float DeltaSeconds)
     }
 
     const FQuat DockRotation = Bay.Dock.GetRotation();
-    FVector TargetCm = GetServiceWaypoint(Bay, true);
+    FVector TargetCm = GetServiceWaypoint(Bay, bReturningToDock);
     if (!Bay.Hangar->IsDoorOpen())
     {
         TargetCm = Ship.GetActorLocation();
     }
     else
     {
-        const bool bEnteringNext = Bay.RouteLeg == 2;
-        const bool bFinal = Bay.RouteLeg <= 1;
-        const double PositionTolerance = bEnteringNext ? 5.0 : bFinal ? 15.0 : 60.0;
-        const double SpeedLimit = bEnteringNext ? 15.0 : bFinal ? 30.0 : 100.0;
-        const double AngleLimit = FMath::DegreesToRadians(bEnteringNext || bFinal ? 0.5 : 4.0);
+        const bool bEnteringNext = bReturningToDock && Bay.RouteLeg == 2;
+        const bool bDocking = bReturningToDock && Bay.RouteLeg <= 1;
+        const double PositionTolerance = bEnteringNext ? 5.0 : bDocking ? 15.0 : 60.0;
+        const double SpeedLimit = bEnteringNext ? 15.0 : bDocking ? 30.0 : 100.0;
+        const double AngleLimit = FMath::DegreesToRadians(bEnteringNext || bDocking ? 0.5 : 4.0);
         if (FVector::DistSquared(Ship.GetActorLocation(), TargetCm) <= FMath::Square(PositionTolerance) &&
             Hull.GetPhysicsLinearVelocity().SizeSquared() < FMath::Square(SpeedLimit) &&
             Ship.GetActorQuat().AngularDistance(DockRotation) < AngleLimit)
         {
-            if (bFinal)
+            if (bDocking)
             {
                 // The ship has already reached the berth under power. Seat it at its exact refit pose.
                 Ship.ClearHangarGuidance();
@@ -61,10 +67,21 @@ bool ABTBSiegeStage::GuideDefenderToDock(FHangarBay& Bay, float DeltaSeconds)
                 // updates can observe the parked vehicle before the fleet refit rebuilds it.
                 return false;
             }
-            --Bay.RouteLeg;
-            TargetCm = GetServiceWaypoint(Bay, true);
+            if (!bReturningToDock && (Bay.RouteLeg == 1 || Bay.Placement.Entrance == BTB::Siege::EHangarEntrance::Roof))
+            {
+                Bay.RouteLeg = 2;
+                Ship.SetTargetHeightCm(Ship.GetActorLocation().Z);
+                Ship.SetBrakeRequested(true);
+                Ship.ClearHangarGuidance();
+                Bay.bLaunchedThisWave = true;
+                MarkMilestone(FString::Printf(TEXT("Launched from %s"), *Bay.Placement.Id));
+                return true;
+            }
+            Bay.RouteLeg += bReturningToDock ? -1 : 1;
+            TargetCm = GetServiceWaypoint(Bay, bReturningToDock);
         }
     }
-    Ship.SetHangarGuidance(TargetCm, DockRotation, RecoveryMaxSpeedCmPerSec, RecoveryMaxAccelerationCmPerSecSquared);
+    Ship.SetHangarGuidance(TargetCm, DockRotation, bReturningToDock ? RecoveryMaxSpeedCmPerSec : ServiceSpeedCmPerSec,
+        RecoveryMaxAccelerationCmPerSecSquared);
     return false;
 }

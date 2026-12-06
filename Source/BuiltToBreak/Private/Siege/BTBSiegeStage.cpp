@@ -1350,6 +1350,8 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     for (FHangarBay& Bay : Bays)
     {
         Bay.bLaunchedThisWave = false;
+        Bay.RecoveryElapsedSeconds = 0.0;
+        Bay.RecoveryDisabledSeconds = 0.0;
     }
     AutoWaveAt = -1.0;
     Status = FString::Printf(TEXT("Wave %d in progress."), Match.GetWave());
@@ -1881,10 +1883,21 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
 
 FVector ABTBSiegeStage::GetServiceWaypoint(const FHangarBay& Bay, bool bReturningToDock)
 {
-    const FVector Station = Bay.Approach + FVector(0.0, 0.0, 1400.0);
-    return bReturningToDock ? (Bay.RouteLeg >= 3 ? Bay.Approach + FVector(0.0, 0.0, 1400.0) :
-        (Bay.RouteLeg == 2 ? Bay.Approach : Bay.Dock.GetLocation()))
-        : (Bay.RouteLeg == 0 ? Bay.Approach : Station);
+    const bool bRoof = Bay.Placement.Entrance == BTB::Siege::EHangarEntrance::Roof;
+    const FVector Station = Bay.Approach + FVector(0.0, 0.0, bRoof ? 0.0 : 1400.0);
+    if (bReturningToDock)
+    {
+        if (Bay.RouteLeg == 4)
+        {
+            return Bay.RecoveryCruiseStart;
+        }
+        if (Bay.RouteLeg == 3)
+        {
+            return Bay.RecoveryCruiseEnd;
+        }
+        return Bay.RouteLeg == 2 ? Bay.Approach : Bay.Dock.GetLocation();
+    }
+    return Bay.RouteLeg == 0 ? Bay.Approach : Station;
 }
 
 bool ABTBSiegeStage::IsDefenderDocked(const FHangarBay& Bay) const
@@ -1951,8 +1964,6 @@ bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBas
         {
             continue;
         }
-        // A returning ship first descends outside the shell, then moves along the entrance axis.
-        const FVector Station = Bay.Approach + FVector(0.0, 0.0, 1400.0);
         const bool bAtDock = IsDefenderDocked(Bay);
         const bool bPreviewing = Bays.IsValidIndex(PreviewHangar) && &Bay == &Bays[PreviewHangar];
         const bool bNeedsDoor = bPreviewing || (Vehicle && (bReturningToBase ? !bAtDock : Bay.RouteLeg < 2));
@@ -1962,40 +1973,7 @@ bool ABTBSiegeStage::UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBas
             continue;
         }
 
-        if (bReturningToBase)
-        {
-            bAllDocked &= GuideDefenderToDock(Bay, DeltaSeconds);
-            continue;
-        }
-
-        if (!Hangar->IsDoorOpen())
-        {
-            bAllDocked = false;
-            continue;
-        }
-
-        const FVector Target = GetServiceWaypoint(Bay, false);
-        const FVector Next = FMath::VInterpConstantTo(Vehicle->GetActorLocation(), Target, DeltaSeconds,
-            FMath::Max(100.0f, ServiceSpeedCmPerSec));
-        Vehicle->SetActorLocation(Next, false, nullptr, ETeleportType::TeleportPhysics);
-        if (Next.Equals(Target, 1.0))
-        {
-            Bay.RouteLeg = FMath::Min(Bay.RouteLeg + 1, 2);
-            if (Bay.RouteLeg == 2)
-            {
-                Vehicle->SetTargetHeightCm(Station.Z);
-                Vehicle->SetBrakeRequested(true);
-                Vehicle->GetHull()->SetSimulatePhysics(true);
-                Vehicle->GetHull()->SetPhysicsLinearVelocity(FVector::ZeroVector);
-                Vehicle->GetHull()->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
-                if (!Bay.bLaunchedThisWave)
-                {
-                    Bay.bLaunchedThisWave = true;
-                    MarkMilestone(FString::Printf(TEXT("Launched from %s"), *Bay.Placement.Id));
-                }
-            }
-        }
-        bAllDocked &= Bay.RouteLeg == 0 && Next.Equals(Bay.Dock.GetLocation(), 1.0);
+        bAllDocked &= AdvanceHangarFlight(Bay, DeltaSeconds, bReturningToBase);
     }
     return bAllDocked;
 }
@@ -2237,7 +2215,17 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
                     if (Bay.RouteLeg == 2 && FVector::DistSquared2D(Defender->GetActorLocation(), Bay.Approach) >
                         FMath::Square(100.0))
                     {
-                        Bay.RouteLeg = 3;
+                        const FVector Position = Defender->GetActorLocation();
+                        const FVector Dimensions(Bay.Placement.Size.ToDesignGrid());
+                        const ABTBSiegeHangar* Hangar = Bay.Hangar.Get();
+                        const FBox HullBounds = Defender->GetComponentsBoundingBox(true);
+                        const double RoofZ = Hangar ? Hangar->GetActorLocation().Z + Dimensions.Z * 50.0 :
+                            Bay.Approach.Z;
+                        const double CruiseZ = FMath::Max3(Position.Z, Bay.Approach.Z,
+                            RoofZ + FMath::Max(0.0, HullBounds.IsValid ? Position.Z - HullBounds.Min.Z : 0.0) + 400.0);
+                        Bay.RecoveryCruiseStart = FVector(Position.X, Position.Y, CruiseZ);
+                        Bay.RecoveryCruiseEnd = FVector(Bay.Approach.X, Bay.Approach.Y, CruiseZ);
+                        Bay.RouteLeg = 4;
                     }
                     for (int32 Mount = 0; Mount < Defender->GetTurretMountsLocal().Num(); ++Mount)
                     {
