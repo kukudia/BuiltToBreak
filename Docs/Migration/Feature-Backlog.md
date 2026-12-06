@@ -92,9 +92,9 @@
   - 实现：`FBaseCatalog` 扫 `BaseDesigns` + `Config/BaseExamples`；`UBTBMainMenuWidget` 加基地下拉/来源标签；`FBaseDesignValidator`；启动参数传 `BaseDesignPath`。
   - 验收：菜单选 Meridian/另一基地；两个基地各自启动。
 
-- [ ] **S01-4 浮岛地形与刷怪环**（缺实现；Unity `SiegeIsland.cs` 按地基包围盒生成）
-  - 实现：`ABTBSiegeIsland` 用 `ProceduralMeshComponent`/`UDynamicMesh` 按设计的 foundation/footprint（`FBox`）生成浮岛、地面高度、刷怪环；`ABTBSiegeStage` 复用 `FStructureSupport` 的支撑组算法校验接地。
-  - 验收：footprint 改变→岛尺寸/刷怪环改变；基地不下陷。
+- [x] **S01-4 浮岛地形与刷怪环**（已实现；运行时按地基包围盒生成，见[攻城浮岛](Results/2026-12-06-siege-island.md)）
+  - 实现：`ABTBSiegeIsland` 用 `FWorldSession` 体素列按 foundation/footprint 生成浮岛、空气边界与可修复台面；`FIslandBounds` 提供 12 m 离岸、14 m 高度的刷怪环夹取；`ABTBSiegeStage` 每 tick 回收越界攻方、守方与核心。
+  - 验收：footprint 改变→岛尺寸/刷怪环改变；基地不下陷。`BTB.Siege.IslandSpawn` 与 `BTB.Editor.SiegeIslandBoundary` 通过；实际画面与换基地构型仍待验。
 
 - [~] **S01-5 机库数量/净空**（部分；UE 固定 4 库）
   - 实现：`FHangarRules` 从设计机库块生成 `Bays`；1–6 座；`HangarFitsBlueprint` 用 `FShipBody::BoundsCm`；净空/占用/扣费在 `DeployDefender`。
@@ -358,9 +358,9 @@ UE 目前只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写�
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
 | S01-1 菜单基地目录与选择 | 已验 | `MainMenuController.cs:109-121,201,316-318`；`MenuBlueprintLibrary.cs:49-71` | 四个源示例和通过校验的 `BaseDesigns` 成为独立的攻城基地选项。正式菜单 PIE 验证选择 Twin Foundry，生成 73 模块及两个机库，战败后重试仍部署同一构型 | 见录像对照补记 |
-| S01-2 基地设计契约 | 部分 | `SiegeConstructionSettings.cs:47-79`；`SiegeBase.cs:88-112` | 工坊可选核心，Meridian 原始样本通过基地校验和 JSON 往返。机库尺寸与入口编辑、运行时接入待做 | 基地 JSON 能表达唯一核心、1–6 座机库、地基；坏档给出原因且不启动 |
+| S01-2 基地设计契约 | 部分 | `SiegeConstructionSettings.cs:47-79`；`SiegeBase.cs:88-112` | 工坊可选核心，Meridian 原始样本通过基地校验和 JSON 往返。基地工坊已有 2 m 扩缩与 DOOR 前门／顶门切换，落盘与撤销重做通过 `BTB.Editor.HangarResize` | 基地 JSON 能表达唯一核心、1–6 座机库、地基；坏档给出原因且不启动。换基地构型进入攻城的运行时对照待做 |
 | S01-3 运行时基地部署与核心 | 部分 | `SiegeGameplayStage.cs:161-179,207-235`；`SiegeBase.cs:88-121` | Meridian 按构型部署独立模块和机库，核心耐久来自模块，屋面受损跨波保留 | 验证自选基地布局、地基支撑及机库破坏 |
-| S01-4 浮岛地形与刷怪环 | 缺实现 | `SiegeGameplayStage.cs:179`；`SiegeIsland.cs` 按地基包围盒生成 | 固定 Arena Ground；不随基地 footprint 改变 | 基地 footprint 决定浮岛尺寸、地面高度和刷怪环半径 |
+| S01-4 浮岛地形与刷怪环 | 已实现 | `SiegeGameplayStage.cs:179`；`SiegeIsland.cs` 按地基包围盒生成 | 运行时体素浮岛、刷怪环夹取、攻方／守方／核心越界回收；规则与正式入口自动化通过 | 实际画面、换基地 footprint 与长时间战斗表现待验 |
 | S01-5 机库数量/净空 | 部分 | 示例 1/1/2/4 座，上限 6；`HangarRules.cs:8-17` | 固定 4 座；B04 已有净空/占用校验 | 1/2/4/6 座基地的泊位、可部署舰型与拒绝原因正确 |
 | S01-6 敌编成与波次选择 | 部分 | `SiegeGameplayStage.cs:140-159,412-418`；`Combat.asset` | HUD 可切换随机及有效编成，默认 Finch、Pike、Manta。UE 上限 4，精英选块数最多 | PIE 验证 HUD 选择和 Manta 连续两波。规则自动化验证并发限制与精英选重，正式场景第 3/5 波待验 |
 | S01-7 经济、修缮与重试 | 部分 | `Combat.asset:30-34,40`；`SiegeBase.cs:123-175` | 起始 6000，战间按损失耐久和缺件报价。正式 HUD PIE 验证两波后扣 36 币并恢复屋面，不重复扣费 | 实测占位拒绝与两端报价，验证自选基地重试 |

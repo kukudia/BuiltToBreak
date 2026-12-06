@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-06 夜班交付四项：基地工坊 DOOR 开口切换、守方舰越界 `Scrap`、热栏右键清空、共用 HUD 核对；`BTB.Build` 8 项加 `BTB.Editor.HangarResize`、`BTB.Editor.HotbarMaterials`、`BTB.Editor.SiegeIslandBoundary` 共 11 项在 DX12 PIE 全部通过（`Saved/Logs/Chronology-Regression.log`）。下一步 `03ac9ecc` 的移植方案已写入[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)。
+
 `34725ef3` 战间残骸回收已接入正式 Meridian 入口：整备期开启扫描带，攻方残骸按 4 s 带、0.25 s 间隔、每次 6 组预算回收，遵守 10 s 碎片展示期，跳过带前方、友军与建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 均 1/1 通过。剩余表现层（扫描带／周界／三行 HUD）未做。[本轮记录](Results/2026-12-06-interwave-sweep.md)
 
 扫描带、周界与两行 HUD 已接（调试线与引擎小字体，灰盒），剩余的是回收粒子与实际画面对照。
