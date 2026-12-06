@@ -231,12 +231,7 @@ ABTBVehicle* ABTBSiegeStage::GetPilotedShip() const
 
 void ABTBSiegeStage::RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds)
 {
-    const bool bEligible = Match.GetPhase() == BTB::Siege::EPhase::Battle && IsValid(Ship) &&
-        !Ship->IsCockpitDestroyed() && Bays.ContainsByPredicate([Ship](const FHangarBay& Bay)
-        {
-            return Bay.Defender.Get() == Ship && Bay.RouteLeg == 2;
-        });
-    if (!bEligible)
+    if (!IsDefenderPilotable(Ship))
     {
         LastClickedDefender.Reset();
         return;
@@ -1737,6 +1732,23 @@ int32 ABTBSiegeStage::GetDockedCount() const
         }
     }
     return Count;
+}
+
+bool ABTBSiegeStage::IsDefenderPilotable(const ABTBVehicle* Ship) const
+{
+    return Match.GetPhase() == BTB::Siege::EPhase::Battle && IsValid(Ship) && !Ship->IsCockpitDestroyed() &&
+        Bays.ContainsByPredicate([Ship](const FHangarBay& Bay)
+        {
+            return Bay.Defender.Get() == Ship && Bay.RouteLeg == 2;
+        });
+}
+
+bool ABTBSiegeStage::HasPilotableDefender() const
+{
+    return Bays.ContainsByPredicate([this](const FHangarBay& Bay)
+    {
+        return IsDefenderPilotable(Bay.Defender.Get());
+    });
 }
 
 int32 ABTBSiegeStage::GetUsableHangarCount() const

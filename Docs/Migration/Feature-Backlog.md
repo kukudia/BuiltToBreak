@@ -72,9 +72,9 @@
   - 实现：`ABTBStructureActor` 复用 `BTB::Assembly::FShipBody`（boxes/mass）+ `FBlockGraph`/face mask + `FDamageModel`；爆炸 cut face 后 `FStructureSupport` 重算，失撑组转 `ABTBFragment`。
   - 验收：建筑断边/坍塌/残骸与 Unity 样本一致。
 
-- [ ] **C01-8 爆炸释放货物与残骸**（缺实现；Unity `DestroyManager.cs:134-137`）
-  - 实现：`FDesignPart` 已有 `Cargo`；`ABTBVehicle::FractureDestroyedParts` 在移除前把 destroyed 部件索引交给 `FSalvageSession::ReleasePartCargo` 生成 `ABTBLootDrop`；碎片 10 s 后转掉落/清理，替换当前 30 s 一刀切。
-  - 验收：爆炸毁货舱必掉；掉落不重复；寿命/距离清理对齐。
+- [~] **C01-8 爆炸释放货物与残骸**（货舱掉落已接入并自动化；碎片寿命仍为 30 s，源最短 10 s）
+  - 实现：`UBTBSalvageSession::BindCarrier` 订阅 `OnPartDestroyed` → `ReleaseCarrierHold`，被毁货舱按原内容生成掉落；建筑货舱走结构销毁路径（R01-7）。`BTB.Editor.CargoSpill` 验证 7 枚金币只掉一次、数量一致、释放后不再计数。
+  - 待验收：`FragmentLifeSeconds` 对齐 Unity 的 10 s 最短寿命；残骸转掉落时序与距离清理对照。
 
 - [x] **T01-1 攻城波次天气与闸门**（正式 Meridian PIE 验证；[运行证据](Results/2026-12-05-siege-weather.md)）
   - 实现：`ABTBSiegeStage` 持 `FWeatherDirector`；`BeginWave` 调 `BeginWave(Now)`，`Tick` 以 `CoreActor` 为焦点，`Match.SetWaveObjectivePending(Weather.HasEvent())`；退出 `Clear`。

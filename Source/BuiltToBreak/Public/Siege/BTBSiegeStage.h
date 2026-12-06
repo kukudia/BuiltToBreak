@@ -88,6 +88,9 @@ public:
     int32 GetDeployedCount() const;
     int32 GetLaunchedCount() const;
     int32 GetDockedCount() const;
+    // A defender is pilotable once its launch route reaches the approach point (RouteLeg 2).
+    bool IsDefenderPilotable(const ABTBVehicle* Ship) const;
+    bool HasPilotableDefender() const;
     int32 GetAttackerCount() const { return Attackers.Num(); }
     int32 GetAliveAttackerCount() const;
     // Inter-wave salvage sweep: counts for the HUD and the formal-entry acceptance test.

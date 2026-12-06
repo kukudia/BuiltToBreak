@@ -924,7 +924,9 @@ bool FSettleBTBSiegeWave::Update()
     static const FName RecoveryClockObserved(TEXT("BTBRecoveryClockObserved"));
     const auto& Clock = Stage->GetPhaseClock();
     if (Phase == BTB::Siege::EPhase::Returning && Clock.GetObservedPhase() == Phase &&
-        Clock.GetRemainingSeconds() > 0.0 && Clock.GetRemainingSeconds() < 59.0 &&
+        Clock.GetRemainingSeconds() > 0.0 &&
+        Clock.GetRemainingSeconds() < Clock.GetSettings().ReturnSeconds &&
+        Clock.GetRemainingSeconds() > Clock.GetSettings().ReturnSeconds - 10.0 &&
         Clock.GetStallRemainingSeconds() > 0.0 && Clock.GetStallRemainingSeconds() <= 15.0 &&
         Stage->GetReturnSettlements() == Wave - 1)
     {
@@ -953,7 +955,7 @@ bool FSettleBTBSiegeWave::Update()
         }
         if (Stage->GetAliveAttackerCount() > 0)
         {
-            if (Wave == 1 && !Stage->ActorHasTag(EnemyViewSelected))
+            if (Wave == 1 && !Stage->ActorHasTag(EnemyViewSelected) && Stage->HasPilotableDefender())
             {
                 Stage->Tags.Add(EnemyViewSelected);
                 auto* Controller = World->GetFirstPlayerController();
@@ -981,8 +983,12 @@ bool FSettleBTBSiegeWave::Update()
                 Stage->CycleSpectatorTarget(*Controller);
             }
             // Keep combat deterministic, then let production fracture, loot, power and docking tick normally.
-            Stage->TeleportAttackersForSalvageTest(Stage->GetSalvageDefenderLocation(), 3500.0f, 700.0f);
-            Test->TestTrue(TEXT("Disable a live raider cockpit through weapon damage"), Stage->DestroyAttackers() > 0);
+            if (Wave != 1 || Stage->ActorHasTag(EnemyViewSelected))
+            {
+                Stage->TeleportAttackersForSalvageTest(Stage->GetSalvageDefenderLocation(), 3500.0f, 700.0f);
+                const int32 HitCount = Stage->DestroyAttackers();
+                Test->TestTrue(TEXT("Disable a live raider cockpit through weapon damage"), HitCount > 0);
+            }
         }
         return false;
     }
