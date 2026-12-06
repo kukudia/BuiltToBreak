@@ -92,6 +92,8 @@ public:
     int32 GetAliveAttackerCount() const;
     // Inter-wave salvage sweep: counts for the HUD and the formal-entry acceptance test.
     bool IsSweepActive() const { return Sweep.IsActive(); }
+    bool IsSweepComplete() const { return Sweep.IsComplete(); }
+    double GetSweepBandYCm() const { return Sweep.GetBandYCm(); }
     int32 GetSweepRetiredGroups() const { return Sweep.GetRetiredGroups(); }
     int32 GetSweepRetiredModules() const { return Sweep.GetRetiredModules(); }
     int32 GetSweepPendingGroups() const { return Sweep.GetPendingGroups(); }

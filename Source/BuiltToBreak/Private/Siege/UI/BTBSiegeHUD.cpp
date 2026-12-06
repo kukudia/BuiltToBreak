@@ -1,6 +1,7 @@
 // Draws the production exploration HUD and the siege deployment and wave feedback.
 #include "Siege/UI/BTBSiegeHUD.h"
 
+#include "DrawDebugHelpers.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Gameplay/BTBWorldGameMode.h"
@@ -9,6 +10,7 @@
 #include "Salvage/BTBLootDrop.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBSiegeGameMode.h"
+#include "Siege/BTBSiegeIsland.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Sim/BTBVehicle.h"
 #include "World/BTBWorldStage.h"
@@ -978,6 +980,36 @@ void ABTBSiegeHUD::DrawHUD()
         const FString& Status = WorldMode->GetCommandStatus().IsEmpty()
             ? WorldMode->GetModeFlow().GetStatus() : WorldMode->GetCommandStatus();
         DrawText(Status, FLinearColor(1.0f, 0.80f, 0.45f), 42, bExploring ? 117 : 91, GEngine->GetSmallFont(), 1.2f);
+        // Inter-wave salvage scan: status line plus the band and perimeter the source draws in 3D.
+        if (Stage && !bExploring && (Stage->IsSweepActive() || Stage->IsSweepComplete()))
+        {
+            const FString SweepText = Stage->IsSweepActive()
+                ? FString::Printf(TEXT("SALVAGE SCAN  ·  WAVE %d  ·  %d%%\n%d WRECKS / %d MODULES RECYCLED  ·  %d RETAINED"),
+                    Stage->GetMatch().GetWave(), FMath::RoundToInt(Stage->GetSweepProgress() * 100.0f),
+                    Stage->GetSweepRetiredGroups(), Stage->GetSweepRetiredModules(), Stage->GetSweepPendingGroups())
+                : FString::Printf(TEXT("SALVAGE COMPLETE  ·  %d WRECKS / %d MODULES\nFRIENDLY WRECKS PRESERVED"),
+                    Stage->GetSweepRetiredGroups(), Stage->GetSweepRetiredModules());
+            DrawText(SweepText, FLinearColor(0.32f, 1.0f, 0.85f), 42, 117, GEngine->GetSmallFont(), 1.2f);
+            if (const ABTBSiegeIsland* Ground = Stage->GetIsland(); Ground && Ground->IsGenerated())
+            {
+                const auto& Bounds = Ground->GetPlayableBounds();
+                const double Y = Stage->IsSweepActive() ? Stage->GetSweepBandYCm() : Bounds.CenterCm.Y;
+                const FVector Min(Bounds.CenterCm.X - Bounds.HalfCm.X, Bounds.CenterCm.Y - Bounds.HalfCm.Y,
+                    Bounds.CenterCm.Z + 40.0);
+                const FVector Max(Bounds.CenterCm.X + Bounds.HalfCm.X, Bounds.CenterCm.Y + Bounds.HalfCm.Y,
+                    Bounds.CenterCm.Z + 40.0);
+                if (Stage->IsSweepActive())
+                {
+                    DrawDebugLine(GetWorld(), FVector(Min.X, Y, Min.Z), FVector(Max.X, Y, Min.Z),
+                        FColor(80, 255, 220), false, -1.0f, 0, 4.0f);
+                }
+                const FColor Perimeter(60, 170, 160);
+                DrawDebugLine(GetWorld(), Min, FVector(Max.X, Min.Y, Min.Z), Perimeter, false, -1.0f, 0, 2.0f);
+                DrawDebugLine(GetWorld(), FVector(Max.X, Min.Y, Min.Z), Max, Perimeter, false, -1.0f, 0, 2.0f);
+                DrawDebugLine(GetWorld(), Max, FVector(Min.X, Max.Y, Min.Z), Perimeter, false, -1.0f, 0, 2.0f);
+                DrawDebugLine(GetWorld(), FVector(Min.X, Max.Y, Min.Z), Min, Perimeter, false, -1.0f, 0, 2.0f);
+            }
+        }
         if (bShowWeather)
         {
             DrawText(WeatherBanner, FLinearColor(1.0f, 0.72f, 0.32f), 42, 143, GEngine->GetSmallFont(), 1.3f);

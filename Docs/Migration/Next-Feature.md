@@ -2,7 +2,7 @@
 
 `34725ef3` 战间残骸回收已接入正式 Meridian 入口：整备期开启扫描带，攻方残骸按 4 s 带、0.25 s 间隔、每次 6 组预算回收，遵守 10 s 碎片展示期，跳过带前方、友军与建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 均 1/1 通过。剩余表现层（扫描带／周界／三行 HUD）未做。[本轮记录](Results/2026-12-06-interwave-sweep.md)
 
-下一项是同一提交的表现层：扫描带与场地周界（UE 用 DrawDebug 或 Niagara）、三行 HUD 文案（波次、进度、已回收／保留与收尾提示）以及回收粒子；接在 `BTB.Editor.SiegeInterwaveSweep` 已验证的正式入口链路上。开工前确认源 HUD 的颜色与换行、`OwnsRetirement` 压制哪些旧计时。`3dce3209` 剩余右键清空与格间拖动换位（详情行已接到统计面板），`5b1e61ef` 守方舰越界 `Scrap` 仍在待办。
+扫描带、周界与两行 HUD 已接（调试线与引擎小字体，灰盒），剩余的是回收粒子与实际画面对照。下一项按时间线为 `d7fb4a29` 供电垂直停靠的剩余验收：屋顶泊位出入、前门接触和失电处置，正式入口在主菜单 → 攻城的 Meridian 前门；已通过的是前门带电离开泊位与返航结算（`BTB.Editor.SiegeIslandBoundary` 不覆盖停靠细节，另有 `Results/2026-12-06-powered-recovery.md`）。之后是 `5548afc0` 共用战斗 HUD、`6e49aa8e` Meridian 示例与 `8a8be0ff` 随机天气的核对。`3dce3209` 剩余右键清空与格间拖动换位（详情行已接到统计面板），`5b1e61ef` 守方舰越界 `Scrap` 仍在待办。
 
 `3dce3209` 的八格快捷栏已存部件与材质并通过 DX12 PIE，剩余部分见上。[材质热栏记录](Results/2026-12-06-hotbar-materials.md)
 
