@@ -1,0 +1,45 @@
+# 舰队水平会车避让（`03ac9ecc` / `fbdb05a2`）
+
+按 [功能顺序](../Feature-Chronology.md) 迁移 `03ac9ecc Trial RVO2 for horizontal autonomous fleet passing` 与 `fbdb05a2 Enable RVO2 by default`。源行为见 [移植准备](2026-12-06-lane-avoidance-plan.md)。
+
+## 源行为
+
+`FleetReciprocalAvoidance` 每 `0.1 s` 用上一物理步的完整快照对全舰队求解一次：`Horizon = 2.5 s`、每舰最多 `8` 个邻居。只处理同场景、水平威胁对；高度区间按双方垂直速度推测的升降重叠 `0.25 m`，水平最近距离不超过 `1.44 × (半径和)²`。对头（航向点积 `< -0.6`）两舰各向自身右舷偏 `0.35` 倍横向单位，再交给 ORCA。求解结果与期望速度的差作为 `Correction` 缓存；只有新期望与上次求解方向点积 `> 0.8 × |a||b|` 且修正量 `² > 0.0025` 时才应用。期望速度接近零、玩家驾驶、无驾驶舱或仿真实效的舰退出求解。`-no-fleet-rvo` 关闭，默认开启。
+
+## UE 实现
+
+- `BTB::Nav::FFleetAvoidance`（`Source/BTBRuntime/{Public,Private}/Navigation/FleetAvoidance.*`）：快照表、`0.1 s` 节拍、`2.5 s` 水平/高度过滤、`8` 邻居、对头右舷偏置、修正门控、零速/过期样本清理均按源逻辑。单位改为厘米和双精度，平面为 UE 世界 X/Y，右舷为 `(-Y, +X)`；阈值按米到厘米换算（`0.04 m²/s² → 400 cm²/s²`、`0.0025 → 25 cm²/s²`、`0.25 m → 25 cm`）。
+- `BTB::Nav::FFleetOrcaAgent`：只移植 RVO2 `Agent` 的 ORCA 部分（速度障碍线、线性规划 1/2/3），不引入 KdTree、线程池与静态障碍线；`radius = max(hull.extents.x, hull.extents.y)`、`maxSpeed = |desired|`、`timeHorizon = 2.5 s`、碰撞分支用 `1/0.1 s`。
+- `UBTBFleetAvoidanceSubsystem`（`Navigation/FleetAvoidanceSubsystem.*`）：每世界一份求解器，车辆每帧提交一个样本。`BTB.FleetRVO`（默认 1）和命令行的 `-no-fleet-rvo` 均可关闭，二者等价于源开关。
+- 接入点 `ABTBVehicle::ApplyAutonomousFlight`：在 `ChooseFlightVelocity` 之后、写入输入帧之前修正水平速度，垂直由既有悬浮逻辑保持。只有自治飞控路径提交样本，玩家驾驶舰与手操舰不进入舰队；过期样本按 `2 × 1/60 s` 清理。
+- 修正结果在写入前用现有 `Clear()` 复核，修正方向被静态几何挡住时保留原航向，避免 ORCA 侧移把人带进障碍。
+
+## 与源的差异
+
+1. 只移植 ORCA Agent 层，静态障碍、路径搜索和高度保持仍由现有 `FlightPerception` / `LocalFlightPath` 负责。源用 ORCA 只接管水平速度，这一点保持一致。
+2. 源在局部避障之前应用会车修正，UE 在 `ChooseFlightVelocity` 之后应用并追加一次净空复核；两者都不改变垂直通道。
+3. 场景过滤字段保留但当前单世界固定为 0。RVO2 的 KdTree、障碍物与 ThreadPool 未移植，舰队规模小，线性插入已足够。
+4. 源用 Unity `Time.fixedTime`；UE 用调用方传入的世界时间。求解节拍与过期判断仍以固定步长 `1/60 s` 为基准。
+
+## 自动化与验收
+
+构建：`BuiltToBreakEditor Win64 Development` 成功（2026-12-06）。
+
+```powershell
+& 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe' (Resolve-Path BuiltToBreak.uproject).Path `
+  -dx12 -unattended '-ExecCmds=Automation RunTests BTB.Nav.FleetAvoidance+BTB.Editor.FleetAvoidance' `
+  '-TestExit=Automation Test Queue Empty' '-log=Chronology-FleetAvoidance.log'
+```
+
+- `BTB.Nav.FleetAvoidance`：**Success**。覆盖对头双舰各自向右舷分离且不反向、速度不超过期望、错层不配对、新航向丢弃旧修正、关闭后直通、邻居上限 8。
+- `BTB.Editor.FleetAvoidance`：**Success**。在 `L_Exploration` PIE 中生成两艘 Finch（半径 895 cm、间距 2,685 cm），按固定步进调用正式 `ApplyAutonomousFlight` 1.5 s：`pairs=15`、`corrections=170`、`solves=16`，双方命令分别向 `+Y` / `-Y` 分离并保持前向；关闭 `BTB.FleetRVO` 后配对与修正停止。校验值取自 `Saved/Logs/Chronology-FleetAvoidance.log`。
+
+这段夹具只证明正式调用链会提交样本、应用修正并在开关关闭时停止；没有让两舰在物理推进下实际穿越，也没有与 Unity 录像逐帧对照。
+
+全量 `BTB` 套件（同一次 DX12 运行，`Saved/Logs/Chronology-FullSuite.log`）：90 项中 89 项通过、1 项失败。失败仍是既有 `BTB.Editor.WorldEntry` 的“Two allied clicks transfer flight and camera control”和“Recovery starts a fresh countdown before the income settles”两条断言，与本次改动无关；`BTB.Editor.SiegeInterwaveSweep` 本轮通过，顺序不稳定问题未复现。新增两项均通过。
+
+## 尚未完成
+
+- 正式探索据点守军与 Meridian 攻击舰各一组对头航线的实际穿越：记录最小水平间距、修正次数、是否绕圈或抖动。
+- 满编攻城（20 舰）时单次求解耗时与 P95 帧时采样；当前只记录 `LastSolveMilliseconds`，夹具中低于计时分辨率。
+- Unity 固定基线同航线录像对照，以及 `-no-fleet-rvo` 双端配对行为对比。

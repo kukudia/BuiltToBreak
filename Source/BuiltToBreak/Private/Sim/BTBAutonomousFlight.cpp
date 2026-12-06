@@ -3,6 +3,7 @@
 
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
+#include "Navigation/FleetAvoidanceSubsystem.h"
 #include "Navigation/LocalFlightPath.h"
 #include "Sim/FleetPilot.h"
 #include "Sim/BTBHullBody.h"
@@ -159,18 +160,42 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View, con
                 : Intent.LookAhead;
             Legs.Add(Intent.Center + Desired.GetSafeNormal2D() * DirectDistance + FVector(0, 0, Intent.HeightDelta));
         }
-        const FVector Selected = BTB::Nav::ChooseFlightVelocity(FlightPerception, Intent, Legs,
+        const FVector Perceived = BTB::Nav::ChooseFlightVelocity(FlightPerception, Intent, Legs,
             [&](const FVector& Candidate)
             {
                 return Clear(Start, Start + Candidate.GetSafeNormal2D() * LookAhead);
             }).Velocity;
+        // Reciprocal passing only adjusts the horizontal command; hover and clearance keep their path.
+        FVector Selected = Perceived;
+        if (!Perceived.IsNearlyZero())
+        {
+            if (UBTBFleetAvoidanceSubsystem* Avoidance = GetWorld()->GetSubsystem<UBTBFleetAvoidanceSubsystem>())
+            {
+                BTB::Nav::FFleetAvoidanceSample Sample;
+                Sample.Id = GetUniqueID();
+                Sample.PositionCm = FVector2D(Intent.Center.X, Intent.Center.Y);
+                Sample.ActualVelocityCmPerSec = FVector2D(Velocity.X, Velocity.Y);
+                Sample.DesiredVelocityCmPerSec = FVector2D(Perceived.X, Perceived.Y);
+                Sample.MinHeightCm = HullBounds.Min.Z;
+                Sample.MaxHeightCm = HullBounds.Max.Z;
+                Sample.VerticalSpeedCmPerSec = Velocity.Z;
+                Sample.RadiusCm = FMath::Max(Intent.Extent.X, Intent.Extent.Y);
+                const FVector2D Passing = Avoidance->Evaluate(Sample, View.TimeSeconds);
+                const FVector Candidate(Passing.X, Passing.Y, 0.0);
+                if (!Candidate.Equals(Perceived, 0.1) &&
+                    Clear(Start, Start + Candidate.GetSafeNormal() * LookAhead))
+                {
+                    Selected = Candidate;
+                }
+            }
+        }
         if (FlightPerception.bSaturated)
         {
             Height = Start.Z;
         }
         if (!Selected.Equals(Desired, 0.1) || FlightPerception.bSaturated)
         {
-            Frame.SetButton(BTB::Input::EInputButton::Brake, Selected.Size2D() < Desired.Size2D() || Selected.IsNearlyZero());
+            Frame.SetButton(BTB::Input::EInputButton::Brake, Perceived.Size2D() < Desired.Size2D() || Perceived.IsNearlyZero());
             const double CommandSpeed = BaseSpeed *
                 (Frame.HasButton(BTB::Input::EInputButton::Boost) ? BoostMultiplier : 1.0f);
             const FVector Local = ViewYaw.UnrotateVector(Selected) / FMath::Max(1.0, CommandSpeed);

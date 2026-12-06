@@ -1,6 +1,8 @@
 # 当前检查点
 
-2026-12-06 夜班交付四项：基地工坊 DOOR 开口切换、守方舰越界 `Scrap`、热栏右键清空、共用 HUD 核对；`BTB.Build` 8 项加 `BTB.Editor.HangarResize`、`BTB.Editor.HotbarMaterials`、`BTB.Editor.SiegeIslandBoundary` 共 11 项在 DX12 PIE 全部通过（`Saved/Logs/Chronology-Regression.log`）。全量 `BTB` 套件 88 项中 86 项通过、2 项失败：`BTB.Editor.WorldEntry` 的两条断言在单独运行和临时关闭守方越界检查后仍失败，属既有问题；`BTB.Editor.SiegeInterwaveSweep` 在全量套件中报“wave never cleared”，单独运行通过，属顺序／时序不稳定。证据见 `Saved/Logs/Chronology-FullSuite.log`、`WorldEntryAlone.log`。`WorldEntry` 的点击资格要求 `Bay.RouteLeg == 2`，而测试在攻方出现后立即双击友舰；已在本地试过“等到 `GetLaunchedCount() > 0` 再点击”，但因同一分支会跳过后面的攻方压制，45 s 预算耗尽，改动已撤回。下轮应把点击等待与攻方压制分开，或让测试在出库完成后再开始结算计时。下一步 `03ac9ecc` 的移植方案已写入[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)。
+2026-12-06 第二段夜班：`03ac9ecc`/`fbdb05a2` 的舰队水平会车已接入共用自律飞控。每 0.1 s 用上一帧快照求解，保留 2.5 s 水平与高度过滤、8 邻居、对头右舷 0.35 偏置、修正门控与过期清理；RVO2 只移入 ORCA Agent 层，静态障碍、路径和高度仍由现有飞控负责。默认开启，`-no-fleet-rvo` 与 `BTB.FleetRVO 0` 关闭。`BTB.Nav.FleetAvoidance` 与 `BTB.Editor.FleetAvoidance` 通过（正式探索 PIE：15 个配对样本、170 次修正、2 舰间距 2,685 cm）。全量 `BTB` 套件 90 项中 89 项通过、1 项失败，仍是既有 `BTB.Editor.WorldEntry` 的两条断言；`BTB.Editor.SiegeInterwaveSweep` 本轮通过。证据见[本轮记录](Results/2026-12-06-fleet-avoidance.md)。下一项按最早未闭环回到 `C01-8` 爆炸释放货舱；两舰物理穿越、20 舰求解耗时与 Unity 录像对照仍挂在 C02。
+
+2026-12-06 夜班交付四项：基地工坊 DOOR 开口切换、守方舰越界 `Scrap`、热栏右键清空、共用 HUD 核对；`BTB.Build` 8 项加 `BTB.Editor.HangarResize`、`BTB.Editor.HotbarMaterials`、`BTB.Editor.SiegeIslandBoundary` 共 11 项在 DX12 PIE 全部通过（`Saved/Logs/Chronology-Regression.log`）。全量 `BTB` 套件 88 项中 86 项通过、2 项失败：`BTB.Editor.WorldEntry` 的两条断言在单独运行和临时关闭守方越界检查后仍失败，属既有问题；`BTB.Editor.SiegeInterwaveSweep` 在全量套件中报“wave never cleared”，单独运行通过，属顺序／时序不稳定。证据见 `Saved/Logs/Chronology-FullSuite.log`、`WorldEntryAlone.log`。`WorldEntry` 的点击资格要求 `Bay.RouteLeg == 2`，而测试在攻方出现后立即双击友舰；已在本地试过“等到 `GetLaunchedCount() > 0` 再点击”，但因同一分支会跳过后面的攻方压制，45 s 预算耗尽，改动已撤回。下轮应把点击等待与攻方压制分开，或让测试在出库完成后再开始结算计时。`03ac9ecc` 的移植方案见[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)，该条已按方案实施并通过两项自动化。
 
 `34725ef3` 战间残骸回收已接入正式 Meridian 入口：整备期开启扫描带，攻方残骸按 4 s 带、0.25 s 间隔、每次 6 组预算回收，遵守 10 s 碎片展示期，跳过带前方、友军与建筑，带扫完且无待处理才收尾。`BTB.Salvage.InterwaveSweep` 与 `BTB.Editor.SiegeInterwaveSweep` 均 1/1 通过。剩余表现层（扫描带／周界／三行 HUD）未做。[本轮记录](Results/2026-12-06-interwave-sweep.md)
 
@@ -10,7 +12,7 @@
 
 `5548acf0` 共用战斗 HUD 已静态核对：源提交把探索与攻城 HUD 合并为共享 Prefab、主题、名牌与通知栈，UE 的 `ABTBSiegeHUD` 已同时服务两模式，名牌、击杀战报、耐久面板、精英波和阵营筛选都有对应实现，无缺失玩法规则；Unity Prefab 动效、字体与逐像素主题归入 U01 美术对照。见[共用战斗 HUD 核对](Results/2026-12-06-shared-combat-hud.md)。`6e49aa8e` Meridian 示例与 `8a8be0ff` 随机天气已在 B04、T01 有正式入口和证据，不重复实现。
 
-下一项是 `03ac9ecc` 舰队水平会车避让（`fbdb05a2` 默认启用）：源引入 RVO2/ORCA 第三方库并按船体做互惠避让，UE 的 `FlightPerception` 只有远近场减速与让行。开工方案、常量、接入点与验收夹具见[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)；先定引入 ORCA 还是简化规则。`3dce3209` 的右键清空已接入并通过 `BTB.Editor.HotbarMaterials`（清空写盘、空格不响应），剩余格间拖动换位与从部件栏拖入（详情行已接到统计面板）。`5b1e61ef` 的守方未停泊舰越界已改为按源移出编成，`BTB.Editor.SiegeIslandBoundary` 1/1 通过（部署数归零、仍处 Battle）；实际驾驶镜头与画面对照待做，见[攻城浮岛](Results/2026-12-06-siege-island.md)。
+`03ac9ecc` 舰队水平会车避让（`fbdb05a2` 默认启用）已迁移：源用 RVO2/ORCA 做互惠避让，UE 移入快照循环与 ORCA Agent 层，`FlightPerception` 的远近场减速与让行保留。方案、常量、接入点与验收夹具见[会车避让移植准备](Results/2026-12-06-lane-avoidance-plan.md)，结果见[会车避让](Results/2026-12-06-fleet-avoidance.md)。`3dce3209` 的右键清空已接入并通过 `BTB.Editor.HotbarMaterials`（清空写盘、空格不响应），剩余格间拖动换位与从部件栏拖入（详情行已接到统计面板）。`5b1e61ef` 的守方未停泊舰越界已改为按源移出编成，`BTB.Editor.SiegeIslandBoundary` 1/1 通过（部署数归零、仍处 Battle）；实际驾驶镜头与画面对照待做，见[攻城浮岛](Results/2026-12-06-siege-island.md)。
 
 `3dce3209` 的八格快捷栏已存部件与材质并通过 DX12 PIE，剩余部分见上。[材质热栏记录](Results/2026-12-06-hotbar-materials.md)
 
