@@ -84,4 +84,4 @@ Thruster 已按 `ffd6dc00` 排在 F02，包含主推和通用推进的按需供�
 
 `5548acf0` 经静态核对是 Unity 把探索与攻城 HUD 合并为共享 Prefab、主题、名牌与通知栈的重构；UE 的 `ABTBSiegeHUD` 已同时服务两模式，名牌、击杀战报、耐久面板、精英波标记与阵营筛选均有对应实现，没有缺失的玩法规则。未迁移的是 Unity Prefab 动效、Chakra Petch 字体与逐像素主题，归入 U01 的美术对照。`6e49aa8e` 的 Meridian 四机库示例与 `8a8be0ff` 的随机天气已在 B04、T01 有正式入口和证据，不重复实现。见[共用战斗 HUD 核对](Results/2026-12-06-shared-combat-hud.md)。
 
-`03ac9ecc` 的水平会车避让已按源快照循环迁移：每 0.1 s 用上一帧样本求解，2.5 s 水平与高度过滤、8 邻居、对头右舷 0.35 偏置、修正门控和过期清理都保留；RVO2 只移入 Agent 层 ORCA，静态障碍、路径与高度仍由现有飞控负责。默认开启，`-no-fleet-rvo` 与 `BTB.FleetRVO 0` 等价关闭。规则 `BTB.Nav.FleetAvoidance` 与正式探索入口 `BTB.Editor.FleetAvoidance` 通过（15 个配对样本、170 次修正），两舰实际穿越、20 舰求解耗时和 Unity 录像对照待验。见[会车避让](Results/2026-12-06-fleet-avoidance.md)。
+`03ac9ecc` 的水平会车避让已按源快照循环迁移：每 0.1 s 用上一帧样本求解，2.5 s 水平与高度过滤、8 邻居、对头右舷 0.35 偏置、修正门控和过期清理都保留；RVO2 只移入 Agent 层 ORCA，静态障碍、路径与高度仍由现有飞控负责。默认开启，`-no-fleet-rvo` 与 `BTB.FleetRVO 0` 等价关闭。规则 `BTB.Nav.FleetAvoidance`、正式入口 `BTB.Editor.FleetAvoidance` 与物理穿越 `BTB.Editor.FleetAvoidancePass` 通过（最小中心距 1,986 cm、29 配对/338 修正）；20 舰交火 RVO 开/关 P95 11.16/10.94 ms，Unity 固定基线 head-on/stacked/wall 数值已复跑；录像逐帧对照待做。见[会车避让](Results/2026-12-06-fleet-avoidance.md)。
