@@ -8,6 +8,7 @@
 class ABTBVehicle;
 class ABTBStructureActor;
 class UStaticMeshComponent;
+class UBTBBotFlightBody;
 
 UCLASS()
 class BUILTTOBREAK_API ABTBRepairBot : public AActor
@@ -31,11 +32,10 @@ private:
     int32 FindTarget(const FVector& Home) const;
     bool UpdatePowerRequest(bool bRequested) const;
     bool UpdateVehiclePowerRequest(const ABTBVehicle& Vehicle, bool bRequested) const;
-    void Navigate(const FVector& Target, const FVector& ReferenceVelocity, float DeltaSeconds);
     void DrawRepairBeam(const FVector& Target);
 
     UPROPERTY(VisibleAnywhere, Category = "Repair")
-    TObjectPtr<UStaticMeshComponent> Body;
+    TObjectPtr<UBTBBotFlightBody> Body;
 
     UPROPERTY(VisibleAnywhere, Category = "Repair")
     TObjectPtr<UStaticMeshComponent> Beam;
@@ -54,7 +54,6 @@ private:
 
     TWeakObjectPtr<ABTBVehicle> Carrier;
     TWeakObjectPtr<ABTBStructureActor> Structure;
-    FVector Velocity = FVector::ZeroVector;
     int32 BayIndex = INDEX_NONE;
     int32 TargetIndex = INDEX_NONE;
     double NextScan = 0.0;

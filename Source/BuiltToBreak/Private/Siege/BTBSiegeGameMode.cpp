@@ -75,11 +75,10 @@ void ABTBSiegeGameMode::StartPlay()
     }
     if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
     {
-        Controller->bShowMouseCursor = true;
-        Controller->bEnableClickEvents = true;
-        FInputModeGameAndUI InputMode;
-        InputMode.SetHideCursorDuringCapture(false);
-        Controller->SetInputMode(InputMode);
+        if (auto* SiegePC = Cast<ABTBSiegePlayerController>(Controller))
+        {
+            SiegePC->GetPlayerCamera().SetPointerAvailable(*SiegePC, true, true);
+        }
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
         {
             if (It->ActorHasTag(TEXT("SiegeOverview")))
@@ -862,7 +861,8 @@ void ABTBSiegeGameMode::ReadPlayerCommands()
         UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
         return;
     }
-    auto* SiegePC = Cast<ABTBSiegePlayerController>(Controller);
-    ReadBTBSiegeActions(*Controller, *Stage, CommandStatus, SiegePC ? SiegePC->GetMouseSensitivity() : 1.0f,
-        SiegePC && SiegePC->IsRightMouseLookHeld());
+    if (auto* SiegePC = Cast<ABTBSiegePlayerController>(Controller))
+    {
+        ReadBTBSiegeActions(*SiegePC, *Stage, CommandStatus, SiegePC->GetPlayerCamera(), SiegePC->GetMouseSensitivity());
+    }
 }

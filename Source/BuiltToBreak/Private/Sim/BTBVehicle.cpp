@@ -1510,6 +1510,11 @@ void ABTBVehicle::SetCameraYaw(float Degrees, float PitchDegrees)
     CameraBoom->SetWorldRotation(FRotator(PitchDegrees, Degrees, 0.0f));
 }
 
+FRotator ABTBVehicle::GetCameraOrbitRotation() const
+{
+    return CameraBoom->GetComponentRotation();
+}
+
 void ABTBVehicle::SetCameraOrbit(float YawDegrees, float PitchDegrees, float DistanceCm)
 {
     CameraBoom->bDoCollisionTest = true;

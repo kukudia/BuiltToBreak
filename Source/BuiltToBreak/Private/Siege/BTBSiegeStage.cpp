@@ -1408,6 +1408,15 @@ bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
     return true;
 }
 
+void ABTBSiegeStage::ClearHangarPreviewModel()
+{
+    if (auto* Model = HangarPreview.Get())
+    {
+        Model->Destroy();
+    }
+    HangarPreview.Reset();
+}
+
 void ABTBSiegeStage::CancelHangarPreview()
 {
     if (Bays.IsValidIndex(PreviewHangar) && Bays[PreviewHangar].Defender.IsValid())
@@ -1418,17 +1427,18 @@ void ABTBSiegeStage::CancelHangarPreview()
     {
         if (auto* Controller = GetWorld()->GetFirstPlayerController(); Controller && Controller->GetViewTarget() == Camera)
         {
-            Controller->SetViewTarget(PrePreviewView.IsValid() ? PrePreviewView.Get() : this);
+            AActor* PreviousView = PrePreviewView.Get();
+            if (!PreviousView)
+            {
+                PreviousView = SpectatorOverview.Get();
+            }
+            Controller->SetViewTarget(PreviousView ? PreviousView : this);
         }
         Camera->Destroy();
     }
-    if (auto* Model = HangarPreview.Get())
-    {
-        Model->Destroy();
-    }
+    ClearHangarPreviewModel();
     PrePreviewView.Reset();
     HangarPreviewCamera.Reset();
-    HangarPreview.Reset();
     PreviewHangar = INDEX_NONE;
 }
 
@@ -1487,7 +1497,7 @@ bool ABTBSiegeStage::ConfirmHangarPreview(FString& OutStatus)
         return false;
     }
     Replacement->GetHull()->SetSimulatePhysics(false);
-    CancelHangarPreview();
+    ClearHangarPreviewModel();
     RemoveDockedDefender(Bay);
     Bay.Defender = Replacement;
     Bay.DeployedDesignIndex = Bay.DesignIndex;
@@ -1583,7 +1593,10 @@ bool ABTBSiegeStage::DeployDefender(int32 RequestedSlot, FString& OutError)
     }
     Status = FString::Printf(TEXT("Deployed %s in %s for %lld coins"), *Selected.Name, *Bays[Slot].Placement.Id, Price);
     MarkMilestone(Status);
-    CancelHangarPreview();
+    if (PreviewHangar == Slot)
+    {
+        ClearHangarPreviewModel();
+    }
     OutError.Reset();
     return true;
 }

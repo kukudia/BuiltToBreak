@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Gameplay/Camera/BTBPlayerCamera.h"
 #include "BTBSiegePlayerController.generated.h"
 
 UCLASS()
@@ -13,13 +14,12 @@ class BUILTTOBREAK_API ABTBSiegePlayerController : public APlayerController
 public:
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
     virtual void FlushPressedKeys() override;
-    bool IsRightMouseLookHeld() const { return bRightMouseLookHeld; }
+    FBTBPlayerCamera& GetPlayerCamera() { return Camera; }
     float GetMouseSensitivity() const { return MouseSensitivity; }
 
 private:
     virtual void BeginPlay() override;
-    void SetRightMouseLook(bool bHeld);
 
     float MouseSensitivity = 1.0f;
-    bool bRightMouseLookHeld = false;
+    FBTBPlayerCamera Camera;
 };

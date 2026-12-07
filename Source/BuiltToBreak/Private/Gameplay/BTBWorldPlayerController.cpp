@@ -1,6 +1,6 @@
 // World input: routes each mode and translates exploration controls into camera and vehicle commands.
 #include "Gameplay/BTBWorldPlayerController.h"
-#include "Gameplay/BTBMouseLook.h"
+
 
 #include "Blueprint/UserWidget.h"
 #include "Engine/World.h"
@@ -133,10 +133,7 @@ void ABTBWorldPlayerController::TogglePause()
             [this]() { return GetMasterVolume(); },
             [this]() { return GetMouseSensitivity(); });
     }
-    if (bRightMouseLookHeld)
-    {
-        SetSiegeRightMouseLook(false);
-    }
+    Camera.ReleaseLook(*this);
     PauseWidget->AddToViewport(200);
     bPauseMenuOpen = true;
     SetPause(true);
@@ -161,18 +158,7 @@ void ABTBWorldPlayerController::ResumeGame()
         PauseWidget->RemoveFromParent();
     }
     const auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
-    if (Mode && Mode->GetSiegeStage())
-    {
-        SetSiegeRightMouseLook(false);
-        FInputModeGameAndUI InputMode;
-        InputMode.SetHideCursorDuringCapture(false);
-        SetInputMode(InputMode);
-    }
-    else
-    {
-        bShowMouseCursor = false;
-        SetInputMode(FInputModeGameOnly());
-    }
+    Camera.SetPointerAvailable(*this, (Mode && Mode->GetSiegeStage()) || IsExplorationPointerRequested(), true);
 }
 
 void ABTBWorldPlayerController::RestartFromPause()
@@ -193,7 +179,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
     ABTBWorldGameMode* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
-    if (!Mode)
+    if (!Mode || bPauseMenuOpen)
     {
         return;
     }
@@ -216,7 +202,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
             return;
         }
         FString Status = Mode->GetCommandStatus();
-        ReadBTBSiegeActions(*this, *Siege, Status, MouseSensitivity, IsRightMouseLookHeld());
+        ReadBTBSiegeActions(*this, *Siege, Status, Camera, MouseSensitivity);
         Mode->SetCommandStatus(Status);
         return;
     }
@@ -240,27 +226,11 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
         }
     }
 
-    const auto* HUD = GetHUD<ABTBSiegeHUD>();
-    const bool bReleasePointer = (HUD && HUD->AreToolsOpen()) ||
-        IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
-    const bool bPointerChanged = bReleasePointer != bShowMouseCursor;
-    if (bPointerChanged)
-    {
-        SetExplorationPointerReleased(bReleasePointer);
-    }
-    const bool bOrbitHeld = IsInputKeyDown(EKeys::RightMouseButton);
-    if (!bReleasePointer && !bPointerChanged && bOrbitHeld)
-    {
-        const FVector2D Look = ReadBTBMouseLook(*this, MouseSensitivity);
-        CameraYaw = FMath::UnwindDegrees(CameraYaw + Look.X);
-        CameraPitch = FMath::Clamp(CameraPitch + Look.Y, -60.0f, 30.0f);
-    }
-    // The selected design can be far larger than Finch. Frame its horizontal extent at the default zoom.
-    const FVector Extent = Vehicle->GetAssembly().BoundsCm.GetExtent();
-    const float FrameDistance = FMath::Max(3200.0f, static_cast<float>(FMath::Max(Extent.X, Extent.Y) * 3.5));
-    Vehicle->SetCameraOrbit(CameraYaw, CameraPitch, FrameDistance * OrbitScale);
-
-    Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), CameraYaw, BTB::Flight::EPropulsionSteering::InputHeading);
+    const bool bReleasePointer = IsExplorationPointerRequested();
+    Camera.SetPointerAvailable(*this, bReleasePointer);
+    const bool bOrbitHeld = Camera.IsLooking();
+    const float Yaw = Camera.UpdateOrbit(*Vehicle, Camera.ReadLook(*this, MouseSensitivity));
+    Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), Yaw, BTB::Flight::EPropulsionSteering::InputHeading);
     const bool bFireHeld = IsInputKeyDown(EKeys::LeftMouseButton);
     // A click begun with the pointer released must end before it can become a fire command.
     bFireRequiresRelease = bFireHeld && (bReleasePointer || bFireRequiresRelease);
@@ -277,64 +247,49 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
 void ABTBWorldPlayerController::ResetExplorationPointer()
 {
     bFireRequiresRelease = IsInputKeyDown(EKeys::LeftMouseButton);
-    SetExplorationPointerReleased(false);
+    Camera.ReleaseLook(*this);
+    Camera.SetPointerAvailable(*this, false, true);
 }
 
-void ABTBWorldPlayerController::SetSiegeRightMouseLook(bool bHeld)
+void ABTBWorldPlayerController::ResetSiegePointer()
 {
-    const auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
-    const auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
-    bRightMouseLookHeld = Stage && SetBTBSiegeMouseLook(*this, *Stage, bHeld);
+    Camera.ReleaseLook(*this);
+    Camera.SetPointerAvailable(*this, true, true);
 }
 
 void ABTBWorldPlayerController::FlushPressedKeys()
 {
     Super::FlushPressedKeys();
-    if (bRightMouseLookHeld)
-    {
-        SetSiegeRightMouseLook(false);
-    }
+    Camera.ReleaseLook(*this);
 }
 
 bool ABTBWorldPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-    if (Params.Key == EKeys::RightMouseButton)
+    if (Params.Key == EKeys::RightMouseButton && !bPauseMenuOpen)
     {
-        if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
-        {
-            SetSiegeRightMouseLook(true);
-        }
-        else if (Params.Event == IE_Released)
-        {
-            SetSiegeRightMouseLook(false);
-        }
+        const auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+        const auto* Siege = Mode ? Mode->GetSiegeStage() : nullptr;
+        const bool bCanLook = Siege
+            ? Siege->IsStageReady() && Siege->GetPreviewHangar() == INDEX_NONE &&
+                Siege->GetMatch().GetPhase() != BTB::Siege::EPhase::Defeat
+            : Mode && !Mode->IsExplorationLost() && IsValid(Mode->GetPlayerVehicle());
+        Camera.HandleMouseButton(*this, Params, bCanLook);
     }
     return Super::InputKey(Params);
 }
 
-void ABTBWorldPlayerController::SetExplorationPointerReleased(bool bReleased)
+bool ABTBWorldPlayerController::IsExplorationPointerRequested() const
 {
-    bShowMouseCursor = bReleased;
-    bEnableClickEvents = bReleased;
-    if (bReleased)
-    {
-        FInputModeGameAndUI InputMode;
-        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
-        InputMode.SetHideCursorDuringCapture(false);
-        SetInputMode(InputMode);
-        // Temporary capture delivers the first press to the Canvas HUD and releases on mouse-up.
-    }
-    else
-    {
-        SetInputMode(FInputModeGameOnly());
-    }
+    const auto* HUD = GetHUD<ABTBSiegeHUD>();
+    return (HUD && HUD->AreToolsOpen()) ||
+        IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
 }
 
 void ABTBWorldPlayerController::ZoomOrbit(float Scroll)
 {
     if (!FMath::IsNearlyZero(Scroll))
     {
-        OrbitScale = FMath::Clamp(OrbitScale * FMath::Pow(0.86f, Scroll), 0.45f, 2.2f);
+        Camera.ZoomOrbit(Scroll);
     }
 }
 

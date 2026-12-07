@@ -15,7 +15,7 @@
 
 namespace
 {
-bool SaveAsset(UObject& Asset)
+bool SaveCargoArtAsset(UObject& Asset)
 {
     FAssetRegistryModule::AssetCreated(&Asset);
     const FString Filename = FPackageName::LongPackageNameToFilename(
@@ -54,7 +54,7 @@ UMaterial* LoadOrBakeFinish(const TCHAR* Name, const FLinearColor& Color, float 
     }
     Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
     Material->PostEditChange();
-    return SaveAsset(*Material) ? Material : nullptr;
+    return SaveCargoArtAsset(*Material) ? Material : nullptr;
 }
 
 void AddBox(FMeshDescription& Description, FStaticMeshAttributes& Attributes, FPolygonGroupID Group,
@@ -177,7 +177,7 @@ bool BakeHold(const TCHAR* Part, float Cells, UMaterial& Frame, UMaterial& Glass
         return false;
     }
     Mesh->PostEditChange();
-    return SaveAsset(*Mesh);
+    return SaveCargoArtAsset(*Mesh);
 }
 }
 #endif

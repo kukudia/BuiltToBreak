@@ -17,6 +17,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Gameplay/BTBWorldPlayerController.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Siege/BTBSiegeInput.h"
 #include "Siege/HangarRules.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
@@ -33,6 +34,8 @@ DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBSiegeSceneHangar, FAut
 static bool CheckShipPicker(FAutomationTestBase* Test, UWorld* World, ABTBWorldGameMode* Mode,
     ABTBSiegeStage* Stage, AHUD* HUD, int32 Slot, FName MarkerName, int64 Balance)
 {
+    APlayerController* Controller = World->GetFirstPlayerController();
+    AActor* PreviousView = Controller->GetViewTarget();
     HUD->NotifyHitBoxClick(MarkerName);
     int32 PickedDesign = INDEX_NONE;
     constexpr int32 PageSize = 6;
@@ -93,11 +96,16 @@ static bool CheckShipPicker(FAutomationTestBase* Test, UWorld* World, ABTBWorldG
         Stage->GetPreviewHangar() == Slot && Stage->GetDeployedCount() == 0 &&
         Stage->GetMatch().GetCoins() == Balance && Mode->GetCommandStatus().Contains(TEXT("blocked")));
     Obstacle->Destroy();
+    AActor* HangarView = Controller->GetViewTarget();
     HUD->NotifyHitBoxClick(Option);
-    return Test->TestTrue(TEXT("A single option click purchases the selected design after the dock is clear"),
-        Stage->GetDeployedCount() == 1 && Stage->GetPreviewHangar() == INDEX_NONE &&
-        Stage->GetHangarDesignIndex(Slot) == PickedDesign &&
+    Test->TestTrue(TEXT("A single option click purchases the design and preserves the hangar camera"),
+        Stage->GetDeployedCount() == 1 && Stage->GetPreviewHangar() == Slot &&
+        Stage->GetHangarDesignIndex(Slot) == PickedDesign && HangarView != PreviousView &&
+        Controller->GetViewTarget() == HangarView &&
         Stage->GetMatch().GetCoins() == Balance - Stage->GetDefenderOptionPrice(PickedDesign));
+    HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
+    return Test->TestTrue(TEXT("Close restores the view from before opening the hangar"),
+        Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == PreviousView);
 }
 
 bool FCheckBTBSiegeSceneHangar::Update()
@@ -136,6 +144,25 @@ bool FCheckBTBSiegeSceneHangar::Update()
     }
     if (bPickerOnly)
     {
+        auto* SiegeHUD = CastChecked<ABTBSiegeHUD>(HUD);
+        for (int32 Panel = 0; Panel < 2; ++Panel)
+        {
+            if (Panel == 0)
+            {
+                SiegeHUD->TogglePropulsion();
+            }
+            else
+            {
+                SiegeHUD->ToggleDiagnostics();
+            }
+            Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Pressed, 1.f));
+            Test->TestTrue(TEXT("Right drag hides the pointer even with a Siege tools panel open"),
+                SiegeHUD->AreToolsOpen() && !Controller->bShowMouseCursor);
+            Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Released, 0.f));
+            Test->TestTrue(TEXT("Right release restores the pointer without closing the tools panel"),
+                SiegeHUD->AreToolsOpen() && Controller->bShowMouseCursor);
+            SiegeHUD->CloseTools();
+        }
         // A HUD dispatch verifies the picker even when the PIE window cannot show the projected marker.
         constexpr int32 Slot = 0;
         CheckShipPicker(Test, World, Mode, Stage, HUD, Slot, FName(TEXT("SiegeBay"), Slot + 1),

@@ -2,6 +2,7 @@
 #include "Bots/BTBRepairBot.h"
 
 #include "Bots/BotNavigation.h"
+#include "Bots/BTBBotFlightBody.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Siege/BTBStructureActor.h"
@@ -14,11 +15,12 @@ using namespace BTB::Bots;
 ABTBRepairBot::ABTBRepairBot()
 {
     PrimaryActorTick.bCanEverTick = true;
-    PrimaryActorTick.TickGroup = TG_PostPhysics;
-    Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Drone"));
+    PrimaryActorTick.TickGroup = TG_PrePhysics;
+    Body = CreateDefaultSubobject<UBTBBotFlightBody>(TEXT("FlightBody"));
     SetRootComponent(Body);
-    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Body->SetCastShadow(false);
+    auto* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Drone"));
+    Mesh->SetupAttachment(Body);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Beam = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RepairBeam"));
     Beam->SetupAttachment(Body);
     Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -26,8 +28,9 @@ ABTBRepairBot::ABTBRepairBot()
     Beam->SetVisibility(false);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-    Body->SetStaticMesh(Sphere.Object);
-    Body->SetRelativeScale3D(FVector(0.42, 0.32, 0.19));
+    Mesh->SetStaticMesh(Sphere.Object);
+    Mesh->SetRelativeScale3D(FVector(0.42, 0.32, 0.19));
+    UBTBBotFlightBody::ConfigureVisual(*Mesh);
     Beam->SetStaticMesh(Cube.Object);
 }
 
@@ -56,11 +59,10 @@ void ABTBRepairBot::ResetToBay()
     TargetIndex = INDEX_NONE;
     bDocked = true;
     bOnFinalApproach = false;
-    Velocity = FVector::ZeroVector;
     Beam->SetVisibility(false);
     UpdatePowerRequest(false);
     const FTransform Bay = GetModulePose(BayIndex);
-    SetActorLocationAndRotation(Bay.TransformPositionNoScale(FVector(0, 0, 10)), Bay.GetRotation());
+    Body->HoldAtDock(Bay.TransformPositionNoScale(FVector(0, 0, 10)), Bay.GetRotation());
 }
 
 FTransform ABTBRepairBot::GetModulePose(int32 Index) const
@@ -143,18 +145,6 @@ bool ABTBRepairBot::UpdateVehiclePowerRequest(const ABTBVehicle& Vehicle, bool b
     return Nodes[NodeIndex].bEnabled && States.IsValidIndex(NodeIndex) && States[NodeIndex].bWorking;
 }
 
-void ABTBRepairBot::Navigate(const FVector& Target, const FVector& ReferenceVelocity, float DeltaSeconds)
-{
-    const FVector Delta = Target - GetActorLocation();
-    const FVector Desired = Delta.GetSafeNormal() * ComputeDesiredSpeedCmPerSec(Delta.Size());
-    const FVector RelativeVelocity = Velocity - ReferenceVelocity;
-    Velocity = ReferenceVelocity + RelativeVelocity + ComputeBotAcceleration(RelativeVelocity, Desired, DeltaSeconds) * DeltaSeconds;
-    SetActorLocation(GetActorLocation() + Velocity * DeltaSeconds);
-    if (!Velocity.IsNearlyZero())
-    {
-        SetActorRotation(Velocity.Rotation());
-    }
-}
 
 void ABTBRepairBot::DrawRepairBeam(const FVector& Target)
 {
@@ -185,7 +175,7 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
     const FVector Approach = Bay.TransformPositionNoScale(FVector(0, 0, 110));
     const auto PointVelocity = [Vehicle](const FVector& Point)
     {
-        return Vehicle ? Vehicle->GetHull()->GetPhysicsLinearVelocityAtPoint(Point) : FVector::ZeroVector;
+        return Vehicle ? UBTBBotFlightBody::GetPointVelocity(*Vehicle, Point) : FVector::ZeroVector;
     };
     const double Now = GetWorld()->GetTimeSeconds();
     Beam->SetVisibility(false);
@@ -202,13 +192,13 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
     const bool bPowered = UpdatePowerRequest(TargetIndex != INDEX_NONE || !bDocked);
     if (bDocked)
     {
-        SetActorLocationAndRotation(Home, Bay.GetRotation());
-        Velocity = PointVelocity(Home);
+        Body->HoldAtDock(Home, Bay.GetRotation());
         if (!bPowered || TargetIndex == INDEX_NONE)
         {
             return;
         }
         bDocked = false;
+        Body->Launch(PointVelocity(Home));
         NextRepair = Now + RepairIntervalSeconds;
     }
     // Like the source, a bot already airborne can finish the sortie as the bay loses power.
@@ -216,7 +206,7 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
     {
         const FVector Target = GetModulePose(TargetIndex).GetLocation();
         const FVector Standoff = Target + Bay.GetUnitAxis(EAxis::Z) * 100.f;
-        Navigate(Standoff, PointVelocity(Standoff), DeltaSeconds);
+        Body->FlyTo(Standoff, PointVelocity(Standoff));
         if (FVector::DistSquared(GetActorLocation(), Target) < FMath::Square(1000.f))
         {
             DrawRepairBeam(Target);
@@ -238,19 +228,15 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
 
     if (!bOnFinalApproach)
     {
-        const float RelativeSpeed = (Velocity - PointVelocity(Approach)).Size();
         bOnFinalApproach = FVector::DistSquared(GetActorLocation(), Approach) <=
-            FMath::Square(FMath::Max(FBotNavigationPolicy::DockingApproachToleranceCm,
-                ComputeDockingCaptureDistanceCm(RelativeSpeed, DeltaSeconds)));
+            FMath::Square(FBotNavigationPolicy::DockingApproachToleranceCm);
         if (!bOnFinalApproach)
         {
-            Navigate(Approach, PointVelocity(Approach), DeltaSeconds);
+            Body->FlyTo(Approach, PointVelocity(Approach));
             return;
         }
     }
-    const FDockingStep Docking = StepDocking({GetActorLocation(), GetActorQuat(), false}, Home, Bay.GetRotation(), DeltaSeconds);
-    SetActorLocationAndRotation(Docking.Position, Docking.Rotation);
-    if (Docking.bDocked)
+    if (Body->ApproachDock(Home, Bay.GetRotation(), PointVelocity(Home)))
     {
         bDocked = true;
         bOnFinalApproach = false;

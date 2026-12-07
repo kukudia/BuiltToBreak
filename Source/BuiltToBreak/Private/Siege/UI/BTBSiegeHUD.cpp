@@ -315,7 +315,8 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     {
         if (Stage->ConfirmHangarPreview(Status))
         {
-            ResetShipPicker(*Stage, INDEX_NONE);
+            bShipDesignDropdownOpen = false;
+            LastPreviewHangar = Stage->GetPreviewHangar();
         }
     }
     else if (BoxName == CancelPreviewBox)
@@ -915,25 +916,29 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const float Height = BaseHeight + OpenListHeight;
     const float X = FMath::Max(24.0f, Canvas->SizeX - Width - 24.0f);
     const float Y = 24.0f;
-    const bool bReplacing = Stage.IsReplacementPreview();
     const bool bCanSelect = Stage.CanChangeHangarDesign(Slot);
     const bool bSelected = Stage.HasSelectedHangarPreview();
+    const bool bReplacing = bSelected && Stage.IsReplacementPreview();
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.96f), X, Y, Width, Height);
     DrawRect(FLinearColor(0.29f, 0.65f, 0.76f), X, Y, Width, 2.0f);
     DrawText(bReplacing ? FString::Printf(TEXT("REPLACE / HANGAR %d"), Slot + 1)
         : FString::Printf(TEXT("HANGAR %d"), Slot + 1),
         FLinearColor(0.48f, 0.86f, 1.0f), X + 14.0f, Y + 10.0f, GEngine->GetMediumFont(), 1.1f);
 
-    const int32 DesignIndex = bSelected ? Stage.GetHangarDesignIndex(Slot) : INDEX_NONE;
+    FVector Marker;
+    bool bOccupied = false;
+    Stage.TryGetHangarMarker(Slot, Marker, bOccupied);
+    const bool bShowDesign = bSelected || bOccupied;
+    const int32 DesignIndex = bShowDesign ? Stage.GetHangarDesignIndex(Slot) : INDEX_NONE;
     const FString DesignName = Stage.GetDefenderOptionName(DesignIndex);
     const int32 Price = Stage.GetDefenderOptionPrice(DesignIndex);
     DrawText(TEXT("SHIP BLUEPRINT"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
         GEngine->GetSmallFont(), 0.95f);
     DrawCommandButton(ShipActionsDesignBox,
-        bSelected ? FString::Printf(TEXT("%s  /  %d    v"), *DesignName.Left(30), Price) : TEXT("Select ship blueprint    v"),
+        bShowDesign ? FString::Printf(TEXT("%s  /  %d    v"), *DesignName.Left(30), Price) : TEXT("Select ship blueprint    v"),
         FVector2D(X + 14.0f, Y + 58.0f), Width - 28.0f, bCanSelect);
 
-    if (bSelected)
+    if (bShowDesign)
     {
         DrawText(FString::Printf(TEXT("%d modules / %d credits"), Stage.GetDefenderOptionBlockCount(DesignIndex),
             Price), FLinearColor::White, X + 14.0f, Y + 92.0f, GEngine->GetSmallFont(), 1.0f);
@@ -949,7 +954,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     if (bReplacing)
     {
         DrawCommandButton(ConfirmPreviewBox, TEXT("CONFIRM REPLACEMENT"),
-            FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, bSelected && bCanSelect);
+            FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, bCanSelect);
     }
     const int64 RepairQuote = Stage.GetDefenderRepairQuote(Slot);
     DrawCommandButton(BayRepairBox(Slot), RepairQuote > 0

@@ -835,13 +835,10 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
     }
     if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
     {
-        Controller->bShowMouseCursor = true;
-        Controller->bEnableClickEvents = true;
-        FInputModeGameAndUI InputMode;
-        InputMode.SetHideCursorDuringCapture(false);
-        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-        Controller->SetInputMode(InputMode);
-        // Keep GameAndUI's temporary capture so the viewport dispatches the first HUD press.
+        if (auto* WorldPC = Cast<ABTBWorldPlayerController>(Controller))
+        {
+            WorldPC->ResetSiegePointer();
+        }
         bool bCameraBound = false;
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
         {

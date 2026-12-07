@@ -9,6 +9,7 @@
 
 class UBTBSalvageSession;
 class UStaticMeshComponent;
+class UBTBBotFlightBody;
 
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBCollectionBot : public AActor
@@ -28,8 +29,10 @@ public:
     const BTB::Bots::FCollectionMission& GetMission() const { return Mission; }
 
 private:
-    void NavigateTo(const FVector& TargetPosition, float DeltaSeconds);
-    void DockTo(const FVector& HomePosition, const FQuat& HomeRotation, float DeltaSeconds);
+    void ReturnToDock(const AActor& Carrier, const FTransform& Dock);
+
+    UPROPERTY(VisibleAnywhere, Category = "Bot")
+    TObjectPtr<UBTBBotFlightBody> Body;
 
     UPROPERTY(VisibleAnywhere, Category = "Bot")
     TObjectPtr<UStaticMeshComponent> Mesh;
@@ -39,8 +42,7 @@ private:
     FVector HomeOffsetLocal = FVector::ZeroVector;
     FString BotId;
     BTB::Bots::FCollectionMission Mission;
-    BTB::Bots::FDockingStep Docking;
-    FVector Velocity = FVector::ZeroVector;
     bool bDocked = true;
+    bool bOnFinalApproach = false;
     int32 Deliveries = 0;
 };

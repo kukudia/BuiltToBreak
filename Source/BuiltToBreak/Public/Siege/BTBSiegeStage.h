@@ -418,6 +418,7 @@ private:
 
     TWeakObjectPtr<AActor> CoreActor;
     TWeakObjectPtr<ABTBVehicle> SpectatorShip;
+    void ClearHangarPreviewModel();
     TWeakObjectPtr<ABTBDesignPreview> HangarPreview;
     TWeakObjectPtr<ACameraActor> HangarPreviewCamera;
     TWeakObjectPtr<AActor> PrePreviewView;

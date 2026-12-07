@@ -22,7 +22,9 @@ $project = (Resolve-Path .\BuiltToBreak.uproject).Path
 
 `Config/DesignParts.json` 中的 Unity prefab 路径 → [烘焙映射和保存](../../Source/BuiltToBreak/Private/Build/Editor/BTBBakePartArtCommandlet.cpp) → [部件资产解析及实例化](../../Source/BuiltToBreak/Private/Build/PartArt.cpp) → [工坊模型](../../Source/BuiltToBreak/Private/Build/BTBBuildStage.cpp)、[部件栏](../../Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)或[载具及碎片](../../Source/BuiltToBreak/Private/Sim/Presentation/VehicleVisuals.cpp)。
 
-模型在 UE 网格内按比例适配。场景中的构型预览也使用主网格。Unity prefab 的子网格组合、局部轴和安装偏移没有逐件复刻；基地结构和机器人本体仍沿用现有显示。炮塔烘焙也保留三款骨骼网格及其依赖，供战斗中的横转、俯仰和炮口定位使用。[K01 验证记录](Results/2026-12-05-chronology.md)
+模型在 UE 网格内按比例适配。场景中的构型预览也使用主网格。Unity prefab 的子网格组合、局部轴和安装偏移没有逐件复刻。炮塔烘焙也保留三款骨骼网格及其依赖，供战斗中的横转、俯仰和炮口定位使用。[K01 验证记录](Results/2026-12-05-chronology.md)
+
+维修和采集 Bot 共用 HY-Sandbox `a07efb53` 的 `Bot.prefab` 所用无人机静态网格。按源 Prefab 缩放至 0.4、绕竖轴旋转 180° 并下移 10 cm。模型和原材质、UV 一起由上面的 `BTBBakePartArt` 复制到本地 `/Game/BTB/Art/PolygonSciFiSpace/Meshes/Vehicles/SM_Veh_Drone_Repair_01`。商业素材走项目现有的本地导入流程，缺少网格的工作区显示原简模。运行时碰撞由独立的 18 cm 半径球体处理。[Bot 模型接入](../../Source/BuiltToBreak/Private/Bots/BTBBotFlightBody.cpp)
 
 验证：UE 5.9 Editor 构建通过；DX12 烘焙 26 张图标，独立进程重读 57 个资产包并检查原目录引用。正式 `L_BuildWorkshop` DX12 冒烟通过，截图中确认模型和部件栏图标可见。接入模型后，`BTB.Sim.Vehicle` 和 `BTB.Sim.Fracture` 两项通过。
 

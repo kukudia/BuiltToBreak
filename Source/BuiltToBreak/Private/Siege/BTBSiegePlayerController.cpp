@@ -15,26 +15,15 @@ void ABTBSiegePlayerController::BeginPlay()
     }
 }
 
-void ABTBSiegePlayerController::SetRightMouseLook(bool bHeld)
-{
-    if (const auto* Mode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>(); Mode && Mode->GetStage())
-    {
-        bRightMouseLookHeld = SetBTBSiegeMouseLook(*this, *Mode->GetStage(), bHeld);
-    }
-}
 
 bool ABTBSiegePlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (Params.Key == EKeys::RightMouseButton)
     {
-        if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
-        {
-            SetRightMouseLook(true);
-        }
-        else if (Params.Event == IE_Released)
-        {
-            SetRightMouseLook(false);
-        }
+        const auto* Mode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>();
+        const auto* Stage = Mode ? Mode->GetStage() : nullptr;
+        Camera.HandleMouseButton(*this, Params, Stage && Stage->IsStageReady() &&
+            Stage->GetPreviewHangar() == INDEX_NONE && Stage->GetMatch().GetPhase() != BTB::Siege::EPhase::Defeat);
     }
     return Super::InputKey(Params);
 }
@@ -42,8 +31,5 @@ bool ABTBSiegePlayerController::InputKey(const FInputKeyEventArgs& Params)
 void ABTBSiegePlayerController::FlushPressedKeys()
 {
     Super::FlushPressedKeys();
-    if (bRightMouseLookHeld)
-    {
-        SetRightMouseLook(false);
-    }
+    Camera.ReleaseLook(*this);
 }

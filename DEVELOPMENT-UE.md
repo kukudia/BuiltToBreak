@@ -23,6 +23,19 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 工坊、探索、飞行试炼和 Siege 自由镜头共用 [ReadBTBMouseLook](Source/BuiltToBreak/Private/Gameplay/BTBMouseLook.h)。水平和垂直使用设置里同一个乘数，向上移动鼠标增加俯仰角。
 
+探索和 Siege 共用右键捕获、光标和舰船环绕逻辑。F1/F2 打开后仍可按住右键取景，松开恢复面板光标。机库固定镜头由 Siege Stage 管理，部署或换购完成后保持原位，点 Close 恢复之前的视角。[FBTBPlayerCamera](Source/BuiltToBreak/Private/Gameplay/Camera/BTBPlayerCamera.cpp) · [BTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)
+
+```mermaid
+flowchart LR
+    I["World / Siege Controller::InputKey"] --> P["FBTBPlayerCamera::HandleMouseButton"]
+    P --> L["ReadLook"]
+    L --> F["ABTBSiegeStage::MoveFreeSpectator"]
+    L --> O["UpdateOrbit → ABTBVehicle::SetCameraOrbit"]
+    H["Ship Actions"] --> D["DeployDefender / ConfirmHangarPreview"]
+    D --> M["ClearHangarPreviewModel"]
+    H -->|Close| C["CancelHangarPreview → 恢复之前的视角"]
+```
+
 基地页选中可破坏模块后可按 **SET BASE CORE**，将其构型实例 ID 写入草稿。建筑和基地的几何编辑会按旋转模块范围重算地基尺寸与偏移，打开旧档保留原文件。`BTBMigrateDesign -Base` 调用 [ValidateBaseDesign](Source/BTBRuntime/Private/Siege/BaseDesign.cpp)，检查核心、机库和地基。占地与战间退款的流程和验证见 [自由建造与取消部署](Docs/Migration/Results/2026-12-06-free-building-and-undeploy.md)。
 
 ```text

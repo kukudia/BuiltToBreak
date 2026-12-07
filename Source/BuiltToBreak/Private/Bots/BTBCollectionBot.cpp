@@ -1,6 +1,8 @@
 // Collection drone movement and mission execution.
 #include "Bots/BTBCollectionBot.h"
 
+#include "Bots/BTBBotFlightBody.h"
+
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Salvage/BTBLootDrop.h"
@@ -12,9 +14,11 @@ using namespace BTB::Bots;
 ABTBCollectionBot::ABTBCollectionBot()
 {
     PrimaryActorTick.bCanEverTick = true;
-    PrimaryActorTick.TickGroup = TG_PostPhysics;
+    PrimaryActorTick.TickGroup = TG_PrePhysics;
+    Body = CreateDefaultSubobject<UBTBBotFlightBody>(TEXT("FlightBody"));
+    SetRootComponent(Body);
     Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Drone"));
-    SetRootComponent(Mesh);
+    Mesh->SetupAttachment(Body);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mesh->SetCastShadow(false);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -23,6 +27,7 @@ ABTBCollectionBot::ABTBCollectionBot()
         Mesh->SetStaticMesh(Cube.Object);
     }
     Mesh->SetRelativeScale3D(FVector(0.24f));
+    UBTBBotFlightBody::ConfigureVisual(*Mesh);
 }
 
 void ABTBCollectionBot::Initialize(UBTBSalvageSession* InSalvage, AActor* InHome, const FVector& InHomeOffsetLocal,
@@ -36,42 +41,29 @@ void ABTBCollectionBot::Initialize(UBTBSalvageSession* InSalvage, AActor* InHome
     if (InHome)
     {
         const FVector HomePosition = InHome->GetActorTransform().TransformPosition(HomeOffsetLocal);
-        SetActorLocation(HomePosition);
-        SetActorRotation(InHome->GetActorQuat());
+        Body->HoldAtDock(HomePosition, InHome->GetActorQuat());
     }
     bDocked = true;
 }
 
-void ABTBCollectionBot::NavigateTo(const FVector& TargetPosition, float DeltaSeconds)
+void ABTBCollectionBot::ReturnToDock(const AActor& Carrier, const FTransform& Dock)
 {
-    const FVector Position = GetActorLocation();
-    const FVector Delta = TargetPosition - Position;
-    const float Distance = static_cast<float>(Delta.Size());
-    if (Distance < 1.0f)
+    if (bDocked)
     {
-        Velocity = FVector::ZeroVector;
         return;
     }
-
-    const FVector DesiredVelocity = Delta / Distance * ComputeDesiredSpeedCmPerSec(Distance);
-    const FVector Acceleration = ComputeBotAcceleration(Velocity, DesiredVelocity, DeltaSeconds);
-    Velocity = (Velocity + Acceleration * DeltaSeconds).GetClampedToMaxSize(20000.0f);
-    SetActorLocation(Position + Velocity * DeltaSeconds);
-    if (!Velocity.IsNearlyZero())
+    const FVector Approach = ComputeDockingApproachPosition(Dock, FVector::ZeroVector);
+    bOnFinalApproach = bOnFinalApproach || FVector::DistSquared(GetActorLocation(), Approach) <=
+        FMath::Square(FBotNavigationPolicy::DockingApproachToleranceCm);
+    if (!bOnFinalApproach)
     {
-        SetActorRotation(Velocity.Rotation());
+        Body->FlyTo(Approach, UBTBBotFlightBody::GetPointVelocity(Carrier, Approach));
+        return;
     }
-}
-
-void ABTBCollectionBot::DockTo(const FVector& HomePosition, const FQuat& HomeRotation, float DeltaSeconds)
-{
-    Docking.Position = GetActorLocation();
-    Docking.Rotation = GetActorQuat();
-    Docking = StepDocking(Docking, HomePosition, HomeRotation, DeltaSeconds);
-    SetActorLocation(Docking.Position);
-    SetActorRotation(Docking.Rotation);
-    Velocity = FVector::ZeroVector;
-    bDocked = Docking.bDocked;
+    const FVector HomePosition = Dock.GetLocation();
+    bDocked = Body->ApproachDock(HomePosition, Dock.GetRotation(),
+        UBTBBotFlightBody::GetPointVelocity(Carrier, HomePosition));
+    bOnFinalApproach = !bDocked;
 }
 
 void ABTBCollectionBot::Tick(float DeltaSeconds)
@@ -86,7 +78,11 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
 
     const FTransform HomeTransform = HomeActor->GetActorTransform();
     const FVector HomePosition = HomeTransform.TransformPosition(HomeOffsetLocal);
-    const FQuat HomeRotation = HomeTransform.GetRotation();
+    const FTransform Dock(HomeTransform.GetRotation(), HomePosition);
+    if (bDocked)
+    {
+        Body->HoldAtDock(HomePosition, Dock.GetRotation());
+    }
     const double Now = GetWorld()->GetTimeSeconds();
 
     FCollectionMissionInput Input;
@@ -114,32 +110,25 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
     switch (Output.Command)
     {
     case EBotCommand::MoveToDrop:
-        bDocked = false;
-        NavigateTo(Output.TargetPosition, DeltaSeconds);
+        if (bDocked)
+        {
+            bDocked = false;
+            Body->Launch(UBTBBotFlightBody::GetPointVelocity(*HomeActor, HomePosition));
+        }
+        bOnFinalApproach = false;
+        Body->FlyTo(Output.TargetPosition, FVector::ZeroVector);
         break;
     case EBotCommand::Pickup:
         Session->CarryLoot(Output.DropId, this);
         break;
     case EBotCommand::ReturnHome:
-        if (bDocked)
-        {
-            break;
-        }
-        if (FVector::DistSquared(GetActorLocation(), HomePosition) <=
-            FMath::Square(ComputeDockingCaptureDistanceCm(static_cast<float>(Velocity.Size()), DeltaSeconds)))
-        {
-            DockTo(HomePosition, HomeRotation, DeltaSeconds);
-        }
-        else
-        {
-            NavigateTo(HomePosition, DeltaSeconds);
-        }
+        ReturnToDock(*HomeActor, Dock);
         break;
     case EBotCommand::Deliver:
     {
         if (!bDocked)
         {
-            DockTo(HomePosition, HomeRotation, DeltaSeconds);
+            ReturnToDock(*HomeActor, Dock);
             break;
         }
         if (Session->DeliverBotCargo(Output.DropId, Output.HoldId) > 0)
@@ -153,7 +142,7 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
     default:
         if (!bDocked)
         {
-            DockTo(HomePosition, HomeRotation, DeltaSeconds);
+            ReturnToDock(*HomeActor, Dock);
         }
         break;
     }

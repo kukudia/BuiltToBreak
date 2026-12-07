@@ -6,24 +6,14 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/BTBFlightInput.h"
-#include "Gameplay/BTBMouseLook.h"
+#include "Gameplay/Camera/BTBPlayerCamera.h"
 #include "InputCoreTypes.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 
-inline bool SetBTBSiegeMouseLook(APlayerController& Controller, const ABTBSiegeStage& Stage, bool bHeld)
-{
-    const auto* HUD = Controller.GetHUD<ABTBSiegeHUD>();
-    const bool bLook = bHeld && Stage.GetPreviewHangar() == INDEX_NONE && (!HUD || !HUD->AreToolsOpen());
-    // Called during mouse-down, before SceneViewport chooses whether to request relative input.
-    Controller.bShowMouseCursor = !bLook;
-    Controller.bEnableClickEvents = !bLook;
-    return bLook;
-}
-
 inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status,
-    float LookSensitivity = 1.0f, bool bRightMouseHeld = false)
+    FBTBPlayerCamera& Camera, float LookSensitivity)
 {
     auto* SiegeHUD = Controller.GetHUD<ABTBSiegeHUD>();
     if (SiegeHUD)
@@ -39,22 +29,11 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         else if (SiegeHUD->AreToolsOpen() && Controller.WasInputKeyJustPressed(EKeys::Escape))
         {
             SiegeHUD->CloseTools();
-            return;
-        }
-        if (SiegeHUD->AreToolsOpen())
-        {
-            if (auto* Ship = Stage.GetPilotedShip())
-            {
-                // The vehicle retains the last frame until it receives another one.
-                FVector ViewLocation;
-                FRotator ViewRotation;
-                Controller.GetPlayerViewPoint(ViewLocation, ViewRotation);
-                Ship->ApplyInputFrame({}, ViewRotation.Yaw);
-            }
-            return;
         }
     }
-
+    const bool bToolsOpen = SiegeHUD && SiegeHUD->AreToolsOpen();
+    const bool bRightMouseHeld = Camera.IsLooking();
+    const FVector2D Look = Camera.ReadLook(Controller, LookSensitivity);
     const bool bPiloting = Stage.GetPilotedShip() != nullptr;
     const bool bPreview = Stage.GetPreviewHangar() != INDEX_NONE;
     // Siege defaults to a free camera. Hangar preview replaces it while the Ship Actions card is up.
@@ -62,25 +41,21 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         Stage.ToggleFreeSpectator(Controller);
     }
-    if (Controller.WasInputKeyJustPressed(EKeys::Tab))
+    if (!bToolsOpen && !bPreview && Controller.WasInputKeyJustPressed(EKeys::Tab))
     {
         Stage.CycleSpectatorTarget(Controller);
         return;
     }
     if (bPreview)
     {
-        if (Controller.WasInputKeyJustPressed(EKeys::Enter))
+        if (!bToolsOpen && Stage.IsReplacementPreview() && Stage.HasSelectedHangarPreview() &&
+            Controller.WasInputKeyJustPressed(EKeys::Enter))
         {
             Stage.ConfirmHangarPreview(Status);
         }
-        else if (Controller.WasInputKeyJustPressed(EKeys::BackSpace))
-        {
-            Stage.CancelHangarPreview();
-            Status.Reset();
-        }
         return;
     }
-    if (!bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    if (!bToolsOpen && !bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
     {
         ABTBVehicle* Ship = nullptr;
         float X = 0.0f;
@@ -106,17 +81,19 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     }
     if (auto* Ship = Stage.GetPilotedShip())
     {
-        FVector ViewLocation;
-        FRotator ViewRotation;
-        Controller.GetPlayerViewPoint(ViewLocation, ViewRotation);
-        Ship->ApplyInputFrame(ReadBTBFlightInput(Controller), ViewRotation.Yaw,
-            BTB::Flight::EPropulsionSteering::InputHeading);
+        const float Yaw = Camera.UpdateOrbit(*Ship, Look);
+        Ship->ApplyInputFrame(bToolsOpen ? BTB::Input::FInputFrame{} : ReadBTBFlightInput(Controller),
+            Yaw, BTB::Flight::EPropulsionSteering::InputHeading);
+        return;
+    }
+    if (bToolsOpen && !bRightMouseHeld)
+    {
         return;
     }
     const FKey SlotKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
     for (int32 Slot = 0; Slot < Stage.GetHangarCount() && Slot < UE_ARRAY_COUNT(SlotKeys); ++Slot)
     {
-        if (Controller.WasInputKeyJustPressed(SlotKeys[Slot]))
+        if (!bToolsOpen && Controller.WasInputKeyJustPressed(SlotKeys[Slot]))
         {
             Stage.PreviewHangarDesign(Slot, Status);
             return;
@@ -126,7 +103,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         Stage.DeployDefender(INDEX_NONE, Status);
     }
-    else if (Controller.WasInputKeyJustPressed(EKeys::SpaceBar))
+    else if (!bToolsOpen && Controller.WasInputKeyJustPressed(EKeys::SpaceBar))
     {
         Stage.BeginWave(Status);
     }
@@ -136,7 +113,6 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         {
             return static_cast<float>(Controller.IsInputKeyDown(Positive)) - Controller.IsInputKeyDown(Negative);
         };
-        const FVector2D Look = bRightMouseHeld ? ReadBTBMouseLook(Controller, LookSensitivity) : FVector2D::ZeroVector;
         Stage.MoveFreeSpectator(FVector(Axis(EKeys::W, EKeys::S), Axis(EKeys::D, EKeys::A),
             Axis(EKeys::E, EKeys::Q)), Look,
             Controller.GetWorld()->GetDeltaSeconds());

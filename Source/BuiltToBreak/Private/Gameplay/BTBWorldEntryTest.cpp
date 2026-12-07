@@ -911,8 +911,8 @@ void CheckSavedCoins(FAutomationTestBase& Test, const FString& DesignFile, int32
 }
 }
 
-DEFINE_LATENT_AUTOMATION_COMMAND_FOUR_PARAMETER(FSettleBTBSiegeWave, FAutomationTestBase*, Test,
-    FString, DesignFile, int32, Wave, TSharedRef<int32>, ExpectedCoins);
+DEFINE_LATENT_AUTOMATION_COMMAND_FIVE_PARAMETER(FSettleBTBSiegeWave, FAutomationTestBase*, Test,
+    FString, DesignFile, int32, Wave, TSharedRef<int32>, ExpectedCoins, TOptional<FRotator>, InitialPilotOrbit);
 bool FSettleBTBSiegeWave::Update()
 {
     UWorld* World = EntryTestWorld();
@@ -968,9 +968,25 @@ bool FSettleBTBSiegeWave::Update()
         }
         if (Stage->GetAliveAttackerCount() > 0)
         {
+            if (Wave == 1 && InitialPilotOrbit.IsSet() && !Stage->ActorHasTag(EnemyViewSelected))
+            {
+                auto* Controller = World->GetFirstPlayerController();
+                auto* Ally = Stage->GetPilotedShip();
+                const FRotator StartOrbit = InitialPilotOrbit.GetValue();
+                Test->TestTrue(TEXT("Siege pilot camera turns right and pitches up from mouse input"),
+                    Ally && FMath::FindDeltaAngleDegrees(StartOrbit.Yaw, Ally->GetCameraOrbitRotation().Yaw) > 0.1 &&
+                    FMath::FindDeltaAngleDegrees(StartOrbit.Pitch, Ally->GetCameraOrbitRotation().Pitch) > 0.1);
+                Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Released, 0.f));
+                Stage->CycleSpectatorTarget(*Controller);
+                Test->TestTrue(TEXT("The Tab action releases controls and restores overview"),
+                    !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() &&
+                    Cast<ACameraActor>(Controller->GetViewTarget()));
+                Stage->CycleSpectatorTarget(*Controller);
+                Stage->CycleSpectatorTarget(*Controller);
+                Stage->Tags.Add(EnemyViewSelected);
+            }
             if (Wave == 1 && !Stage->ActorHasTag(EnemyViewSelected) && Stage->HasPilotableDefender())
             {
-                Stage->Tags.Add(EnemyViewSelected);
                 auto* Controller = World->GetFirstPlayerController();
                 Stage->CycleSpectatorTarget(*Controller);
                 auto* Ally = Cast<ABTBVehicle>(Controller->GetViewTarget());
@@ -986,12 +1002,15 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("One allied hull click transfers flight and camera control"),
                     Ally && Stage->GetPilotedShip() == Ally && Controller->GetViewTarget() == Ally &&
                     FString(Stage->GetSpectatorControlLabel()) == TEXT("PILOT"));
-                Stage->CycleSpectatorTarget(*Controller);
-                Test->TestTrue(TEXT("The Tab action releases controls and restores overview"),
-                    !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() &&
-                    Cast<ACameraActor>(Controller->GetViewTarget()));
-                Stage->CycleSpectatorTarget(*Controller);
-                Stage->CycleSpectatorTarget(*Controller);
+                if (Ally && Stage->GetPilotedShip() == Ally)
+                {
+                    InitialPilotOrbit = Ally->GetCameraOrbitRotation();
+                    Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Pressed, 1.f));
+                    Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseX, IE_Axis, 24.f, 1));
+                    Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseY, IE_Axis, 24.f, 1));
+                    return false;
+                }
+                Stage->Tags.Add(EnemyViewSelected);
             }
             // Keep combat deterministic, then let production fracture, loot, power and docking tick normally.
             if (Wave != 1 || Stage->ActorHasTag(EnemyViewSelected))
@@ -1079,7 +1098,8 @@ bool FSettleBTBSiegeWave::Update()
                     Stage->GetPreviewHangar(), *Stage->GetStatus()),
                     Stage->GetDeployedCount() == BeforeDeploy + 1 &&
                     Stage->GetMatch().GetCoins() == BeforeSelection - DeployPrice &&
-                    Stage->GetPreviewHangar() == INDEX_NONE);
+                    Stage->GetPreviewHangar() == 2);
+                HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
                 Test->TestTrue(FString::Printf(
                     TEXT("The carrier stays protected while a docked reserve can be exchanged (can0=%d can2=%d deployed=%d)"),
                     Stage->CanChangeHangarDesign(0) ? 1 : 0, Stage->CanChangeHangarDesign(2) ? 1 : 0,
@@ -1106,7 +1126,8 @@ bool FSettleBTBSiegeWave::Update()
                 HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
                 Test->TestTrue(TEXT("A healthy reserve trade-in replaces the actor at equal price"),
                     !OriginalReserve.IsValid() && Stage->GetDeployedCount() == BeforeDeploy + 1 &&
-                    Stage->GetMatch().GetCoins() == AfterDeployment && Stage->GetPreviewHangar() == INDEX_NONE);
+                    Stage->GetMatch().GetCoins() == AfterDeployment && Stage->GetPreviewHangar() == 2);
+                HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
             }
         }
     }
@@ -1446,8 +1467,8 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, false));
     const auto ExpectedCoins = MakeShared<int32>(SavedCoins + OutpostCoins + 2);
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeEntry(this, DesignFile, true, ExpectedCoins));
-    ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 1, ExpectedCoins));
-    ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 2, ExpectedCoins));
+    ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 1, ExpectedCoins, TOptional<FRotator>()));
+    ADD_LATENT_AUTOMATION_COMMAND(FSettleBTBSiegeWave(this, DesignFile, 2, ExpectedCoins, TOptional<FRotator>()));
     ADD_LATENT_AUTOMATION_COMMAND(FExitBTBSiegeWithCargo(this, DesignFile, ExpectedCoins));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this, DesignFile, true));
     ADD_LATENT_AUTOMATION_COMMAND(FReturnBTBExplorationToWorkshop(this));

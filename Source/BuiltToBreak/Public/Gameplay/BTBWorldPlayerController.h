@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Gameplay/Camera/BTBPlayerCamera.h"
 #include "BTBWorldPlayerController.generated.h"
 
 class UBTBPauseWidget;
@@ -33,8 +34,8 @@ public:
     FString GetSettingsReadout() const;
     float GetMouseSensitivity() const { return MouseSensitivity; }
     float GetMasterVolume() const;
-    bool IsRightMouseLookHeld() const { return bRightMouseLookHeld; }
-    void SetSiegeRightMouseLook(bool bHeld);
+    bool IsRightMouseLookHeld() const { return Camera.IsLooking(); }
+    void ResetSiegePointer();
 
 private:
     void DigTerrain();
@@ -45,14 +46,11 @@ private:
     void ReturnToMenu();
     void ReturnExplorationCargo();
     void ZoomOrbit(float Scroll);
-    void SetExplorationPointerReleased(bool bReleased);
+    bool IsExplorationPointerRequested() const;
 
-    float CameraYaw = 0.0f;
-    float CameraPitch = -14.0f;
-    float OrbitScale = 1.0f;
+    FBTBPlayerCamera Camera;
     bool bFireRequiresRelease = false;
     bool bPauseMenuOpen = false;
-    bool bRightMouseLookHeld = false;
     float MouseSensitivity = 1.0f;
 
     UPROPERTY()
