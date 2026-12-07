@@ -929,6 +929,7 @@ bool FSettleBTBSiegeWave::Update()
     static const FName EnemyViewSelected(TEXT("BTBEnemyViewSelected"));
     static const FName EnemyViewRestored(TEXT("BTBEnemyViewRestored"));
     static const FName RecoveryClockObserved(TEXT("BTBRecoveryClockObserved"));
+    static const FName PilotHandoffObserved(TEXT("BTBPilotHandoffObserved"));
     const auto& Clock = Stage->GetPhaseClock();
     if (Phase == BTB::Siege::EPhase::Returning && Clock.GetObservedPhase() == Phase &&
         Clock.GetRemainingSeconds() > 0.0 &&
@@ -938,6 +939,15 @@ bool FSettleBTBSiegeWave::Update()
         Stage->GetReturnSettlements() == Wave - 1)
     {
         Stage->Tags.AddUnique(RecoveryClockObserved);
+    }
+    if (Wave == 1 && Phase == BTB::Siege::EPhase::Returning && !Stage->ActorHasTag(PilotHandoffObserved))
+    {
+        Stage->Tags.Add(PilotHandoffObserved);
+        auto* Controller = World->GetFirstPlayerController();
+        auto* HUD = Controller->GetHUD<ABTBSiegeHUD>();
+        Test->TestTrue(TEXT("Wave clear interrupts held mouse look and hands input back to the HUD"),
+            InitialPilotOrbit.IsSet() && !Stage->GetPilotedShip() && Controller->bShowMouseCursor &&
+            Controller->bEnableClickEvents && HUD && !HUD->AreToolsOpen());
     }
     if (Wave == 1 && Stage->ActorHasTag(EnemyViewSelected) && !Stage->ActorHasTag(EnemyViewRestored) &&
         !Stage->GetSpectatorShip() && Cast<ACameraActor>(World->GetFirstPlayerController()->GetViewTarget()))
@@ -981,8 +991,14 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("The Tab action releases controls and restores overview"),
                     !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() &&
                     Cast<ACameraActor>(Controller->GetViewTarget()));
-                Stage->CycleSpectatorTarget(*Controller);
-                Stage->CycleSpectatorTarget(*Controller);
+                Stage->RegisterHullClick(*Controller, Ally, 1.6);
+                if (auto* HUD = Controller->GetHUD<ABTBSiegeHUD>())
+                {
+                    HUD->TogglePropulsion();
+                }
+                Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Pressed, 1.f));
+                Test->TestTrue(TEXT("A pilot is looking with the tools panel open before wave clear"),
+                    Stage->GetPilotedShip() == Ally && !Controller->bShowMouseCursor);
                 Stage->Tags.Add(EnemyViewSelected);
             }
             if (Wave == 1 && !Stage->ActorHasTag(EnemyViewSelected) && Stage->HasPilotableDefender())

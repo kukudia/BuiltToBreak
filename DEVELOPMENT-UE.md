@@ -36,6 +36,8 @@ flowchart LR
     H -->|Close| C["CancelHangarPreview → 恢复之前的视角"]
 ```
 
+清波后 [Siege Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 释放人工接管并关闭工具面板。`ReleasePilot → FlushPressedKeys → CancelLook` 结束正在进行的右键取景，恢复 HUD 光标和点击。
+
 基地页选中可破坏模块后可按 **SET BASE CORE**，将其构型实例 ID 写入草稿。建筑和基地的几何编辑会按旋转模块范围重算地基尺寸与偏移，打开旧档保留原文件。`BTBMigrateDesign -Base` 调用 [ValidateBaseDesign](Source/BTBRuntime/Private/Siege/BaseDesign.cpp)，检查核心、机库和地基。占地与战间退款的流程和验证见 [自由建造与取消部署](Docs/Migration/Results/2026-12-06-free-building-and-undeploy.md)。
 
 ```text

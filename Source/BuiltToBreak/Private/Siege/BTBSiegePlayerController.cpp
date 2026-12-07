@@ -31,5 +31,5 @@ bool ABTBSiegePlayerController::InputKey(const FInputKeyEventArgs& Params)
 void ABTBSiegePlayerController::FlushPressedKeys()
 {
     Super::FlushPressedKeys();
-    Camera.ReleaseLook(*this);
+    Camera.CancelLook(*this);
 }

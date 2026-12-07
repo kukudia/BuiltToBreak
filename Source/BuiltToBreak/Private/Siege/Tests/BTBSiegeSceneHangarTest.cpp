@@ -31,6 +31,42 @@
 DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBSiegeSceneHangar, FAutomationTestBase*, Test,
     bool, bOpened, bool, bPickerOnly);
 
+static bool ClickHangarUndeploy(FAutomationTestBase* Test, ABTBSiegeStage& Stage, AHUD& HUD, int32 Slot,
+    bool bTimedOut)
+{
+    const auto* Box = HUD.GetHitBoxWithName(FName(TEXT("SiegeBayUndeploy"), Slot + 1));
+    int32 Width = 0;
+    int32 Height = 0;
+    HUD.GetOwningPlayerController()->GetViewportSize(Width, Height);
+    // Sample the card row so PIE viewport scaling cannot turn this into a click on the overview row.
+    FVector2D Click(-1.0, 207.0);
+    for (int32 X = 0; Box && X < Width; X += 8)
+    {
+        if (Box->Contains(FVector2D(X, Click.Y)))
+        {
+            Click.X = X + 24.0;
+            break;
+        }
+    }
+    if (Click.X < 0.0)
+    {
+        if (bTimedOut)
+        {
+            Test->AddError(FString::Printf(TEXT("Undeploy hitbox missing from Ship Actions (box=%d, viewport=%dx%d, refund=%lld, coins held=%d)."),
+                Box != nullptr, Width, Height, Stage.GetUndeployRefund(Slot).Get(-1), Stage.GetSalvageStoredCoinCount()));
+        }
+        return bTimedOut;
+    }
+    const int64 Expected = Stage.GetMatch().GetCoins() + Stage.GetUndeployRefund(Slot).Get(-1);
+    const int32 BeforeShips = Stage.GetDeployedCount();
+    // AHUD adds the scene-view coordinate offset inside this method; dispatch the
+    // named region after checking the visible row to keep the test independent of RHI viewport scale.
+    HUD.NotifyHitBoxClick(FName(TEXT("SiegeBayUndeploy"), Slot + 1));
+    Test->TestTrue(TEXT("Undeploy removes the docked ship and pays the quoted refund"),
+        Stage.GetDeployedCount() == BeforeShips - 1 && Stage.GetMatch().GetCoins() == Expected);
+    return true;
+}
+
 static bool CheckShipPicker(FAutomationTestBase* Test, UWorld* World, ABTBWorldGameMode* Mode,
     ABTBSiegeStage* Stage, AHUD* HUD, int32 Slot, FName MarkerName, int64 Balance)
 {
@@ -144,6 +180,11 @@ bool FCheckBTBSiegeSceneHangar::Update()
     }
     if (bPickerOnly)
     {
+        constexpr int32 Slot = 0;
+        if (Stage->GetPreviewHangar() == Slot && Stage->GetDeployedCount() == 1)
+        {
+            return ClickHangarUndeploy(Test, *Stage, *HUD, Slot, bTimedOut);
+        }
         auto* SiegeHUD = CastChecked<ABTBSiegeHUD>(HUD);
         for (int32 Panel = 0; Panel < 2; ++Panel)
         {
@@ -164,9 +205,14 @@ bool FCheckBTBSiegeSceneHangar::Update()
             SiegeHUD->CloseTools();
         }
         // A HUD dispatch verifies the picker even when the PIE window cannot show the projected marker.
-        constexpr int32 Slot = 0;
-        CheckShipPicker(Test, World, Mode, Stage, HUD, Slot, FName(TEXT("SiegeBay"), Slot + 1),
-            Stage->GetMatch().GetCoins());
+        const FName Bay(TEXT("SiegeBay"), Slot + 1);
+        if (CheckShipPicker(Test, World, Mode, Stage, HUD, Slot, Bay, Stage->GetMatch().GetCoins()))
+        {
+            SiegeHUD->TogglePropulsion();
+            HUD->NotifyHitBoxClick(Bay);
+            return !Test->TestEqual(TEXT("An open propulsion panel does not block Manage"),
+                Stage->GetPreviewHangar(), Slot);
+        }
         return true;
     }
     if (!Stage->IsFreeSpectator())

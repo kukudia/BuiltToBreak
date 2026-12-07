@@ -1,6 +1,7 @@
 // Builds and steers a per-part turret rig. Both artwork paths share the same geometric muzzle.
 #include "Sim/VehicleTurretRig.h"
 
+#include "Build/PartArt.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -88,42 +89,52 @@ void FVehicleTurretRig::Initialize(USceneComponent& Parent, const FTransform& Pa
             }
             if (PitchBones.Num() == (bDouble ? 2 : 1))
             {
+                const FQuat KitFrame = PartArt::SpaceKitToGameFrame();
                 const FBox Bounds = Art->GetBounds().GetBox();
-                const FVector Size = Bounds.GetSize().ComponentMax(FVector::OneVector);
+                const FBox MountedBounds = Bounds.TransformBy(FTransform(KitFrame));
+                const FVector Size = MountedBounds.GetSize().ComponentMax(FVector::OneVector);
                 const FVector Footprint = PartPose.GetScale3D() * 100;
                 const double Scale = (Footprint / Size).GetMin();
-                const FVector Adjust = FVector(-Bounds.GetCenter().X, -Bounds.GetCenter().Y, -Bounds.Min.Z) * Scale -
+                const FVector Adjust = FVector(-MountedBounds.GetCenter().X, -MountedBounds.GetCenter().Y,
+                    -MountedBounds.Min.Z) * Scale -
                     FVector(0, 0, Footprint.Z * 0.5);
-                const FTransform MeshPose(FQuat::Identity, Adjust, FVector(Scale));
+                const FTransform MeshPose(KitFrame, Adjust, FVector(Scale));
                 const FTransform Carriage = Rest[YawBone] * Rest[0];
+                YawPivot = MeshPose.TransformPosition(Carriage.GetLocation());
+                // The articulated barrels already face +X in the source. Hold their neutral aim
+                // as the fixed base rotates into the shared kit frame.
+                const auto AimPoint = [&](const FVector& Point)
+                {
+                    return YawPivot + (Point - Carriage.GetLocation()) * Scale;
+                };
                 FVector BarrelCenter = FVector::ZeroVector;
                 Muzzles.Reset();
                 for (const int32 Index : PitchBones)
                 {
                     const FVector Center = (Rest[Index] * Carriage).GetLocation();
                     BarrelCenter += Center;
-                    Muzzles.Add(MeshPose.TransformPosition(FVector(Bounds.Max.X, Center.Y, Center.Z)));
+                    Muzzles.Add(AimPoint(FVector(Bounds.Max.X, Center.Y, Center.Z)));
                 }
                 BarrelCenter /= PitchBones.Num();
-                YawPivot = MeshPose.TransformPosition(Carriage.GetLocation());
-                PitchPivot = MeshPose.TransformPosition(BarrelCenter);
+                PitchPivot = AimPoint(BarrelCenter);
                 // Preserve Unity's Muzzle_1 then Muzzle_2 order across skeletal imports.
                 Muzzles.Sort([](const FVector& A, const FVector& B) { return A.Y < B.Y; });
                 if (bDouble && FMath::IsNearlyEqual(Muzzles[0].Y, Muzzles[1].Y, 0.1))
                 {
                     // This mesh has two bones with a shared pivot. Use the prefab's barrel
                     // separation relative to its visible width to recover the two tips.
-                    const double HalfSeparation = Size.Y * Scale * 0.25;
+                    const double HalfSeparation = Bounds.GetSize().Y * Scale * 0.25;
                     Muzzles[0].Y -= HalfSeparation;
                     Muzzles[1].Y += HalfSeparation;
                 }
                 // Sight and aim use the centerline. A salvo uses each physical muzzle.
-                Muzzle = MeshPose.TransformPosition(FVector(Bounds.Max.X, BarrelCenter.Y, BarrelCenter.Z));
+                Muzzle = AimPoint(FVector(Bounds.Max.X, BarrelCenter.Y, BarrelCenter.Z));
                 auto* Poseable = AddVisual<UPoseableMeshComponent>(Parent);
                 Poseable->SetSkinnedAssetAndUpdate(Art);
                 Poseable->SetRelativeTransform(MeshPose * Mount);
                 Poseable->RegisterComponent();
                 Mesh = Poseable;
+                UpdateVisual();
                 return;
             }
         }
@@ -229,7 +240,8 @@ void FVehicleTurretRig::UpdateVisual() const
         const auto& Rest = Poseable->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
         auto& Bones = Poseable->BoneSpaceTransforms;
         const FQuat RootRotation = Rest[0].GetRotation();
-        const FQuat YawParent = RootRotation.Inverse() * YawRotation(Yaw) * RootRotation;
+        const FQuat YawParent = RootRotation.Inverse() * PartArt::SpaceKitToGameFrame().Inverse() *
+            YawRotation(Yaw) * RootRotation;
         const FQuat CarriageRotation = RootRotation * Rest[YawBone].GetRotation();
         const FQuat PitchParent = CarriageRotation.Inverse() * PitchRotation(Pitch) * CarriageRotation;
         Bones[YawBone].SetRotation(YawParent * Rest[YawBone].GetRotation());

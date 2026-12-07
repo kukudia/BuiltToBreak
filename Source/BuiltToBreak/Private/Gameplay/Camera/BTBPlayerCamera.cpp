@@ -60,6 +60,16 @@ void FBTBPlayerCamera::ReleaseLook(APlayerController& Controller)
     }
 }
 
+void FBTBPlayerCamera::CancelLook(APlayerController& Controller)
+{
+    if (bLooking)
+    {
+        ReleaseLook(Controller);
+        // An interrupted gesture won't necessarily receive a viewport mouse-up.
+        SetPointerAvailable(Controller, bPointerAvailable, true);
+    }
+}
+
 FVector2D FBTBPlayerCamera::ReadLook(const APlayerController& Controller, float Sensitivity) const
 {
     return bLooking ? ReadBTBMouseLook(Controller, Sensitivity) : FVector2D::ZeroVector;

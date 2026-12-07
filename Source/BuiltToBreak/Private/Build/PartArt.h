@@ -13,6 +13,10 @@ namespace BTB::PartArt
 {
 inline constexpr TCHAR ArtRoot[] = TEXT("/Game/BTB/Art");
 inline constexpr TCHAR UniversalThrusterRigPath[] = TEXT("Meshes/Weapons/SK_Prop_Turret_Base_Double_010");
+inline constexpr TCHAR SpaceKitMaterialName[] = TEXT("MAT_PolygonSciFiSpace_01_A");
+// Maps the pack's +Y horizontal reference to the game's +X reference.
+FQuat SpaceKitToGameFrame();
+FQuat StaticMeshArtRotation(const UStaticMesh& Mesh);
 FString MeshPackage(const FString& UnityPath);
 FString IconPackage(const FString& UnityPath);
 UMaterialInterface* LoadStructuralSurface(const FString& MaterialId);

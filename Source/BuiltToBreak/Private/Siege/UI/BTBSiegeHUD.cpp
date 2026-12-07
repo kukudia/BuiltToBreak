@@ -110,7 +110,7 @@ void ABTBSiegeHUD::CloseTools()
 }
 
 void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
-    bool bEnabled, const FString& Detail, FLinearColor Fill)
+    bool bEnabled, const FString& Detail, FLinearColor Fill, int32 Priority)
 {
     const float Height = Detail.IsEmpty() ? 26.0f : 41.0f;
     DrawRect(bEnabled ? Fill : FLinearColor(0.04f, 0.08f, 0.11f, 0.94f),
@@ -124,7 +124,7 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
     }
     if (bEnabled)
     {
-        AddHitBox(Position, FVector2D(Width, Height), Name, true);
+        AddHitBox(Position, FVector2D(Width, Height), Name, true, Priority);
     }
 }
 
@@ -232,10 +232,6 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         return;
     }
     if (HandleDiagnosticsClick(BoxName))
-    {
-        return;
-    }
-    if (bPropulsionOpen)
     {
         return;
     }
@@ -916,6 +912,14 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const float Height = BaseHeight + OpenListHeight;
     const float X = FMath::Max(24.0f, Canvas->SizeX - Width - 24.0f);
     const float Y = 24.0f;
+    // At narrow viewport widths the card overlaps the overview. Match hit priority to draw order.
+    AddHitBox(FVector2D(X, Y), FVector2D(Width, Height), TEXT("SiegeShipActionsSurface"), true, 1);
+    const auto DrawCardButton = [this](FName Name, const FString& Label, const FVector2D& Position,
+        float ButtonWidth, bool bEnabled)
+    {
+        DrawCommandButton(Name, Label, Position, ButtonWidth, bEnabled, FString(),
+            FLinearColor(0.055f, 0.24f, 0.33f, 0.98f), 2);
+    };
     const bool bCanSelect = Stage.CanChangeHangarDesign(Slot);
     const bool bSelected = Stage.HasSelectedHangarPreview();
     const bool bReplacing = bSelected && Stage.IsReplacementPreview();
@@ -934,7 +938,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const int32 Price = Stage.GetDefenderOptionPrice(DesignIndex);
     DrawText(TEXT("SHIP BLUEPRINT"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
         GEngine->GetSmallFont(), 0.95f);
-    DrawCommandButton(ShipActionsDesignBox,
+    DrawCardButton(ShipActionsDesignBox,
         bShowDesign ? FString::Printf(TEXT("%s  /  %d    v"), *DesignName.Left(30), Price) : TEXT("Select ship blueprint    v"),
         FVector2D(X + 14.0f, Y + 58.0f), Width - 28.0f, bCanSelect);
 
@@ -953,18 +957,18 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
 
     if (bReplacing)
     {
-        DrawCommandButton(ConfirmPreviewBox, TEXT("CONFIRM REPLACEMENT"),
+        DrawCardButton(ConfirmPreviewBox, TEXT("CONFIRM REPLACEMENT"),
             FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, bCanSelect);
     }
     const int64 RepairQuote = Stage.GetDefenderRepairQuote(Slot);
-    DrawCommandButton(BayRepairBox(Slot), RepairQuote > 0
+    DrawCardButton(BayRepairBox(Slot), RepairQuote > 0
         ? FString::Printf(TEXT("REPAIR SHIP  /  %lld"), RepairQuote) : TEXT("REPAIR SHIP  /  INTACT"),
         FVector2D(X + 14.0f, Y + 170.0f + OpenListHeight), 190.0f, RepairQuote > 0);
     const TOptional<int64> Refund = Stage.GetUndeployRefund(Slot);
-    DrawCommandButton(BayUndeployBox(Slot), Refund.IsSet()
+    DrawCardButton(BayUndeployBox(Slot), Refund.IsSet()
         ? FString::Printf(TEXT("UNDEPLOY  /  +%lld"), Refund.GetValue()) : TEXT("UNDEPLOY SHIP"),
-        FVector2D(X + 212.0f, Y + 170.0f + OpenListHeight), 194.0f, Refund.IsSet() && !bSelected);
-    DrawCommandButton(CancelPreviewBox, TEXT("CLOSE"), FVector2D(X + 14.0f, Y + 208.0f + OpenListHeight),
+        FVector2D(X + 212.0f, Y + 170.0f + OpenListHeight), 194.0f, Refund.IsSet());
+    DrawCardButton(CancelPreviewBox, TEXT("CLOSE"), FVector2D(X + 14.0f, Y + 208.0f + OpenListHeight),
         Width - 28.0f, true);
 
     if (!bShipDesignDropdownOpen)
@@ -989,14 +993,14 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
         const FString Label = FString::Printf(TEXT("%s%s  /  %d%s"), bCurrent ? TEXT("> ") : TEXT("  "),
             *Stage.GetDefenderOptionName(Index).Left(26), Stage.GetDefenderOptionPrice(Index),
             bFits ? TEXT("") : TEXT("   [too large]"));
-        DrawCommandButton(DesignOptionBox(Row), Label,
+        DrawCardButton(DesignOptionBox(Row), Label,
             FVector2D(X + 14.0f, ListTop + 30.0f + Row * 27.0f), Width - 28.0f, bFits && !bCurrent);
     }
     if (Pages > 1)
     {
-        DrawCommandButton(DesignPrevBox, TEXT("<  Previous"),
+        DrawCardButton(DesignPrevBox, TEXT("<  Previous"),
             FVector2D(X + 14.0f, ListTop + 30.0f + DeployDesignsPerPage * 27.0f), 180.0f, true);
-        DrawCommandButton(DesignNextBox, TEXT("Next  >"),
+        DrawCardButton(DesignNextBox, TEXT("Next  >"),
             FVector2D(X + 202.0f, ListTop + 30.0f + DeployDesignsPerPage * 27.0f), 180.0f, true);
     }
 }
@@ -1314,6 +1318,11 @@ void ABTBSiegeHUD::DrawHUD()
     {
         for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
         {
+            // This berth's actions belong to the preview card while it is open.
+            if (Slot == PreviewSlot)
+            {
+                continue;
+            }
             if (Stage->GetDefenderRepairQuote(Slot) > 0)
             {
                 DamagedBays.Add(Slot);

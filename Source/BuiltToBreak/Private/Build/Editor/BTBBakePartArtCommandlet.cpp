@@ -316,7 +316,7 @@ public:
         MeshComponent->SetStaticMesh(&Mesh);
         const bool bHover = BTB::PartArt::IsHoverMesh(Mesh);
         MeshComponent->SetRelativeTransform(bHover ? BTB::PartArt::FitMesh(Mesh, FTransform::Identity) :
-            FTransform::Identity);
+            FTransform(BTB::PartArt::StaticMeshArtRotation(Mesh)));
         // Light the underside for Hover; the default studio light illuminates the top of other parts.
         Scene.SetLightDirection(bHover ? FRotator(55, 32, 0) : FRotator(-45, -35, 0));
         FAssetCompilingManager::Get().FinishAllCompilation();
@@ -510,6 +510,7 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     const bool bRebake = FParse::Param(*Params, TEXT("RebakeIcons")) ||
         bRestoredUsage;
     const bool bRebakeHover = FParse::Param(*Params, TEXT("RebakeHoverIcons"));
+    const bool bRebakeSpaceKit = FParse::Param(*Params, TEXT("RebakeSpaceKitIcons"));
     int32 MatchCount = 0;
     for (const auto& Definition : Catalog)
     {
@@ -561,7 +562,7 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
             Mesh = Cube ? MakeBlockThumbnailMesh(*Cube, Definition.GridSizeCells) : nullptr;
         }
         if (!Mesh || !BakeIcon(Studio, *Mesh, PartArt::IconPackage(Definition.UnityPath),
-            bRebake || (bRebakeHover && PartArt::IsHoverMesh(*Mesh))))
+            bRebake || (bRebakeSpaceKit && Match) || (bRebakeHover && PartArt::IsHoverMesh(*Mesh))))
         {
             UE_LOG(LogTemp, Error, TEXT("Cannot render the workshop icon for %s"), *Prefab);
             return 1;

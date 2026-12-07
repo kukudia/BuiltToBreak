@@ -260,7 +260,7 @@ void ABTBWorldPlayerController::ResetSiegePointer()
 void ABTBWorldPlayerController::FlushPressedKeys()
 {
     Super::FlushPressedKeys();
-    Camera.ReleaseLook(*this);
+    Camera.CancelLook(*this);
 }
 
 bool ABTBWorldPlayerController::InputKey(const FInputKeyEventArgs& Params)

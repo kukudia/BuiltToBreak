@@ -11,8 +11,6 @@
 namespace
 {
 const FName NozzleBone(TEXT("SK_Prop_Turret_MissileLarge_Base_Double_01"));
-// In the imported rest mesh the two outlet rings face -Y, with their centers on opposite sides of X.
-const FQuat RestMeshToThrustFrame = FRotator(0, -90, 0).Quaternion();
 }
 
 bool ABTBVehicle::StepUniversalNozzle(FPropulsionMount& Mount, const FVector& LocalTarget,
@@ -78,7 +76,7 @@ bool ABTBVehicle::EnsureUniversalThrusterVisual(int32 PartIndex)
     }
 
     const double Size = Part.LocalTransform.GetScale3D().X;
-    const FTransform MeshPose(FQuat::Identity, FVector(0, 0, -30.0 * Size), FVector(0.45 * Size));
+    const FTransform MeshPose(BTB::PartArt::SpaceKitToGameFrame(), FVector(0, 0, -30.0 * Size), FVector(0.45 * Size));
     auto* Visual = NewObject<UPoseableMeshComponent>(this);
     AddInstanceComponent(Visual);
     Visual->SetupAttachment(VisualParts);
@@ -102,7 +100,7 @@ void ABTBVehicle::UpdateUniversalThrusterVisual(int32 PartIndex, const FQuat& Lo
         const FQuat RootRotation = Rest[0].GetRotation();
         // Convert the full hull-local pose through the fixed mount and imported root into bone space.
         const FQuat Delta = Visual->GetRelativeRotation().Quaternion().Inverse() * LocalNozzleRotation *
-            RestMeshToThrustFrame;
+            BTB::PartArt::SpaceKitToGameFrame();
         const FQuat Rotation = RootRotation.Inverse() * Delta * RootRotation * Rest[Index].GetRotation();
         if (!Visual->BoneSpaceTransforms[Index].GetRotation().Equals(Rotation))
         {

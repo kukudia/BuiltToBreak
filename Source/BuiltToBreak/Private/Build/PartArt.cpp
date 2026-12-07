@@ -105,6 +105,18 @@ bool IsHoverMesh(const UStaticMesh& Mesh)
     return Mesh.GetFName() == TEXT("SM_HoverThrusterBig");
 }
 
+FQuat SpaceKitToGameFrame()
+{
+    return FRotator(0, -90, 0).Quaternion();
+}
+
+FQuat StaticMeshArtRotation(const UStaticMesh& Mesh)
+{
+    // Both static copies and static bakes of SpaceKit rigs retain the source atlas.
+    const auto* Material = Mesh.GetMaterial(0);
+    return Material && Material->GetFName() == SpaceKitMaterialName ? SpaceKitToGameFrame() : FQuat::Identity;
+}
+
 FVector HoverNozzleCenter(const UStaticMesh& Mesh)
 {
     const FBox Bounds = Mesh.GetBounds().GetBox();
@@ -114,15 +126,16 @@ FVector HoverNozzleCenter(const UStaticMesh& Mesh)
 
 FTransform FitMesh(const UStaticMesh& Mesh, const FTransform& GridPose)
 {
-    const FBoxSphereBounds Bounds = Mesh.GetBounds();
+    const FQuat ArtRotation = StaticMeshArtRotation(Mesh);
+    const FBoxSphereBounds Bounds = Mesh.GetBounds().TransformBy(FTransform(ArtRotation));
     const FVector Footprint = GridPose.GetScale3D() * 100.0;
     if (IsHoverMesh(Mesh))
     {
         // The imported vent opens along +Y. Mount that face down, with the back toward the top connector.
-        const FQuat Down = FQuat::FindBetweenNormals(FVector::RightVector, -FVector::UpVector);
+        const FQuat Down = FQuat::FindBetweenNormals(ArtRotation.RotateVector(FVector::RightVector), -FVector::UpVector);
         const double Scale = 0.4 * GridPose.GetScale3D().X;
         const FVector Offset(0.0, 0.0, Footprint.Z * 0.25);
-        return FTransform(Down, Offset, FVector(Scale)) *
+        return FTransform(Down * ArtRotation, Offset, FVector(Scale)) *
             FTransform(GridPose.GetRotation(), GridPose.GetTranslation());
     }
     const FVector Size = Bounds.BoxExtent * 2.0;
@@ -131,7 +144,7 @@ FTransform FitMesh(const UStaticMesh& Mesh, const FTransform& GridPose)
     const FVector Center = Bounds.Origin * Scale;
     // Seat the mesh on the existing grid footprint even when the imported pivot is off-center.
     const FVector Adjustment = -Center + FVector(0, 0, Bounds.BoxExtent.Z * Scale - Footprint.Z * 0.5);
-    return FTransform(GridPose.GetRotation(), GridPose.TransformPositionNoScale(Adjustment), FVector(Scale));
+    return FTransform(GridPose.GetRotation() * ArtRotation, GridPose.TransformPositionNoScale(Adjustment), FVector(Scale));
 }
 
 int32 CountInstances(const UInstancedStaticMeshComponent& Fallback)

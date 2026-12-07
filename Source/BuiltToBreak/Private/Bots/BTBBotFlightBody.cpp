@@ -2,6 +2,7 @@
 #include "Bots/BTBBotFlightBody.h"
 
 #include "Bots/BotNavigation.h"
+#include "Build/PartArt.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
@@ -37,7 +38,7 @@ void UBTBBotFlightBody::ConfigureVisual(UStaticMeshComponent& Mesh)
             Mesh.SetStaticMesh(Drone);
             Mesh.SetRelativeScale3D(FVector(0.4));
             Mesh.SetRelativeLocation(FVector(0, 0, -10));
-            Mesh.SetRelativeRotation(FRotator(0, 180, 0));
+            Mesh.SetRelativeRotation(FRotator(0, 180, 0).Quaternion() * BTB::PartArt::SpaceKitToGameFrame());
         }
     }
 }

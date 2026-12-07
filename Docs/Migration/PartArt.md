@@ -6,6 +6,7 @@
 $editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 $project = (Resolve-Path .\BuiltToBreak.uproject).Path
 & $editor $project -run=BTBBakePartArt -AllowCommandletRendering -unattended -d3d12 -RenderOffscreen -RebakeHoverIcons
+& $editor $project -run=BTBBakePartArt -AllowCommandletRendering -unattended -d3d12 -RenderOffscreen -RebakeSpaceKitIcons
 & $editor $project -run=BTBBakePartArt -AllowCommandletRendering -unattended -d3d12 -RenderOffscreen -PreviewHoverNozzle
 & $editor $project -run=BTBBakePartArt -VerifyOnly -unattended -nullrhi
 ```
@@ -15,6 +16,8 @@ $project = (Resolve-Path .\BuiltToBreak.uproject).Path
 - `/Game/BTB/Art/Workshop`：目录内 26 种部件的 128×128 图标。基础方块按网格尺寸烘焙。追加 `-RebakeIcons` 可覆盖图标，已有网格会保留。
 
 已有工作区可重新运行上面的烘焙命令修复实例材质。工具会把 InstancedStaticMeshes 用途保存到项目内的材质副本，并刷新图标。验证模式会核对材质图、贴图引用、用途标记和 16 个模型的材质槽。
+
+SpaceKit 在装配时统一绕 UE 竖轴旋转 −90°，将素材横向 +Y 映射到游戏前向 +X。工坊、构型预览、舰体和碎片在计算网格适配前应用该变换。推进器底座、炮塔底座和 Bot 也使用同一变换。活动喷口与炮塔通过各自的骨骼换算保持对准推力及瞄准方向。原始资源包以供应商坐标保留在 Content Browser 中，`-RebakeSpaceKitIcons` 将部件栏图标刷新到游戏坐标。
 
 商业素材及派生资产保存在本地。公开仓库跟踪接入代码和烘焙工具。没有本地资产时，模型回退到原有方块，目录仅显示名称。
 

@@ -13,6 +13,7 @@ public:
     void SetPointerAvailable(APlayerController& Controller, bool bAvailable, bool bForce = false);
     void HandleMouseButton(APlayerController& Controller, const FInputKeyEventArgs& Event, bool bCanLook);
     void ReleaseLook(APlayerController& Controller);
+    void CancelLook(APlayerController& Controller);
     bool IsLooking() const { return bLooking; }
     FVector2D ReadLook(const APlayerController& Controller, float Sensitivity) const;
 

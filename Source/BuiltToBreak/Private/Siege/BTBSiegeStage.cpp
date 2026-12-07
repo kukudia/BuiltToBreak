@@ -34,6 +34,7 @@
 #include "Siege/DefenderTurretSearch.h"
 #include "Siege/BaseDesign.h"
 #include "Siege/BTBStructureActor.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBFragment.h"
 
@@ -349,6 +350,7 @@ void ABTBSiegeStage::RegisterHullClick(APlayerController& Controller, ABTBVehicl
 
 void ABTBSiegeStage::ReleasePilot(bool bKeepFocus)
 {
+    const bool bHadPilot = !PilotedShip.IsExplicitlyNull();
     if (auto* Ship = PilotedShip.Get(); Ship && !Ship->IsCockpitDestroyed())
     {
         // Clear held flight axes before AI or a hangar route resumes ownership.
@@ -367,6 +369,13 @@ void ABTBSiegeStage::ReleasePilot(bool bKeepFocus)
         }
     }
     PilotedShip.Reset();
+    if (bHadPilot)
+    {
+        if (auto* Controller = GetWorld()->GetFirstPlayerController())
+        {
+            Controller->FlushPressedKeys();
+        }
+    }
 }
 
 const TCHAR* ABTBSiegeStage::GetSpectatorControlLabel() const
@@ -2977,12 +2986,6 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     {
         if (!bReturning)
         {
-            ABTBVehicle* PreviouslyPiloted = GetPilotedShip();
-            RefitPriorityBay = PreviouslyPiloted ? Bays.IndexOfByPredicate([PreviouslyPiloted](const FHangarBay& Bay)
-            {
-                return Bay.Defender.Get() == PreviouslyPiloted;
-            }) : INDEX_NONE;
-            ReleasePilot(true);
             bReturning = true;
             ReturningStartedAt = Now;
             for (FHangarBay& Bay : Bays)
@@ -3052,7 +3055,24 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         break;
     }
     PlayerKillNotices.Advance(GetWorld()->GetRealTimeSeconds());
-    if (!GetPilotedShip() && !PilotedShip.IsExplicitlyNull())
+    if (Match.GetPhase() == BTB::Siege::EPhase::Returning && !PilotedShip.IsExplicitlyNull())
+    {
+        // GetPilotedShip is Battle-only, so read the outgoing pilot from the stored handle.
+        const ABTBVehicle* PreviousPilot = PilotedShip.Get();
+        RefitPriorityBay = PreviousPilot ? Bays.IndexOfByPredicate([PreviousPilot](const FHangarBay& Bay)
+        {
+            return Bay.Defender.Get() == PreviousPilot;
+        }) : INDEX_NONE;
+        ReleasePilot(false);
+        if (auto* Controller = GetWorld()->GetFirstPlayerController())
+        {
+            if (auto* HUD = Controller->GetHUD<ABTBSiegeHUD>())
+            {
+                HUD->CloseTools();
+            }
+        }
+    }
+    else if (!GetPilotedShip() && !PilotedShip.IsExplicitlyNull())
     {
         ReleasePilot(true);
     }
