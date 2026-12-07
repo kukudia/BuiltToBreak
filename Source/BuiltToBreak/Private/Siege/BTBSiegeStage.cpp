@@ -393,8 +393,8 @@ void ABTBSiegeStage::MoveFreeSpectator(const FVector& LocalMove, const FVector2D
     if (auto* Camera = FreeSpectatorCamera.Get())
     {
         FRotator Rotation = Camera->GetActorRotation();
-        Rotation.Yaw = FMath::UnwindDegrees(Rotation.Yaw + LookDelta.X * 0.25);
-        Rotation.Pitch = FMath::Clamp(Rotation.Pitch - LookDelta.Y * 0.25, -85.0, 85.0);
+        Rotation.Yaw = FMath::UnwindDegrees(Rotation.Yaw + LookDelta.X);
+        Rotation.Pitch = FMath::Clamp(Rotation.Pitch + LookDelta.Y, -85.0, 85.0);
         Rotation.Roll = 0.0;
         const FVector Move = FRotator(0.0, Rotation.Yaw, 0.0).RotateVector(LocalMove.GetClampedToMaxSize(1.0));
         Camera->SetActorLocationAndRotation(Camera->GetActorLocation() + Move * 4800.0 * DeltaSeconds, Rotation);
@@ -1252,6 +1252,31 @@ bool ABTBSiegeStage::DefenderOptionFits(int32 Slot, int32 Index) const
 int32 ABTBSiegeStage::GetHangarDesignIndex(int32 Slot) const
 {
     return Bays.IsValidIndex(Slot) ? Bays[Slot].DesignIndex : INDEX_NONE;
+}
+
+bool ABTBSiegeStage::ChooseHangarDesign(int32 Index, FString& OutStatus)
+{
+    const int32 Slot = PreviewHangar;
+    if (!CanChangeHangarDesign(Slot) || !DefenderOptionFits(Slot, Index))
+    {
+        OutStatus = TEXT("This ship cannot be selected for the hangar.");
+        return false;
+    }
+    FHangarBay& Bay = Bays[Slot];
+    if (Bay.Defender.IsValid())
+    {
+        return SetHangarDesign(Slot, Index, OutStatus);
+    }
+
+    const int32 Previous = Bay.DesignIndex;
+    Bay.DesignIndex = Index;
+    if (!DeployDefender(Slot, OutStatus))
+    {
+        Bay.DesignIndex = Previous;
+        return false;
+    }
+    OutStatus = Status;
+    return true;
 }
 
 bool ABTBSiegeStage::SetHangarDesign(int32 Slot, int32 Index, FString& OutStatus)

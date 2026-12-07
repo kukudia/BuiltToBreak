@@ -25,3 +25,12 @@ $project = (Resolve-Path .\BuiltToBreak.uproject).Path
 模型在 UE 网格内按比例适配。场景中的构型预览也使用主网格。Unity prefab 的子网格组合、局部轴和安装偏移没有逐件复刻；基地结构和机器人本体仍沿用现有显示。炮塔烘焙也保留三款骨骼网格及其依赖，供战斗中的横转、俯仰和炮口定位使用。[K01 验证记录](Results/2026-12-05-chronology.md)
 
 验证：UE 5.9 Editor 构建通过；DX12 烘焙 26 张图标，独立进程重读 57 个资产包并检查原目录引用。正式 `L_BuildWorkshop` DX12 冒烟通过，截图中确认模型和部件栏图标可见。接入模型后，`BTB.Sim.Vehicle` 和 `BTB.Sim.Fracture` 两项通过。
+
+CargoHold、CoinHold、TechnologyHold 是参考 HY-Sandbox `a07efb53` 中同名 Prefab 的项目自制资产。模型在 `/Game/BTB/Art/Parts`，材质在 `/Game/BTB/Art/Cargo`。仓体保留中心轴心、框条、底板与四面玻璃。大仓参考尺寸 192 cm，小仓为 96 cm。金币和科技小仓带容量刻度，分别使用金色和紫色。网格各约 216–264 个三角形，包含一层 UV 与 Frame、Glass、Markings 三个可编辑材质槽。碰撞与连接仍由部件目录维护。
+
+可在 Static Mesh Editor 检查模型和替换材质，也可调整 [烘焙源码](../../Source/BuiltToBreak/Private/Build/Editor/BTBBakeCargoHoldArtCommandlet.cpp) 中的厘米尺寸重新生成。默认保留已存在的资产。需要重做时先备份并在 Editor 移除对应资产，再运行烘焙。命令接受 `-VerifyOnly`，独立读取槽位、材质引用和模型边界。
+
+```powershell
+& $editor $project -run=BTBBakeCargoHoldArt -unattended -nullrhi
+& $editor $project -run=BTBBakeCargoHoldArt -VerifyOnly -unattended -nullrhi
+```

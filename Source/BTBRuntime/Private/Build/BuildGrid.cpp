@@ -7,9 +7,13 @@ namespace BTB::Build
 {
 namespace
 {
-double Parity(int32 Cells)
+FIntVector GetOrientedDimensions(const FQuat& Rotation, const FIntVector& Dimensions)
 {
-    return Cells % 2 != 0 ? 1.0 : 0.0;
+    // A grid rotation is a signed permutation of the local axes. Convert back to whole
+    // cells before scaling to centimeters so touching faces cannot overlap by roundoff.
+    const FVector Size = Rotation.GetAxisX().GetAbs() * Dimensions.X +
+        Rotation.GetAxisY().GetAbs() * Dimensions.Y + Rotation.GetAxisZ().GetAbs() * Dimensions.Z;
+    return FIntVector(FMath::RoundToInt(Size.X), FMath::RoundToInt(Size.Y), FMath::RoundToInt(Size.Z));
 }
 
 bool IsFiniteTransform(const FVector& CenterCm, const FQuat& Rotation)
@@ -41,23 +45,21 @@ FQuat FBuildGeometry::SnapRotationToGrid(const FQuat& Rotation)
 FVector FBuildGeometry::CalculateRotationPosition(const FVector& StartCenterCm, const FQuat& StartRotation,
     const FQuat& TargetRotation, const FIntVector& Dimensions) const
 {
-    // The anchor is the integer cell the block's minimum corner sits in. Offsets use only dimension
-    // parity; a reversed or 180-degree turn must not shift the block by an extra cell.
-    const FVector LocalOffset(Parity(Dimensions.X), Parity(Dimensions.Y), Parity(Dimensions.Z));
-    const FVector OldOffset = SnapRotationToGrid(StartRotation).RotateVector(LocalOffset);
-    const FVector NewOffset = SnapRotationToGrid(TargetRotation).RotateVector(LocalOffset);
+    // Keep the integer portion of the center while moving between whole- and half-cell axes.
+    // The sign of a rotated axis cannot shift the block by an extra cell.
+    const FIntVector OldDimensions = GetOrientedDimensions(SnapRotationToGrid(StartRotation), Dimensions);
+    const FIntVector NewDimensions = GetOrientedDimensions(SnapRotationToGrid(TargetRotation), Dimensions);
     const double Grid = GridSizeCm;
     FVector Anchor;
     for (int32 Axis = 0; Axis < 3; ++Axis)
     {
         Anchor[Axis] = FMath::RoundHalfToEven(
-            StartCenterCm[Axis] / Grid - FMath::Abs(FMath::RoundHalfToEven(OldOffset[Axis])) * 0.5);
+            StartCenterCm[Axis] / Grid - (OldDimensions[Axis] % 2) * 0.5);
     }
     FVector Result;
     for (int32 Axis = 0; Axis < 3; ++Axis)
     {
-        Result[Axis] = static_cast<float>((Anchor[Axis] * 2.0 + FMath::Abs(FMath::RoundHalfToEven(NewOffset[Axis])))
-            * (Grid * 0.5));
+        Result[Axis] = (Anchor[Axis] + (NewDimensions[Axis] % 2) * 0.5) * Grid;
     }
     return Result;
 }
@@ -70,16 +72,7 @@ FVector FBuildGeometry::SnapCenterByMinCorner(const FVector& TargetCenterCm, con
 
 FBox FBuildGeometry::GetBounds(const FVector& CenterCm, const FQuat& Rotation, const FIntVector& Dimensions) const
 {
-    const FVector Half(static_cast<float>(Dimensions.X), static_cast<float>(Dimensions.Y),
-        static_cast<float>(Dimensions.Z));
-    const FVector HalfSize = Half * GridSizeCm * 0.5f;
-    const FMatrix Rotated = Rotation.ToMatrix();
-    FVector Extent;
-    for (int32 Axis = 0; Axis < 3; ++Axis)
-    {
-        Extent[Axis] = static_cast<float>(FMath::Abs(Rotated.M[Axis][0]) * HalfSize.X +
-            FMath::Abs(Rotated.M[Axis][1]) * HalfSize.Y + FMath::Abs(Rotated.M[Axis][2]) * HalfSize.Z);
-    }
+    const FVector Extent = FVector(GetOrientedDimensions(Rotation, Dimensions)) * (GridSizeCm * 0.5);
     return FBox(CenterCm - Extent, CenterCm + Extent);
 }
 

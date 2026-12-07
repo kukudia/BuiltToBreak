@@ -16,5 +16,8 @@ Saved/
 /Config/User*.ini
 /Content/PolygonSciFiSpace
 /Content/BTB/Art/PolygonSciFiSpace
-/Content/BTB/Art/Parts
+/Content/BTB/Art/Parts/*
+!/Content/BTB/Art/Parts/SM_CargoHold.uasset
+!/Content/BTB/Art/Parts/SM_CoinHold.uasset
+!/Content/BTB/Art/Parts/SM_TechnologyHold.uasset
 /Content/BTB/Art/Workshop

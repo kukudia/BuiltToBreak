@@ -153,7 +153,7 @@ public:
     bool IsCockpitDestroyed() const;
     bool HasEmittedCockpitBurst() const { return bCockpitBurstEmitted; }
     FVector GetCockpitLocation() const;
-    void SetCameraYaw(float Degrees);
+    void SetCameraYaw(float Degrees, float PitchDegrees = -8.0f);
     void SetCameraOrbit(float YawDegrees, float PitchDegrees, float DistanceCm);
     BTB::Combat::FDamageModel& GetDamageModel() { return Damage; }
     const BTB::Combat::FDamageModel& GetDamageModel() const { return Damage; }

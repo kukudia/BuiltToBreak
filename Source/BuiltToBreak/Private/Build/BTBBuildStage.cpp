@@ -170,15 +170,13 @@ void ABTBBuildStage::EnsureMaterials()
         }
         PartsMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
         GhostMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-        // The selection is a tinted copy of the selected block's own mesh. A translucent structural
-        // surface lets the underlying block show through instead of covering it with a solid cube.
+        // The preview replaces the selected mesh's materials for the duration of selection.
         UMaterialInterface* SelectionBase = LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/BTB/Art/Structure/M_Structure_glass.M_Structure_glass"));
-        if (!SelectionBase)
+        if (SelectionBase)
         {
-            SelectionBase = BaseMaterial.Get();
+            SelectionMaterial = UMaterialInstanceDynamic::Create(SelectionBase, this);
         }
-        SelectionMaterial = UMaterialInstanceDynamic::Create(SelectionBase, this);
         FoundationMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
         if (PartsMaterial)
         {
@@ -187,10 +185,6 @@ void ABTBBuildStage::EnsureMaterials()
         if (GhostMaterial)
         {
             Ghost->SetMaterial(0, GhostMaterial);
-        }
-        if (SelectionMaterial)
-        {
-            Selection->SetMaterial(0, SelectionMaterial);
         }
         if (FoundationMaterial)
         {
@@ -293,6 +287,7 @@ void ABTBBuildStage::ResetBlockVisuals()
 void ABTBBuildStage::AppendBlockVisuals(int32 EndIndex)
 {
     const auto Blocks = MakeArrayView(Workshop->GetSession().GetBlocks());
+    const auto* Selected = SelectionMaterial ? Workshop->GetSelectedBlock() : nullptr;
     for (; RenderedBlockCount < EndIndex; ++RenderedBlockCount)
     {
         const auto& Block = Blocks[RenderedBlockCount];
@@ -305,13 +300,16 @@ void ABTBBuildStage::AppendBlockVisuals(int32 EndIndex)
             Mesh = RevealMeshesByType.Add(Definition->Id, BTB::PartArt::LoadMesh(Definition->UnityPath));
         }
         const FTransform Pose(Block.Rotation, Block.CenterCm, Scale);
-        if (Block.MaterialId.IsEmpty())
+        if (&Block != Selected)
         {
-            BTB::PartArt::AddInstance(*Parts, ArtBatches, Mesh, Pose);
-        }
-        else
-        {
-            BTB::PartArt::AddStructuralInstance(*Parts, Block.MaterialId, Pose);
+            if (Block.MaterialId.IsEmpty())
+            {
+                BTB::PartArt::AddInstance(*Parts, ArtBatches, Mesh, Pose);
+            }
+            else
+            {
+                BTB::PartArt::AddStructuralInstance(*Parts, Block.MaterialId, Pose);
+            }
         }
         if (Definition)
         {
@@ -353,7 +351,7 @@ void ABTBBuildStage::UpdateSelection()
         return;
     }
     const BTB::Build::FPlacedBlock* Selected = Workshop ? Workshop->GetSelectedBlock() : nullptr;
-    if (!Selected)
+    if (!Selected || !SelectionMaterial)
     {
         Selection->ClearInstances();
         Selection->SetVisibility(false);
@@ -363,8 +361,7 @@ void ABTBBuildStage::UpdateSelection()
     const FTransform GridPose(Selected->Rotation, Selected->CenterCm,
         FVector(Selected->Dimensions.X, Selected->Dimensions.Y, Selected->Dimensions.Z));
 
-    // Keep the selected block's own shape. The highlight is the same mesh with a tinted translucent
-    // material, not a solid replacement cube that hides the real part.
+    // Match the ordinary mesh and pose, including imported pivots.
     UStaticMesh* Mesh = Parts ? Parts->GetStaticMesh() : nullptr;
     FTransform Pose = GridPose;
     if (Selected->MaterialId.IsEmpty())
@@ -388,7 +385,11 @@ void ABTBBuildStage::UpdateSelection()
     }
     Selection->ClearInstances();
     Selection->SetStaticMesh(Mesh);
-    Pose.SetScale3D(Pose.GetScale3D() * 1.02);
+    Selection->EmptyOverrideMaterials();
+    for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
+    {
+        Selection->SetMaterial(Slot, SelectionMaterial);
+    }
     Selection->AddInstance(Pose, true);
     Selection->SetVisibility(true);
     if (SelectionMaterial)
@@ -650,7 +651,7 @@ void ABTBBuildStage::DrawDebugScene()
     for (const BTB::Build::FPlacedBlock& Block : Session.GetBlocks())
     {
         const FBox Bounds = Session.GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
-        DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent(), Block.Rotation, KindColor, false, -1.0f, 0, 0.8f);
+        DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent(), KindColor, false, -1.0f, 0, 0.8f);
 
         if (ConnectorHints >= MaxConnectorHints || FVector::DistSquared(Block.CenterCm, Camera) > 900.0 * 900.0)
         {

@@ -863,5 +863,6 @@ void ABTBSiegeGameMode::ReadPlayerCommands()
         return;
     }
     auto* SiegePC = Cast<ABTBSiegePlayerController>(Controller);
-    ReadBTBSiegeActions(*Controller, *Stage, CommandStatus, 1.0f, SiegePC && SiegePC->IsRightMouseLookHeld());
+    ReadBTBSiegeActions(*Controller, *Stage, CommandStatus, SiegePC ? SiegePC->GetMouseSensitivity() : 1.0f,
+        SiegePC && SiegePC->IsRightMouseLookHeld());
 }

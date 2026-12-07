@@ -14,9 +14,12 @@ public:
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
     virtual void FlushPressedKeys() override;
     bool IsRightMouseLookHeld() const { return bRightMouseLookHeld; }
+    float GetMouseSensitivity() const { return MouseSensitivity; }
 
 private:
+    virtual void BeginPlay() override;
     void SetRightMouseLook(bool bHeld);
 
+    float MouseSensitivity = 1.0f;
     bool bRightMouseLookHeld = false;
 };

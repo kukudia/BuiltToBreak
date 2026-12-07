@@ -1,5 +1,6 @@
 // World input: routes each mode and translates exploration controls into camera and vehicle commands.
 #include "Gameplay/BTBWorldPlayerController.h"
+#include "Gameplay/BTBMouseLook.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Engine/World.h"
@@ -250,11 +251,9 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     const bool bOrbitHeld = IsInputKeyDown(EKeys::RightMouseButton);
     if (!bReleasePointer && !bPointerChanged && bOrbitHeld)
     {
-        float MouseX = 0.0f;
-        float MouseY = 0.0f;
-        GetInputMouseDelta(MouseX, MouseY);
-        CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f * MouseSensitivity);
-        CameraPitch = FMath::Clamp(CameraPitch - MouseY * 0.2f, -60.0f, 30.0f);
+        const FVector2D Look = ReadBTBMouseLook(*this, MouseSensitivity);
+        CameraYaw = FMath::UnwindDegrees(CameraYaw + Look.X);
+        CameraPitch = FMath::Clamp(CameraPitch + Look.Y, -60.0f, 30.0f);
     }
     // The selected design can be far larger than Finch. Frame its horizontal extent at the default zoom.
     const FVector Extent = Vehicle->GetAssembly().BoundsCm.GetExtent();

@@ -81,6 +81,7 @@ private:
 
     float CameraYaw = -45.0f;
     float CameraPitch = -20.0f;
+    float MouseSensitivity = 1.0f;
     bool bFocusedConstruct = false;
     bool bConfiguredPawn = false;
     bool bNavigating = false;

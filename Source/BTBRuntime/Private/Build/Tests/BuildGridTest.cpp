@@ -68,6 +68,17 @@ bool FBTBBuildGridTest::RunTest(const FString& Parameters)
         FIntVector(2, 2, 2));
     TestTrue(TEXT("Quarter turns keep the bounds exact"), LargeBounds.Min.Equals(FVector(100, 100, 100), 0.001) &&
         LargeBounds.Max.Equals(FVector(300, 300, 300), 0.001));
+    const FQuat CompoundTurn = FQuat(FVector::UpVector, HALF_PI) * FQuat(FVector::ForwardVector, HALF_PI);
+    const FIntVector SlabSize(2, 2, 1);
+    const FVector SlabCenter = Geometry.CalculateRotationPosition(FVector(0, 100, 150),
+        FQuat::Identity, CompoundTurn, SlabSize);
+    const FBox Slab = Geometry.GetBounds(SlabCenter, CompoundTurn, SlabSize);
+    TestTrue(TEXT("Compound turn aligns the thin axis and keeps the footprint on grid"),
+        Slab.Min == FVector::ZeroVector && Slab.Max == FVector(100, 200, 200));
+    TestFalse(TEXT("A block touching the rotated thin face is allowed"),
+        FBuildGeometry::Overlaps(Slab, FBox(FVector(100, 0, 0), FVector(200, 100, 100))));
+    TestTrue(TEXT("A block inside the tall side of the rotated slab is rejected"),
+        FBuildGeometry::Overlaps(Slab, FBox(FVector(0, 100, 100), FVector(100, 200, 200))));
     TestFalse(TEXT("Touching faces do not count as overlap"),
         FBuildGeometry::Overlaps(FBox(FVector(100, 0, 0), FVector(200, 100, 100)),
             FBox(FVector(200, 0, 0), FVector(300, 100, 100))));

@@ -19,7 +19,9 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 部件数值可通过 CSV 批量维护。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
 
-主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，右键按住 0.18 秒后暂时进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
+主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
+
+工坊、探索、飞行试炼和 Siege 自由镜头共用 [ReadBTBMouseLook](Source/BuiltToBreak/Private/Gameplay/BTBMouseLook.h)。水平和垂直使用设置里同一个乘数，向上移动鼠标增加俯仰角。
 
 基地页选中可破坏模块后可按 **SET BASE CORE**，将其构型实例 ID 写入草稿。建筑和基地的几何编辑会按旋转模块范围重算地基尺寸与偏移，打开旧档保留原文件。`BTBMigrateDesign -Base` 调用 [ValidateBaseDesign](Source/BTBRuntime/Private/Siege/BaseDesign.cpp)，检查核心、机库和地基。占地与战间退款的流程和验证见 [自由建造与取消部署](Docs/Migration/Results/2026-12-06-free-building-and-undeploy.md)。
 
@@ -42,10 +44,11 @@ flowchart TD
     C --> G["ABTBBuildPlayerController::EnsureWidget → UBTBBuildWidget"]
     G -->|目标页签| H["SwitchTargetKind: Designs/EnemyDesigns/BuildingDesigns/BaseDesigns"]
     G -->|部件或热栏 1–8 / 工具| I["SetPendingPart / SetTool"]
-    G -->|右键长按 / 松开| R["UpdateNavigation → 自由飞行 / 恢复编辑"]
+    G -->|右键按下 / 松开| R["UpdateCamera → ReadBTBMouseLook / 恢复编辑"]
     G -->|库内导入| S["ImportUnityDesigns → FBuildLibrary::ImportUnityDesign"]
     G -->|Esc → Back to Menu| T["ReturnToWorkshopEntry"]
-    I --> J["PreviewAt → ValidatePlacement"]
+    I --> J["PreviewAt → ValidatePlacement → FBuildGeometry::GetBounds"]
+    G -->|选中方块| X["ABTBBuildStage::UpdateSelection → 原网格套 Preview 材质"]
     J -->|LMB| K["PlacePreview → FBuildSession::Place"]
     G -->|Delete/Ctrl+Z/Y| L["Delete/Undo/Redo"]
     K --> M["Autosave → FDesignStore::Save"]
@@ -147,6 +150,8 @@ flowchart TD
     A["ABTBSiegeGameMode::StartPlay"] --> B["InitializeStage → ReadBaseLayout"]
     B --> C["ReadPlayerCommands"]
     C -->|D 或数字键| D["DeployDefender → FindDeploymentSlot"]
+    P["ABTBSiegeHUD::NotifyHitBoxClick → ChooseHangarDesign"] -->|空库点选构型| D
+    P -->|换购已停泊备用舰| Q["SetHangarDesign → 预览 → ConfirmHangarPreview"]
     D -->|可容且成功生成| E["TrySpend → 记录泊位与航线"]
     D -->|拒绝| F["HUD 显示原因"]
     C -->|Space| G["BeginWave"]

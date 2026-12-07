@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/BTBFlightInput.h"
+#include "Gameplay/BTBMouseLook.h"
 #include "InputCoreTypes.h"
 #include "Siege/BTBSiegeStage.h"
 #include "Siege/UI/BTBSiegeHUD.h"
@@ -135,14 +136,9 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         {
             return static_cast<float>(Controller.IsInputKeyDown(Positive)) - Controller.IsInputKeyDown(Negative);
         };
-        float MouseX = 0.0f;
-        float MouseY = 0.0f;
-        if (bRightMouseHeld)
-        {
-            Controller.GetInputMouseDelta(MouseX, MouseY);
-        }
+        const FVector2D Look = bRightMouseHeld ? ReadBTBMouseLook(Controller, LookSensitivity) : FVector2D::ZeroVector;
         Stage.MoveFreeSpectator(FVector(Axis(EKeys::W, EKeys::S), Axis(EKeys::D, EKeys::A),
-            Axis(EKeys::E, EKeys::Q)), FVector2D(MouseX, MouseY) * LookSensitivity,
+            Axis(EKeys::E, EKeys::Q)), Look,
             Controller.GetWorld()->GetDeltaSeconds());
     }
 }

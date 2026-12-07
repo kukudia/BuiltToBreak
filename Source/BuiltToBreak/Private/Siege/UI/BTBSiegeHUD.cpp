@@ -259,7 +259,7 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
             PreviewDesignPage = (PreviewDesignPage + 1) % Pages;
             return;
         }
-        for (int32 Row = 0; Row < DeployDesignsPerPage; ++Row)
+        for (int32 Row = 0; bShipDesignDropdownOpen && Row < DeployDesignsPerPage; ++Row)
         {
             if (BoxName != DesignOptionBox(Row))
             {
@@ -272,9 +272,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
                 return;
             }
             FString DesignStatus;
-            if (Stage->SetHangarDesign(Stage->GetPreviewHangar(), Index, DesignStatus))
+            if (Stage->ChooseHangarDesign(Index, DesignStatus))
             {
                 bShipDesignDropdownOpen = false;
+                LastPreviewHangar = Stage->GetPreviewHangar();
             }
             if (Mode)
             {
@@ -312,11 +313,15 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     }
     else if (BoxName == ConfirmPreviewBox)
     {
-        Stage->ConfirmHangarPreview(Status);
+        if (Stage->ConfirmHangarPreview(Status))
+        {
+            ResetShipPicker(*Stage, INDEX_NONE);
+        }
     }
     else if (BoxName == CancelPreviewBox)
     {
         Stage->CancelHangarPreview();
+        ResetShipPicker(*Stage, INDEX_NONE);
     }
     else
     {
@@ -345,7 +350,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         }
         else
         {
-            Stage->PreviewHangarDesign(Slot, Status);
+            if (Stage->PreviewHangarDesign(Slot, Status))
+            {
+                ResetShipPicker(*Stage, Slot);
+            }
         }
     }
     if (Mode)
@@ -880,6 +888,17 @@ void ABTBSiegeHUD::DrawBattleBar(const ABTBSiegeStage& Stage)
     }
 }
 
+void ABTBSiegeHUD::ResetShipPicker(const ABTBSiegeStage& Stage, int32 Slot)
+{
+    LastPreviewHangar = Slot;
+    FVector Marker;
+    bool bOccupied = false;
+    bShipDesignDropdownOpen = Slot != INDEX_NONE && Stage.TryGetHangarMarker(Slot, Marker, bOccupied) &&
+        !bOccupied && Stage.CanChangeHangarDesign(Slot);
+    PreviewDesignPage = Slot != INDEX_NONE
+        ? FMath::Max(0, Stage.GetHangarDesignIndex(Slot)) / DeployDesignsPerPage : 0;
+}
+
 void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
 {
     const int32 Slot = Stage.GetPreviewHangar();
@@ -927,8 +946,11 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
         }
     }
 
-    DrawCommandButton(ConfirmPreviewBox, bReplacing ? TEXT("CONFIRM REPLACEMENT") : TEXT("DEPLOY SHIP"),
-        FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, bSelected && bCanSelect);
+    if (bReplacing)
+    {
+        DrawCommandButton(ConfirmPreviewBox, TEXT("CONFIRM REPLACEMENT"),
+            FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, bSelected && bCanSelect);
+    }
     const int64 RepairQuote = Stage.GetDefenderRepairQuote(Slot);
     DrawCommandButton(BayRepairBox(Slot), RepairQuote > 0
         ? FString::Printf(TEXT("REPAIR SHIP  /  %lld"), RepairQuote) : TEXT("REPAIR SHIP  /  INTACT"),
@@ -1279,13 +1301,7 @@ void ABTBSiegeHUD::DrawHUD()
     const int32 PreviewSlot = bCanRefit ? Stage->GetPreviewHangar() : INDEX_NONE;
     if (PreviewSlot != LastPreviewHangar)
     {
-        LastPreviewHangar = PreviewSlot;
-        FVector Marker;
-        bool bOccupied = false;
-        bShipDesignDropdownOpen = PreviewSlot != INDEX_NONE && Stage->TryGetHangarMarker(PreviewSlot, Marker, bOccupied) &&
-            !bOccupied && Stage->CanChangeHangarDesign(PreviewSlot);
-        PreviewDesignPage = PreviewSlot != INDEX_NONE
-            ? FMath::Max(0, Stage->GetHangarDesignIndex(PreviewSlot)) / DeployDesignsPerPage : 0;
+        ResetShipPicker(*Stage, PreviewSlot);
     }
     TArray<int32, TInlineAllocator<6>> DamagedBays;
     TArray<TPair<int32, int64>, TInlineAllocator<6>> RefundableBays;

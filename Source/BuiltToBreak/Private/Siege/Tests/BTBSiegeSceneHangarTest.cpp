@@ -1,4 +1,4 @@
-// Uses the projected Meridian deployment control to exercise selection and confirmation in PIE.
+// Enters Meridian through the menu and tests the hangar shell, projected markers and ship picker in PIE.
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/BoxComponent.h"
@@ -27,8 +27,78 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
 
-DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBSiegeSceneHangar, FAutomationTestBase*, Test,
-    bool, bOpened);
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBSiegeSceneHangar, FAutomationTestBase*, Test,
+    bool, bOpened, bool, bPickerOnly);
+
+static bool CheckShipPicker(FAutomationTestBase* Test, UWorld* World, ABTBWorldGameMode* Mode,
+    ABTBSiegeStage* Stage, AHUD* HUD, int32 Slot, FName MarkerName, int64 Balance)
+{
+    HUD->NotifyHitBoxClick(MarkerName);
+    int32 PickedDesign = INDEX_NONE;
+    constexpr int32 PageSize = 6;
+    const int32 FirstOption = FMath::Max(0, Stage->GetHangarDesignIndex(Slot)) / PageSize * PageSize;
+    for (int32 Index = FirstOption; Index < Stage->GetDefenderOptionCount() && Index < FirstOption + PageSize; ++Index)
+    {
+        if (Stage->DefenderOptionFits(Slot, Index) &&
+            Stage->GetDefenderOptionPrice(Index) == Stage->GetDefenderPrice())
+        {
+            PickedDesign = Index;
+            break;
+        }
+    }
+    if (!Test->TestTrue(TEXT("A compatible design is available on the active dropdown page"),
+        PickedDesign != INDEX_NONE))
+    {
+        return false;
+    }
+    // Use the existing preview utility to place an obstacle on this design's actual docked hull.
+    FString PreviewStatus;
+    if (!Test->TestTrue(TEXT("Build a preview for obstacle placement"),
+        Stage->SetHangarDesign(Slot, PickedDesign, PreviewStatus)))
+    {
+        return false;
+    }
+    ABTBDesignPreview* Preview = nullptr;
+    for (TActorIterator<ABTBDesignPreview> Model(World); Model; ++Model)
+    {
+        if (Model->GetOwner() == Stage)
+        {
+            Preview = *Model;
+            break;
+        }
+    }
+    if (!Test->TestNotNull(TEXT("Deployment preview geometry"), Preview))
+    {
+        return false;
+    }
+    const auto* Mesh = Preview->FindComponentByClass<UStaticMeshComponent>();
+    if (!Test->TestNotNull(TEXT("A preview part supplies an obstacle location"), Mesh))
+    {
+        return false;
+    }
+    const FVector ObstaclePosition = Mesh->Bounds.Origin;
+    HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
+    HUD->NotifyHitBoxClick(MarkerName);
+    const FName Option(TEXT("SiegeDesignOption"), PickedDesign - FirstOption + 1);
+
+    auto* Obstacle = World->SpawnActor<AActor>();
+    auto* Box = NewObject<UBoxComponent>(Obstacle);
+    Obstacle->SetRootComponent(Box);
+    Box->InitBoxExtent(FVector(30.0));
+    Box->SetCollisionProfileName(TEXT("BlockAll"));
+    Box->RegisterComponent();
+    Box->SetWorldLocation(ObstaclePosition);
+    HUD->NotifyHitBoxClick(Option);
+    Test->TestTrue(TEXT("A dock obstruction keeps the picker open and preserves the roster and coins"),
+        Stage->GetPreviewHangar() == Slot && Stage->GetDeployedCount() == 0 &&
+        Stage->GetMatch().GetCoins() == Balance && Mode->GetCommandStatus().Contains(TEXT("blocked")));
+    Obstacle->Destroy();
+    HUD->NotifyHitBoxClick(Option);
+    return Test->TestTrue(TEXT("A single option click purchases the selected design after the dock is clear"),
+        Stage->GetDeployedCount() == 1 && Stage->GetPreviewHangar() == INDEX_NONE &&
+        Stage->GetHangarDesignIndex(Slot) == PickedDesign &&
+        Stage->GetMatch().GetCoins() == Balance - Stage->GetDefenderOptionPrice(PickedDesign));
+}
 
 bool FCheckBTBSiegeSceneHangar::Update()
 {
@@ -63,6 +133,14 @@ bool FCheckBTBSiegeSceneHangar::Update()
     if (!Stage || !Stage->IsStageReady() || !HUD)
     {
         return bTimedOut ? !Test->TestTrue(TEXT("Meridian stage and HUD are ready"), false) : false;
+    }
+    if (bPickerOnly)
+    {
+        // A HUD dispatch verifies the picker even when the PIE window cannot show the projected marker.
+        constexpr int32 Slot = 0;
+        CheckShipPicker(Test, World, Mode, Stage, HUD, Slot, FName(TEXT("SiegeBay"), Slot + 1),
+            Stage->GetMatch().GetCoins());
+        return true;
     }
     if (!Stage->IsFreeSpectator())
     {
@@ -302,69 +380,10 @@ bool FCheckBTBSiegeSceneHangar::Update()
         Test->TestTrue(TEXT("Cancel restores the previous camera and balance"),
             Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == Overview &&
             Stage->GetMatch().GetCoins() == Balance);
-        HUD->NotifyHitBoxClick(MarkerName);
-        int32 PickedDesign = INDEX_NONE;
-        for (int32 Index = 0; Index < Stage->GetDefenderOptionCount() && Index < 6; ++Index)
-        {
-            if (Stage->DefenderOptionFits(Slot, Index) &&
-                Stage->GetDefenderOptionPrice(Index) == Stage->GetDefenderPrice())
-            {
-                PickedDesign = Index;
-                break;
-            }
-        }
-        if (PickedDesign != INDEX_NONE)
-        {
-            HUD->NotifyHitBoxClick(FName(TEXT("SiegeDesignOption"), PickedDesign + 1));
-            Test->TestEqual(TEXT("The Ship Actions dropdown selects an existing design"),
-                Stage->GetHangarDesignIndex(Slot), PickedDesign);
-            ABTBDesignPreview* SelectedPreview = nullptr;
-            for (TActorIterator<ABTBDesignPreview> Model(World); Model; ++Model)
-            {
-                if (Model->GetOwner() == Stage)
-                {
-                    SelectedPreview = *Model;
-                    break;
-                }
-            }
-            Test->TestTrue(TEXT("Changing the blueprint immediately swaps the preview model"),
-                SelectedPreview && FPaths::ConvertRelativePathToFull(SelectedPreview->DesignFile.FilePath) ==
-                FPaths::ConvertRelativePathToFull(Stage->GetDefenderOptionPath(PickedDesign)));
-        }
-        ABTBDesignPreview* Preview = nullptr;
-        for (TActorIterator<ABTBDesignPreview> Model(World); Model; ++Model)
-        {
-            if (Model->GetOwner() == Stage)
-            {
-                Preview = *Model;
-                break;
-            }
-        }
-        if (!Test->TestNotNull(TEXT("Deployment preview geometry"), Preview))
+        if (!CheckShipPicker(Test, World, Mode, Stage, HUD, Slot, MarkerName, Balance))
         {
             return true;
         }
-        const auto* Mesh = Preview->FindComponentByClass<UStaticMeshComponent>();
-        if (!Test->TestNotNull(TEXT("A preview part supplies an obstacle location"), Mesh))
-        {
-            return true;
-        }
-        auto* Obstacle = World->SpawnActor<AActor>();
-        auto* Box = NewObject<UBoxComponent>(Obstacle);
-        Obstacle->SetRootComponent(Box);
-        Box->InitBoxExtent(FVector(30.0));
-        Box->SetCollisionProfileName(TEXT("BlockAll"));
-        Box->RegisterComponent();
-        Box->SetWorldLocation(Mesh->Bounds.Origin);
-        HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
-        Test->TestTrue(TEXT("A dock obstruction preserves the preview, roster and coins"),
-            Stage->GetPreviewHangar() == Slot && Stage->GetDeployedCount() == 0 &&
-            Stage->GetMatch().GetCoins() == Balance && Mode->GetCommandStatus().Contains(TEXT("blocked")));
-        Obstacle->Destroy();
-        HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
-        Test->TestTrue(TEXT("Confirmation alone purchases the selected ship"),
-            Stage->GetDeployedCount() == 1 && Stage->GetPreviewHangar() == INDEX_NONE &&
-            Stage->GetMatch().GetCoins() == Balance - Stage->GetDefenderPrice());
         ABTBVehicle* Defender = nullptr;
         for (TActorIterator<ABTBVehicle> It(World); It; ++It)
         {
@@ -407,7 +426,18 @@ bool FBTBSiegeSceneHangarTest::RunTest(const FString&)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
-    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, false, false));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegeShipPickerTest, "BTB.Editor.SiegeShipPicker",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBSiegeShipPickerTest::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, false, true));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

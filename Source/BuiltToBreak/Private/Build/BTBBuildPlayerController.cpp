@@ -5,6 +5,8 @@
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildStage.h"
 #include "Build/BuildWorkshop.h"
+#include "Gameplay/BTBGameSettings.h"
+#include "Gameplay/BTBMouseLook.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/ConfigCacheIni.h"
 
@@ -23,6 +25,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogBTBBuildInput, Log, All);
 void ABTBBuildPlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    if (const auto* Settings = UBTBGameSettings::LoadOrCreate())
+    {
+        MouseSensitivity = Settings->MouseSensitivity;
+    }
     // The workshop drives the spectator camera itself; the stock pawn bindings would double the arrows.
     if (ASpectatorPawn* Spectator = Cast<ASpectatorPawn>(GetPawn()))
     {
@@ -255,12 +261,10 @@ bool ABTBBuildPlayerController::InputKey(const FInputKeyEventArgs& Params)
 void ABTBBuildPlayerController::UpdateCamera(float DeltaSeconds)
 {
     APawn* ControlledPawn = GetPawn();
-    float MouseX = 0.0f;
-    float MouseY = 0.0f;
-    GetInputMouseDelta(MouseX, MouseY);
+    const FVector2D Look = ReadBTBMouseLook(*this, MouseSensitivity);
     const FRotator Current = GetControlRotation();
-    CameraYaw = FMath::UnwindDegrees(Current.Yaw + MouseX * 2.2f);
-    CameraPitch = FMath::ClampAngle(Current.Pitch - MouseY * 2.2f, -89.0f, 89.0f);
+    CameraYaw = FMath::UnwindDegrees(Current.Yaw + Look.X);
+    CameraPitch = FMath::ClampAngle(Current.Pitch + Look.Y, -89.0f, 89.0f);
     const FRotator Rotation(CameraPitch, CameraYaw, 0.0f);
     SetControlRotation(Rotation);
 

@@ -64,6 +64,7 @@ public:
     bool DefenderOptionFits(int32 Slot, int32 Index) const;
     int32 GetHangarDesignIndex(int32 Slot) const;
     bool SetHangarDesign(int32 Slot, int32 Index, FString& OutStatus);
+    bool ChooseHangarDesign(int32 Index, FString& OutStatus);
     bool CanChangeHangarDesign(int32 Slot) const;
     bool BeginWave(FString& OutError);
     int64 GetBaseRepairQuote() const;

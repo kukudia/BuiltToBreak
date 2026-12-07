@@ -1505,9 +1505,9 @@ void ABTBVehicle::ReleaseDestroyedHull()
     }
 }
 
-void ABTBVehicle::SetCameraYaw(float Degrees)
+void ABTBVehicle::SetCameraYaw(float Degrees, float PitchDegrees)
 {
-    CameraBoom->SetWorldRotation(FRotator(-8.0f, Degrees, 0.0f));
+    CameraBoom->SetWorldRotation(FRotator(PitchDegrees, Degrees, 0.0f));
 }
 
 void ABTBVehicle::SetCameraOrbit(float YawDegrees, float PitchDegrees, float DistanceCm)

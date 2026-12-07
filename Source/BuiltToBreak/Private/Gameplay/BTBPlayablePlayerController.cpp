@@ -1,5 +1,6 @@
 // Maps held keys to a quantized input frame and owns the UMG HUD/menu presentation.
 #include "Gameplay/BTBPlayablePlayerController.h"
+#include "Gameplay/BTBMouseLook.h"
 
 #include "BTBAudioSubsystem.h"
 #include "Engine/GameViewportClient.h"
@@ -185,11 +186,11 @@ void ABTBPlayablePlayerController::PlayerTick(float DeltaSeconds)
 
     if (IsInputKeyDown(EKeys::RightMouseButton))
     {
-        float MouseX, MouseY;
-        GetInputMouseDelta(MouseX, MouseY);
-        CameraYaw = FMath::UnwindDegrees(CameraYaw + MouseX * 0.2f * MouseSensitivity);
+        const FVector2D Look = ReadBTBMouseLook(*this, MouseSensitivity);
+        CameraYaw = FMath::UnwindDegrees(CameraYaw + Look.X);
+        CameraPitch = FMath::Clamp(CameraPitch + Look.Y, -60.0f, 30.0f);
     }
-    Vehicle->SetCameraYaw(CameraYaw);
+    Vehicle->SetCameraYaw(CameraYaw, CameraPitch);
 
     // Every gameplay action enters the vehicle through this one frame. Hover is an edge, not a held flag.
     BTB::Input::FInputFrame Frame;

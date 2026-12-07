@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07：修复工坊旋转占格和选中预览、统一鼠标两轴、加入三种仓体网格，并让 Meridian 空机库从构型列表直接部署。见[本轮记录](Results/2026-12-07-workshop-cargo-ship-picker.md)。下一步从正式菜单复核发电机选中材质与三种仓体近景，再实测各镜头上下移动，并复跑 Meridian 场景标记和完整波次。
+
 2026-12-07：工坊和攻城首击、空机库预览及推进器物理限速见[本轮记录](Results/2026-12-07-player-controls.md)。下一步从正式菜单进入工坊和 Meridian，用实际鼠标对照首次按下、连续右键、移出视口松键及 Deploy/Manage 的颜色和构型画面。
 
 2026-12-07 第三十三段：右键镜头、单击交互与友方 AI + 打包——BuildWorkshop 与 Siege 改为右键按下即隐藏光标并进入鼠标视角（`InputKey` 覆盖 + 永久捕获，松开恢复 UI 光标），移除了 0.18 s 长按门槛；Siege 友舰接管从双击改为单击，菜单/工坊/攻城的 UI 命中继续走 `NoCapture`。Ship Actions 换型会在场景中立即重建 `ABTBDesignPreview`（测试断言新 `DesignFile`）。Siege 未控制友方在出库后由 `UpdateDefenderShipAI` 选择最近攻方/核心守卫点，并走 `FFleetPilot` → `ApplyInputFrame` 的模拟输入路径。右键用例在 `BTB.Editor.WorkshopEntry`/`BTB.Editor.SiegeSceneHangar` 通过；正式入口相关用例单独通过，最终包在 `Builds/BTB-Win64-Development`。见[本轮记录](Results/2026-12-07-camera-ai-single-click.md)。

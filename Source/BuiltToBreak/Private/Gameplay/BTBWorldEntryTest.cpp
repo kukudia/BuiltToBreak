@@ -1070,16 +1070,15 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("Cancel clears the preview without charging a deposit"),
                     Stage->GetPreviewHangar() == INDEX_NONE && Stage->GetMatch().GetCoins() == BeforeSelection);
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
-                FString PreviewStatus;
-                Test->TestTrue(TEXT("Explicitly selecting the configured design creates its preview"),
-                    Stage->SetHangarDesign(2, Stage->GetHangarDesignIndex(2), PreviewStatus));
-                HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
+                const int32 DesignChoice = Stage->GetHangarDesignIndex(2);
+                const int32 DeployPrice = Stage->GetDefenderOptionPrice(DesignChoice);
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeDesignOption"), DesignChoice % 6 + 1));
                 Test->TestTrue(FString::Printf(
                     TEXT("Deploying the selected ship fills its bay (deployed=%d/%d coins=%lld/%lld preview=%d status=%s)"),
                     Stage->GetDeployedCount(), BeforeDeploy + 1, Stage->GetMatch().GetCoins(), BeforeSelection,
                     Stage->GetPreviewHangar(), *Stage->GetStatus()),
                     Stage->GetDeployedCount() == BeforeDeploy + 1 &&
-                    Stage->GetMatch().GetCoins() < BeforeSelection &&
+                    Stage->GetMatch().GetCoins() == BeforeSelection - DeployPrice &&
                     Stage->GetPreviewHangar() == INDEX_NONE);
                 Test->TestTrue(FString::Printf(
                     TEXT("The carrier stays protected while a docked reserve can be exchanged (can0=%d can2=%d deployed=%d)"),
@@ -1093,6 +1092,7 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("The second observation target is the original reserve ship"),
                     OriginalReserve.IsValid() && OriginalReserve.Get() == Stage->GetSpectatorShip());
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                FString PreviewStatus;
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeBayDesign"), 3));
                 Test->TestTrue(TEXT("A replacement preview preserves the old reserve and balance"),
                     Stage->IsReplacementPreview() && OriginalReserve.IsValid() &&
