@@ -110,10 +110,10 @@ void ABTBSiegeHUD::CloseTools()
 }
 
 void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
-    bool bEnabled, const FString& Detail)
+    bool bEnabled, const FString& Detail, FLinearColor Fill)
 {
     const float Height = Detail.IsEmpty() ? 26.0f : 41.0f;
-    DrawRect(bEnabled ? FLinearColor(0.055f, 0.24f, 0.33f, 0.98f) : FLinearColor(0.04f, 0.08f, 0.11f, 0.94f),
+    DrawRect(bEnabled ? Fill : FLinearColor(0.04f, 0.08f, 0.11f, 0.94f),
         Position.X, Position.Y, Width, Height);
     DrawText(Label, bEnabled ? FLinearColor::White : FLinearColor(0.55f, 0.66f, 0.72f),
         Position.X + 8.0f, Position.Y + 5.0f, GEngine->GetSmallFont(), 1.1f);
@@ -176,7 +176,8 @@ void ABTBSiegeHUD::DrawHangarMarkers(const ABTBSiegeStage& Stage, float PanelRig
                 FLinearColor(0.29f, 0.65f, 0.76f), 1.0f);
         }
         DrawCommandButton(SceneBayBox(Slot), FString::Printf(TEXT("%s %d"), bOccupied ? TEXT("Manage") : TEXT("Deploy"),
-            Slot + 1), Position, Size.X, true);
+            Slot + 1), Position, Size.X, true, FString(),
+            bOccupied ? FLinearColor(0.44f, 0.21f, 0.055f, 0.98f) : FLinearColor(0.035f, 0.30f, 0.32f, 0.98f));
     }
 }
 
@@ -266,13 +267,15 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
             }
             const int32 Index = PreviewDesignPage * DeployDesignsPerPage + Row;
             if (!Stage->DefenderOptionFits(Stage->GetPreviewHangar(), Index) ||
-                Stage->GetHangarDesignIndex(Stage->GetPreviewHangar()) == Index)
+                (Stage->HasSelectedHangarPreview() && Stage->GetHangarDesignIndex(Stage->GetPreviewHangar()) == Index))
             {
                 return;
             }
             FString DesignStatus;
-            Stage->SetHangarDesign(Stage->GetPreviewHangar(), Index, DesignStatus);
-            bShipDesignDropdownOpen = false;
+            if (Stage->SetHangarDesign(Stage->GetPreviewHangar(), Index, DesignStatus))
+            {
+                bShipDesignDropdownOpen = false;
+            }
             if (Mode)
             {
                 Mode->SetCommandStatus(DesignStatus);
@@ -894,33 +897,38 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const float X = FMath::Max(24.0f, Canvas->SizeX - Width - 24.0f);
     const float Y = 24.0f;
     const bool bReplacing = Stage.IsReplacementPreview();
+    const bool bCanSelect = Stage.CanChangeHangarDesign(Slot);
+    const bool bSelected = Stage.HasSelectedHangarPreview();
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.96f), X, Y, Width, Height);
     DrawRect(FLinearColor(0.29f, 0.65f, 0.76f), X, Y, Width, 2.0f);
     DrawText(bReplacing ? FString::Printf(TEXT("REPLACE / HANGAR %d"), Slot + 1)
         : FString::Printf(TEXT("HANGAR %d"), Slot + 1),
         FLinearColor(0.48f, 0.86f, 1.0f), X + 14.0f, Y + 10.0f, GEngine->GetMediumFont(), 1.1f);
 
-    const int32 DesignIndex = Stage.GetHangarDesignIndex(Slot);
+    const int32 DesignIndex = bSelected ? Stage.GetHangarDesignIndex(Slot) : INDEX_NONE;
     const FString DesignName = Stage.GetDefenderOptionName(DesignIndex);
     const int32 Price = Stage.GetDefenderOptionPrice(DesignIndex);
     DrawText(TEXT("SHIP BLUEPRINT"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
         GEngine->GetSmallFont(), 0.95f);
     DrawCommandButton(ShipActionsDesignBox,
-        FString::Printf(TEXT("%s  /  %d    v"), *DesignName.Left(30), Price),
-        FVector2D(X + 14.0f, Y + 58.0f), Width - 28.0f, true);
+        bSelected ? FString::Printf(TEXT("%s  /  %d    v"), *DesignName.Left(30), Price) : TEXT("Select ship blueprint    v"),
+        FVector2D(X + 14.0f, Y + 58.0f), Width - 28.0f, bCanSelect);
 
-    DrawText(FString::Printf(TEXT("%d modules / %d credits"), Stage.GetDefenderOptionBlockCount(DesignIndex),
-        Price), FLinearColor::White, X + 14.0f, Y + 92.0f, GEngine->GetSmallFont(), 1.0f);
-    if (bReplacing)
+    if (bSelected)
     {
-        const int64 TradeIn = Stage.GetUndeployRefund(Slot).Get(0);
-        DrawText(FString::Printf(TEXT("Trade-in %lld / Net cost %lld"), TradeIn,
-            FMath::Max<int64>(0, Price - TradeIn)), FLinearColor(0.62f, 0.79f, 0.87f),
-            X + 14.0f, Y + 108.0f, GEngine->GetSmallFont(), 1.0f);
+        DrawText(FString::Printf(TEXT("%d modules / %d credits"), Stage.GetDefenderOptionBlockCount(DesignIndex),
+            Price), FLinearColor::White, X + 14.0f, Y + 92.0f, GEngine->GetSmallFont(), 1.0f);
+        if (bReplacing)
+        {
+            const int64 TradeIn = Stage.GetUndeployRefund(Slot).Get(0);
+            DrawText(FString::Printf(TEXT("Trade-in %lld / Net cost %lld"), TradeIn,
+                FMath::Max<int64>(0, Price - TradeIn)), FLinearColor(0.62f, 0.79f, 0.87f),
+                X + 14.0f, Y + 108.0f, GEngine->GetSmallFont(), 1.0f);
+        }
     }
 
     DrawCommandButton(ConfirmPreviewBox, bReplacing ? TEXT("CONFIRM REPLACEMENT") : TEXT("DEPLOY SHIP"),
-        FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, true);
+        FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, bSelected && bCanSelect);
     const int64 RepairQuote = Stage.GetDefenderRepairQuote(Slot);
     DrawCommandButton(BayRepairBox(Slot), RepairQuote > 0
         ? FString::Printf(TEXT("REPAIR SHIP  /  %lld"), RepairQuote) : TEXT("REPAIR SHIP  /  INTACT"),
@@ -928,7 +936,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const TOptional<int64> Refund = Stage.GetUndeployRefund(Slot);
     DrawCommandButton(BayUndeployBox(Slot), Refund.IsSet()
         ? FString::Printf(TEXT("UNDEPLOY  /  +%lld"), Refund.GetValue()) : TEXT("UNDEPLOY SHIP"),
-        FVector2D(X + 212.0f, Y + 170.0f + OpenListHeight), 194.0f, Refund.IsSet() && !bReplacing);
+        FVector2D(X + 212.0f, Y + 170.0f + OpenListHeight), 194.0f, Refund.IsSet() && !bSelected);
     DrawCommandButton(CancelPreviewBox, TEXT("CLOSE"), FVector2D(X + 14.0f, Y + 208.0f + OpenListHeight),
         Width - 28.0f, true);
 
@@ -1272,7 +1280,10 @@ void ABTBSiegeHUD::DrawHUD()
     if (PreviewSlot != LastPreviewHangar)
     {
         LastPreviewHangar = PreviewSlot;
-        bShipDesignDropdownOpen = false;
+        FVector Marker;
+        bool bOccupied = false;
+        bShipDesignDropdownOpen = PreviewSlot != INDEX_NONE && Stage->TryGetHangarMarker(PreviewSlot, Marker, bOccupied) &&
+            !bOccupied && Stage->CanChangeHangarDesign(PreviewSlot);
         PreviewDesignPage = PreviewSlot != INDEX_NONE
             ? FMath::Max(0, Stage->GetHangarDesignIndex(PreviewSlot)) / DeployDesignsPerPage : 0;
     }

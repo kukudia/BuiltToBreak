@@ -66,15 +66,22 @@ void ABTBVehicle::StepHangarGuidance(UBTBSimulationSubsystem& Sim, float Elapsed
     const FVector Drive = (Gravity > 0.0 ? FVector(Requested.X, Requested.Y, 0.0) : Requested)
         .GetClampedToMaxSize(DriveAcceleration);
     const double Lift = Gravity > 0.0 ? FMath::Clamp(Requested.Z + Gravity, 0.0, LiftAcceleration) : 0.0;
-    Hull->AddForce(FVector(Drive.X, Drive.Y, Drive.Z + Lift) * Mass);
-
+    const FQuat HullRotation = Hull->GetComponentQuat();
+    const FVector LocalDrive = HullRotation.UnrotateVector(Drive.GetSafeNormal());
+    const FVector LocalWorldUp = HullRotation.UnrotateVector(FVector::UpVector);
     const float DriveFraction = DriveForce > 0.0 ? static_cast<float>(Drive.Size() * Mass / DriveForce) : 0.0f;
-    const FVector LocalDrive = Hull->GetComponentQuat().UnrotateVector(Drive.GetSafeNormal());
+    FVector WorldDriveForce = FVector::ZeroVector;
     for (FPropulsionMount& Mount : PropulsionMounts)
     {
-        Mount.CurrentForceKgCmPerSec2 = Mount.MaxForceKgCmPerSec2 * GetEfficiency(Mount.PowerNodeIndex) * DriveFraction;
-        Mount.LocalForceAxis = Mount.Kind == BTB::Flight::EThrusterKind::Main ? Mount.LocalForward : LocalDrive;
+        const bool bMain = Mount.Kind == BTB::Flight::EThrusterKind::Main;
+        const bool bAligned = bMain || StepUniversalNozzle(Mount, LocalDrive, LocalWorldUp, ElapsedSimSeconds);
+        Mount.CurrentForceKgCmPerSec2 = bAligned
+            ? Mount.MaxForceKgCmPerSec2 * GetEfficiency(Mount.PowerNodeIndex) * DriveFraction : 0.0f;
+        // Guidance applies a central force to avoid disturbing the docking attitude with mount torques.
+        WorldDriveForce += (bMain ? Drive.GetSafeNormal() : HullRotation.RotateVector(Mount.LocalForceAxis))
+            * Mount.CurrentForceKgCmPerSec2;
     }
+    Hull->AddForce(WorldDriveForce + FVector::UpVector * Lift * Mass);
     HangarLiftFraction = LiftAcceleration > 0.0 ? static_cast<float>(Lift / LiftAcceleration) : 0.0f;
 
     if (DriveAcceleration > 0.0)

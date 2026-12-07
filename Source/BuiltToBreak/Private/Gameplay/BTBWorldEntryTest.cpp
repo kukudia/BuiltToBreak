@@ -1070,6 +1070,9 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("Cancel clears the preview without charging a deposit"),
                     Stage->GetPreviewHangar() == INDEX_NONE && Stage->GetMatch().GetCoins() == BeforeSelection);
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                FString PreviewStatus;
+                Test->TestTrue(TEXT("Explicitly selecting the configured design creates its preview"),
+                    Stage->SetHangarDesign(2, Stage->GetHangarDesignIndex(2), PreviewStatus));
                 HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
                 Test->TestTrue(FString::Printf(
                     TEXT("Deploying the selected ship fills its bay (deployed=%d/%d coins=%lld/%lld preview=%d status=%s)"),
@@ -1098,6 +1101,8 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("Cancel restores the reserve to view"), OriginalReserve.IsValid() &&
                     !OriginalReserve->IsHidden());
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                Test->TestTrue(TEXT("Explicitly selecting the reserve replacement creates its preview"),
+                    Stage->SetHangarDesign(2, Stage->GetHangarDesignIndex(2), PreviewStatus));
                 HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
                 Test->TestTrue(TEXT("A healthy reserve trade-in replaces the actor at equal price"),
                     !OriginalReserve.IsValid() && Stage->GetDeployedCount() == BeforeDeploy + 1 &&
@@ -1511,7 +1516,7 @@ bool FCheckBTBExplorationPointer::Update()
         Controller->InputKey(FInputKeyEventArgs::CreateSimulated(Key, Event, Event == IE_Pressed ? 1.f : 0.f));
     };
     const bool bReleased = *Step == 1 || *Step == 2;
-    const auto ExpectedCapture = bReleased ? EMouseCaptureMode::NoCapture : EMouseCaptureMode::CapturePermanently;
+    const auto ExpectedCapture = bReleased ? EMouseCaptureMode::CaptureDuringMouseDown : EMouseCaptureMode::CapturePermanently;
     if (!Test->TestTrue(TEXT("Alt handoff updates cursor, click events and viewport capture together"),
         Controller->bShowMouseCursor == bReleased && Controller->bEnableClickEvents == bReleased &&
         Viewport->GetMouseCaptureMode() == ExpectedCapture))
@@ -1632,7 +1637,7 @@ bool FCheckBTBExplorationThrusters::Update()
         Test->TestTrue(TEXT("The first tab is selected by default"), !Tab(1));
         Test->TestTrue(TEXT("F1 releases a clickable cursor without holding Alt"),
             Controller->bShowMouseCursor && Controller->bEnableClickEvents &&
-            World->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::NoCapture);
+            World->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CaptureDuringMouseDown);
         SendKey(EKeys::F1, IE_Released);
         ++*Phase;
         return false;

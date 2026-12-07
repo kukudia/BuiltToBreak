@@ -133,6 +133,7 @@ public:
     bool UndeployDefender(int32 Slot, FString& OutStatus);
     void CancelHangarPreview();
     int32 GetPreviewHangar() const { return PreviewHangar; }
+    bool HasSelectedHangarPreview() const;
     bool IsReplacementPreview() const;
     FString GetAttackerSelectionName() const;
     int32 GetAttackerOptionCount() const { return AttackerOptions.Num(); }

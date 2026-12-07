@@ -237,15 +237,16 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     {
         return false;
     }
-    const auto CurrentThrust = [&]()
+    const auto ReadNozzle = [&]()
     {
         Vehicle->GatherThrusterReadings(Thrusters);
         const auto* Reading = Thrusters.FindByPredicate([ThrusterPart](const auto& Entry)
         {
             return Entry.PartIndex == ThrusterPart;
         });
-        return Reading ? Reading->CurrentNewtons : -1.0f;
+        return Reading ? *Reading : FBTBThrusterReading{};
     };
+    const auto CurrentThrust = [&]() { return ReadNozzle().CurrentNewtons; };
     const auto HasWorkRequest = [&]()
     {
         return Sim->GetPowerNodes(Vehicle->GetUnit())[ThrusterNode].bWorkRequested;
@@ -260,7 +261,7 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         Vehicle->ApplyInputFrame(Frame, 30.0f, BTB::Flight::EPropulsionSteering::InputHeading);
         AdvanceFrame();
     };
-    for (int32 Frame = 0; Frame < 8; ++Frame)
+    for (int32 Frame = 0; Frame < 45; ++Frame)
     {
         Drive(1.0f, 0.0f);
     }
@@ -270,24 +271,33 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     {
         const auto* Rig = NozzleRigs.IsEmpty() ? nullptr : NozzleRigs[0];
         const FQuat Before = Rig ? Rig->BoneSpaceTransforms[1].GetRotation() : FQuat::Identity;
+        const FVector PreviousForceAxis = ReadNozzle().LocalForceAxis;
         Drive(Move.X, Move.Y);
         const FVector Expected = FRotator(0, 30, 0).RotateVector(FVector(Move.X, Move.Y, 0));
         TestTrue(TEXT("The new input owns the thrust direction on the first step"),
             Vehicle->GetPropulsionCommand().Direction.Equals(Expected, 0.001));
-        TestTrue(TEXT("Switching direction keeps the universal load requested and thrust nonzero"),
-            HasWorkRequest() && CurrentThrust() > 0.0f);
+        TestTrue(TEXT("An unaligned nozzle keeps its power request without applying thrust"),
+            HasWorkRequest() && CurrentThrust() == 0.0f);
+        TestTrue(TEXT("The physical force axis cannot turn more than 5 degrees per fixed step"),
+            FVector::DotProduct(PreviousForceAxis, ReadNozzle().LocalForceAxis) >=
+            FMath::Cos(FMath::DegreesToRadians(5.01)));
         if (Rig)
         {
             TestTrue(TEXT("Switching input lets the nozzle turn gradually without moving its base"),
                 Before.AngularDistance(Rig->BoneSpaceTransforms[1].GetRotation()) <= FMath::DegreesToRadians(5.01) &&
                 Rig->BoneSpaceTransforms[0].Equals(UniversalRig->GetRefSkeleton().GetRefBonePose()[0]));
         }
+        for (int32 Frame = 0; Frame < 25; ++Frame)
+        {
+            Drive(Move.X, Move.Y);
+        }
+        TestTrue(TEXT("The universal nozzle resumes thrust after aligning"), CurrentThrust() > 0.0f);
     }
 
     if (!NozzleRigs.IsEmpty() && FApp::CanEverRender())
     {
         const auto* Jets = FindObject<UInstancedStaticMeshComponent>(Vehicle, TEXT("ThrusterJets"));
-        Drive(-1.0f, 0.0f);
+        Drive(1.0f, 0.0f);
         // Consume the pending simulation update, then sample a second frame with no new step.
         Vehicle->Tick(1.0f / 120.0f);
         const uint64 Step = Sim->GetStepCount();
@@ -331,15 +341,14 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Both plumes emerge along the imported exhaust face on each powered rig"),
             AlignedOutlets, 2 * PoweredUniversalCount);
         Vehicle->Tick(1.0f / 120.0f);
-        double Turn = 0.0;
+        bool bSamePose = true;
         for (int32 Index = 0; Index < Before.Num(); ++Index)
         {
-            Turn = FMath::Max(Turn, Before[Index].AngularDistance(NozzleRigs[Index]->BoneSpaceTransforms[1].GetRotation()));
+            bSamePose &= Before[Index].Equals(NozzleRigs[Index]->BoneSpaceTransforms[1].GetRotation(), 1e-5);
         }
         TestEqual(TEXT("The second presentation tick does not advance the simulation"), Sim->GetStepCount(), Step);
-        TestTrue(FString::Printf(TEXT("The nozzle interpolates at 120 Hz between fixed steps (%.4f deg)"),
-            FMath::RadiansToDegrees(Turn)),
-            Turn > FMath::DegreesToRadians(0.1) && Turn <= FMath::DegreesToRadians(2.51));
+        TestTrue(TEXT("Rendering does not advance the physical nozzle between fixed steps"),
+            bSamePose);
         TestTrue(TEXT("Thrust remains visible between physics steps"),
             Jets && !Plumes.IsEmpty() && Jets->GetInstanceCount() == Plumes.Num());
         bool bPlumeTurned = false;
@@ -352,16 +361,16 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
                 bPlumeTurned = true;
             }
         }
-        TestTrue(TEXT("Exhaust turns on the presentation frame without a new physics step"), bPlumeTurned);
+        TestFalse(TEXT("Exhaust preserves the physical nozzle direction between steps"), bPlumeTurned);
     }
     TestTrue(TEXT("The universal load can be disabled"), Vehicle->SetPowerNodeEnabled(ThrusterNode, false));
-    Drive(-1.0f, 0.0f);
-    Drive(-1.0f, 0.0f);
+    Drive(1.0f, 0.0f);
+    Drive(1.0f, 0.0f);
     TestEqual(TEXT("Disabling the load stops thrust"), CurrentThrust(), 0.0f);
     Vehicle->SetPowerNodeEnabled(ThrusterNode, true);
-    Drive(-1.0f, 0.0f);
-    Drive(-1.0f, 0.0f);
-    TestTrue(TEXT("A powered thruster recovers even during a turn"), CurrentThrust() > 0.0f);
+    Drive(1.0f, 0.0f);
+    Drive(1.0f, 0.0f);
+    TestTrue(TEXT("An aligned thruster recovers when power returns"), CurrentThrust() > 0.0f);
     const float BeforeRelease = CurrentThrust();
     const float ThrottleBeforeRelease = Vehicle->GetPropulsionCommand().Throttle;
     const FVector DirectionBeforeRelease = Vehicle->GetPropulsionCommand().Direction;

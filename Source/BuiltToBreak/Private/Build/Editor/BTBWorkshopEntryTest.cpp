@@ -18,6 +18,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include "Slate/SceneViewport.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBBuildWidget.h"
 #include "UI/BTBBuildEntryButton.h"
@@ -86,15 +89,35 @@ bool FCheckWorkshopWorld::Update()
                 Mode->GetWorkshop()->GetTool() == BTB::Build::EBuildTool::Select);
         }
     }
-    if (Controller)
+    if (auto* Viewport = World->GetGameViewport() ? World->GetGameViewport()->GetGameViewport() : nullptr;
+        Controller && Viewport)
     {
-        FViewport* Viewport = World->GetGameViewport() ? World->GetGameViewport()->Viewport : nullptr;
-        const FInputKeyEventArgs Press(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Pressed, 1.0f, false, 0);
-        Controller->InputKey(Press);
+        const FGeometry Geometry = Viewport->GetCachedGeometry();
+        const FVector2D Point = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5);
+        const FPointerEvent Press(0, Point, Point, { EKeys::RightMouseButton }, EKeys::RightMouseButton, 0,
+            FModifierKeysState());
+        const bool bNullRHI = FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
+        if (bNullRHI)
+        {
+            Controller->InputKey(FInputKeyEventArgs(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton,
+                IE_Pressed, 1.0f, false, 0));
+        }
+        else
+        {
+            Viewport->OnMouseButtonDown(Geometry, Press);
+        }
         Test->TestTrue(TEXT("Right mouse starts the workshop free-look camera"), Controller->IsNavigating());
         Test->TestFalse(TEXT("Right mouse hides the workshop cursor"), Controller->bShowMouseCursor);
-        const FInputKeyEventArgs Release(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Released, 0.0f, false, 0);
-        Controller->InputKey(Release);
+        const FPointerEvent Release(0, Point, Point, {}, EKeys::RightMouseButton, 0, FModifierKeysState());
+        if (bNullRHI)
+        {
+            Controller->InputKey(FInputKeyEventArgs(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton,
+                IE_Released, 0.0f, false, 0));
+        }
+        else
+        {
+            Viewport->OnMouseButtonUp(Geometry, Release);
+        }
         Test->TestFalse(TEXT("Releasing right mouse stops free look"), Controller->IsNavigating());
         Test->TestTrue(TEXT("Releasing right mouse restores the workshop cursor"), Controller->bShowMouseCursor);
     }

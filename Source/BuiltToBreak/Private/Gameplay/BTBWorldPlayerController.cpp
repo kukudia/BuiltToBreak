@@ -93,8 +93,6 @@ void ABTBWorldPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::TogglePause);
     InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ABTBWorldPlayerController::ReturnExplorationCargo);
     InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &ABTBWorldPlayerController::ZoomOrbit);
-    InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ABTBWorldPlayerController::BeginRightMouseLook);
-    InputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ABTBWorldPlayerController::EndRightMouseLook);
 }
 
 void ABTBWorldPlayerController::TogglePause()
@@ -134,6 +132,10 @@ void ABTBWorldPlayerController::TogglePause()
             [this]() { return GetMasterVolume(); },
             [this]() { return GetMouseSensitivity(); });
     }
+    if (bRightMouseLookHeld)
+    {
+        SetSiegeRightMouseLook(false);
+    }
     PauseWidget->AddToViewport(200);
     bPauseMenuOpen = true;
     SetPause(true);
@@ -157,8 +159,19 @@ void ABTBWorldPlayerController::ResumeGame()
     {
         PauseWidget->RemoveFromParent();
     }
-    bShowMouseCursor = false;
-    SetInputMode(FInputModeGameOnly());
+    const auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+    if (Mode && Mode->GetSiegeStage())
+    {
+        SetSiegeRightMouseLook(false);
+        FInputModeGameAndUI InputMode;
+        InputMode.SetHideCursorDuringCapture(false);
+        SetInputMode(InputMode);
+    }
+    else
+    {
+        bShowMouseCursor = false;
+        SetInputMode(FInputModeGameOnly());
+    }
 }
 
 void ABTBWorldPlayerController::RestartFromPause()
@@ -268,27 +281,33 @@ void ABTBWorldPlayerController::ResetExplorationPointer()
     SetExplorationPointerReleased(false);
 }
 
-void ABTBWorldPlayerController::BeginRightMouseLook()
+void ABTBWorldPlayerController::SetSiegeRightMouseLook(bool bHeld)
 {
-    bRightMouseLookHeld = true;
+    const auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
+    const auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
+    bRightMouseLookHeld = Stage && SetBTBSiegeMouseLook(*this, *Stage, bHeld);
 }
 
-void ABTBWorldPlayerController::EndRightMouseLook()
+void ABTBWorldPlayerController::FlushPressedKeys()
 {
-    bRightMouseLookHeld = false;
+    Super::FlushPressedKeys();
+    if (bRightMouseLookHeld)
+    {
+        SetSiegeRightMouseLook(false);
+    }
 }
 
 bool ABTBWorldPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (Params.Key == EKeys::RightMouseButton)
     {
-        if (Params.Event == IE_Pressed)
+        if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
         {
-            BeginRightMouseLook();
+            SetSiegeRightMouseLook(true);
         }
         else if (Params.Event == IE_Released)
         {
-            EndRightMouseLook();
+            SetSiegeRightMouseLook(false);
         }
     }
     return Super::InputKey(Params);
@@ -304,11 +323,7 @@ void ABTBWorldPlayerController::SetExplorationPointerReleased(bool bReleased)
         InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
         InputMode.SetHideCursorDuringCapture(false);
         SetInputMode(InputMode);
-        // GameAndUI captures on mouse-down by default. Keep the pointer free for the panel and Alt.
-        if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
-        {
-            Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
-        }
+        // Temporary capture delivers the first press to the Canvas HUD and releases on mouse-up.
     }
     else
     {

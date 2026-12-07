@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07：工坊和攻城首击、空机库预览及推进器物理限速见[本轮记录](Results/2026-12-07-player-controls.md)。下一步从正式菜单进入工坊和 Meridian，用实际鼠标对照首次按下、连续右键、移出视口松键及 Deploy/Manage 的颜色和构型画面。
+
 2026-12-07 第三十三段：右键镜头、单击交互与友方 AI + 打包——BuildWorkshop 与 Siege 改为右键按下即隐藏光标并进入鼠标视角（`InputKey` 覆盖 + 永久捕获，松开恢复 UI 光标），移除了 0.18 s 长按门槛；Siege 友舰接管从双击改为单击，菜单/工坊/攻城的 UI 命中继续走 `NoCapture`。Ship Actions 换型会在场景中立即重建 `ABTBDesignPreview`（测试断言新 `DesignFile`）。Siege 未控制友方在出库后由 `UpdateDefenderShipAI` 选择最近攻方/核心守卫点，并走 `FFleetPilot` → `ApplyInputFrame` 的模拟输入路径。右键用例在 `BTB.Editor.WorkshopEntry`/`BTB.Editor.SiegeSceneHangar` 通过；正式入口相关用例单独通过，最终包在 `Builds/BTB-Win64-Development`。见[本轮记录](Results/2026-12-07-camera-ai-single-click.md)。
 
 2026-12-07 第三十二段：逐砖机库、Ship Actions 与自由镜头——机库砖块新增 600 耐久、可见性 `Item` 命中、面相邻/地基锚点 BFS、失撑物理碎片和战间基地维修（`BTB.Editor.SiegeSceneHangar` 覆盖真实射线命中、单砖击毁、维修报价/恢复、拆地基整壳脱落）。部署选择改为右侧 Ship Actions 卡片 + 构型下拉框，机库预览镜头保留；`CanChangeHangarDesign` 允许空机库在采集舰初始化前换型。攻城默认自由镜头，右键隐藏光标并控制方向，取消 V 切换。索敌仍只锁定敌方战舰/核心，建筑、基地砖与地形只在实际命中时受伤（`ApplySiegeImpact`）；攻方核心压制间隔临时改为 2.5×。全量 `BTB` 见[本轮记录](Results/2026-12-07-hangar-destruction-ship-actions.md)。

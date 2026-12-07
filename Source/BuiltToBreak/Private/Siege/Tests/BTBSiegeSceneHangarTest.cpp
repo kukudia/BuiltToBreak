@@ -21,6 +21,9 @@
 #include "Siege/HangarRules.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Sim/BTBVehicle.h"
+#include "Slate/SceneViewport.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
 
@@ -72,17 +75,38 @@ bool FCheckBTBSiegeSceneHangar::Update()
     Test->TestTrue(TEXT("Siege starts on the free spectator camera"), Stage->IsFreeSpectator());
     if (auto* WorldPC = Cast<ABTBWorldPlayerController>(Controller))
     {
-        FViewport* Viewport = World->GetGameViewport() ? World->GetGameViewport()->Viewport : nullptr;
-        const FInputKeyEventArgs Press(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Pressed, 1.0f, false, 0);
-        WorldPC->InputKey(Press);
+        auto* Viewport = World->GetGameViewport()->GetGameViewport();
+        if (!Test->TestNotNull(TEXT("PIE has a scene viewport for mouse input"), Viewport))
+        {
+            return true;
+        }
+        const FGeometry Geometry = Viewport->GetCachedGeometry();
+        const FVector2D Point = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5);
+        const FPointerEvent Press(0, Point, Point, { EKeys::RightMouseButton }, EKeys::RightMouseButton, 0,
+            FModifierKeysState());
+        const bool bNullRHI = FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
+        if (bNullRHI)
+        {
+            WorldPC->InputKey(FInputKeyEventArgs(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton,
+                IE_Pressed, 1.0f, false, 0));
+        }
+        else
+        {
+            Viewport->OnMouseButtonDown(Geometry, Press);
+        }
         Test->TestTrue(TEXT("Right mouse press reaches the siege controller"),
             WorldPC->IsRightMouseLookHeld());
-        FString LookStatus;
-        ReadBTBSiegeActions(*WorldPC, *Stage, LookStatus, 1.0f, WorldPC->IsRightMouseLookHeld());
         Test->TestFalse(TEXT("Right mouse hides the cursor for camera look"), WorldPC->bShowMouseCursor);
-        const FInputKeyEventArgs Release(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Released, 0.0f, false, 0);
-        WorldPC->InputKey(Release);
-        ReadBTBSiegeActions(*WorldPC, *Stage, LookStatus, 1.0f, WorldPC->IsRightMouseLookHeld());
+        const FPointerEvent Release(0, Point, Point, {}, EKeys::RightMouseButton, 0, FModifierKeysState());
+        if (bNullRHI)
+        {
+            WorldPC->InputKey(FInputKeyEventArgs(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton,
+                IE_Released, 0.0f, false, 0));
+        }
+        else
+        {
+            Viewport->OnMouseButtonUp(Geometry, Release);
+        }
         Test->TestTrue(TEXT("Releasing right mouse restores the UI cursor"), WorldPC->bShowMouseCursor);
     }
     int32 FrontRoofs = 0;
@@ -259,17 +283,30 @@ bool FCheckBTBSiegeSceneHangar::Update()
         Test->TestTrue(TEXT("Selection changes the view without purchasing"),
             Controller->GetViewTarget() != Overview && Stage->GetMatch().GetCoins() == Balance &&
             Stage->GetDeployedCount() == 0);
+        const auto* Camera = Controller->GetViewTarget();
+        for (TActorIterator<ABTBSiegeHangar> Hangar(World); Hangar; ++Hangar)
+        {
+            if (Stage->FindSceneHangar(*Hangar) == Slot)
+            {
+                Test->TestTrue(TEXT("The preview camera looks into the center of the hangar"),
+                    FVector::DotProduct(Camera->GetActorForwardVector(),
+                        (Hangar->GetActorLocation() - Camera->GetActorLocation()).GetSafeNormal()) > 0.999);
+                break;
+            }
+        }
+        HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
+        Test->TestTrue(TEXT("Opening Deploy leaves the bay empty and confirmation requires a list selection"),
+            !Stage->HasSelectedHangarPreview() && Stage->GetDeployedCount() == 0 &&
+            Stage->GetMatch().GetCoins() == Balance && Mode->GetCommandStatus().Contains(TEXT("Select a ship")));
         HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
         Test->TestTrue(TEXT("Cancel restores the previous camera and balance"),
             Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == Overview &&
             Stage->GetMatch().GetCoins() == Balance);
         HUD->NotifyHitBoxClick(MarkerName);
-        HUD->NotifyHitBoxClick(TEXT("SiegeShipActionsDesign"));
-        const int32 CurrentDesign = Stage->GetHangarDesignIndex(Slot);
         int32 PickedDesign = INDEX_NONE;
         for (int32 Index = 0; Index < Stage->GetDefenderOptionCount() && Index < 6; ++Index)
         {
-            if (Index != CurrentDesign && Stage->DefenderOptionFits(Slot, Index) &&
+            if (Stage->DefenderOptionFits(Slot, Index) &&
                 Stage->GetDefenderOptionPrice(Index) == Stage->GetDefenderPrice())
             {
                 PickedDesign = Index;

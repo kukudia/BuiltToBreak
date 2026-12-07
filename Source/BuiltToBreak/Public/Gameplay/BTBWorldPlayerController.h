@@ -18,6 +18,7 @@ public:
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual void SetupInputComponent() override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void FlushPressedKeys() override;
     void ResetExplorationPointer();
     // Esc toggles the production pause overlay; resume restores the previous input mode.
     void TogglePause();
@@ -33,8 +34,7 @@ public:
     float GetMouseSensitivity() const { return MouseSensitivity; }
     float GetMasterVolume() const;
     bool IsRightMouseLookHeld() const { return bRightMouseLookHeld; }
-    void BeginRightMouseLook();
-    void EndRightMouseLook();
+    void SetSiegeRightMouseLook(bool bHeld);
 
 private:
     void DigTerrain();

@@ -89,11 +89,6 @@ void ABTBBuildPlayerController::EnsureWidget()
     InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
     InputMode.SetHideCursorDuringCapture(false);
     SetInputMode(InputMode);
-    // Without this the first press is captured by the viewport and a panel button needs two clicks.
-    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
-    {
-        Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
-    }
 }
 
 void ABTBBuildPlayerController::SetupInputComponent()
@@ -101,8 +96,6 @@ void ABTBBuildPlayerController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABTBBuildPlayerController::PlaceOrSelect);
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &ABTBBuildPlayerController::ReleaseAxisDrag);
-    InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ABTBBuildPlayerController::BeginNavigate);
-    InputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ABTBBuildPlayerController::EndNavigate);
     InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ABTBBuildPlayerController::ToggleAutoOrient);
     InputComponent->BindKey(EKeys::Delete, IE_Pressed, this, &ABTBBuildPlayerController::DeleteBlock);
     InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBBuildPlayerController::UndoKey);
@@ -210,38 +203,29 @@ bool ABTBBuildPlayerController::IsEditingWorld() const
 
 void ABTBBuildPlayerController::BeginNavigate()
 {
-    bRightMouseDown = true;    bNavigationBlocked = BuildWidget && BuildWidget->BlocksWorldInput();
-    if (bNavigationBlocked || bNavigating)
+    if (bNavigating || (BuildWidget && BuildWidget->BlocksWorldInput()))
     {
         return;
     }
     bNavigating = true;
     bShowMouseCursor = false;
-    FInputModeGameOnly InputMode;
-    InputMode.SetConsumeCaptureMouseDown(false);
-    SetInputMode(InputMode);
-    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
-    {
-        Viewport->SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown);
-    }
+    // SceneViewport sees the hidden cursor before applying its high precision mouse capture.
 }
 
 void ABTBBuildPlayerController::EndNavigate()
 {
-    bRightMouseDown = false;
     if (!bNavigating)
     {
         return;
     }
     bNavigating = false;
     bShowMouseCursor = true;
-    FInputModeGameAndUI InputMode;
-    InputMode.SetHideCursorDuringCapture(false);
-    SetInputMode(InputMode);
-    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
-    {
-        Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
-    }
+}
+
+void ABTBBuildPlayerController::FlushPressedKeys()
+{
+    Super::FlushPressedKeys();
+    EndNavigate();
 }
 
 void ABTBBuildPlayerController::UpdateNavigation(float DeltaSeconds)
@@ -256,7 +240,7 @@ bool ABTBBuildPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (Params.Key == EKeys::RightMouseButton)
     {
-        if (Params.Event == IE_Pressed)
+        if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
         {
             BeginNavigate();
         }

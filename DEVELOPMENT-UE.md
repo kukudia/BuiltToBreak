@@ -417,7 +417,7 @@ flowchart TD
 
 [装配](Source/BTBRuntime/Private/Assembly/ShipAssembly.cpp) · [伤害](Source/BTBRuntime/Private/Combat/DamageModel.cpp) · [建造与撤销](Source/BTBRuntime/Private/Build/BuildGrid.cpp) · [计数器](Source/BTBRuntime/Private/Diag/StatChannel.cpp) · [推进控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) · [生产刚体](Source/BuiltToBreak/Private/Sim/BTBHullBody.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
-固定步内的悬浮输出经 `IUnitBody` 直接写入刚体。主推和通用推进共享飞控油门。通用喷口按已完成的模拟时间转向，Chaos 每帧接收一次该喷口的实际施力。HUD 和喷焰读取同一份输出，喷焰方向与实际推力相反。断裂仅规划当前刚体持有的部件。对已连通的主体，移除部件后先检查存活邻居之间是否仍连通，必要时重新划分所有存活部件。探索和攻城都接入了这条链路。复现命令与采样见 [断裂处理验收](Docs/Migration/Results/2026-12-04-fracture/index.md)。
+固定步内的悬浮输出经 `IUnitBody` 直接写入刚体。主推和通用推进共享飞控油门。通用喷口按已完成的模拟时间每秒最多转向 300 度，达到对准门槛才施力；玩家、舰队 AI 和机库导引共享这条规则。HUD 和喷焰读取同一份输出，喷焰方向与实际推力相反。断裂仅规划当前刚体持有的部件。对已连通的主体，移除部件后先检查存活邻居之间是否仍连通，必要时重新划分所有存活部件。探索和攻城都接入了这条链路。复现命令与采样见 [断裂处理验收](Docs/Migration/Results/2026-12-04-fracture/index.md)和[本轮交互及推进器验收](Docs/Migration/Results/2026-12-07-player-controls.md)。
 ## P1 Siege/天气调度核心
 
 纲领 §2.5 第 6 步的两项玩法在 P1 只落调度核心，表现与场景留到 P3：

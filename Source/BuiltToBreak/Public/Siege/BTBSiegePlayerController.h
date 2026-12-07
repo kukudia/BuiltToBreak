@@ -11,13 +11,12 @@ class BUILTTOBREAK_API ABTBSiegePlayerController : public APlayerController
     GENERATED_BODY()
 
 public:
-    virtual void SetupInputComponent() override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void FlushPressedKeys() override;
     bool IsRightMouseLookHeld() const { return bRightMouseLookHeld; }
 
 private:
-    void BeginRightMouseLook();
-    void EndRightMouseLook();
+    void SetRightMouseLook(bool bHeld);
 
     bool bRightMouseLookHeld = false;
 };

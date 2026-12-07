@@ -11,6 +11,16 @@
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 
+inline bool SetBTBSiegeMouseLook(APlayerController& Controller, const ABTBSiegeStage& Stage, bool bHeld)
+{
+    const auto* HUD = Controller.GetHUD<ABTBSiegeHUD>();
+    const bool bLook = bHeld && Stage.GetPreviewHangar() == INDEX_NONE && (!HUD || !HUD->AreToolsOpen());
+    // Called during mouse-down, before SceneViewport chooses whether to request relative input.
+    Controller.bShowMouseCursor = !bLook;
+    Controller.bEnableClickEvents = !bLook;
+    return bLook;
+}
+
 inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status,
     float LookSensitivity = 1.0f, bool bRightMouseHeld = false)
 {
@@ -51,32 +61,6 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         Stage.ToggleFreeSpectator(Controller);
     }
-    const bool bLook = (bRightMouseHeld || Controller.IsInputKeyDown(EKeys::RightMouseButton)) && !bPreview;
-    if (bLook && Controller.bShowMouseCursor)
-    {
-        Controller.bShowMouseCursor = false;
-        Controller.bEnableClickEvents = false;
-        FInputModeGameOnly GameOnly;
-        Controller.SetInputMode(GameOnly);
-        if (UGameViewportClient* Viewport = Controller.GetWorld()->GetGameViewport())
-        {
-            Viewport->SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown);
-        }
-    }
-    else if (!bLook && !Controller.bShowMouseCursor && !bPiloting)
-    {
-        Controller.bShowMouseCursor = true;
-        Controller.bEnableClickEvents = true;
-        FInputModeGameAndUI GameAndUI;
-        GameAndUI.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-        GameAndUI.SetHideCursorDuringCapture(false);
-        Controller.SetInputMode(GameAndUI);
-        if (UGameViewportClient* Viewport = Controller.GetWorld()->GetGameViewport())
-        {
-            Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
-        }
-    }
-
     if (Controller.WasInputKeyJustPressed(EKeys::Tab))
     {
         Stage.CycleSpectatorTarget(Controller);
@@ -95,7 +79,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         }
         return;
     }
-    if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    if (!bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
     {
         ABTBVehicle* Ship = nullptr;
         float X = 0.0f;
@@ -137,7 +121,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
             return;
         }
     }
-    if (Controller.WasInputKeyJustPressed(EKeys::D))
+    if (!bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::D))
     {
         Stage.DeployDefender(INDEX_NONE, Status);
     }
@@ -153,7 +137,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         };
         float MouseX = 0.0f;
         float MouseY = 0.0f;
-        if (Controller.IsInputKeyDown(EKeys::RightMouseButton) || bRightMouseHeld)
+        if (bRightMouseHeld)
         {
             Controller.GetInputMouseDelta(MouseX, MouseY);
         }

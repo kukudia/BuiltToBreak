@@ -15,6 +15,24 @@ const FName NozzleBone(TEXT("SK_Prop_Turret_MissileLarge_Base_Double_01"));
 const FQuat RestMeshToThrustFrame = FRotator(0, -90, 0).Quaternion();
 }
 
+bool ABTBVehicle::StepUniversalNozzle(FPropulsionMount& Mount, const FVector& LocalTarget,
+    const FVector& LocalWorldUp, float ElapsedSimSeconds) const
+{
+    if (LocalTarget.IsNearlyZero())
+    {
+        return false;
+    }
+    const FQuat Target = FRotationMatrix::MakeFromXZ(LocalTarget, LocalWorldUp).ToQuat();
+    const double MaxTurn = FMath::DegreesToRadians(
+        static_cast<double>(FMath::Max(0.0f, UniversalThrusterTurnRateDegPerSec)) * ElapsedSimSeconds);
+    const double Angle = Mount.LocalVisualRotation.AngularDistance(Target);
+    Mount.LocalVisualRotation = Angle <= MaxTurn ? Target :
+        FQuat::Slerp(Mount.LocalVisualRotation, Target, MaxTurn / Angle);
+    Mount.LocalForceAxis = Mount.LocalVisualRotation.GetForwardVector();
+    // The Unity nozzle only produces thrust within its alignment tolerance.
+    return FVector::DotProduct(Mount.LocalForceAxis, LocalTarget) >= 0.995;
+}
+
 void ABTBVehicle::UpdateThrusterPresentation(float DeltaSeconds)
 {
     if (!FApp::CanEverRender())
@@ -23,9 +41,6 @@ void ABTBVehicle::UpdateThrusterPresentation(float DeltaSeconds)
     }
 
     bool bHasUniversal = false;
-    const FVector LocalWorldUp = Hull->GetComponentQuat().UnrotateVector(FVector::UpVector);
-    // Preserve the Unity prefab's turn rate, sampled at the presentation frame rate.
-    const double MaxTurn = FMath::DegreesToRadians(300.0 * DeltaSeconds);
     for (FPropulsionMount& Mount : PropulsionMounts)
     {
         if (Mount.Kind != BTB::Flight::EThrusterKind::Universal)
@@ -33,14 +48,6 @@ void ABTBVehicle::UpdateThrusterPresentation(float DeltaSeconds)
             continue;
         }
         bHasUniversal = true;
-        if (!Hull->IsSimulatingPhysics() || IsCockpitDestroyed() || Mount.LocalForceAxis.IsNearlyZero())
-        {
-            continue;
-        }
-        const FQuat Target = FRotationMatrix::MakeFromXZ(Mount.LocalForceAxis, LocalWorldUp).ToQuat();
-        const double Angle = Mount.LocalVisualRotation.AngularDistance(Target);
-        Mount.LocalVisualRotation = Angle <= MaxTurn ? Target :
-            FQuat::Slerp(Mount.LocalVisualRotation, Target, MaxTurn / Angle);
         UpdateUniversalThrusterVisual(Mount.PartIndex, Mount.LocalVisualRotation);
     }
     UpdateThrusterJets(DeltaSeconds, bHasUniversal);

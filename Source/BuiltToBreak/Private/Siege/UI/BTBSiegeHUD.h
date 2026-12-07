@@ -102,5 +102,6 @@ private:
     void DrawPlayerKillNotice(const FBTBPlayerKillNotices& Notices);
     void DrawLootBeacons(TConstArrayView<TObjectPtr<class ABTBLootDrop>> Drops, float PanelRight, float PanelBottom);
     void DrawCommandButton(FName Name, const FString& Label, const FVector2D& Position, float Width,
-        bool bEnabled, const FString& Detail = FString());
+        bool bEnabled, const FString& Detail = FString(),
+        FLinearColor Fill = FLinearColor(0.055f, 0.24f, 0.33f, 0.98f));
 };

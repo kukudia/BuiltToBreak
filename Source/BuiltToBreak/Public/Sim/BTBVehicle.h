@@ -175,6 +175,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "Flight")
     float ThrottleResponsePerSecond = BTB::Flight::DefaultThrottleResponsePerSecond;
 
+    UPROPERTY(EditAnywhere, Category = "Flight", meta = (ClampMin = "0.0", ForceUnits = "deg/s",
+        ToolTip = "Maximum UniversalThruster nozzle turn rate for both player and AI commands."))
+    float UniversalThrusterTurnRateDegPerSec = 300.0f;
+
     UPROPERTY(EditAnywhere, Category = "Flight")
     float MaxMoveSpeedCmPerSec = 800.0f;
 
@@ -232,6 +236,9 @@ private:
     void StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
     void StepHangarGuidance(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
     void UpdateThrusterPresentation(float DeltaSeconds);
+    struct FPropulsionMount;
+    bool StepUniversalNozzle(FPropulsionMount& Mount, const FVector& LocalTarget,
+        const FVector& LocalWorldUp, float ElapsedSimSeconds) const;
     void UpdateThrusterJets(float DeltaSeconds, bool bHasUniversal);
     bool EnsureUniversalThrusterVisual(int32 PartIndex);
     void UpdateUniversalThrusterVisual(int32 PartIndex, const FQuat& LocalNozzleRotation) const;

@@ -1195,6 +1195,11 @@ bool ABTBSiegeStage::IsReplacementPreview() const
     return Bays.IsValidIndex(PreviewHangar) && CanReplaceDefender(Bays[PreviewHangar]);
 }
 
+bool ABTBSiegeStage::HasSelectedHangarPreview() const
+{
+    return HangarPreview.IsValid();
+}
+
 bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
 {
     if (!CanChangeHangarDesign(Slot))
@@ -1210,19 +1215,7 @@ bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
         const auto& Option = DefenderOptions[Candidate];
         if (BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Option.Bounds.GetSize()))
         {
-            const int32 Previous = Bay.DesignIndex;
-            Bay.DesignIndex = Candidate;
-            if (PreviewHangar == Slot)
-            {
-                if (!PreviewHangarDesign(Slot, OutStatus))
-                {
-                    Bay.DesignIndex = Previous;
-                    return false;
-                }
-                return true;
-            }
-            OutStatus = FString::Printf(TEXT("%s selected for %s."), *Option.Name, *Bay.Placement.Id);
-            return true;
+            return SetHangarDesign(Slot, Candidate, OutStatus);
         }
     }
     OutStatus = TEXT("No other flight design fits this hangar.");
@@ -1279,12 +1272,38 @@ bool ABTBSiegeStage::SetHangarDesign(int32 Slot, int32 Index, FString& OutStatus
     Bays[Slot].DesignIndex = Index;
     if (PreviewHangar == Slot)
     {
-        if (!PreviewHangarDesign(Slot, OutStatus))
+        FActorSpawnParameters Params;
+        Params.Owner = this;
+        Params.OverrideLevel = GetLevel();
+        auto* Model = GetWorld()->SpawnActor<ABTBDesignPreview>(ABTBDesignPreview::StaticClass(),
+            GetDeploymentTransform(Slot), Params);
+        if (Model)
         {
+            Model->DesignFile.FilePath = DefenderOptions[Index].Path;
+            Model->PartCatalogFile.FilePath = CatalogFile.FilePath;
+        }
+        else
+        {
+            OutStatus = TEXT("Could not create the deployment preview.");
+        }
+        if (!Model || !Model->TryRebuildPreview(OutStatus))
+        {
+            if (Model)
+            {
+                Model->Destroy();
+            }
             Bays[Slot].DesignIndex = Previous;
             return false;
         }
-        return true;
+        if (auto* PreviousModel = HangarPreview.Get())
+        {
+            PreviousModel->Destroy();
+        }
+        HangarPreview = Model;
+        if (auto* Defender = Bays[Slot].Defender.Get())
+        {
+            Defender->SetActorHiddenInGame(true);
+        }
     }
     OutStatus = FString::Printf(TEXT("%s selected for %s."), *DefenderOptions[Index].Name,
         *Bays[Slot].Placement.Id);
@@ -1330,16 +1349,9 @@ bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
         return false;
     }
     const FHangarBay& Bay = Bays[Slot];
-    const auto& Option = DefenderOptions[Bay.DesignIndex];
-    const bool bReplacing = CanReplaceDefender(Bay);
-    if (Bay.Defender.IsValid() && !bReplacing)
+    if (!Bay.Hangar.IsValid())
     {
-        OutStatus = TEXT("Only docked reserve ships can be exchanged. The cargo carrier keeps its berth.");
-        return false;
-    }
-    const BTB::Siege::FDeploymentSlotState State{false, true, Bay.Hangar.IsValid(), Bay.Placement.Size};
-    if (BTB::Siege::FindDeploymentSlot(MakeArrayView(&State, 1), Option.Bounds.GetSize(), 0, OutStatus) == INDEX_NONE)
-    {
+        OutStatus = TEXT("This hangar is unavailable.");
         return false;
     }
     auto* Controller = GetWorld()->GetFirstPlayerController();
@@ -1349,48 +1361,25 @@ bool ABTBSiegeStage::PreviewHangarDesign(int32 Slot, FString& OutStatus)
         return false;
     }
 
-    // Build the replacement before changing the previous preview or its camera.
-    const FTransform Dock = GetDeploymentTransform(Slot);
+    // Opening the bay is a camera action. Only a deliberate list selection creates a ship preview.
+    const FVector Centre = Bay.Hangar->GetActorLocation();
     FActorSpawnParameters Params;
     Params.Owner = this;
     Params.OverrideLevel = GetLevel();
-    auto* Model = GetWorld()->SpawnActor<ABTBDesignPreview>(ABTBDesignPreview::StaticClass(), Dock, Params);
-    if (!Model)
-    {
-        OutStatus = TEXT("Could not create the deployment preview.");
-        return false;
-    }
-    Model->DesignFile.FilePath = Option.Path;
-    Model->PartCatalogFile.FilePath = CatalogFile.FilePath;
-    if (!Model->TryRebuildPreview(OutStatus))
-    {
-        Model->Destroy();
-        return false;
-    }
-    const FVector Centre = Dock.TransformPosition(Option.Bounds.GetCenter());
     const FVector CameraPosition = Bay.Hangar->GetApproachLocation(Centre);
     auto* Camera = GetWorld()->SpawnActor<ACameraActor>(CameraPosition, (Centre - CameraPosition).Rotation(), Params);
     if (!Camera)
     {
-        Model->Destroy();
         OutStatus = TEXT("Could not create the hangar camera.");
         return false;
     }
 
     CancelHangarPreview();
     PrePreviewView = Controller->GetViewTarget();
-    HangarPreview = Model;
     HangarPreviewCamera = Camera;
     PreviewHangar = Slot;
-    if (bReplacing)
-    {
-        Bay.Defender->SetActorHiddenInGame(true);
-    }
     Controller->SetViewTarget(Camera);
-    const int64 Price = static_cast<int64>(Option.PartBoxes.Num()) * FMath::Max(1, DeploymentCoinsPerBlock);
-    OutStatus = bReplacing ? FString::Printf(TEXT("%s  /  %lld coins  /  Trade-in %lld"), *Option.Name,
-        Price, GetDefenderTradeIn(Bay)) :
-        FString::Printf(TEXT("%s in %s  /  %lld coins"), *Option.Name, *Bay.Placement.Id, Price);
+    OutStatus.Reset();
     return true;
 }
 
@@ -1425,9 +1414,19 @@ bool ABTBSiegeStage::ConfirmHangarPreview(FString& OutStatus)
         OutStatus = TEXT("Select a hangar to preview first.");
         return false;
     }
-    if (!IsReplacementPreview())
+    if (!HasSelectedHangarPreview())
+    {
+        OutStatus = TEXT("Select a ship blueprint first.");
+        return false;
+    }
+    if (!Bays[PreviewHangar].Defender.IsValid())
     {
         return DeployDefender(PreviewHangar, OutStatus);
+    }
+    if (!IsReplacementPreview())
+    {
+        OutStatus = TEXT("Only docked reserve ships can be exchanged.");
+        return false;
     }
 
     FHangarBay& Bay = Bays[PreviewHangar];

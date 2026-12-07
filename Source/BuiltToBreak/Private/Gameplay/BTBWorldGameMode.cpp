@@ -841,12 +841,7 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
         InputMode.SetHideCursorDuringCapture(false);
         InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         Controller->SetInputMode(InputMode);
-        // HUD command buttons are single-click targets. Keep the viewport from consuming the press
-        // that is meant for a hit box.
-        if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
-        {
-            Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
-        }
+        // Keep GameAndUI's temporary capture so the viewport dispatches the first HUD press.
         bool bCameraBound = false;
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
         {

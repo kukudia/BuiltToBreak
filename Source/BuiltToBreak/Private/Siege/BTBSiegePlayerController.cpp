@@ -1,36 +1,39 @@
+// Starts relative mouse input before the standalone Siege viewport processes capture.
 #include "Siege/BTBSiegePlayerController.h"
 
 #include "InputCoreTypes.h"
+#include "Siege/BTBSiegeGameMode.h"
+#include "Siege/BTBSiegeInput.h"
 
-void ABTBSiegePlayerController::SetupInputComponent()
+void ABTBSiegePlayerController::SetRightMouseLook(bool bHeld)
 {
-    Super::SetupInputComponent();
-    InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ABTBSiegePlayerController::BeginRightMouseLook);
-    InputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ABTBSiegePlayerController::EndRightMouseLook);
-}
-
-void ABTBSiegePlayerController::BeginRightMouseLook()
-{
-    bRightMouseLookHeld = true;
-}
-
-void ABTBSiegePlayerController::EndRightMouseLook()
-{
-    bRightMouseLookHeld = false;
+    if (const auto* Mode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>(); Mode && Mode->GetStage())
+    {
+        bRightMouseLookHeld = SetBTBSiegeMouseLook(*this, *Mode->GetStage(), bHeld);
+    }
 }
 
 bool ABTBSiegePlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (Params.Key == EKeys::RightMouseButton)
     {
-        if (Params.Event == IE_Pressed)
+        if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
         {
-            BeginRightMouseLook();
+            SetRightMouseLook(true);
         }
         else if (Params.Event == IE_Released)
         {
-            EndRightMouseLook();
+            SetRightMouseLook(false);
         }
     }
     return Super::InputKey(Params);
+}
+
+void ABTBSiegePlayerController::FlushPressedKeys()
+{
+    Super::FlushPressedKeys();
+    if (bRightMouseLookHeld)
+    {
+        SetRightMouseLook(false);
+    }
 }

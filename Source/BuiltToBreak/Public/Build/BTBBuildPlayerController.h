@@ -19,6 +19,7 @@ public:
     virtual void BeginPlay() override;
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void FlushPressedKeys() override;
     virtual void SetupInputComponent() override;
 
     UBTBBuildWidget* GetBuildWidget() const { return BuildWidget; }
@@ -83,8 +84,6 @@ private:
     bool bFocusedConstruct = false;
     bool bConfiguredPawn = false;
     bool bNavigating = false;
-    bool bNavigationBlocked = false;
-    bool bRightMouseDown = false;
 
     UPROPERTY(EditDefaultsOnly, Category="Workshop|Navigation", meta=(ClampMin="0"))
     float FreeFlySpeedCmPerSecond = 1000.0f;

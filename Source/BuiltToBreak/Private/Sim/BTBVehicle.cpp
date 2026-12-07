@@ -391,10 +391,11 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
             {
                 return Entry.PartIndex == PartIndex;
             });
-            Mount.LocalForceAxis = Mount.LocalForward;
             Mount.LocalVisualRotation = Previous ? Previous->LocalVisualRotation :
                 Design.Parts[PartIndex].LocalTransform.GetRotation();
             Mount.Kind = Thrust.Kind;
+            Mount.LocalForceAxis = Mount.Kind == BTB::Flight::EThrusterKind::Universal
+                ? Mount.LocalVisualRotation.GetForwardVector() : Mount.LocalForward;
             Mount.MaxForceKgCmPerSec2 = Thrust.MaxThrustN * ForceUnitsPerNewton;
             if (Mount.Kind == BTB::Flight::EThrusterKind::Universal)
             {
@@ -1594,8 +1595,8 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
         auto& Mount = PropulsionMounts[Index];
         const auto& Source = Sources[Index];
         const bool bMain = Source.Kind == EThrusterKind::Main;
-        // Steering changes the force vector immediately. A cosmetic turn must never withdraw power.
-        Mount.LocalForceAxis = bMain ? Mount.LocalForward : LocalTarget;
+        const bool bAligned = bMain || StepUniversalNozzle(Mount, LocalTarget,
+            HullRotation.UnrotateVector(FVector::UpVector), ElapsedSimSeconds);
         // The fixed main thruster projects input once here; the budget projects its resulting force again.
         const double Alignment = bMain ? FMath::Max(0.0, FVector::DotProduct(Source.ThrustAxis,
             PropulsionCommand.Direction)) : 1.0;
@@ -1603,7 +1604,7 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
             PropulsionCommand.Throttle * Alignment * Source.MaxThrust : 0.0f;
         const bool bRequested = RequestedForce > 0.0f;
         // Idle loads report full potential supply. Only a working allocation authorizes actual force.
-        if (!Sim.SetLoadRequested(Unit, Mount.PowerNodeIndex, bRequested) || !bRequested ||
+        if (!Sim.SetLoadRequested(Unit, Mount.PowerNodeIndex, bRequested) || !bRequested || !bAligned ||
             !States.IsValidIndex(Mount.PowerNodeIndex) || !States[Mount.PowerNodeIndex].bWorking)
         {
             continue;
