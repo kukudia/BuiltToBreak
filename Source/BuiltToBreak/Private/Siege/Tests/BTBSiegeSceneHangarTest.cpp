@@ -15,7 +15,9 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Misc/AutomationTest.h"
 #include "Materials/MaterialInterface.h"
+#include "Gameplay/BTBWorldPlayerController.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBSiegeInput.h"
 #include "Siege/HangarRules.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Sim/BTBVehicle.h"
@@ -68,6 +70,21 @@ bool FCheckBTBSiegeSceneHangar::Update()
         }
     }
     Test->TestTrue(TEXT("Siege starts on the free spectator camera"), Stage->IsFreeSpectator());
+    if (auto* WorldPC = Cast<ABTBWorldPlayerController>(Controller))
+    {
+        FViewport* Viewport = World->GetGameViewport() ? World->GetGameViewport()->Viewport : nullptr;
+        const FInputKeyEventArgs Press(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Pressed, 1.0f, false, 0);
+        WorldPC->InputKey(Press);
+        Test->TestTrue(TEXT("Right mouse press reaches the siege controller"),
+            WorldPC->IsRightMouseLookHeld());
+        FString LookStatus;
+        ReadBTBSiegeActions(*WorldPC, *Stage, LookStatus, 1.0f, WorldPC->IsRightMouseLookHeld());
+        Test->TestFalse(TEXT("Right mouse hides the cursor for camera look"), WorldPC->bShowMouseCursor);
+        const FInputKeyEventArgs Release(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Released, 0.0f, false, 0);
+        WorldPC->InputKey(Release);
+        ReadBTBSiegeActions(*WorldPC, *Stage, LookStatus, 1.0f, WorldPC->IsRightMouseLookHeld());
+        Test->TestTrue(TEXT("Releasing right mouse restores the UI cursor"), WorldPC->bShowMouseCursor);
+    }
     int32 FrontRoofs = 0;
     int32 RoofBayWalls = 0;
     for (TActorIterator<ABTBSiegeHangar> Bay(World); Bay; ++Bay)
@@ -264,6 +281,18 @@ bool FCheckBTBSiegeSceneHangar::Update()
             HUD->NotifyHitBoxClick(FName(TEXT("SiegeDesignOption"), PickedDesign + 1));
             Test->TestEqual(TEXT("The Ship Actions dropdown selects an existing design"),
                 Stage->GetHangarDesignIndex(Slot), PickedDesign);
+            ABTBDesignPreview* SelectedPreview = nullptr;
+            for (TActorIterator<ABTBDesignPreview> Model(World); Model; ++Model)
+            {
+                if (Model->GetOwner() == Stage)
+                {
+                    SelectedPreview = *Model;
+                    break;
+                }
+            }
+            Test->TestTrue(TEXT("Changing the blueprint immediately swaps the preview model"),
+                SelectedPreview && FPaths::ConvertRelativePathToFull(SelectedPreview->DesignFile.FilePath) ==
+                FPaths::ConvertRelativePathToFull(Stage->GetDefenderOptionPath(PickedDesign)));
         }
         ABTBDesignPreview* Preview = nullptr;
         for (TActorIterator<ABTBDesignPreview> Model(World); Model; ++Model)

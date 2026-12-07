@@ -86,6 +86,18 @@ bool FCheckWorkshopWorld::Update()
                 Mode->GetWorkshop()->GetTool() == BTB::Build::EBuildTool::Select);
         }
     }
+    if (Controller)
+    {
+        FViewport* Viewport = World->GetGameViewport() ? World->GetGameViewport()->Viewport : nullptr;
+        const FInputKeyEventArgs Press(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Pressed, 1.0f, false, 0);
+        Controller->InputKey(Press);
+        Test->TestTrue(TEXT("Right mouse starts the workshop free-look camera"), Controller->IsNavigating());
+        Test->TestFalse(TEXT("Right mouse hides the workshop cursor"), Controller->bShowMouseCursor);
+        const FInputKeyEventArgs Release(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton, IE_Released, 0.0f, false, 0);
+        Controller->InputKey(Release);
+        Test->TestFalse(TEXT("Releasing right mouse stops free look"), Controller->IsNavigating());
+        Test->TestTrue(TEXT("Releasing right mouse restores the workshop cursor"), Controller->bShowMouseCursor);
+    }
     if (Test->TestNotNull(TEXT("Workshop uses the building HUD"), Widget))
     {
         Test->TestTrue(TEXT("Workshop HUD is shown"), Widget->IsInViewport());

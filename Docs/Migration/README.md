@@ -34,6 +34,7 @@
 | [P3 M9 世界归档](Results/2026-12-03-p3-m9-world/index.md) | 探索世界 4 舰真实巡逻的抽象与恢复 |
 | [设计库、机库与交火](Results/2026-12-07-design-hangar-deploy-combat.md) | 211 个旧出击副本归档、Meridian 模块砖壳体、部署构型列表/波次计时、4 探针索敌与探索 Debug 抽屉 |
 | [机库破坏与 Ship Actions](Results/2026-12-07-hangar-destruction-ship-actions.md) | 逐砖耐久/失撑碎片/战间补砖、Ship Actions 下拉框、默认自由镜头与索敌边界 |
+| [右键镜头、单击与友方 AI](Results/2026-12-07-camera-ai-single-click.md) | 工坊/攻城右键隐藏光标与视角、单击接管、预览换型、友方模拟输入 AI 与 Win64 打包 |
 | [P3 Parity 归档](Results/2026-12-03-p3-parity/index.md) | 22/22 行覆盖、9/9 P3 证据与 CI 门禁 |
 | [建造工坊复验](Results/2026-12-04-build-workshop/acceptance.md) | 两条 PIE 入口、旧存档导入往返、DX12 工坊冒烟及保真缺口 |
 | [L_BuildWorkshop](../../Content/BTB/Maps/L_BuildWorkshop.umap) | 建造工坊地图（BTBBakeWorkshop 生成） |

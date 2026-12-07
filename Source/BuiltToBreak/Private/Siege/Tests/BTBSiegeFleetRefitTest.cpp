@@ -95,6 +95,7 @@ bool FRunBTBSiegeFleetRefit::Update()
     {
         return false;
     }
+    Stage->SetDefenderShipAIEnabled(false);
     const auto& Match = Stage->GetMatch();
     FString Status;
     if (Probe->Step == 1)

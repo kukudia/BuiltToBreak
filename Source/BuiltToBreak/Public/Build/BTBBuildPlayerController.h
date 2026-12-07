@@ -18,6 +18,7 @@ class BUILTTOBREAK_API ABTBBuildPlayerController : public APlayerController
 public:
     virtual void BeginPlay() override;
     virtual void PlayerTick(float DeltaSeconds) override;
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
     virtual void SetupInputComponent() override;
 
     UBTBBuildWidget* GetBuildWidget() const { return BuildWidget; }
@@ -60,7 +61,12 @@ private:
     void ExitWorkshop();
     void UseHotbar(int32 Index);
     void UpdateNavigation(float DeltaSeconds);
+    void BeginNavigate();
+    void EndNavigate();
     bool IsEditingWorld() const;
+public:
+    bool IsNavigating() const { return bNavigating; }
+private:
 
     bool GetCursorRay(FVector& OutOrigin, FVector& OutDirection) const;
     void UpdateCamera(float DeltaSeconds);
@@ -78,10 +84,7 @@ private:
     bool bConfiguredPawn = false;
     bool bNavigating = false;
     bool bNavigationBlocked = false;
-    double NavigationPressedAt = -1.0;
-
-    UPROPERTY(EditDefaultsOnly, Category="Workshop|Navigation", meta=(ClampMin="0", Units="s"))
-    float NavigationHoldSeconds = 0.18f;
+    bool bRightMouseDown = false;
 
     UPROPERTY(EditDefaultsOnly, Category="Workshop|Navigation", meta=(ClampMin="0"))
     float FreeFlySpeedCmPerSecond = 1000.0f;

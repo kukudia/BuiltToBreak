@@ -1,6 +1,7 @@
 // Binds the authored siege stage, camera and player commands, and drives the runtime smoke.
 #include "Siege/BTBSiegeGameMode.h"
 #include "Siege/BTBSiegeInput.h"
+#include "Siege/BTBSiegePlayerController.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -49,6 +50,7 @@ FString PhaseName(BTB::Siege::EPhase Phase)
 ABTBSiegeGameMode::ABTBSiegeGameMode()
 {
     DefaultPawnClass = nullptr;
+    PlayerControllerClass = ABTBSiegePlayerController::StaticClass();
     HUDClass = ABTBSiegeHUD::StaticClass();
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickGroup = TG_PostPhysics;
@@ -860,5 +862,6 @@ void ABTBSiegeGameMode::ReadPlayerCommands()
         UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
         return;
     }
-    ReadBTBSiegeActions(*Controller, *Stage, CommandStatus);
+    auto* SiegePC = Cast<ABTBSiegePlayerController>(Controller);
+    ReadBTBSiegeActions(*Controller, *Stage, CommandStatus, 1.0f, SiegePC && SiegePC->IsRightMouseLookHeld());
 }

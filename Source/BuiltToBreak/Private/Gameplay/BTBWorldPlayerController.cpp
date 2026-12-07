@@ -93,6 +93,8 @@ void ABTBWorldPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::TogglePause);
     InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ABTBWorldPlayerController::ReturnExplorationCargo);
     InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &ABTBWorldPlayerController::ZoomOrbit);
+    InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ABTBWorldPlayerController::BeginRightMouseLook);
+    InputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ABTBWorldPlayerController::EndRightMouseLook);
 }
 
 void ABTBWorldPlayerController::TogglePause()
@@ -200,7 +202,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
             return;
         }
         FString Status = Mode->GetCommandStatus();
-        ReadBTBSiegeActions(*this, *Siege, Status, MouseSensitivity);
+        ReadBTBSiegeActions(*this, *Siege, Status, MouseSensitivity, IsRightMouseLookHeld());
         Mode->SetCommandStatus(Status);
         return;
     }
@@ -264,6 +266,32 @@ void ABTBWorldPlayerController::ResetExplorationPointer()
 {
     bFireRequiresRelease = IsInputKeyDown(EKeys::LeftMouseButton);
     SetExplorationPointerReleased(false);
+}
+
+void ABTBWorldPlayerController::BeginRightMouseLook()
+{
+    bRightMouseLookHeld = true;
+}
+
+void ABTBWorldPlayerController::EndRightMouseLook()
+{
+    bRightMouseLookHeld = false;
+}
+
+bool ABTBWorldPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+    if (Params.Key == EKeys::RightMouseButton)
+    {
+        if (Params.Event == IE_Pressed)
+        {
+            BeginRightMouseLook();
+        }
+        else if (Params.Event == IE_Released)
+        {
+            EndRightMouseLook();
+        }
+    }
+    return Super::InputKey(Params);
 }
 
 void ABTBWorldPlayerController::SetExplorationPointerReleased(bool bReleased)

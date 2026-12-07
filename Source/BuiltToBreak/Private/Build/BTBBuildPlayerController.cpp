@@ -101,6 +101,8 @@ void ABTBBuildPlayerController::SetupInputComponent()
     Super::SetupInputComponent();
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABTBBuildPlayerController::PlaceOrSelect);
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &ABTBBuildPlayerController::ReleaseAxisDrag);
+    InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ABTBBuildPlayerController::BeginNavigate);
+    InputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ABTBBuildPlayerController::EndNavigate);
     InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ABTBBuildPlayerController::ToggleAutoOrient);
     InputComponent->BindKey(EKeys::Delete, IE_Pressed, this, &ABTBBuildPlayerController::DeleteBlock);
     InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBBuildPlayerController::UndoKey);
@@ -206,43 +208,64 @@ bool ABTBBuildPlayerController::IsEditingWorld() const
         (!BuildWidget || !BuildWidget->BlocksWorldInput());
 }
 
+void ABTBBuildPlayerController::BeginNavigate()
+{
+    bRightMouseDown = true;    bNavigationBlocked = BuildWidget && BuildWidget->BlocksWorldInput();
+    if (bNavigationBlocked || bNavigating)
+    {
+        return;
+    }
+    bNavigating = true;
+    bShowMouseCursor = false;
+    FInputModeGameOnly InputMode;
+    InputMode.SetConsumeCaptureMouseDown(false);
+    SetInputMode(InputMode);
+    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+    {
+        Viewport->SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown);
+    }
+}
+
+void ABTBBuildPlayerController::EndNavigate()
+{
+    bRightMouseDown = false;
+    if (!bNavigating)
+    {
+        return;
+    }
+    bNavigating = false;
+    bShowMouseCursor = true;
+    FInputModeGameAndUI InputMode;
+    InputMode.SetHideCursorDuringCapture(false);
+    SetInputMode(InputMode);
+    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+    {
+        Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+    }
+}
+
 void ABTBBuildPlayerController::UpdateNavigation(float DeltaSeconds)
 {
-    const bool bHeld = IsInputKeyDown(EKeys::RightMouseButton);
-    const double Now = FPlatformTime::Seconds();
-    if (!bHeld)
-    {
-        NavigationPressedAt = -1.0;
-        bNavigationBlocked = false;
-    }
-    else if (NavigationPressedAt < 0.0)
-    {
-        NavigationPressedAt = Now;
-        bNavigationBlocked = BuildWidget && BuildWidget->BlocksWorldInput();
-    }
-
-    const bool bShouldNavigate = bHeld && !bNavigationBlocked && Now - NavigationPressedAt >= NavigationHoldSeconds;
-    if (bNavigating != bShouldNavigate)
-    {
-        bNavigating = bShouldNavigate;
-        bShowMouseCursor = !bNavigating;
-        if (bNavigating)
-        {
-            FInputModeGameOnly InputMode;
-            InputMode.SetConsumeCaptureMouseDown(false);
-            SetInputMode(InputMode);
-        }
-        else
-        {
-            FInputModeGameAndUI InputMode;
-            InputMode.SetHideCursorDuringCapture(false);
-            SetInputMode(InputMode);
-        }
-    }
     if (bNavigating)
     {
         UpdateCamera(DeltaSeconds);
     }
+}
+
+bool ABTBBuildPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+    if (Params.Key == EKeys::RightMouseButton)
+    {
+        if (Params.Event == IE_Pressed)
+        {
+            BeginNavigate();
+        }
+        else if (Params.Event == IE_Released)
+        {
+            EndNavigate();
+        }
+    }
+    return Super::InputKey(Params);
 }
 
 void ABTBBuildPlayerController::UpdateCamera(float DeltaSeconds)

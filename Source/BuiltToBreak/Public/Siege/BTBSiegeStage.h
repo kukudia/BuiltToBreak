@@ -58,6 +58,7 @@ public:
     // Deploy-time design choice: select any existing defender design that fits the bay.
     int32 GetDefenderOptionCount() const { return DefenderOptions.Num(); }
     FString GetDefenderOptionName(int32 Index) const;
+    FString GetDefenderOptionPath(int32 Index) const;
     int32 GetDefenderOptionBlockCount(int32 Index) const;
     int32 GetDefenderOptionPrice(int32 Index) const;
     bool DefenderOptionFits(int32 Slot, int32 Index) const;
@@ -152,6 +153,8 @@ public:
     bool IsSalvageEnabled() const { return bEnableSalvage; }
     // Debug/fixture switch for ship-vs-ship turret fire. The base pressure shot is unaffected.
     void SetShipCombatEnabled(bool bEnabled) { bShipCombatEnabled = bEnabled; }
+    void SetDefenderShipAIEnabled(bool bEnabled) { bDefenderShipAIEnabled = bEnabled; }
+    bool IsDefenderShipAIEnabled() const { return bDefenderShipAIEnabled; }
     bool IsShipCombatEnabled() const { return bShipCombatEnabled; }
     // Fixture-only last-resort dock assist for the short siege smoke's scripted wave clear.
     void SetRecoveryDockAssistEnabled(bool bEnabled) { bRecoveryDockAssist = bEnabled; }
@@ -289,6 +292,7 @@ public:
     // Salvage is opt-in so the existing siege smoke keeps its exact economy and timing.
     UPROPERTY(EditAnywhere, Category = "Siege")
     bool bShipCombatEnabled = true;
+    bool bDefenderShipAIEnabled = true;
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     bool bRecoveryDockAssist = false;
@@ -368,6 +372,7 @@ private:
     void InitializeSalvage(ABTBVehicle* Defender);
     void SpawnWreckLoot(ABTBVehicle* Attacker);
     void UpdateDefenderAI(float DeltaSeconds);
+    void UpdateDefenderShipAI(TConstArrayView<BTB::Combat::FTurretCandidate> Attackers);
     bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
     bool IsDefenderDocked(const FHangarBay& Bay) const;
     FString RepairFleetBetweenWaves();
@@ -416,8 +421,6 @@ private:
     TWeakObjectPtr<AActor> PrePreviewView;
     int32 PreviewHangar = INDEX_NONE;
     TWeakObjectPtr<ABTBVehicle> PilotedShip;
-    TWeakObjectPtr<ABTBVehicle> LastClickedDefender;
-    double LastHullClickTime = -1.0;
     TWeakObjectPtr<AActor> SpectatorOverview;
     TWeakObjectPtr<class ACameraActor> FreeSpectatorCamera;
     TWeakObjectPtr<ABTBStructureActor> DeployedBase;

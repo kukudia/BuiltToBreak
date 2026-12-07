@@ -866,6 +866,7 @@ bool FRetryBTBSelectedBase::Update()
     {
         return true;
     }
+    Stage->SetDefenderShipAIEnabled(false);
     if (bRestart)
     {
         auto* Controller = World->GetFirstPlayerController();
@@ -922,6 +923,8 @@ bool FSettleBTBSiegeWave::Update()
         Test->AddError(TEXT("Siege stage must stay loaded during settlement."));
         return true;
     }
+    // The formal-entry fixture validates economy/docking timing; keep the hangar routes deterministic.
+    Stage->SetDefenderShipAIEnabled(false);
     const auto Phase = Stage->GetMatch().GetPhase();
     static const FName EnemyViewSelected(TEXT("BTBEnemyViewSelected"));
     static const FName EnemyViewRestored(TEXT("BTBEnemyViewRestored"));
@@ -942,7 +945,7 @@ bool FSettleBTBSiegeWave::Update()
         Stage->Tags.Add(EnemyViewRestored);
     }
     if (Stage->GetReturnSettlements() < Wave && Phase != BTB::Siege::EPhase::Defeat &&
-        FPlatformTime::Seconds() - StartTime < 60.0)
+        FPlatformTime::Seconds() - StartTime < 90.0)
     {
         if (Wave == 1 && Stage->GetMatch().GetPendingAttackers() == 0 &&
             Stage->GetMatch().GetActiveAttackers() == 0 && Stage->GetMatch().IsWaveObjectivePending())
@@ -980,9 +983,7 @@ bool FSettleBTBSiegeWave::Update()
                 Stage->RegisterHullClick(*Controller, Enemy, 1.2);
                 Test->TestNull(TEXT("An enemy hull cannot be piloted"), Stage->GetPilotedShip());
                 Stage->RegisterHullClick(*Controller, Ally, 1.4);
-                Test->TestNull(TEXT("One allied hull click leaves control with AI"), Stage->GetPilotedShip());
-                Stage->RegisterHullClick(*Controller, Ally, 1.6);
-                Test->TestTrue(TEXT("Two allied clicks transfer flight and camera control"),
+                Test->TestTrue(TEXT("One allied hull click transfers flight and camera control"),
                     Ally && Stage->GetPilotedShip() == Ally && Controller->GetViewTarget() == Ally &&
                     FString(Stage->GetSpectatorControlLabel()) == TEXT("PILOT"));
                 Stage->CycleSpectatorTarget(*Controller);

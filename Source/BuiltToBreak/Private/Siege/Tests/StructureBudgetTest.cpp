@@ -1,5 +1,5 @@
 // W01-5: a large deployed structure must submit as a small set of visible batches.
-#if WITH_DEV_AUTOMATION_TESTS
+#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Editor.h"

@@ -12,7 +12,7 @@
 #include "Sim/BTBVehicle.h"
 
 inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& Stage, FString& Status,
-    float LookSensitivity = 1.0f)
+    float LookSensitivity = 1.0f, bool bRightMouseHeld = false)
 {
     auto* SiegeHUD = Controller.GetHUD<ABTBSiegeHUD>();
     if (SiegeHUD)
@@ -51,13 +51,17 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         Stage.ToggleFreeSpectator(Controller);
     }
-    const bool bLook = Controller.IsInputKeyDown(EKeys::RightMouseButton) && !bPreview;
+    const bool bLook = (bRightMouseHeld || Controller.IsInputKeyDown(EKeys::RightMouseButton)) && !bPreview;
     if (bLook && Controller.bShowMouseCursor)
     {
         Controller.bShowMouseCursor = false;
         Controller.bEnableClickEvents = false;
         FInputModeGameOnly GameOnly;
         Controller.SetInputMode(GameOnly);
+        if (UGameViewportClient* Viewport = Controller.GetWorld()->GetGameViewport())
+        {
+            Viewport->SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown);
+        }
     }
     else if (!bLook && !Controller.bShowMouseCursor && !bPiloting)
     {
@@ -149,7 +153,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         };
         float MouseX = 0.0f;
         float MouseY = 0.0f;
-        if (Controller.IsInputKeyDown(EKeys::RightMouseButton))
+        if (Controller.IsInputKeyDown(EKeys::RightMouseButton) || bRightMouseHeld)
         {
             Controller.GetInputMouseDelta(MouseX, MouseY);
         }

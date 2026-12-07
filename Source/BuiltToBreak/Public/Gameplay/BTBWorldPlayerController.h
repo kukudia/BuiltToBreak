@@ -17,6 +17,7 @@ public:
     virtual void BeginPlay() override;
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual void SetupInputComponent() override;
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
     void ResetExplorationPointer();
     // Esc toggles the production pause overlay; resume restores the previous input mode.
     void TogglePause();
@@ -31,6 +32,9 @@ public:
     FString GetSettingsReadout() const;
     float GetMouseSensitivity() const { return MouseSensitivity; }
     float GetMasterVolume() const;
+    bool IsRightMouseLookHeld() const { return bRightMouseLookHeld; }
+    void BeginRightMouseLook();
+    void EndRightMouseLook();
 
 private:
     void DigTerrain();
@@ -48,6 +52,7 @@ private:
     float OrbitScale = 1.0f;
     bool bFireRequiresRelease = false;
     bool bPauseMenuOpen = false;
+    bool bRightMouseLookHeld = false;
     float MouseSensitivity = 1.0f;
 
     UPROPERTY()

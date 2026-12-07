@@ -14,6 +14,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "EngineUtils.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Design/DesignStore.h"
@@ -48,7 +49,102 @@ UBTBAudioSubsystem* FindCombatAudio(const UWorld& World)
 
 FString ResolveSiegeProjectPath(const FString& Path)
 {
-    return FPaths::IsRelative(Path) ? FPaths::ProjectDir() / Path : Path;
+    FString Relative = Path;
+    FPaths::NormalizeFilename(Relative);
+    if (!FPaths::IsRelative(Path) && FPaths::FileExists(Path))
+    {
+        return Path;
+    }
+    const int32 DocsIndex = Relative.Find(TEXT("Docs/"), ESearchCase::IgnoreCase);
+    if (DocsIndex > 0)
+    {
+        Relative = Relative.Mid(DocsIndex);
+    }
+    else if (DocsIndex < 0 && !FPaths::IsRelative(Path))
+    {
+        return Path;
+    }
+    // Packaged monolithic builds can expose ProjectDir as a path relative to the launcher rather
+    // than the staged project root. Probe the executable-relative roots before falling back.
+    const TArray<FString> Candidates = {
+        FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir()) / TEXT("../../") / Relative),
+        FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir()) / TEXT("../../../") / Relative),
+        FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / Relative),
+        FPaths::ConvertRelativePathToFull(Relative)
+    };
+    for (const FString& Candidate : Candidates)
+    {
+        if (FPaths::FileExists(Candidate))
+        {
+            return Candidate;
+        }
+    }
+    // Packaged launchers can set ProjectDir relative to a working directory outside the staged
+    // project. Walk up from the real executable directory until the fixture root appears.
+    FString Probe = FPaths::ConvertRelativePathToFull(FPlatformProcess::BaseDir());
+    for (int32 Depth = 0; Depth < 8; ++Depth)
+    {
+        const FString Candidate = Probe / Relative;
+        if (FPaths::FileExists(Candidate))
+        {
+            return Candidate;
+        }
+        const FString Parent = FPaths::GetPath(Probe);
+        if (Parent == Probe || Parent.IsEmpty())
+        {
+            break;
+        }
+        Probe = Parent;
+    }
+    return FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir()) / TEXT("../../") / Relative);
+}
+
+FString ResolveSiegeProjectDirectory(const FString& Path)
+{
+    FString Relative = Path;
+    FPaths::NormalizeFilename(Relative);
+    if (!FPaths::IsRelative(Path) && FPaths::DirectoryExists(Path))
+    {
+        return Path;
+    }
+    const int32 DocsIndex = Relative.Find(TEXT("Docs/"), ESearchCase::IgnoreCase);
+    if (DocsIndex > 0)
+    {
+        Relative = Relative.Mid(DocsIndex);
+    }
+    else if (DocsIndex < 0 && !FPaths::IsRelative(Path))
+    {
+        return Path;
+    }
+    const TArray<FString> Candidates = {
+        FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir()) / TEXT("../../") / Relative),
+        FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir()) / TEXT("../../../") / Relative),
+        FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / Relative),
+        FPaths::ConvertRelativePathToFull(Relative)
+    };
+    for (const FString& Candidate : Candidates)
+    {
+        if (FPaths::DirectoryExists(Candidate))
+        {
+            return Candidate;
+        }
+    }
+    FString Probe = FPaths::ConvertRelativePathToFull(FPlatformProcess::BaseDir());
+    for (int32 Depth = 0; Depth < 8; ++Depth)
+    {
+        const FString Candidate = Probe / Relative;
+        if (FPaths::DirectoryExists(Candidate))
+        {
+            return Candidate;
+        }
+        const FString Parent = FPaths::GetPath(Probe);
+        if (Parent == Probe || Parent.IsEmpty())
+        {
+            break;
+        }
+        Probe = Parent;
+    }
+    return FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir()) / TEXT("../../") / Relative);
 }
 
 // Structural material prices from the Unity BlockMaterials asset. Legacy modules
@@ -231,19 +327,12 @@ ABTBVehicle* ABTBSiegeStage::GetPilotedShip() const
 
 void ABTBSiegeStage::RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds)
 {
-    if (!IsDefenderPilotable(Ship))
+    (void)RealTimeSeconds;
+    // Single-click control, matching the HUD buttons. Unity's 0.35 s double-click gesture is gone.
+    if (!IsDefenderPilotable(Ship) || Ship == GetPilotedShip())
     {
-        LastClickedDefender.Reset();
         return;
     }
-    const double Interval = RealTimeSeconds - LastHullClickTime;
-    if (LastClickedDefender.Get() != Ship || Interval < 0.0 || Interval > 0.35)
-    {
-        LastClickedDefender = Ship;
-        LastHullClickTime = RealTimeSeconds;
-        return;
-    }
-    LastClickedDefender.Reset();
     ReleasePilot(true);
     if (IsFreeSpectator())
     {
@@ -260,7 +349,6 @@ void ABTBSiegeStage::RegisterHullClick(APlayerController& Controller, ABTBVehicl
 
 void ABTBSiegeStage::ReleasePilot(bool bKeepFocus)
 {
-    LastClickedDefender.Reset();
     if (auto* Ship = PilotedShip.Get(); Ship && !Ship->IsCockpitDestroyed())
     {
         // Clear held flight axes before AI or a hangar route resumes ownership.
@@ -917,7 +1005,7 @@ void ABTBSiegeStage::LoadDefenderOptions(const BTB::Design::FDesignCatalog& Cata
     DefenderOptions.Emplace(Primary, DefenderDisplayName, DefenderBody);
 
     const BTB::Build::FBuildLibrary Workshop;
-    const FString Directories[] = {FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures"),
+    const FString Directories[] = {ResolveSiegeProjectDirectory(TEXT("Docs/Migration/Fixtures")),
         Workshop.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign)};
     for (const FString& Directory : Directories)
     {
@@ -987,7 +1075,7 @@ bool ABTBSiegeStage::LoadAttackerOptions(const BTB::Design::FDesignCatalog& Cata
         // Combat.asset uses these three entries only when the editable enemy catalog has no valid ship.
         if (AttackerOptions.IsEmpty())
         {
-            const FString Directory = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SiegeAttackers");
+            const FString Directory = ResolveSiegeProjectDirectory(TEXT("Docs/Migration/Fixtures/SiegeAttackers"));
             for (const TCHAR* Name : {TEXT("Finch"), TEXT("Pike"), TEXT("Manta")})
             {
                 Add(Directory / (FString(Name) + TEXT(".json")), Name);
@@ -1144,6 +1232,11 @@ bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
 FString ABTBSiegeStage::GetDefenderOptionName(int32 Index) const
 {
     return DefenderOptions.IsValidIndex(Index) ? DefenderOptions[Index].Name : FString();
+}
+
+FString ABTBSiegeStage::GetDefenderOptionPath(int32 Index) const
+{
+    return DefenderOptions.IsValidIndex(Index) ? DefenderOptions[Index].Path : FString();
 }
 
 int32 ABTBSiegeStage::GetDefenderOptionBlockCount(int32 Index) const
@@ -2059,6 +2152,7 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
             return Mount.bSearch;
         });
     }
+    UpdateDefenderShipAI(Candidates);
 
     // Damage and line of sight can change after a laser hit. Keep the original resolution order.
     for (const FDefenderCombatMount& Mount : DefenderCombatMounts)
@@ -2212,6 +2306,66 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
                 Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, Muzzle.GetLocation());
             }
         }
+    }
+}
+
+void ABTBSiegeStage::UpdateDefenderShipAI(TConstArrayView<BTB::Combat::FTurretCandidate> AttackerCandidates)
+{
+    if (!bDefenderShipAIEnabled)
+    {
+        return;
+    }
+    const double Now = NowSeconds();
+    const FVector Guard = GetBaseFocus();
+    constexpr double GuardRadiusCm = 15000.0;
+    for (FHangarBay& Bay : Bays)
+    {
+        ABTBVehicle* Ship = Bay.Defender.Get();
+        if (!IsValid(Ship) || Bay.RouteLeg != 2 || Ship->IsCockpitDestroyed() || Ship == GetPilotedShip())
+        {
+            continue;
+        }
+        ABTBVehicle* Target = nullptr;
+        double BestDistanceSquared = TNumericLimits<double>::Max();
+        if (FVector::DistSquared2D(Ship->GetActorLocation(), Guard) <= FMath::Square(GuardRadiusCm))
+        {
+            for (const BTB::Combat::FTurretCandidate& Candidate : AttackerCandidates)
+            {
+                if (!Attackers.IsValidIndex(Candidate.UnitId))
+                {
+                    continue;
+                }
+                ABTBVehicle* Attacker = Attackers[Candidate.UnitId].Vehicle;
+                if (!IsValid(Attacker) || Attacker->IsCockpitDestroyed() ||
+                    FVector::DistSquared2D(Attacker->GetActorLocation(), Guard) > FMath::Square(GuardRadiusCm))
+                {
+                    continue;
+                }
+                const double DistanceSquared = FVector::DistSquared2D(Ship->GetActorLocation(),
+                    Attacker->GetActorLocation());
+                if (DistanceSquared < BestDistanceSquared)
+                {
+                    BestDistanceSquared = DistanceSquared;
+                    Target = Attacker;
+                }
+            }
+        }
+
+        FHitResult Sight;
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeFriendlySight), false, Ship);
+        const bool bVisible = Target && GetWorld()->LineTraceSingleByChannel(Sight, Ship->GetCockpitLocation(),
+            Target->GetCockpitLocation(), ECC_Visibility, Query) && Sight.GetActor() == Target;
+        BTB::AI::FFleetUnitView View;
+        View.LocationCm = Ship->GetActorLocation();
+        View.VelocityCmPerSec = Ship->GetHull() ? Ship->GetHull()->GetPhysicsLinearVelocity() : FVector::ZeroVector;
+        View.TargetLocationCm = Target ? Target->GetActorLocation() : GetBaseFocus();
+        View.PreferredRangeCm = Target ? 3600.0f : 5000.0f;
+        View.FireRangeCm = Target ? 9000.0f : 0.0f;
+        View.bTargetVisible = bVisible;
+        View.TimeSeconds = static_cast<float>(Now);
+        View.Slot = Bay.Placement.Id.IsEmpty() ? 0 : GetTypeHash(Bay.Placement.Id) & 0x7fffffff;
+        // Same simulated input frame as the player: no direct physics commands in the AI path.
+        Ship->ApplyAutonomousFlight(View, Target);
     }
 }
 
