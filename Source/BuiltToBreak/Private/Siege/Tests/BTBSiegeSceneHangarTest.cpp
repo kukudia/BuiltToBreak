@@ -4,6 +4,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Design/BTBDesignPreview.h"
 #include "Editor.h"
@@ -15,6 +16,7 @@
 #include "Misc/AutomationTest.h"
 #include "Materials/MaterialInterface.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/HangarRules.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -65,32 +67,42 @@ bool FCheckBTBSiegeSceneHangar::Update()
         {
             continue;
         }
-        TInlineComponentArray<UStaticMeshComponent*> Panels(*Bay);
-        for (const UStaticMeshComponent* Panel : Panels)
+        auto* Bricks = Bay->FindComponentByClass<UInstancedStaticMeshComponent>();
+        if (!Test->TestNotNull(TEXT("Every hangar owns its modular shell batch"), Bricks))
         {
-            if (Panel->GetFName() != TEXT("Ceiling"))
+            continue;
+        }
+        const auto Placement = Bay->GetPlacement();
+        const int32 ExpectedTiles = BTB::Siege::HangarTileCount(Placement.Size, Placement.Entrance);
+        Test->TestEqual(TEXT("The shell has one 2x2x1 brick per source tile"), Bricks->GetInstanceCount(),
+            ExpectedTiles);
+        const UMaterialInterface* Material = Bricks->GetMaterial(0);
+        Test->TestTrue(TEXT("The restored shell is opaque and casts shadows"),
+            Material && Material->GetBlendMode() == BLEND_Opaque && Bricks->CastShadow);
+        Test->TestTrue(TEXT("The visible bricks are non-colliding visual geometry"),
+            Bricks->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+        UStaticMeshComponent* CollisionProxy = nullptr;
+        for (UActorComponent* Component : Bay->GetComponents())
+        {
+            if (Component && Component->GetFName() == TEXT("Floor"))
             {
-                continue;
-            }
-            const UMaterialInterface* Material = Panel->GetMaterial(0);
-            Test->TestTrue(TEXT("Both entrance layouts retain a physically blocking shell panel"),
-                Panel->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics &&
-                Panel->GetCollisionResponseToChannel(ECC_PhysicsBody) == ECR_Block);
-            if (Bay->bRoofEntrance)
-            {
-                ++RoofBayWalls;
-                Test->TestTrue(TEXT("Roof-entry hangar front wall stays opaque and casts shadows"),
-                    Material && Material->GetBlendMode() == BLEND_Opaque && Panel->CastShadow);
-            }
-            else
-            {
-                ++FrontRoofs;
-                Test->TestTrue(TEXT("Front-entry ceiling is transparent and casts no shadow"),
-                    Material && Material->GetBlendMode() == BLEND_Translucent && !Panel->CastShadow);
+                CollisionProxy = Cast<UStaticMeshComponent>(Component);
+                break;
             }
         }
+        Test->TestTrue(TEXT("The shell keeps smooth physical blocking collision"),
+            CollisionProxy && CollisionProxy->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics &&
+            CollisionProxy->GetCollisionResponseToChannel(ECC_PhysicsBody) == ECR_Block);
+        if (Bay->bRoofEntrance)
+        {
+            ++RoofBayWalls;
+        }
+        else
+        {
+            ++FrontRoofs;
+        }
     }
-    Test->TestTrue(TEXT("Meridian contains front roofs and roof-entry walls"), FrontRoofs > 0 && RoofBayWalls > 0);
+    Test->TestTrue(TEXT("Meridian contains front-entry and roof-entry hangars"), FrontRoofs > 0 && RoofBayWalls > 0);
     for (int32 Slot = 0; Slot < Stage->GetHangarCount(); ++Slot)
     {
         FVector Anchor;

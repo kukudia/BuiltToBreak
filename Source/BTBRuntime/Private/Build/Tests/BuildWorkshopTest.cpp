@@ -528,4 +528,46 @@ bool FBTBBuildWorkshopTest::RunTest(const FString& Parameters)
     CleanupRoot(Root);
     return true;
 }
+
+// The menu must not keep one workshop entry per legacy sortie. The migration moves the old
+// "<design> <mission> <22-char id>" copies aside and leaves real player designs untouched.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBArchiveSortieDesignsTest, "BTB.Build.ArchiveSortieDesigns",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBArchiveSortieDesignsTest::RunTest(const FString&)
+{
+    const FString Root = MakeTestRoot(TEXT("SortieArchive"));
+    const FString Designs = Root / TEXT("Designs");
+    IFileManager::Get().MakeDirectory(*Designs, true);
+    const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Short);
+    const FString SiegeName = FString::Printf(TEXT("Finch Siege %s.design.json"), *Id);
+    const FString ExplorationName = FString::Printf(TEXT("SalvageFinch Exploration -%s.design.json"), *Id);
+    TestTrue(TEXT("Write a legacy siege copy"), FFileHelper::SaveStringToFile(TEXT("{}"), *(Designs / SiegeName)));
+    TestTrue(TEXT("Write a legacy exploration copy"),
+        FFileHelper::SaveStringToFile(TEXT("{}"), *(Designs / ExplorationName)));
+    FFileHelper::SaveStringToFile(TEXT("{}"), *(Designs / (SiegeName + TEXT(".cargo.bak"))));
+    const FString KeptNames[] = {TEXT("My Design.design.json"), TEXT("Finch Siege.design.json")};
+    for (const FString& Kept : KeptNames)
+    {
+        TestTrue(TEXT("Write a current design"), FFileHelper::SaveStringToFile(TEXT("{}"), *(Designs / Kept)));
+    }
+
+    FString Error;
+    const int32 Archived = ArchiveLegacySortieDesigns(Root, Error);
+    TestEqual(TEXT("Both legacy per-sortie copies move to the archive"), Archived, 2);
+    TestTrue(TEXT("The migration reports no error"), Error.IsEmpty());
+    TestFalse(TEXT("The legacy siege copy is no longer listed"),
+        IFileManager::Get().FileExists(*(Designs / SiegeName)));
+    TestFalse(TEXT("The legacy exploration copy is no longer listed"),
+        IFileManager::Get().FileExists(*(Designs / ExplorationName)));
+    TestTrue(TEXT("The stable design copy stays in the library"),
+        IFileManager::Get().FileExists(*(Designs / TEXT("Finch Siege.design.json"))));
+    TestTrue(TEXT("A normal player design stays in the library"),
+        IFileManager::Get().FileExists(*(Designs / TEXT("My Design.design.json"))));
+    TestTrue(TEXT("The archive keeps the moved files"),
+        IFileManager::Get().DirectoryExists(*(Root / TEXT("Archive/Sorties"))));
+
+    CleanupRoot(Root);
+    return true;
+}
 #endif

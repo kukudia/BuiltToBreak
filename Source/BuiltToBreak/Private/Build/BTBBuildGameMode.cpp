@@ -69,6 +69,15 @@ void ABTBBuildGameMode::StartPlay()
     }
 
     Workshop = MakeUnique<BTB::Build::FBuildWorkshop>();
+    if (!bSmoke)
+    {
+        FString MigrationError;
+        BTB::Build::ArchiveLegacySortieDesigns(WorkshopRoot, MigrationError);
+        if (!MigrationError.IsEmpty())
+        {
+            UE_LOG(LogBTBBuild, Warning, TEXT("Sortie design cleanup: %s"), *MigrationError);
+        }
+    }
     FString Error;
     if (!Workshop->Initialize(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), WorkshopRoot, Error))
     {
@@ -460,17 +469,18 @@ void ABTBBuildGameMode::TickSmoke()
             return;
         }
         Stage->SetGhost(Preview);
-        // Trigger one guaranteed feedback pulse so the smoke can observe the presentation path even when
-        // the earlier pulses have expired by now.
+        // The presentation path still reports the action and plays its sound, but per-operation world
+        // VFX are disabled; the smoke locks that contract with an exact zero.
         Stage->PlayBuildFeedback(BTB::Build::EBuildAction::Placed, INDEX_NONE);
         RenderedBlocks = Stage->GetRenderedBlockCount();
         FeedbackEffects = Stage->GetFeedbackEffectCount();
         FeedbackSounds = Stage->GetFeedbackSoundCount();
         LastFeedback = Stage->GetLastFeedback();
-        if (!Preview.bValid || RenderedBlocks != Workshop->GetSession().GetBlockCount() || FeedbackEffects <= 0)
+        if (!Preview.bValid || RenderedBlocks != Workshop->GetSession().GetBlockCount() || FeedbackEffects != 0)
         {
-            FinishSmoke(false, FString::Printf(TEXT("Presentation mismatch: preview=%d rendered=%d expected=%d"),
-                Preview.bValid ? 1 : 0, RenderedBlocks, Workshop->GetSession().GetBlockCount()));
+            FinishSmoke(false, FString::Printf(
+                TEXT("Presentation mismatch: preview=%d rendered=%d expected=%d effects=%d"),
+                Preview.bValid ? 1 : 0, RenderedBlocks, Workshop->GetSession().GetBlockCount(), FeedbackEffects));
             return;
         }
         RecordSmokeStep(FString::Printf(TEXT("ghost + presentation: rendered %d, effects %d, sounds %d"),

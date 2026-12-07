@@ -4,8 +4,9 @@ namespace BTB::Combat
 {
 namespace
 {
-// The source probes the cockpit or center, then six hull samples (three axes, both signs).
+// Unity probes the cockpit/center plus three of the six hull samples (TurretTargetSelector.ProbeCount).
 constexpr int32 HullProbeCount = 6;
+constexpr int32 ProbeCount = 4;
 
 FVector HullSample(const FBox& Bounds, int32 Side)
 {
@@ -63,7 +64,7 @@ FTurretSearchResult FTurretTargetSelector::FindNearest(TConstArrayView<FTurretCa
             continue;
         }
 
-        for (int32 ProbeIndex = 0; ProbeIndex <= HullProbeCount; ++ProbeIndex)
+        for (int32 ProbeIndex = 0; ProbeIndex < ProbeCount; ++ProbeIndex)
         {
             FVector Point;
             if (ProbeIndex == 0)
@@ -71,6 +72,10 @@ FTurretSearchResult FTurretTargetSelector::FindNearest(TConstArrayView<FTurretCa
                 Point = bPrioritizeCockpit && Candidate.bHasCockpit
                     ? Candidate.CockpitCm
                     : Candidate.BoundsCm.GetCenter();
+            }
+            else if (Candidate.bHasHullPoints)
+            {
+                Point = Candidate.HullPointsCm[(StartPhase + ProbeIndex - 1) % HullProbeCount];
             }
             else
             {

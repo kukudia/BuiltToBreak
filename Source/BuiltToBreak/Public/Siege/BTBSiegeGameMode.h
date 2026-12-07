@@ -36,6 +36,7 @@ private:
     int32 Step = 0;
     double StepStartedAt = 0.0;
     double SmokeStartedAt = 0.0;
+    double LaunchSettledAt = -1.0;
     double CombatScreenshotAt = -1.0;
     int64 CoinsAfterDeploy = 0;
     int32 DestroyedAttackers = 0;

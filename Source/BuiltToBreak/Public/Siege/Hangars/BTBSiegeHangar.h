@@ -7,6 +7,7 @@
 #include "BTBSiegeHangar.generated.h"
 
 class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 
 UCLASS(Blueprintable)
 class BUILTTOBREAK_API ABTBSiegeHangar : public AActor
@@ -39,12 +40,20 @@ public:
     UPROPERTY(EditAnywhere, Category = "Hangar")
     TObjectPtr<UMaterialInterface> RoofMaterial;
 
+    // Opaque modular shell material. RoofMaterial is kept for old map data but no longer used.
+    UPROPERTY(EditAnywhere, Category = "Hangar")
+    TObjectPtr<UMaterialInterface> ShellMaterial;
+
 private:
     void ApplyGeometry();
     void ApplyDoorPose();
 
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TArray<TObjectPtr<UStaticMeshComponent>> Shell;
+
+    // One instanced brick batch for the floor, roof, side walls and back wall.
+    UPROPERTY(VisibleAnywhere, Category = "Hangar")
+    TObjectPtr<UInstancedStaticMeshComponent> ShellBricks;
 
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TArray<TObjectPtr<UStaticMeshComponent>> Doors;

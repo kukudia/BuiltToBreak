@@ -28,6 +28,9 @@ void ABTBVehicle::ClearHangarGuidance()
 
 void ABTBVehicle::StepHangarGuidance(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds)
 {
+    // Guided ships sit on the berth or island between stages. A sleeping Chaos body ignores the
+    // guidance forces, which reads as a ship that never launches or never finishes docking.
+    Hull->WakeAllRigidBodies();
     const double MaximumSpeed = FMath::Max(1.0, static_cast<double>(RecoveryMaximumSpeedCmPerSec));
     const double MaximumAcceleration = FMath::Max(1.0, static_cast<double>(RecoveryMaximumAccelerationCmPerSecSquared));
     constexpr double MaximumAngularSpeed = UE_PI / 3.0;

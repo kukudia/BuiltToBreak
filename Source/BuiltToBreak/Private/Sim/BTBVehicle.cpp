@@ -667,6 +667,46 @@ TArray<FVector> ABTBVehicle::GetAliveTurretWorldLocations() const
     return Locations;
 }
 
+void ABTBVehicle::GetHullSamplePointsWorld(TArray<FVector>& OutPoints) const
+{
+    OutPoints.Reset(6);
+    FVector Local[6];
+    bool bFound[6] = {false, false, false, false, false, false};
+    for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
+    {
+        if (!IsPartAlive(Part.PartIndex))
+        {
+            continue;
+        }
+        const FVector Center = Part.Box.CenterCm;
+        for (int32 Side = 0; Side < 6; ++Side)
+        {
+            const int32 Axis = Side / 2;
+            const bool bFarther = (Side & 1) == 0
+                ? (!bFound[Side] || Center[Axis] > Local[Side][Axis])
+                : (!bFound[Side] || Center[Axis] < Local[Side][Axis]);
+            if (bFarther)
+            {
+                Local[Side] = Center;
+                bFound[Side] = true;
+            }
+        }
+    }
+    const FTransform Pose = GetActorTransform();
+    const FVector FallbackCenter = Body.BoundsCm.IsValid ? Body.BoundsCm.GetCenter() : FVector::ZeroVector;
+    const FVector FallbackExtent = Body.BoundsCm.IsValid ? Body.BoundsCm.GetExtent() : FVector::ZeroVector;
+    for (int32 Side = 0; Side < 6; ++Side)
+    {
+        FVector LocalPoint = Local[Side];
+        if (!bFound[Side])
+        {
+            LocalPoint = FallbackCenter;
+            LocalPoint[Side / 2] += (Side & 1) == 0 ? FallbackExtent[Side / 2] : -FallbackExtent[Side / 2];
+        }
+        OutPoints.Add(Pose.TransformPosition(LocalPoint));
+    }
+}
+
 bool ABTBVehicle::TryGetTurretWorldLocation(int32 MountIndex, FVector& OutLocation) const
 {
     if (!TurretPartIndices.IsValidIndex(MountIndex) || !IsPartAlive(TurretPartIndices[MountIndex]) ||

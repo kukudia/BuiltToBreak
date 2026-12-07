@@ -15,11 +15,12 @@ public:
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
     bool IsPropulsionOpen() const { return bPropulsionOpen; }
+    bool IsDiagnosticsOpen() const { return bDiagnosticsOpen; }
     bool AreToolsOpen() const { return bPropulsionOpen || bDiagnosticsOpen; }
     void TogglePropulsion();
     void ToggleDiagnostics();
     void CloseTools();
-    void ToggleExplorationStatus() { bExplorationStatus = !bExplorationStatus; }
+    void ToggleExplorationStatus() { ToggleDiagnostics(); }
 
 private:
     struct FNameplate
@@ -46,14 +47,14 @@ private:
     FBox2D DrawCombatFeed(const class ABTBSiegeStage& Stage);
     void DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerLabel, const FVector2D& Origin);
     bool HandlePropulsionClick(FName BoxName);
+    bool HandleDiagnosticsClick(FName BoxName);
     void DrawToolButtons(const class ABTBSiegeStage& Stage);
     void DrawDiagnostics(const FVector2D& Origin, float Width);
     void DrawDiagnosticOverlays(const class ABTBSiegeStage& Stage);
-    void DrawExplorationPartStatus(const ABTBVehicle& Ship);
+    void DrawExplorationDiagnostics(const ABTBVehicle& Ship);
     void DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,
         TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation, bool bShowAll = false);
     TMap<TWeakObjectPtr<const ABTBVehicle>, TMap<int32, float>> PartStatusVisibility;
-    bool bExplorationStatus = false;
     UPROPERTY(Transient)
     TObjectPtr<class UBTBPartStatusIcons> PartStatusIcons;
     bool bTriedLoadingPartStatusIcons = false;
@@ -75,6 +76,8 @@ private:
     EDiagnosticTeam DiagnosticTeam = EDiagnosticTeam::All;
     int32 PropulsionTab = 0;
     int32 PropulsionPage = 0;
+    int32 PreviewDesignPage = 0;
+    int32 LastPreviewHangar = INDEX_NONE;
     double NextPropulsionSample = 0.0;
     TWeakObjectPtr<const ABTBVehicle> PropulsionOwner;
     TArray<FBTBThrusterReading> ThrusterReadings;
@@ -88,6 +91,8 @@ private:
     TWeakObjectPtr<const AActor> NameplateStage;
     double NextNameplateSample = 0.0;
     void DrawSpectatorPanel(const class ABTBSiegeStage& Stage);
+    void DrawBattleBar(const class ABTBSiegeStage& Stage);
+    void DrawDeployDesignList(const class ABTBSiegeStage& Stage, float Top);
     void DrawHangarMarkers(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
     void DrawDurabilityRow(const TCHAR* Label, float Current, float Maximum, float Top);
     void DrawSiegeDefeat(const class ABTBSiegeStage& Stage, bool bCanReturnToMenu);

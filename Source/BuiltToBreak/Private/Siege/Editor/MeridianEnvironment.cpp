@@ -35,11 +35,25 @@ UMaterialInterface* LoadMeridianMaterial(const TCHAR* Name, const FLinearColor& 
     const FString ObjectPath = FString::Printf(TEXT("%s.%s"), *PackagePath, Name);
     if (FPackageName::DoesPackageExist(PackagePath))
     {
-        return LoadObject<UMaterialInterface>(nullptr, *ObjectPath);
+        UMaterialInterface* Existing = LoadObject<UMaterialInterface>(nullptr, *ObjectPath);
+        if (auto* Material = Cast<UMaterial>(Existing);
+            Material && !Material->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes))
+        {
+            // The modular hangar shell renders through an instanced mesh; older bakes missed the flag.
+            Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+            Material->PostEditChange();
+            FSavePackageArgs Args;
+            Args.TopLevelFlags = RF_Public | RF_Standalone;
+            const FString Filename = FPackageName::LongPackageNameToFilename(PackagePath,
+                FPackageName::GetAssetPackageExtension());
+            UPackage::SavePackage(Material->GetPackage(), Material, *Filename, Args);
+        }
+        return Existing;
     }
 
     UPackage* Package = CreatePackage(*PackagePath);
     UMaterial* Material = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone);
+    Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
     UMaterialExpressionConstant3Vector* Tint = NewObject<UMaterialExpressionConstant3Vector>(Material);
     Tint->Constant = Color;
     Material->GetExpressionCollection().AddExpression(Tint);

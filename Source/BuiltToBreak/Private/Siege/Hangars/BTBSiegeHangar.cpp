@@ -1,18 +1,24 @@
-// Builds the five shell surfaces and two sliding leaves from one authored hangar instance.
+// Builds the modular brick shell, the two sliding leaves and the door opening from one hangar instance.
 #include "Siege/Hangars/BTBSiegeHangar.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Siege/HangarRules.h"
 #include "UObject/ConstructorHelpers.h"
 
 ABTBSiegeHangar::ABTBSiegeHangar()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-    static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Roof(
-        TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarRoof.M_MeridianHangarRoof"));
-    RoofMaterial = Roof.Get();
+    static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> ShellFinder(
+        TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarShell.M_MeridianHangarShell"));
+    ShellMaterial = ShellFinder.Get();
+
+    // Legacy panel components stay on serialized map instances so old data still loads. They are
+    // invisible collision proxies: the modular bricks are the visible shell, while these smooth boxes
+    // keep ship clearance, launch guidance and turret occlusion identical to the pre-shell geometry.
     const FName ShellNames[] = {TEXT("Floor"), TEXT("Ceiling"), TEXT("Left"), TEXT("Right"), TEXT("Back")};
     for (const FName Name : ShellNames)
     {
@@ -20,7 +26,20 @@ ABTBSiegeHangar::ABTBSiegeHangar()
         Panel->SetupAttachment(RootComponent);
         Panel->SetStaticMesh(Cube.Object);
         Panel->SetCollisionProfileName(TEXT("BlockAll"));
+        Panel->SetVisibility(false);
         Shell.Add(Panel);
+    }
+
+    ShellBricks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ShellBricks"));
+    ShellBricks->SetupAttachment(RootComponent);
+    ShellBricks->SetMobility(EComponentMobility::Movable);
+    ShellBricks->SetStaticMesh(Cube.Object);
+    ShellBricks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ShellBricks->SetCanEverAffectNavigation(false);
+    ShellBricks->SetCastShadow(true);
+    if (ShellMaterial)
+    {
+        ShellBricks->SetMaterial(0, ShellMaterial);
     }
 
     const FName DoorNames[] = {TEXT("LeftDoor"), TEXT("RightDoor")};
@@ -50,17 +69,16 @@ void ABTBSiegeHangar::BeginPlay()
 
 void ABTBSiegeHangar::ApplyRoofFinish()
 {
-    // The front-entry ceiling is a structural panel. Roof-entry bays have a front wall in this slot.
-    if (!bRoofEntrance && RoofMaterial)
+    // The source hangar is an opaque metal shell; the earlier transparent roof let the overview see
+    // inside, but it also removed the ceiling the player expects when standing in a bay.
+    if (ShellBricks)
     {
-        Shell[1]->SetMaterial(0, RoofMaterial);
-        Shell[1]->SetCastShadow(false);
-    }
-    else if (Shell[1]->GetMaterial(0) == RoofMaterial)
-    {
-        // Switching an authored bay to a roof entrance must restore its opaque front wall.
-        Shell[1]->SetMaterial(0, Shell[0]->GetMaterial(0));
-        Shell[1]->SetCastShadow(true);
+        if (ShellMaterial)
+        {
+            ShellBricks->SetMaterial(0, ShellMaterial);
+        }
+        ShellBricks->SetCastShadow(true);
+        ShellBricks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     }
 }
 
@@ -93,28 +111,42 @@ void ABTBSiegeHangar::AdvanceDoor(float DeltaSeconds, bool bOpen)
 
 void ABTBSiegeHangar::ApplyGeometry()
 {
-    const FVector Size(GetPlacement().Size.ToDesignGrid());
-    const auto SetPanel = [](UStaticMeshComponent& Panel, const FVector& CentreM, const FVector& SizeM, bool bVisible)
+    const auto Placement = GetPlacement();
+    const FVector Size(Placement.Size.ToDesignGrid());
+
+    // Invisible smooth collision proxies. They keep the exact pre-brick shell volume so docking,
+    // guidance and line-of-sight behave as before; the visible brick instances do not collide.
+    const auto SetCollisionPanel = [](UStaticMeshComponent& Panel, const FVector& CentreM, const FVector& SizeM)
     {
         Panel.SetRelativeLocation(CentreM * 100.0);
         Panel.SetRelativeScale3D(SizeM);
-        Panel.SetVisibility(bVisible);
-        Panel.SetCollisionEnabled(bVisible ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+        Panel.SetVisibility(false);
+        Panel.SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     };
-
-    SetPanel(*Shell[0], FVector(0, 0, -(Size.Z - 1) / 2), FVector(Size.X, Size.Y, 1), true);
-    SetPanel(*Shell[2], FVector(0, -(Size.Y - 1) / 2, 0), FVector(Size.X, 1, Size.Z - 1), true);
-    SetPanel(*Shell[3], FVector(0, (Size.Y - 1) / 2, 0), FVector(Size.X, 1, Size.Z - 1), true);
-    SetPanel(*Shell[4], FVector(-(Size.X - 1) / 2, 0, 0), FVector(1, Size.Y - 2, Size.Z - 1), true);
-
-    // A roof entrance has a front wall where a front entrance has its two leaves.
+    SetCollisionPanel(*Shell[0], FVector(0, 0, -(Size.Z - 1) / 2), FVector(Size.X, Size.Y, 1));
+    SetCollisionPanel(*Shell[2], FVector(0, -(Size.Y - 1) / 2, 0), FVector(Size.X, 1, Size.Z - 1));
+    SetCollisionPanel(*Shell[3], FVector(0, (Size.Y - 1) / 2, 0), FVector(Size.X, 1, Size.Z - 1));
+    SetCollisionPanel(*Shell[4], FVector(-(Size.X - 1) / 2, 0, 0), FVector(1, Size.Y - 2, Size.Z - 1));
     if (bRoofEntrance)
     {
-        SetPanel(*Shell[1], FVector((Size.X - 1) / 2, 0, 0), FVector(1, Size.Y - 2, Size.Z - 1), true);
+        SetCollisionPanel(*Shell[1], FVector((Size.X - 1) / 2, 0, 0), FVector(1, Size.Y - 2, Size.Z - 1));
     }
     else
     {
-        SetPanel(*Shell[1], FVector(0, 0, (Size.Z - 1) / 2), FVector(Size.X, Size.Y, 1), true);
+        SetCollisionPanel(*Shell[1], FVector(0, 0, (Size.Z - 1) / 2), FVector(Size.X, Size.Y, 1));
+    }
+
+    if (ShellBricks)
+    {
+        ShellBricks->ClearInstances();
+        // Unity HangarShellBlueprint tiles: 2 x 2 x 1 m metal bricks. Unity axes (2,2,1) become
+        // design axes (1,2,2): X is the 1 m thickness, Y and Z are the 2 m face dimensions. Shrinking
+        // the face dimensions by 4 cm leaves the same visible brick seams as the source prefab.
+        for (FTransform Tile : BTB::Siege::HangarShellTiles(Placement.Size, Placement.Entrance))
+        {
+            Tile.SetScale3D(FVector(1.0, 1.96, 1.96));
+            ShellBricks->AddInstance(Tile);
+        }
     }
 
     ApplyDoorPose();

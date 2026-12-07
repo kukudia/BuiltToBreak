@@ -6,12 +6,15 @@
 
 namespace BTB::Combat
 {
-// A hostile unit as the pure selector sees it. Bounds and cockpit are world-space.
+// A hostile unit as the pure selector sees it. Bounds and cockpit are world-space. HullPointsCm holds
+// the six source hull samples (outermost module centre per +/- axis, in world space).
 struct BTBRUNTIME_API FTurretCandidate
 {
     int32 UnitId = INDEX_NONE;
     FBox BoundsCm = FBox(ForceInit);
     FVector CockpitCm = FVector::ZeroVector;
+    FVector HullPointsCm[6];
+    bool bHasHullPoints = false;
     bool bHasCockpit = false;
     bool bOperational = true;
 };

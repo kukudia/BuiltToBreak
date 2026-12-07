@@ -1,6 +1,7 @@
 // Coordinates a siege match using the level’s authored core and hangars.
 #pragma once
 
+#include "Combat/TurretTargetSelector.h"
 #include "CoreMinimal.h"
 #include "Assembly/ShipAssembly.h"
 #include "Bots/CollectionMission.h"
@@ -54,6 +55,12 @@ public:
     // Attempts one defender deployment. INDEX_NONE picks the first usable bay; a failed attempt spends nothing.
     bool DeployDefender(int32 RequestedSlot, FString& OutError);
     bool CycleHangarDesign(int32 Slot, FString& OutStatus);
+    // Deploy-time design choice: select any existing defender design that fits the bay.
+    int32 GetDefenderOptionCount() const { return DefenderOptions.Num(); }
+    FString GetDefenderOptionName(int32 Index) const;
+    bool DefenderOptionFits(int32 Slot, int32 Index) const;
+    int32 GetHangarDesignIndex(int32 Slot) const;
+    bool SetHangarDesign(int32 Slot, int32 Index, FString& OutStatus);
     bool CanChangeHangarDesign(int32 Slot) const;
     bool BeginWave(FString& OutError);
     int64 GetBaseRepairQuote() const;
@@ -140,6 +147,12 @@ public:
     // Salvage is opt-in so the existing siege smoke keeps its exact economy and timing.
     void SetSalvageEnabled(bool bEnabled) { bEnableSalvage = bEnabled; }
     bool IsSalvageEnabled() const { return bEnableSalvage; }
+    // Debug/fixture switch for ship-vs-ship turret fire. The base pressure shot is unaffected.
+    void SetShipCombatEnabled(bool bEnabled) { bShipCombatEnabled = bEnabled; }
+    bool IsShipCombatEnabled() const { return bShipCombatEnabled; }
+    // Fixture-only last-resort dock assist for the short siege smoke's scripted wave clear.
+    void SetRecoveryDockAssistEnabled(bool bEnabled) { bRecoveryDockAssist = bEnabled; }
+    bool IsRecoveryDockAssistEnabled() const { return bRecoveryDockAssist; }
     void SetReturnDesignPath(const FString& Path) { ReturnDesignPath.FilePath = Path; }
     const FString& GetReturnCargoFailure() const { return ReturnCargoFailure; }
     const FString& GetReturnCargoDetail() const { return ReturnCargoDetail; }
@@ -266,6 +279,13 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     float AttackerFireRangeCm = 9000.0f;
 
+    // Salvage is opt-in so the existing siege smoke keeps its exact economy and timing.
+    UPROPERTY(EditAnywhere, Category = "Siege")
+    bool bShipCombatEnabled = true;
+
+    UPROPERTY(EditAnywhere, Category = "Siege")
+    bool bRecoveryDockAssist = false;
+
     UPROPERTY(EditAnywhere, Category = "Salvage")
     bool bEnableSalvage = false;
 
@@ -305,6 +325,7 @@ private:
         bool bLaunchedThisWave = false;
         TArray<double> NextTurretSearchAt;
         TArray<TWeakObjectPtr<ABTBVehicle>> TurretTargets;
+        TArray<BTB::Combat::FTurretTargetSelector> TurretSelectors;
     };
 
     struct FSiegeAttacker
@@ -314,6 +335,9 @@ private:
         FString Killer;
         bool bPlayerCredit = false;
         double NextShotAt = 0.0;
+        TArray<double> NextTurretSearchAt;
+        TArray<TWeakObjectPtr<ABTBVehicle>> TurretTargets;
+        TArray<BTB::Combat::FTurretTargetSelector> TurretSelectors;
     };
     TArray<FBTBSiegeCombatNotice> CombatNotices;
     void PublishCombatNotice(const BTB::Siege::FAttackerResolution& Resolution);

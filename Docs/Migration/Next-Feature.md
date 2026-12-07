@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-07 第三十一段：设计库去重、机库模块砖、部署/索敌与工坊表现——`PrepareWritableDesign` 改为固定写回名 `<构型> Siege/Exploration`，`ArchiveLegacySortieDesigns` 把本机 211 个旧 GUID 副本迁入 `Archive/Sorties`（`BTB.Build.ArchiveSortieDesigns`）。Meridian 机库改用源 2×2×1 金属砖壳体与不透明顶棚（前门 372、顶门 309、22×12×32 重库 562 块，`BTB.Editor.SiegeSceneHangar` 扩展断言），并补 `M_MeridianHangarShell` 的 InstancedStaticMeshes usage。部署面板在选中机库后列出所有适配构型，开波后隐藏并显示 `WAVE/INCOMING/BATTLE/RECOVERY mm:ss`。索敌改为源 4 探针（驾驶舱/中心 + 3 个船体极值），守方不再要求出库到集结点，攻方炮塔首次实弹交火并在开火前复检遮挡。探索 HUD 补 Debug 抽屉（F2）并与 Thruster（F1）互斥；菜单、工坊与攻城改 UI 焦点 + `NoCapture`，消除首次点击被视口吃掉的“双击”感。工坊选中方块改为同网格透明材质高亮，逐次世界脉冲停用。全量 `BTB` 97 项最终 **97/97 通过**（F 轮；C 轮的 `BTB.Editor.AutonomousFlight` 全量时序偶发失败单独复跑通过）；正式入口工坊烟测与 Meridian 攻城烟测均 PASS。
+
 2026-12-07 第三十段：完成度判定——在交接页写明目标四条款的证据链与判定：功能收尾的可执行范围已完成；54 项残留为 Unity 运行时/编辑器对照、实机键鼠与美术、打包帧时等外部验证，已在审计登记。全量套件三次 **95/95**。
 
 2026-12-07 第二十九段：M01 设置滑条——暂停面板 VOLUME/LOOK 改为 `SSlider`，控制器新增 `SetMasterVolume`/`SetMouseSensitivity` 绝对设置接口，滑条即时保存并刷新读数；`PauseMenu` 测试继续通过。全量复跑 **95/95**；其间观察到 `SiegeFleetRefit` 一次 quote 5→6 的偶发失败，单独与下一次全量均通过，已记录待专项复现。

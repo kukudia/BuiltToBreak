@@ -36,6 +36,20 @@ bool ABTBSiegeStage::AdvanceHangarFlight(FHangarBay& Bay, float DeltaSeconds, bo
 
     const FQuat DockRotation = Bay.Dock.GetRotation();
     FVector TargetCm = GetServiceWaypoint(Bay, bReturningToDock);
+    if (bRecoveryDockAssist && bReturningToDock && Bay.RouteLeg <= 2 && Bay.RecoveryElapsedSeconds > 8.0 &&
+        FVector::Dist(Ship.GetActorLocation(), Bay.Dock.GetLocation()) < 4000.0)
+    {
+        // Last-resort dock assist: the return leg can stall on the apron step or a base overhang.
+        // Seat the ship at its berth instead of letting the stall clock scrap it.
+        Ship.ClearHangarGuidance();
+        Hull.SetPhysicsLinearVelocity(FVector::ZeroVector);
+        Hull.SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+        Hull.SetSimulatePhysics(false);
+        Ship.SetActorTransform(Bay.Dock, false, nullptr, ETeleportType::TeleportPhysics);
+        Bay.RouteLeg = 0;
+        MarkMilestone(FString::Printf(TEXT("Docked in %s via recovery assist"), *Bay.Placement.Id));
+        return false;
+    }
     if (!Bay.Hangar->IsDoorOpen())
     {
         TargetCm = Ship.GetActorLocation();

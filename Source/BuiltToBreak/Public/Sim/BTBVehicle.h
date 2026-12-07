@@ -135,6 +135,9 @@ public:
     const TArray<BTB::Power::FPowerNode>& GetPowerNodes() const { return PowerNodes; }
     const TArray<FVector>& GetTurretMountsLocal() const { return TurretMountsLocal; }
     TArray<FVector> GetAliveTurretWorldLocations() const;
+    // Six source hull samples: the outermost living module centre on each +/- local axis, in world space.
+    // Combat targeting probes three of them per search so per-target cost stays bounded.
+    void GetHullSamplePointsWorld(TArray<FVector>& OutPoints) const;
     bool TryGetTurretWorldLocation(int32 MountIndex, FVector& OutLocation) const;
     bool SetTurretTargetAvailable(int32 MountIndex, bool bAvailable);
     bool TryGetTurretMuzzle(int32 MountIndex, FTransform& OutMuzzle) const;

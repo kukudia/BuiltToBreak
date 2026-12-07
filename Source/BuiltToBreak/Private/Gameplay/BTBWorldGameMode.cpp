@@ -6,6 +6,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/World.h"
@@ -606,12 +607,12 @@ bool ABTBWorldGameMode::PrepareWritableDesign(const FString& SourcePath, const F
         OutError = TEXT("Could not create the workshop design directory.");
         return false;
     }
-    // A bundled example is read-only. Give this run its own named copy in the workshop library.
+    // A bundled example is read-only. Give this run a stable named copy in the workshop library: one
+    // writable design per source and mission, not a fresh GUID copy for every sortie.
     FString Name = FPaths::GetCleanFilename(Source);
     Name.RemoveFromEnd(TEXT(".design.json"));
-    const FString Copy = Library.GetPath(Kind, Name + TEXT(" ") + CopyLabel + TEXT(" ") +
-        FGuid::NewGuid().ToString(EGuidFormats::Short));
-    if (IFileManager::Get().Copy(*Copy, *Source, false, true) != COPY_OK)
+    const FString Copy = Library.GetPath(Kind, Name + TEXT(" ") + CopyLabel);
+    if (IFileManager::Get().Copy(*Copy, *Source, true, true) != COPY_OK)
     {
         OutError = TEXT("Could not copy the selected design into the workshop library.");
         return false;
@@ -838,7 +839,14 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
         Controller->bEnableClickEvents = true;
         FInputModeGameAndUI InputMode;
         InputMode.SetHideCursorDuringCapture(false);
+        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         Controller->SetInputMode(InputMode);
+        // HUD command buttons are single-click targets. Keep the viewport from consuming the press
+        // that is meant for a hit box.
+        if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+        {
+            Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+        }
         bool bCameraBound = false;
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
         {

@@ -225,7 +225,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     }
 
     const auto* HUD = GetHUD<ABTBSiegeHUD>();
-    const bool bReleasePointer = (HUD && HUD->IsPropulsionOpen()) ||
+    const bool bReleasePointer = (HUD && HUD->AreToolsOpen()) ||
         IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
     const bool bPointerChanged = bReleasePointer != bShowMouseCursor;
     if (bPointerChanged)

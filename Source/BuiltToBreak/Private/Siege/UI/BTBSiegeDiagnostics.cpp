@@ -137,20 +137,103 @@ void ABTBSiegeHUD::DrawDiagnosticOverlays(const ABTBSiegeStage& Stage)
     }
 }
 
-void ABTBSiegeHUD::DrawExplorationPartStatus(const ABTBVehicle& Ship)
+void ABTBSiegeHUD::DrawExplorationDiagnostics(const ABTBVehicle& Ship)
 {
-    if (!bExplorationStatus || !PlayerOwner)
+    bool bShowingOverlay = false;
+    for (const bool bEnabled : DiagnosticFlags)
     {
-        PartStatusVisibility.Reset();
+        bShowingOverlay |= bEnabled;
+    }
+    if (!bShowingOverlay || !PlayerOwner)
+    {
+        PartStatusVisibility.Remove(&Ship);
         return;
     }
-    if (const auto* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>())
+    auto* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
+    if (!Sim)
     {
-        FVector Eye;
-        FRotator View;
-        PlayerOwner->GetPlayerViewPoint(Eye, View);
-        DrawDiagnosticPartStatus(Ship, Sim->GetPowerNodes(Ship.GetUnit()), Sim->GetPowerStates(Ship.GetUnit()), Eye, true);
+        return;
     }
+    FVector CameraLocation;
+    FRotator CameraRotation;
+    PlayerOwner->GetPlayerViewPoint(CameraLocation, CameraRotation);
+    const auto ProjectPoint = [this, &CameraLocation, &CameraRotation](const FVector& Point, FVector2D& Screen)
+    {
+        if (FVector::DotProduct(Point - CameraLocation, CameraRotation.Vector()) <= 0.0)
+        {
+            return false;
+        }
+        return PlayerOwner->ProjectWorldLocationToScreen(Point, Screen, true);
+    };
+    const auto DrawSegment = [this, &ProjectPoint](const FVector& First, const FVector& Second,
+        const FLinearColor& Color, float Thickness)
+    {
+        FVector2D Start;
+        FVector2D End;
+        if (ProjectPoint(First, Start) && ProjectPoint(Second, End))
+        {
+            DrawLine(Start.X, Start.Y, End.X, End.Y, Color, Thickness);
+        }
+    };
+
+    const FTransform Pose = Ship.GetActorTransform();
+    const auto Nodes = Sim->GetPowerNodes(Ship.GetUnit());
+    const auto States = Sim->GetPowerStates(Ship.GetUnit());
+    if (IsDiagnosticEnabled(EDiagnostic::PowerCoverage))
+    {
+        for (int32 Index = 0; Index < Nodes.Num(); ++Index)
+        {
+            const auto& Node = Nodes[Index];
+            if (Node.Role != BTB::Power::EPowerRole::Relay || !Node.bEnabled || Node.PowerRangeCm <= 0.0f)
+            {
+                continue;
+            }
+            const FLinearColor Color = States.IsValidIndex(Index) && States[Index].AvailableNetworkPower > 0
+                ? GoodPower : LostPower;
+            FVector Corners[8];
+            for (int32 Corner = 0; Corner < UE_ARRAY_COUNT(Corners); ++Corner)
+            {
+                const FVector Sign(Corner & 1 ? 1 : -1, Corner & 2 ? 1 : -1, Corner & 4 ? 1 : -1);
+                Corners[Corner] = Pose.TransformPosition(Node.LocalPositionCm + Sign * Node.PowerRangeCm);
+            }
+            for (int32 Corner = 0; Corner < UE_ARRAY_COUNT(Corners); ++Corner)
+            {
+                for (const int32 AxisBit : {1, 2, 4})
+                {
+                    if (!(Corner & AxisBit))
+                    {
+                        DrawSegment(Corners[Corner], Corners[Corner | AxisBit], Color, 1.0f);
+                    }
+                }
+            }
+        }
+    }
+    if (IsDiagnosticEnabled(EDiagnostic::PowerConnections))
+    {
+        TArray<FIntPoint> Links;
+        Sim->GatherPowerLinks(Ship.GetUnit(), Links);
+        for (const FIntPoint& Link : Links)
+        {
+            if (!Nodes.IsValidIndex(Link.X) || !Nodes.IsValidIndex(Link.Y))
+            {
+                continue;
+            }
+            DrawSegment(Pose.TransformPosition(Nodes[Link.X].LocalPositionCm),
+                Pose.TransformPosition(Nodes[Link.Y].LocalPositionCm),
+                Nodes[Link.Y].Role == BTB::Power::EPowerRole::Generator ? GoodPower : RouteColor, 1.5f);
+        }
+    }
+    if (IsDiagnosticEnabled(EDiagnostic::FlightRoutes))
+    {
+        const FVector Origin = Ship.GetActorLocation();
+        const FVector Velocity = Ship.GetVelocity();
+        if (Velocity.SizeSquared() > FMath::Square(100.0))
+        {
+            DrawSegment(Origin, Origin + Velocity.GetClampedToMaxSize(8000.0), WeakPower, 2.0f);
+        }
+        DrawSegment(Origin, Origin + Ship.GetActorForwardVector() * 4000.0, RouteColor, 1.0f);
+    }
+    DrawDiagnosticPartStatus(Ship, Nodes, States, CameraLocation);
 }
 
 void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,

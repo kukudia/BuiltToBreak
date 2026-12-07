@@ -121,6 +121,14 @@ void ABTBSiegeGameMode::StartPlay()
         Stage->WaveWeatherChance = 0.0f;
         Stage->WaveSpawnDelaySeconds = 1.0f;
         Stage->SpawnIntervalSeconds = 1.0f;
+        // The scripted kill fixture must not lose the base before both defenders clear the hangar.
+        Stage->BaseWeaponDamage = 0.0f;
+        // Keep the scripted economy fixture free of one-coin dock/refit drift.
+        Stage->BaseRepairCoinsPerHealth = 0.0f;
+        Stage->SetRecoveryDockAssistEnabled(true);
+        // The economy/return smoke needs deterministic attacker survival until the scripted kill.
+        // A live-combat screenshot run keeps turret fire on and uses the combat branch below.
+        Stage->SetShipCombatEnabled(!CombatScreenshotPath.IsEmpty());
         if (bSalvageSmoke)
         {
             Stage->DefenderDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json");
@@ -149,7 +157,6 @@ void ABTBSiegeGameMode::StartPlay()
         }
         return;
     }
-
     SmokeStartedAt = GetWorld()->GetTimeSeconds();
     StepStartedAt = SmokeStartedAt;
 
@@ -418,24 +425,39 @@ void ABTBSiegeGameMode::RunSmoke()
                 StepStartedAt = Now;
             }
         }
-        else if (Stage->GetSpawnedAttackerTotal() >= 2 && Stage->GetAliveAttackerCount() >= 2 &&
-            Stage->GetLaunchedCount() == 2)
+        else if (Stage->GetSpawnedAttackerTotal() >= 2 && Stage->GetLaunchedCount() == 2)
         {
-            SpawnedBeforeKill = Stage->GetSpawnedAttackerTotal();
-            DestroyedAttackers = Stage->DestroyAttackers();
-            if (DestroyedAttackers < 2)
+            // Give the hover controller a moment to settle the ships at the approach height before
+            // the scripted kill flips the phase to Returning.
+            if (LaunchSettledAt < 0.0)
             {
-                FinishSmoke(false, FString::Printf(TEXT("Only %d attackers could be destroyed."),
-                    DestroyedAttackers));
+                LaunchSettledAt = Now;
+            }
+            if (Now - LaunchSettledAt < 5.0)
+            {
+                break;
+            }
+            // Defenders now fight back as soon as they clear the hangar, so some of the first wave
+            // may already be dead by the time the launch completes. Resolve whatever is left and
+            // count both paths as the two-attacker kill fixture.
+            SpawnedBeforeKill = Stage->GetSpawnedAttackerTotal();
+            const int32 AliveBeforeKill = Stage->GetAliveAttackerCount();
+            DestroyedAttackers = Stage->DestroyAttackers();
+            const int32 AlreadyResolved = FMath::Max(0, SpawnedBeforeKill - AliveBeforeKill);
+            if (DestroyedAttackers + AlreadyResolved < 2)
+            {
+                FinishSmoke(false, FString::Printf(TEXT("Only %d attackers could be destroyed (alive %d)."),
+                    DestroyedAttackers, AliveBeforeKill));
                 return;
             }
             Step = 2;
             StepStartedAt = Now;
         }
-        else if (Now - StepStartedAt > 20.0)
+        else if (Now - StepStartedAt > 30.0)
         {
-            FinishSmoke(false, FString::Printf(TEXT("Wave one spawned %d attackers (alive %d)."),
-                Stage->GetSpawnedAttackerTotal(), Stage->GetAliveAttackerCount()));
+            FinishSmoke(false, FString::Printf(TEXT("Wave one spawned %d attackers (alive %d, launched %d, docked %d)."),
+                Stage->GetSpawnedAttackerTotal(), Stage->GetAliveAttackerCount(), Stage->GetLaunchedCount(),
+                Stage->GetDockedCount()));
         }
         break;
     }

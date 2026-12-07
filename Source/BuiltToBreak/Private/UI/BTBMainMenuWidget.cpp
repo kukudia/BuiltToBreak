@@ -91,6 +91,12 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
     const FString SamplesDir = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures");
     if (Candidates.IsEmpty())
     {
+        FString MigrationError;
+        BTB::Build::ArchiveLegacySortieDesigns(WorkshopLibrary.GetRootDirectory(), MigrationError);
+        if (!MigrationError.IsEmpty())
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Sortie design cleanup: %s"), *MigrationError);
+        }
         ScanDesigns(SamplesDir, Candidates);
         ScanDesigns(WorkshopDir, Candidates);
     }

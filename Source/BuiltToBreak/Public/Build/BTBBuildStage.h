@@ -79,9 +79,6 @@ private:
     void ApplyTargetPalette();
     void DrawAxisHandles();
     void DrawDebugScene();
-    void TickEffects(float DeltaSeconds);
-    void AddPulse(const FVector& CenterCm, const FVector& ExtentCm, const FLinearColor& Color, float Duration,
-        bool bRing);
     void PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& LocationCm);
     void ResetBlockVisuals();
     void AppendBlockVisuals(int32 EndIndex);
@@ -139,7 +136,7 @@ private:
     TObjectPtr<UStaticMeshComponent> Ghost;
 
     UPROPERTY(VisibleAnywhere, Category = "Build")
-    TObjectPtr<UStaticMeshComponent> Selection;
+    TObjectPtr<UInstancedStaticMeshComponent> Selection;
 
     // Structure targets display their ground footprint. Persistence of Unity's foundation/outpost fields is
     // a separate format task; this slab is derived from the placed blocks for editing clarity.

@@ -25,7 +25,6 @@ namespace
 constexpr float GridExtentCm = 3000.0f;
 constexpr float GridStepCm = 100.0f;
 constexpr int32 MaxConnectorHints = 512;
-constexpr int32 MaxEffects = 16;
 
 FColor ColorForKind(BTB::Build::EBuildTargetKind Kind)
 {
@@ -79,7 +78,7 @@ ABTBBuildStage::ABTBBuildStage()
     Ghost->SetCastShadow(false);
     Ghost->SetVisibility(false);
 
-    Selection = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BuildSelection"));
+    Selection = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("BuildSelection"));
     Selection->SetupAttachment(SceneRoot);
     Selection->SetMobility(EComponentMobility::Movable);
     Selection->SetStaticMesh(Cube.Object);
@@ -171,7 +170,15 @@ void ABTBBuildStage::EnsureMaterials()
         }
         PartsMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
         GhostMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-        SelectionMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+        // The selection is a tinted copy of the selected block's own mesh. A translucent structural
+        // surface lets the underlying block show through instead of covering it with a solid cube.
+        UMaterialInterface* SelectionBase = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/BTB/Art/Structure/M_Structure_glass.M_Structure_glass"));
+        if (!SelectionBase)
+        {
+            SelectionBase = BaseMaterial.Get();
+        }
+        SelectionMaterial = UMaterialInstanceDynamic::Create(SelectionBase, this);
         FoundationMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
         if (PartsMaterial)
         {
@@ -209,6 +216,9 @@ void ABTBBuildStage::ApplyTargetPalette()
     if (SelectionMaterial)
     {
         SelectionMaterial->SetVectorParameterValue(TEXT("Color"), Color * 0.8f + FLinearColor(0.2f, 0.2f, 0.2f, 1.0f));
+        SelectionMaterial->SetVectorParameterValue(TEXT("BaseColor"),
+            Color * 0.8f + FLinearColor(0.2f, 0.2f, 0.2f, 1.0f));
+        SelectionMaterial->SetScalarParameterValue(TEXT("Opacity"), 0.45f);
     }
     if (GhostMaterial)
     {
@@ -345,13 +355,41 @@ void ABTBBuildStage::UpdateSelection()
     const BTB::Build::FPlacedBlock* Selected = Workshop ? Workshop->GetSelectedBlock() : nullptr;
     if (!Selected)
     {
+        Selection->ClearInstances();
         Selection->SetVisibility(false);
         return;
     }
     LastSelectionCenterCm = Selected->CenterCm;
-    const FVector Scale = FVector(Selected->Dimensions.X, Selected->Dimensions.Y, Selected->Dimensions.Z) * 1.04f;
-    Selection->SetWorldLocationAndRotation(Selected->CenterCm, Selected->Rotation);
-    Selection->SetWorldScale3D(Scale);
+    const FTransform GridPose(Selected->Rotation, Selected->CenterCm,
+        FVector(Selected->Dimensions.X, Selected->Dimensions.Y, Selected->Dimensions.Z));
+
+    // Keep the selected block's own shape. The highlight is the same mesh with a tinted translucent
+    // material, not a solid replacement cube that hides the real part.
+    UStaticMesh* Mesh = Parts ? Parts->GetStaticMesh() : nullptr;
+    FTransform Pose = GridPose;
+    if (Selected->MaterialId.IsEmpty())
+    {
+        if (const auto* Definition = Workshop->FindPart(Selected->PartTypeId))
+        {
+            UStaticMesh** Cached = RevealMeshesByType.Find(Definition->Id);
+            UStaticMesh* Art = Cached ? *Cached : BTB::PartArt::LoadMesh(Definition->UnityPath);
+            if (Art)
+            {
+                Mesh = Art;
+                Pose = BTB::PartArt::FitMesh(*Art, GridPose);
+            }
+        }
+    }
+    if (!Mesh)
+    {
+        Selection->ClearInstances();
+        Selection->SetVisibility(false);
+        return;
+    }
+    Selection->ClearInstances();
+    Selection->SetStaticMesh(Mesh);
+    Pose.SetScale3D(Pose.GetScale3D() * 1.02);
+    Selection->AddInstance(Pose, true);
     Selection->SetVisibility(true);
     if (SelectionMaterial)
     {
@@ -359,6 +397,8 @@ void ABTBBuildStage::UpdateSelection()
             ? FLinearColor(0.2f, 0.85f, 1.0f, 1.0f)
             : FLinearColor(1.0f, 0.82f, 0.25f, 1.0f);
         SelectionMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+        SelectionMaterial->SetVectorParameterValue(TEXT("BaseColor"), Color);
+        SelectionMaterial->SetScalarParameterValue(TEXT("Opacity"), 0.45f);
     }
 }
 
@@ -532,7 +572,6 @@ void ABTBBuildStage::ToggleDebugDraw()
 void ABTBBuildStage::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    TickEffects(DeltaSeconds);
     if (Workshop && !DesignReveal)
     {
         DrawAxisHandles();
@@ -637,14 +676,8 @@ void ABTBBuildStage::DrawDebugScene()
     }
 
     // Selection and its camera-aligned manipulation axes.
-    if (const BTB::Build::FPlacedBlock* Selected = Workshop->GetSelectedBlock())
-    {
-        const FBox Bounds = Session.GetGeometry().GetBounds(Selected->CenterCm, Selected->Rotation,
-            FIntVector(Selected->Dimensions.X, Selected->Dimensions.Y, Selected->Dimensions.Z));
-        DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent() * 1.06f, Selected->Rotation,
-            FColor(255, 220, 90), false, -1.0f, 0, 3.0f);
-
-    }
+    // The selected block is highlighted by tinting its own mesh. A debug box around it would add a
+    // second, opaque-looking overlay on top of that material cue, so only the ghost keeps a box.
 
     // Ghost validity box; the solid ghost mesh covers the same cell when the material is available.
     if (LastPreview.bHit)
@@ -663,73 +696,22 @@ void ABTBBuildStage::DrawDebugScene()
     }
 }
 
-void ABTBBuildStage::AddPulse(const FVector& CenterCm, const FVector& ExtentCm, const FLinearColor& Color,
-    float Duration, bool bRing)
-{
-    if (Effects.Num() >= MaxEffects)
-    {
-        Effects.RemoveAt(0);
-    }
-    FBuildPulse& Pulse = Effects.AddDefaulted_GetRef();
-    Pulse.CenterCm = CenterCm;
-    Pulse.ExtentCm = ExtentCm;
-    Pulse.Color = Color;
-    Pulse.DurationSeconds = FMath::Max(0.05f, Duration);
-    Pulse.bRing = bRing;
-}
-
-void ABTBBuildStage::TickEffects(float DeltaSeconds)
-{
-    UWorld* World = GetWorld();
-    for (int32 Index = Effects.Num() - 1; Index >= 0; --Index)
-    {
-        FBuildPulse& Pulse = Effects[Index];
-        Pulse.AgeSeconds += DeltaSeconds;
-        const float Alpha = Pulse.AgeSeconds / Pulse.DurationSeconds;
-        if (Alpha >= 1.0f)
-        {
-            Effects.RemoveAt(Index);
-            continue;
-        }
-        if (!World)
-        {
-            continue;
-        }
-        const float Expand = 1.0f + Alpha * 1.8f;
-        const FColor Color = Pulse.Color.ToFColor(true);
-        DrawDebugBox(World, Pulse.CenterCm, Pulse.ExtentCm * Expand, FQuat::Identity, Color, false, -1.0f, 0,
-            2.5f * (1.0f - Alpha) + 0.5f);
-        if (Pulse.bRing)
-        {
-            DrawDebugCircle(World, FVector(Pulse.CenterCm.X, Pulse.CenterCm.Y, 1.5f),
-                Pulse.ExtentCm.GetMax() * Expand, 32, Color, false, -1.0f, 0, 1.5f, FVector::ForwardVector,
-                FVector::RightVector, false);
-        }
-    }
-}
-
 void ABTBBuildStage::PlayBuildFeedback(BTB::Build::EBuildAction Action, int32 BlockId)
 {
     FVector Location = LastFeedbackLocationCm;
-    FVector Extent(50.0f);
     BTB::Audio::EBTBSfx Sfx = BTB::Audio::EBTBSfx::UI;
-    FLinearColor Color = FLinearColor(0.2f, 0.9f, 1.0f, 1.0f);
-    bool bRing = true;
 
     if (Workshop && Workshop->HasSession())
     {
         if (const BTB::Build::FPlacedBlock* Block = Workshop->GetSession().FindBlock(BlockId))
         {
             Location = Block->CenterCm;
-            Extent = FVector(Block->Dimensions.X, Block->Dimensions.Y, Block->Dimensions.Z) * 50.0f;
             LastFeedbackLocationCm = Location;
         }
         else if (BlockId == INDEX_NONE && Action == BTB::Build::EBuildAction::Placed &&
             !Workshop->GetSession().GetBlocks().IsEmpty())
         {
-            const BTB::Build::FPlacedBlock& NewBlock = Workshop->GetSession().GetBlocks().Last();
-            Location = NewBlock.CenterCm;
-            Extent = FVector(NewBlock.Dimensions.X, NewBlock.Dimensions.Y, NewBlock.Dimensions.Z) * 50.0f;
+            Location = Workshop->GetSession().GetBlocks().Last().CenterCm;
             LastFeedbackLocationCm = Location;
         }
     }
@@ -738,23 +720,19 @@ void ABTBBuildStage::PlayBuildFeedback(BTB::Build::EBuildAction Action, int32 Bl
     {
     case BTB::Build::EBuildAction::Placed:
         Sfx = BTB::Audio::EBTBSfx::BuildPlace;
-        Color = FLinearColor(0.2f, 1.0f, 0.55f, 1.0f);
         break;
     case BTB::Build::EBuildAction::Deleted:
         Sfx = BTB::Audio::EBTBSfx::BuildDelete;
-        Color = FLinearColor(1.0f, 0.42f, 0.1f, 1.0f);
         Location = LastSelectionCenterCm;
         break;
     case BTB::Build::EBuildAction::Moved:
     case BTB::Build::EBuildAction::Rotated:
     case BTB::Build::EBuildAction::Resized:
         Sfx = BTB::Audio::EBTBSfx::BuildRotate;
-        Color = FLinearColor(0.2f, 0.85f, 1.0f, 1.0f);
         break;
     case BTB::Build::EBuildAction::Undone:
     case BTB::Build::EBuildAction::Redone:
         Sfx = BTB::Audio::EBTBSfx::UI;
-        Color = FLinearColor(0.55f, 0.7f, 0.9f, 1.0f);
         Location = LastSelectionCenterCm;
         break;
     case BTB::Build::EBuildAction::Saved:
@@ -768,7 +746,8 @@ void ABTBBuildStage::PlayBuildFeedback(BTB::Build::EBuildAction Action, int32 Bl
         break;
     }
 
-    AddPulse(Location, Extent, Color, 0.45f, bRing);
+    // Per-operation VFX are disabled: the edit already changes the construct, and a transient world
+    // pulse on every click reads as noise rather than feedback. Audio is kept.
     LastFeedback = BTB::Build::BuildActionName(Action);
     PlaySfx(Sfx, Location);
 }
@@ -777,7 +756,6 @@ void ABTBBuildStage::PlayRejectedFeedback(const FVector& PositionCm)
 {
     LastFeedbackLocationCm = PositionCm;
     LastFeedback = TEXT("Rejected");
-    AddPulse(PositionCm, FVector(60.0f), FLinearColor(1.0f, 0.18f, 0.1f, 1.0f), 0.4f, true);
     PlaySfx(BTB::Audio::EBTBSfx::BuildError, PositionCm);
 }
 

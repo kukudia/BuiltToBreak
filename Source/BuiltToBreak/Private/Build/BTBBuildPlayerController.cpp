@@ -11,6 +11,7 @@
 #include "HAL/PlatformMisc.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/SpectatorPawn.h"
@@ -84,9 +85,15 @@ void ABTBBuildPlayerController::EnsureWidget()
 
     bShowMouseCursor = true;
     FInputModeGameAndUI InputMode;
+    InputMode.SetWidgetToFocus(BuildWidget->TakeWidget());
     InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
     InputMode.SetHideCursorDuringCapture(false);
     SetInputMode(InputMode);
+    // Without this the first press is captured by the viewport and a panel button needs two clicks.
+    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+    {
+        Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+    }
 }
 
 void ABTBBuildPlayerController::SetupInputComponent()

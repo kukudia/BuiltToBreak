@@ -53,4 +53,8 @@ private:
 
     FString RootDirectory;
 };
+
+// Early builds created a fresh "<design> <mission> <21-22 char id>" copy for every sortie. Those per-run
+// copies are mission artifacts, not player designs; move them out of the visible library once.
+BTBRUNTIME_API int32 ArchiveLegacySortieDesigns(const FString& LibraryRoot, FString& OutError);
 }

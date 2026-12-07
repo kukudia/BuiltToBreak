@@ -314,4 +314,83 @@ FString FBuildLibrary::FormatSize(int64 Bytes)
     }
     return FString::Printf(TEXT("%.1f MB"), Bytes / (1024.0 * 1024.0));
 }
+
+int32 ArchiveLegacySortieDesigns(const FString& LibraryRoot, FString& OutError)
+{
+    OutError.Reset();
+    const FString SourceDirectory = FPaths::Combine(LibraryRoot, FBuildTargetContext(
+        EBuildTargetKind::PlayerDesign, TEXT("")).GetFolderName());
+    if (!IFileManager::Get().DirectoryExists(*SourceDirectory))
+    {
+        return 0;
+    }
+
+    TArray<FString> Found;
+    IFileManager::Get().FindFiles(Found, *(SourceDirectory / TEXT("*.design.json")), true, false);
+    const FString ArchiveDirectory = FPaths::Combine(LibraryRoot, TEXT("Archive/Sorties"));
+    int32 Archived = 0;
+    for (const FString& File : Found)
+    {
+        FString Name = File;
+        Name.RemoveFromEnd(DesignExtension, ESearchCase::IgnoreCase);
+        int32 Space = INDEX_NONE;
+        if (!Name.FindLastChar(TEXT(' '), Space) || Space == INDEX_NONE)
+        {
+            continue;
+        }
+        FString Suffix = Name.Mid(Space + 1);
+        Suffix.RemoveFromStart(TEXT("-"));
+        // EGuidFormats::Short is 22 base64 characters, but the encoder can emit 21 when the final
+        // group carries no significant bits.
+        if (Suffix.Len() < 21 || Suffix.Len() > 22)
+        {
+            continue;
+        }
+        bool bGuidAlphabet = true;
+        for (const TCHAR Character : Suffix)
+        {
+            if (!FChar::IsAlnum(Character) && Character != TEXT('-') && Character != TEXT('_'))
+            {
+                bGuidAlphabet = false;
+                break;
+            }
+        }
+        const FString Prefix = Name.Left(Space);
+        if (!bGuidAlphabet || (!Prefix.EndsWith(TEXT(" Siege")) && !Prefix.EndsWith(TEXT(" Exploration"))))
+        {
+            continue;
+        }
+
+        if (!IFileManager::Get().DirectoryExists(*ArchiveDirectory) &&
+            !IFileManager::Get().MakeDirectory(*ArchiveDirectory, true))
+        {
+            OutError = FString::Printf(TEXT("Cannot create the sortie archive: %s"), *ArchiveDirectory);
+            return Archived;
+        }
+        FString Destination = FPaths::Combine(ArchiveDirectory, File);
+        for (int32 Copy = 2; IFileManager::Get().FileExists(*Destination); ++Copy)
+        {
+            Destination = FPaths::Combine(ArchiveDirectory,
+                FString::Printf(TEXT("%s (%d).design.json"), *Name, Copy));
+        }
+        const FString SourcePath = FPaths::Combine(SourceDirectory, File);
+        if (!IFileManager::Get().Move(*Destination, *SourcePath, true, true, true, false))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Could not archive the legacy sortie design %s"), *SourcePath);
+            continue;
+        }
+        const FString CargoSidecar = SourcePath + TEXT(".cargo.bak");
+        if (IFileManager::Get().FileExists(*CargoSidecar))
+        {
+            IFileManager::Get().Move(*(Destination + TEXT(".cargo.bak")), *CargoSidecar, true, true, true, false);
+        }
+        ++Archived;
+    }
+    if (Archived > 0)
+    {
+        UE_LOG(LogTemp, Display, TEXT("Archived %d legacy per-sortie design copies into %s."), Archived,
+            *ArchiveDirectory);
+    }
+    return Archived;
+}
 }

@@ -1745,6 +1745,110 @@ bool FBTBExplorationThrustersTest::RunTest(const FString& Parameters)
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBExplorationPanels, FAutomationTestBase*, Test,
+    TSharedRef<int32>, Phase, TSharedRef<double>, Deadline);
+
+bool FCheckBTBExplorationPanels::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Controller = World ? World->GetFirstPlayerController() : nullptr;
+    auto* HUD = Controller ? Controller->GetHUD<ABTBSiegeHUD>() : nullptr;
+    if (!Mode || !IsValid(Mode->GetPlayerVehicle()) || !HUD || !Controller)
+    {
+        if (FPlatformTime::Seconds() < *Deadline)
+        {
+            return false;
+        }
+        Test->AddError(TEXT("The official Exploration entry did not start"));
+        return true;
+    }
+    const auto SendKey = [Controller](const FKey& Key, EInputEvent Event)
+    {
+        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(Key, Event,
+            Event == IE_Pressed ? 1.0f : 0.0f));
+    };
+    switch (*Phase)
+    {
+    case 0:
+        Test->TestFalse(TEXT("Exploration starts with both drawers closed"),
+            HUD->IsPropulsionOpen() || HUD->IsDiagnosticsOpen());
+        Test->TestNotNull(TEXT("The Thruster button is a click target"),
+            HUD->GetHitBoxWithName(FName(TEXT("SiegePropulsion"))));
+        Test->TestNotNull(TEXT("The Debug button is a click target"),
+            HUD->GetHitBoxWithName(FName(TEXT("SiegeDiagnostics"))));
+        SendKey(EKeys::F1, IE_Pressed);
+        ++*Phase;
+        return false;
+    case 1:
+        if (!HUD->IsPropulsionOpen())
+        {
+            break;
+        }
+        // One click on the Debug button replaces the Thruster drawer.
+        HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnostics")));
+        ++*Phase;
+        return false;
+    case 2:
+        if (HUD->IsPropulsionOpen() || !HUD->IsDiagnosticsOpen())
+        {
+            break;
+        }
+        Test->TestTrue(TEXT("Debug and Thruster drawers are mutually exclusive"), true);
+        HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnostics")));
+        ++*Phase;
+        return false;
+    case 3:
+        if (HUD->IsPropulsionOpen() || HUD->IsDiagnosticsOpen())
+        {
+            break;
+        }
+        SendKey(EKeys::F2, IE_Pressed);
+        ++*Phase;
+        return false;
+    case 4:
+        if (!HUD->IsDiagnosticsOpen() || Controller->bShowMouseCursor == false)
+        {
+            break;
+        }
+        Test->TestTrue(TEXT("F2 opens the Debug drawer and frees the pointer"), true);
+        SendKey(EKeys::F2, IE_Pressed);
+        ++*Phase;
+        return false;
+    default:
+        if (HUD->IsDiagnosticsOpen())
+        {
+            break;
+        }
+        Test->TestTrue(TEXT("F2 closes the Debug drawer"), true);
+        return true;
+    }
+    if (FPlatformTime::Seconds() < *Deadline)
+    {
+        return false;
+    }
+    Test->AddError(FString::Printf(TEXT("Exploration panel check did not reach phase %d"), *Phase));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBExplorationPanelsTest, "BTB.Editor.ExplorationPanels",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBExplorationPanelsTest::RunTest(const FString& Parameters)
+{
+    if (GUsingNullRHI)
+    {
+        AddInfo(TEXT("Requires a rendering RHI to verify the real HUD hit boxes. Run using -d3d12."));
+        return true;
+    }
+    ADD_LATENT_AUTOMATION_COMMAND(FStartBTBThrustersPIE());
+    ADD_LATENT_AUTOMATION_COMMAND(FLaunchBTBPointerTest(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationPanels(this, MakeShared<int32>(0),
+        MakeShared<double>(FPlatformTime::Seconds() + 45.0)));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
 DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBRepairSortie, FAutomationTestBase*, Test,
     TSharedRef<int32>, Phase, TSharedRef<double>, PhaseStart);
 bool FCheckBTBRepairSortie::Update()

@@ -2,6 +2,7 @@
 #include "Gameplay/BTBPlayablePlayerController.h"
 
 #include "BTBAudioSubsystem.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/GameInstance.h"
 #include "Gameplay/BTBGameSettings.h"
 #include "Gameplay/BTBPlayableGameMode.h"
@@ -102,9 +103,19 @@ void ABTBPlayablePlayerController::ShowMenu(bool bPaused)
     }
     bShowMouseCursor = true;
     FInputModeGameAndUI InputMode;
+    if (MenuWidget)
+    {
+        InputMode.SetWidgetToFocus(MenuWidget->TakeWidget());
+    }
     InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
     InputMode.SetHideCursorDuringCapture(false);
     SetInputMode(InputMode);
+    // GameAndUI captures the first mouse-down by default, which makes every UI button need a second
+    // click. Menu buttons are single-click targets, so leave capture to Slate.
+    if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+    {
+        Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+    }
     if (UGameInstance* GameInstance = GetGameInstance())
     {
         if (UBTBRouterSubsystem* Router = GameInstance->GetSubsystem<UBTBRouterSubsystem>())
