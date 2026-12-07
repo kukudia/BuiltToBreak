@@ -58,12 +58,15 @@ public:
     // Deploy-time design choice: select any existing defender design that fits the bay.
     int32 GetDefenderOptionCount() const { return DefenderOptions.Num(); }
     FString GetDefenderOptionName(int32 Index) const;
+    int32 GetDefenderOptionBlockCount(int32 Index) const;
+    int32 GetDefenderOptionPrice(int32 Index) const;
     bool DefenderOptionFits(int32 Slot, int32 Index) const;
     int32 GetHangarDesignIndex(int32 Slot) const;
     bool SetHangarDesign(int32 Slot, int32 Index, FString& OutStatus);
     bool CanChangeHangarDesign(int32 Slot) const;
     bool BeginWave(FString& OutError);
     int64 GetBaseRepairQuote() const;
+    int64 GetHangarShellRepairQuote() const;
     bool NeedsGroundRepair() const;
     int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
     bool RepairBase(FString& OutStatus);
@@ -276,6 +279,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     float BaseWeaponIntervalSeconds = 2.0f;
 
+    // Temporary tuning knob: >1 makes attackers press the core less often. Turret combat stays.
+    UPROPERTY(EditAnywhere, Category = "Siege", meta = (ClampMin = "1"))
+    float AttackerBaseAttackIntervalScale = 2.5f;
+
     UPROPERTY(EditAnywhere, Category = "Siege")
     float AttackerFireRangeCm = 9000.0f;
 
@@ -397,6 +404,8 @@ private:
     // Feeds enemy debris into the inter-wave sweep and retires whatever it reports.
     void TickInterwaveSweep(double Now);
     void ClearWeather();
+    void RepairHangarShells();
+    bool ApplySiegeImpact(const FHitResult& Hit, float Damage, const FVector& Impulse);
     void MarkMilestone(const FString& Text);
     double NowSeconds() const;
 

@@ -1,6 +1,7 @@
 // Shared keyboard, scene selection and flight actions for standalone and streamed Siege.
 #pragma once
 
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -42,14 +43,52 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
             return;
         }
     }
+
+    const bool bPiloting = Stage.GetPilotedShip() != nullptr;
+    const bool bPreview = Stage.GetPreviewHangar() != INDEX_NONE;
+    // Siege defaults to a free camera. Hangar preview replaces it while the Ship Actions card is up.
+    if (!bPiloting && !bPreview && !Stage.IsFreeSpectator())
+    {
+        Stage.ToggleFreeSpectator(Controller);
+    }
+    const bool bLook = Controller.IsInputKeyDown(EKeys::RightMouseButton) && !bPreview;
+    if (bLook && Controller.bShowMouseCursor)
+    {
+        Controller.bShowMouseCursor = false;
+        Controller.bEnableClickEvents = false;
+        FInputModeGameOnly GameOnly;
+        Controller.SetInputMode(GameOnly);
+    }
+    else if (!bLook && !Controller.bShowMouseCursor && !bPiloting)
+    {
+        Controller.bShowMouseCursor = true;
+        Controller.bEnableClickEvents = true;
+        FInputModeGameAndUI GameAndUI;
+        GameAndUI.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        GameAndUI.SetHideCursorDuringCapture(false);
+        Controller.SetInputMode(GameAndUI);
+        if (UGameViewportClient* Viewport = Controller.GetWorld()->GetGameViewport())
+        {
+            Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+        }
+    }
+
     if (Controller.WasInputKeyJustPressed(EKeys::Tab))
     {
         Stage.CycleSpectatorTarget(Controller);
         return;
     }
-    if (Controller.WasInputKeyJustPressed(EKeys::V))
+    if (bPreview)
     {
-        Stage.ToggleFreeSpectator(Controller);
+        if (Controller.WasInputKeyJustPressed(EKeys::Enter))
+        {
+            Stage.ConfirmHangarPreview(Status);
+        }
+        else if (Controller.WasInputKeyJustPressed(EKeys::BackSpace))
+        {
+            Stage.CancelHangarPreview();
+            Status.Reset();
+        }
         return;
     }
     if (Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
@@ -85,6 +124,23 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
             BTB::Flight::EPropulsionSteering::InputHeading);
         return;
     }
+    const FKey SlotKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+    for (int32 Slot = 0; Slot < Stage.GetHangarCount() && Slot < UE_ARRAY_COUNT(SlotKeys); ++Slot)
+    {
+        if (Controller.WasInputKeyJustPressed(SlotKeys[Slot]))
+        {
+            Stage.PreviewHangarDesign(Slot, Status);
+            return;
+        }
+    }
+    if (Controller.WasInputKeyJustPressed(EKeys::D))
+    {
+        Stage.DeployDefender(INDEX_NONE, Status);
+    }
+    else if (Controller.WasInputKeyJustPressed(EKeys::SpaceBar))
+    {
+        Stage.BeginWave(Status);
+    }
     if (Stage.IsFreeSpectator())
     {
         const auto Axis = [&Controller](const FKey& Positive, const FKey& Negative)
@@ -100,36 +156,5 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         Stage.MoveFreeSpectator(FVector(Axis(EKeys::W, EKeys::S), Axis(EKeys::D, EKeys::A),
             Axis(EKeys::E, EKeys::Q)), FVector2D(MouseX, MouseY) * LookSensitivity,
             Controller.GetWorld()->GetDeltaSeconds());
-        return;
-    }
-    const FKey SlotKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
-    for (int32 Slot = 0; Slot < Stage.GetHangarCount() && Slot < UE_ARRAY_COUNT(SlotKeys); ++Slot)
-    {
-        if (Controller.WasInputKeyJustPressed(SlotKeys[Slot]))
-        {
-            Stage.PreviewHangarDesign(Slot, Status);
-            return;
-        }
-    }
-    if (Stage.GetPreviewHangar() != INDEX_NONE)
-    {
-        if (Controller.WasInputKeyJustPressed(EKeys::Enter))
-        {
-            Stage.ConfirmHangarPreview(Status);
-        }
-        else if (Controller.WasInputKeyJustPressed(EKeys::BackSpace))
-        {
-            Stage.CancelHangarPreview();
-            Status.Reset();
-        }
-        return;
-    }
-    if (Controller.WasInputKeyJustPressed(EKeys::D))
-    {
-        Stage.DeployDefender(INDEX_NONE, Status);
-    }
-    else if (Controller.WasInputKeyJustPressed(EKeys::SpaceBar))
-    {
-        Stage.BeginWave(Status);
     }
 }

@@ -1,6 +1,7 @@
 // Places an editable hangar in a siege map and provides its geometry and approach poses.
 #pragma once
 
+#include "Assembly/ShipAssembly.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Siege/HangarRules.h"
@@ -8,6 +9,7 @@
 
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
+struct FHitResult;
 
 UCLASS(Blueprintable)
 class BUILTTOBREAK_API ABTBSiegeHangar : public AActor
@@ -18,12 +20,25 @@ public:
     ABTBSiegeHangar();
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
+    virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
     void ApplyRoofFinish();
 
     BTB::Siege::FHangarPlacement GetPlacement() const;
     FVector GetApproachLocation(const FVector& DockLocation) const;
     void AdvanceDoor(float DeltaSeconds, bool bOpen);
     bool IsDoorOpen() const { return DoorFraction >= 1.0f; }
+
+    // Applies a weapon hit to one visible brick. The collision instance item is the brick index.
+    bool ApplyShellHit(const FHitResult& Hit, float Damage);
+    // Shared damage path, also used by tests to target a known brick.
+    bool DamageShellBrick(int32 Index, float Damage);
+    int32 GetShellBrickCount() const { return ShellTilePoses.Num(); }
+    bool GetShellBrickTransform(int32 Index, FTransform& OutTransform) const;
+    bool IsShellBrickAnchored(int32 Index) const;
+    int32 GetAliveShellBrickCount() const;
+    int32 GetDetachedShellGroupCount() const { return DetachedShellGroups; }
+    int64 GetShellRepairQuote(float CoinsPerHealth, int64 ReplacementCoins) const;
+    void RepairShell();
 
     UPROPERTY(EditAnywhere, Category = "Hangar")
     FString BayId;
@@ -47,6 +62,11 @@ public:
 private:
     void ApplyGeometry();
     void ApplyDoorPose();
+    void ResetShellState(const TArray<FTransform>& Tiles);
+    void UpdateShellInstance(int32 Index);
+    void CheckShellSupport();
+    bool SpawnShellDebris(TConstArrayView<int32> Indices);
+    void ClearShellDebris();
 
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TArray<TObjectPtr<UStaticMeshComponent>> Shell;
@@ -55,8 +75,19 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TObjectPtr<UInstancedStaticMeshComponent> ShellBricks;
 
+    // Invisible per-brick visibility collision. Item indices match ShellBricks.
+    UPROPERTY(VisibleAnywhere, Category = "Hangar")
+    TObjectPtr<UInstancedStaticMeshComponent> ShellCollision;
+
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TArray<TObjectPtr<UStaticMeshComponent>> Doors;
 
+    TArray<FTransform> ShellTilePoses;
+    TArray<float> ShellHealth;
+    TArray<uint8> ShellAlive;
+    TArray<uint8> ShellAnchored;
+    TArray<TArray<int32>> ShellNeighbors;
+    TArray<TObjectPtr<AActor>> ShellDebris;
+    int32 DetachedShellGroups = 0;
     float DoorFraction = 0.0f;
 };

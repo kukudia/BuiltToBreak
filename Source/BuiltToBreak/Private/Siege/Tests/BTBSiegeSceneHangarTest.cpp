@@ -59,6 +59,15 @@ bool FCheckBTBSiegeSceneHangar::Update()
     {
         return bTimedOut ? !Test->TestTrue(TEXT("Meridian stage and HUD are ready"), false) : false;
     }
+    if (!Stage->IsFreeSpectator())
+    {
+        // The controller enters the free camera on its next tick; give it a few frames.
+        if (FPlatformTime::Seconds() - StartTime < 5.0)
+        {
+            return false;
+        }
+    }
+    Test->TestTrue(TEXT("Siege starts on the free spectator camera"), Stage->IsFreeSpectator());
     int32 FrontRoofs = 0;
     int32 RoofBayWalls = 0;
     for (TActorIterator<ABTBSiegeHangar> Bay(World); Bay; ++Bay)
@@ -93,6 +102,78 @@ bool FCheckBTBSiegeSceneHangar::Update()
         Test->TestTrue(TEXT("The shell keeps smooth physical blocking collision"),
             CollisionProxy && CollisionProxy->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics &&
             CollisionProxy->GetCollisionResponseToChannel(ECC_PhysicsBody) == ECR_Block);
+
+        const int32 BrickCount = Bay->GetShellBrickCount();
+        Test->TestTrue(TEXT("The hangar shell exposes destructible bricks"), BrickCount > 0);
+        Test->TestEqual(TEXT("Every brick starts alive"), Bay->GetAliveShellBrickCount(), BrickCount);
+        UInstancedStaticMeshComponent* ShellCollision = nullptr;
+        for (UActorComponent* Component : Bay->GetComponents())
+        {
+            if (Component && Component->GetFName() == TEXT("ShellCollision"))
+            {
+                ShellCollision = Cast<UInstancedStaticMeshComponent>(Component);
+                break;
+            }
+        }
+        Test->TestTrue(TEXT("The shell owns a per-brick visibility collision batch"),
+            ShellCollision && ShellCollision->GetInstanceCount() == BrickCount &&
+            ShellCollision->GetCollisionEnabled() == ECollisionEnabled::QueryOnly &&
+            ShellCollision->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block);
+        const int32 WallBrick = BrickCount / 2;
+        FTransform BrickPose;
+        Test->TestTrue(TEXT("A shell brick exposes its world pose"),
+            Bay->GetShellBrickTransform(WallBrick, BrickPose));
+        FHitResult ShellHit;
+        bool bTraced = false;
+        for (const double Sign : {-1.0, 1.0})
+        {
+            const FVector Start = BrickPose.GetLocation() +
+                BrickPose.GetRotation().RotateVector(FVector(400.0 * Sign, 0.0, 0.0));
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBHangarShellHit), false);
+            if (World->LineTraceSingleByChannel(ShellHit, Start, BrickPose.GetLocation(), ECC_Visibility, Query) &&
+                ShellHit.GetActor() == *Bay && ShellHit.GetComponent() == ShellCollision)
+            {
+                bTraced = true;
+                break;
+            }
+        }
+        if (!bTraced)
+        {
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBHangarShellHit), false);
+            const FVector Top = Bay->GetActorLocation() + FVector(0.0, 0.0, 3000.0);
+            if (World->LineTraceSingleByChannel(ShellHit, Top, Bay->GetActorLocation(), ECC_Visibility, Query) &&
+                ShellHit.GetActor() == *Bay && ShellHit.GetComponent() == ShellCollision)
+            {
+                bTraced = true;
+            }
+        }
+        Test->TestTrue(TEXT("Weapon traces reach the per-brick shell collision"), bTraced);
+        Test->TestTrue(TEXT("A wall brick can be destroyed by a real trace hit"),
+            bTraced && Bay->ApplyShellHit(ShellHit, 600.0f));
+        Test->TestEqual(TEXT("One brick removed from the shell"), Bay->GetAliveShellBrickCount(), BrickCount - 1);
+        Test->TestEqual(TEXT("One wall brick does not detach the shell"), Bay->GetDetachedShellGroupCount(), 0);
+        Test->TestTrue(TEXT("Shell damage is included in the base repair quote"),
+            Stage->GetHangarShellRepairQuote() > 0);
+        FString RepairStatus;
+        Test->TestTrue(TEXT("Base repair restores the damaged shell"), Stage->RepairBase(RepairStatus));
+        Test->TestEqual(TEXT("Inter-wave repair restores every brick"), Bay->GetAliveShellBrickCount(), BrickCount);
+
+        int32 AnchoredBricks = 0;
+        for (int32 Index = 0; Index < BrickCount; ++Index)
+        {
+            if (Bay->IsShellBrickAnchored(Index))
+            {
+                ++AnchoredBricks;
+                Bay->DamageShellBrick(Index, 600.0f);
+            }
+        }
+        Test->TestTrue(TEXT("The floor plate provides the shell anchors"), AnchoredBricks > 0);
+        Test->TestTrue(TEXT("Removing the anchored floor detaches the remaining shell"),
+            Bay->GetDetachedShellGroupCount() > 0);
+        Test->TestTrue(TEXT("Detached bricks leave the shell"),
+            Bay->GetAliveShellBrickCount() < BrickCount);
+        Bay->RepairShell();
+        Test->TestEqual(TEXT("Repair also restores detached bricks"), Bay->GetAliveShellBrickCount(), BrickCount);
         if (Bay->bRoofEntrance)
         {
             ++RoofBayWalls;
@@ -166,6 +247,24 @@ bool FCheckBTBSiegeSceneHangar::Update()
             Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == Overview &&
             Stage->GetMatch().GetCoins() == Balance);
         HUD->NotifyHitBoxClick(MarkerName);
+        HUD->NotifyHitBoxClick(TEXT("SiegeShipActionsDesign"));
+        const int32 CurrentDesign = Stage->GetHangarDesignIndex(Slot);
+        int32 PickedDesign = INDEX_NONE;
+        for (int32 Index = 0; Index < Stage->GetDefenderOptionCount() && Index < 6; ++Index)
+        {
+            if (Index != CurrentDesign && Stage->DefenderOptionFits(Slot, Index) &&
+                Stage->GetDefenderOptionPrice(Index) == Stage->GetDefenderPrice())
+            {
+                PickedDesign = Index;
+                break;
+            }
+        }
+        if (PickedDesign != INDEX_NONE)
+        {
+            HUD->NotifyHitBoxClick(FName(TEXT("SiegeDesignOption"), PickedDesign + 1));
+            Test->TestEqual(TEXT("The Ship Actions dropdown selects an existing design"),
+                Stage->GetHangarDesignIndex(Slot), PickedDesign);
+        }
         ABTBDesignPreview* Preview = nullptr;
         for (TActorIterator<ABTBDesignPreview> Model(World); Model; ++Model)
         {

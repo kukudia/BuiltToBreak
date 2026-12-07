@@ -517,8 +517,66 @@ float ABTBSiegeStage::GetBaseMaxHealth() const
 int64 ABTBSiegeStage::GetBaseRepairQuote() const
 {
     const ABTBStructureActor* Base = DeployedBase.Get();
-    return Base && IsBaseAlive()
+    const int64 BaseQuote = Base && IsBaseAlive()
         ? Base->GetRepairQuote(BaseRepairCoinsPerHealth, BaseReplacementValue, BaseReferenceModuleCount) : 0;
+    return BaseQuote + GetHangarShellRepairQuote();
+}
+
+int64 ABTBSiegeStage::GetHangarShellRepairQuote() const
+{
+    int64 Quote = 0;
+    for (const FHangarBay& Bay : Bays)
+    {
+        if (const ABTBSiegeHangar* Hangar = Bay.Hangar.Get())
+        {
+            Quote += Hangar->GetShellRepairQuote(BaseRepairCoinsPerHealth,
+                static_cast<int64>(DeploymentCoinsPerBlock));
+        }
+    }
+    return Quote;
+}
+
+void ABTBSiegeStage::RepairHangarShells()
+{
+    for (const FHangarBay& Bay : Bays)
+    {
+        if (ABTBSiegeHangar* Hangar = Bay.Hangar.Get())
+        {
+            Hangar->RepairShell();
+        }
+    }
+}
+
+bool ABTBSiegeStage::ApplySiegeImpact(const FHitResult& Hit, float Damage, const FVector& Impulse)
+{
+    if (AActor* HitActor = Hit.GetActor())
+    {
+        if (auto* Ship = Cast<ABTBVehicle>(HitActor))
+        {
+            Ship->ApplyTurretImpact(Hit.ImpactPoint, Damage, NowSeconds(), Impulse);
+            return true;
+        }
+        if (auto* Hangar = Cast<ABTBSiegeHangar>(HitActor))
+        {
+            return Hangar->ApplyShellHit(Hit, Damage);
+        }
+        if (auto* Base = Cast<ABTBStructureActor>(HitActor))
+        {
+            if (Hit.GetComponent())
+            {
+                Base->ApplyModuleDamage(*Hit.GetComponent(), Damage);
+            }
+            return true;
+        }
+    }
+    if (const ABTBSiegeIsland* Ground = Island.Get();
+        Ground && Hit.GetActor() && Hit.GetActor()->GetOwner() == Ground)
+    {
+        const double Cell = Ground->GetCellSizeCm();
+        DamageTerrainSphere(Hit.ImpactPoint - Hit.ImpactNormal * Cell * 0.1, Cell * 0.85, Damage);
+        return true;
+    }
+    return false;
 }
 
 bool ABTBSiegeStage::NeedsGroundRepair() const
@@ -574,6 +632,7 @@ bool ABTBSiegeStage::RepairBase(FString& OutStatus)
     if (Price > 0)
     {
         Base->RestoreModules();
+        RepairHangarShells();
     }
     if (auto* Ground = Island.Get(); Ground && Ground->NeedsGroundRepair())
     {
@@ -968,7 +1027,7 @@ bool ABTBSiegeStage::CanChangeHangarDesign(int32 Slot) const
 {
     return bInitializedOk && Match.CanRefit() && Bays.IsValidIndex(Slot) &&
         Bays[Slot].Hangar.IsValid() && (!Bays[Slot].Defender.IsValid() || CanReplaceDefender(Bays[Slot])) &&
-        (!bEnableSalvage || bSalvageInitialized);
+        (!bEnableSalvage || bSalvageInitialized || !Bays[Slot].Defender.IsValid());
 }
 
 bool ABTBSiegeStage::CanReplaceDefender(const FHangarBay& Bay) const
@@ -1085,6 +1144,17 @@ bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
 FString ABTBSiegeStage::GetDefenderOptionName(int32 Index) const
 {
     return DefenderOptions.IsValidIndex(Index) ? DefenderOptions[Index].Name : FString();
+}
+
+int32 ABTBSiegeStage::GetDefenderOptionBlockCount(int32 Index) const
+{
+    return DefenderOptions.IsValidIndex(Index) ? DefenderOptions[Index].PartBoxes.Num() : 0;
+}
+
+int32 ABTBSiegeStage::GetDefenderOptionPrice(int32 Index) const
+{
+    return DefenderOptions.IsValidIndex(Index)
+        ? DefenderOptions[Index].PartBoxes.Num() * FMath::Max(1, DeploymentCoinsPerBlock) : 0;
 }
 
 bool ABTBSiegeStage::DefenderOptionFits(int32 Slot, int32 Index) const
@@ -2111,7 +2181,17 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
                 auto* Target = Cast<ABTBVehicle>(Impact.GetActor());
                 auto* Victim = Target ? Attackers.FindByPredicate([Target](const auto& Entry)
                     { return Entry.Vehicle == Target; }) : nullptr;
-                if (!Victim || !Target->ApplyTurretImpact(Impact.ImpactPoint, Damage, NowSeconds(), Impulse))
+                if (!Victim)
+                {
+                    // Friendly ships still block the shot but take no damage. Buildings, hangar
+                    // bricks and terrain only take damage when the shot actually lands on them.
+                    if (!Target)
+                    {
+                        ApplySiegeImpact(Impact, Damage, Impulse);
+                    }
+                    return;
+                }
+                if (!Target->ApplyTurretImpact(Impact.ImpactPoint, Damage, NowSeconds(), Impulse))
                 {
                     return;
                 }
@@ -2297,21 +2377,14 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
         if (Now >= Attacker.NextShotAt && DistanceCm < AttackerFireRangeCm)
         {
             const FVector Start = Vehicle->GetCockpitLocation();
-            if (ABTBStructureActor* Base = DeployedBase.Get())
+            if (DeployedBase.IsValid())
             {
                 const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBSiegeBaseShot), false, Vehicle);
                 FHitResult Hit;
                 if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Target, ECC_Visibility, Query))
                 {
-                    const bool bBroken = Hit.GetActor() == Base && Hit.GetComponent() &&
-                        Base->ApplyModuleDamage(*Hit.GetComponent(), BaseWeaponDamage);
-                    if (auto* Ground = Island.Get(); Ground && Hit.GetActor() && Hit.GetActor()->GetOwner() == Ground)
-                    {
-                        const double Cell = Ground->GetCellSizeCm();
-                        DamageTerrainSphere(Hit.ImpactPoint - Hit.ImpactNormal * Cell * 0.1,
-                            Cell * 0.85, BaseWeaponDamage);
-                    }
-                    PlayShotFeedback(Start, Hit.ImpactPoint, false, bBroken);
+                    const bool bBrokeSomething = ApplySiegeImpact(Hit, BaseWeaponDamage, FVector::ZeroVector);
+                    PlayShotFeedback(Start, Hit.ImpactPoint, false, bBrokeSomething);
                 }
             }
             else
@@ -2319,7 +2392,9 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
                 ApplyBaseDamage(BaseWeaponDamage);
                 PlayShotFeedback(Start, Target, false, false);
             }
-            Attacker.NextShotAt = Now + FMath::Max(0.2f, BaseWeaponIntervalSeconds);
+            // Temporary tuning: attackers press the core less often; turret combat is unaffected.
+            Attacker.NextShotAt = Now + FMath::Max(0.2f,
+                BaseWeaponIntervalSeconds * FMath::Max(1.0f, AttackerBaseAttackIntervalScale));
         }
 
         // Independent per-turret acquisition against the deployed defenders.
@@ -2452,14 +2527,19 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
                 [this](const FHitResult& Impact, float Damage, const FVector& Impulse)
                 {
                     auto* Defender = Cast<ABTBVehicle>(Impact.GetActor());
-                    if (Defender && Defender->GetOwner() == this &&
-                        Defender->ApplyTurretImpact(Impact.ImpactPoint, Damage, NowSeconds(), Impulse))
+                    if (Defender)
                     {
-                        if (auto* Audio = FindCombatAudio(*GetWorld()))
+                        if (Defender->GetOwner() == this &&
+                            Defender->ApplyTurretImpact(Impact.ImpactPoint, Damage, NowSeconds(), Impulse))
                         {
-                            Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, Impact.ImpactPoint);
+                            if (auto* Audio = FindCombatAudio(*GetWorld()))
+                            {
+                                Audio->PlaySfx(BTB::Audio::EBTBSfx::Hit, Impact.ImpactPoint);
+                            }
                         }
+                        return;
                     }
+                    ApplySiegeImpact(Impact, Damage, Impulse);
                 }))
             {
                 if (auto* Audio = FindCombatAudio(*GetWorld()))

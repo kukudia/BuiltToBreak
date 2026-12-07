@@ -43,6 +43,7 @@ const FName RestartSiegeBox(TEXT("SiegeRestart"));
 const FName LeaveSiegeBox(TEXT("SiegeLeave"));
 const FName DesignPrevBox(TEXT("SiegeDesignPrev"));
 const FName DesignNextBox(TEXT("SiegeDesignNext"));
+const FName ShipActionsDesignBox(TEXT("SiegeShipActionsDesign"));
 constexpr int32 DeployDesignsPerPage = 6;
 
 FName DesignOptionBox(int32 Row)
@@ -242,6 +243,11 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
         const int32 Count = Stage->GetDefenderOptionCount();
         const int32 Pages = FMath::Max(1, FMath::DivideAndRoundUp(Count, DeployDesignsPerPage));
         PreviewDesignPage = FMath::Clamp(PreviewDesignPage, 0, Pages - 1);
+        if (BoxName == ShipActionsDesignBox)
+        {
+            bShipDesignDropdownOpen = !bShipDesignDropdownOpen;
+            return;
+        }
         if (BoxName == DesignPrevBox)
         {
             PreviewDesignPage = (PreviewDesignPage + Pages - 1) % Pages;
@@ -266,6 +272,7 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
             }
             FString DesignStatus;
             Stage->SetHangarDesign(Stage->GetPreviewHangar(), Index, DesignStatus);
+            bShipDesignDropdownOpen = false;
             if (Mode)
             {
                 Mode->SetCommandStatus(DesignStatus);
@@ -870,19 +877,71 @@ void ABTBSiegeHUD::DrawBattleBar(const ABTBSiegeStage& Stage)
     }
 }
 
-void ABTBSiegeHUD::DrawDeployDesignList(const ABTBSiegeStage& Stage, float Top)
+void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
 {
     const int32 Slot = Stage.GetPreviewHangar();
     if (Slot == INDEX_NONE)
     {
         return;
     }
+    constexpr float Width = 420.0f;
+    constexpr float BaseHeight = 268.0f;
     const int32 Count = Stage.GetDefenderOptionCount();
     const int32 Pages = FMath::Max(1, FMath::DivideAndRoundUp(Count, DeployDesignsPerPage));
+    const float OpenListHeight = bShipDesignDropdownOpen
+        ? 6.0f * 27.0f + 34.0f + (Pages > 1 ? 30.0f : 0.0f) : 0.0f;
+    const float Height = BaseHeight + OpenListHeight;
+    const float X = FMath::Max(24.0f, Canvas->SizeX - Width - 24.0f);
+    const float Y = 24.0f;
+    const bool bReplacing = Stage.IsReplacementPreview();
+    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.96f), X, Y, Width, Height);
+    DrawRect(FLinearColor(0.29f, 0.65f, 0.76f), X, Y, Width, 2.0f);
+    DrawText(bReplacing ? FString::Printf(TEXT("REPLACE / HANGAR %d"), Slot + 1)
+        : FString::Printf(TEXT("HANGAR %d"), Slot + 1),
+        FLinearColor(0.48f, 0.86f, 1.0f), X + 14.0f, Y + 10.0f, GEngine->GetMediumFont(), 1.1f);
+
+    const int32 DesignIndex = Stage.GetHangarDesignIndex(Slot);
+    const FString DesignName = Stage.GetDefenderOptionName(DesignIndex);
+    const int32 Price = Stage.GetDefenderOptionPrice(DesignIndex);
+    DrawText(TEXT("SHIP BLUEPRINT"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
+        GEngine->GetSmallFont(), 0.95f);
+    DrawCommandButton(ShipActionsDesignBox,
+        FString::Printf(TEXT("%s  /  %d    v"), *DesignName.Left(30), Price),
+        FVector2D(X + 14.0f, Y + 58.0f), Width - 28.0f, true);
+
+    DrawText(FString::Printf(TEXT("%d modules / %d credits"), Stage.GetDefenderOptionBlockCount(DesignIndex),
+        Price), FLinearColor::White, X + 14.0f, Y + 92.0f, GEngine->GetSmallFont(), 1.0f);
+    if (bReplacing)
+    {
+        const int64 TradeIn = Stage.GetUndeployRefund(Slot).Get(0);
+        DrawText(FString::Printf(TEXT("Trade-in %lld / Net cost %lld"), TradeIn,
+            FMath::Max<int64>(0, Price - TradeIn)), FLinearColor(0.62f, 0.79f, 0.87f),
+            X + 14.0f, Y + 108.0f, GEngine->GetSmallFont(), 1.0f);
+    }
+
+    DrawCommandButton(ConfirmPreviewBox, bReplacing ? TEXT("CONFIRM REPLACEMENT") : TEXT("DEPLOY SHIP"),
+        FVector2D(X + 14.0f, Y + 132.0f + OpenListHeight), Width - 28.0f, true);
+    const int64 RepairQuote = Stage.GetDefenderRepairQuote(Slot);
+    DrawCommandButton(BayRepairBox(Slot), RepairQuote > 0
+        ? FString::Printf(TEXT("REPAIR SHIP  /  %lld"), RepairQuote) : TEXT("REPAIR SHIP  /  INTACT"),
+        FVector2D(X + 14.0f, Y + 170.0f + OpenListHeight), 190.0f, RepairQuote > 0);
+    const TOptional<int64> Refund = Stage.GetUndeployRefund(Slot);
+    DrawCommandButton(BayUndeployBox(Slot), Refund.IsSet()
+        ? FString::Printf(TEXT("UNDEPLOY  /  +%lld"), Refund.GetValue()) : TEXT("UNDEPLOY SHIP"),
+        FVector2D(X + 212.0f, Y + 170.0f + OpenListHeight), 194.0f, Refund.IsSet() && !bReplacing);
+    DrawCommandButton(CancelPreviewBox, TEXT("CLOSE"), FVector2D(X + 14.0f, Y + 208.0f + OpenListHeight),
+        Width - 28.0f, true);
+
+    if (!bShipDesignDropdownOpen)
+    {
+        return;
+    }
     PreviewDesignPage = FMath::Clamp(PreviewDesignPage, 0, Pages - 1);
-    DrawText(FString::Printf(TEXT("DEPLOY DESIGN   %d / %d"), PreviewDesignPage + 1, Pages),
-        FLinearColor(0.48f, 0.86f, 1.0f), 42.0f, Top, GEngine->GetSmallFont(), 1.1f);
-    const int32 Current = Stage.GetHangarDesignIndex(Slot);
+    const float ListTop = Y + 88.0f;
+    const float ListHeight = 6.0f * 27.0f + 34.0f + (Pages > 1 ? 30.0f : 0.0f);
+    DrawRect(FLinearColor(0.012f, 0.025f, 0.040f, 0.99f), X + 8.0f, ListTop, Width - 16.0f, ListHeight);
+    DrawText(FString::Printf(TEXT("SELECT SHIP BLUEPRINT   %d / %d"), PreviewDesignPage + 1, Pages),
+        FLinearColor(0.48f, 0.86f, 1.0f), X + 18.0f, ListTop + 6.0f, GEngine->GetSmallFont(), 0.95f);
     for (int32 Row = 0; Row < DeployDesignsPerPage; ++Row)
     {
         const int32 Index = PreviewDesignPage * DeployDesignsPerPage + Row;
@@ -890,20 +949,20 @@ void ABTBSiegeHUD::DrawDeployDesignList(const ABTBSiegeStage& Stage, float Top)
         {
             break;
         }
-        const bool bCurrent = Index == Current;
         const bool bFits = Stage.DefenderOptionFits(Slot, Index);
-        const FString Name = Stage.GetDefenderOptionName(Index);
-        const FString Label = FString::Printf(TEXT("%s%s%s"), bCurrent ? TEXT("> ") : TEXT("  "),
-            *Name.Left(44), bFits ? TEXT("") : TEXT("   [too large]"));
-        DrawCommandButton(DesignOptionBox(Row), Label, FVector2D(42.0f, Top + 18.0f + Row * 27.0f), 478.0f,
-            bFits && !bCurrent);
+        const bool bCurrent = Index == DesignIndex;
+        const FString Label = FString::Printf(TEXT("%s%s  /  %d%s"), bCurrent ? TEXT("> ") : TEXT("  "),
+            *Stage.GetDefenderOptionName(Index).Left(26), Stage.GetDefenderOptionPrice(Index),
+            bFits ? TEXT("") : TEXT("   [too large]"));
+        DrawCommandButton(DesignOptionBox(Row), Label,
+            FVector2D(X + 14.0f, ListTop + 30.0f + Row * 27.0f), Width - 28.0f, bFits && !bCurrent);
     }
     if (Pages > 1)
     {
-        DrawCommandButton(DesignPrevBox, TEXT("<  Previous"), FVector2D(42.0f, Top + 18.0f + DeployDesignsPerPage * 27.0f),
-            154.0f, true);
-        DrawCommandButton(DesignNextBox, TEXT("Next  >"), FVector2D(204.0f, Top + 18.0f + DeployDesignsPerPage * 27.0f),
-            154.0f, true);
+        DrawCommandButton(DesignPrevBox, TEXT("<  Previous"),
+            FVector2D(X + 14.0f, ListTop + 30.0f + DeployDesignsPerPage * 27.0f), 180.0f, true);
+        DrawCommandButton(DesignNextBox, TEXT("Next  >"),
+            FVector2D(X + 202.0f, ListTop + 30.0f + DeployDesignsPerPage * 27.0f), 180.0f, true);
     }
 }
 
@@ -926,8 +985,8 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
     }
     else
     {
-        DrawText(Stage.IsFreeSpectator() ? TEXT("WASD / Q E    Right drag to look") : TEXT("V  Free camera"),
-            FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
+        DrawText(Stage.IsFreeSpectator() ? TEXT("RMB  Look    WASD / Q E  Fly    Wheel  Speed")
+            : TEXT("TAB  Next ship / view"), FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
     }
     DrawText(FString::Printf(TEXT("CORE   %.0f / %.0f"), Stage.GetBaseHealth(), Stage.GetBaseMaxHealth()),
         FLinearColor::White, X + 14, Y + 56, GEngine->GetSmallFont());
@@ -1213,6 +1272,7 @@ void ABTBSiegeHUD::DrawHUD()
     if (PreviewSlot != LastPreviewHangar)
     {
         LastPreviewHangar = PreviewSlot;
+        bShipDesignDropdownOpen = false;
         PreviewDesignPage = PreviewSlot != INDEX_NONE
             ? FMath::Max(0, Stage->GetHangarDesignIndex(PreviewSlot)) / DeployDesignsPerPage : 0;
     }
@@ -1234,11 +1294,7 @@ void ABTBSiegeHUD::DrawHUD()
     }
     const float RefitRows = bCanRefit
         ? 30.0f * (1 + FMath::DivideAndRoundUp(DamagedBays.Num() + RefundableBays.Num(), 3)) : 0.0f;
-    const float PreviewListHeight = PreviewSlot != INDEX_NONE
-        ? 30.0f + 18.0f + DeployDesignsPerPage * 27.0f +
-            (Stage->GetDefenderOptionCount() > DeployDesignsPerPage ? 26.0f : 0.0f)
-        : 0.0f;
-    const float RefitRowHeight = RefitRows + PreviewListHeight;
+    const float RefitRowHeight = RefitRows;
     const float BasePanelBottom = bReady ? (WorldMode ? 310.f : 269.f) + RefitRowHeight : 105.f;
     const float PanelBottom = BasePanelBottom + (bShowWaveWeather ? 26.0f : 0.0f);
     if (bReady)
@@ -1283,13 +1339,7 @@ void ABTBSiegeHUD::DrawHUD()
             }
             const FString EnemyLabel = FString::Printf(TEXT("Enemy: %s%s"), *Stage->GetAttackerSelectionName(),
                 Match.IsNextWaveElite() ? TEXT("   |   Elite wave selects the heaviest") : TEXT(""));
-            if (Stage->GetPreviewHangar() != INDEX_NONE)
-            {
-                DrawCommandButton(ConfirmPreviewBox, Stage->IsReplacementPreview()
-                    ? TEXT("Replace ship  [Enter]") : TEXT("Deploy ship  [Enter]"), FVector2D(42, 231), 235.0f, true);
-                DrawCommandButton(CancelPreviewBox, TEXT("Cancel  [Backspace]"), FVector2D(285, 231), 235.0f, true);
-            }
-            else
+            if (Stage->GetPreviewHangar() == INDEX_NONE)
             {
                 DrawCommandButton(AttackerSelectionBox, EnemyLabel, FVector2D(42, 231), 478.0f,
                     Stage->GetAttackerOptionCount() > 1);
@@ -1309,10 +1359,6 @@ void ABTBSiegeHUD::DrawHUD()
                 DrawCommandButton(BayUndeployBox(Entry.Key),
                     FString::Printf(TEXT("Undeploy %d  /  +%lld"), Entry.Key + 1, Entry.Value),
                     FVector2D(42.0f + (Cell % 3) * 162.0f, 261.0f + (Cell / 3) * 30.0f), 154.0f, true);
-            }
-            if (PreviewSlot != INDEX_NONE)
-            {
-                DrawDeployDesignList(*Stage, 261.0f + RefitRows);
             }
         }
         else
@@ -1377,8 +1423,16 @@ void ABTBSiegeHUD::DrawHUD()
         DrawNameplates(Stage, nullptr, 24.0f + CommandPanelWidth, PanelBottom);
         DrawHangarMarkers(*Stage, 24.0f + CommandPanelWidth, PanelBottom);
         DrawDiagnosticOverlays(*Stage);
-        DrawSpectatorPanel(*Stage);
-        DrawToolButtons(*Stage);
+        if (Stage->GetPreviewHangar() != INDEX_NONE)
+        {
+            // The hangar camera keeps its view; the card takes over the right side.
+            DrawShipActionsCard(*Stage);
+        }
+        else
+        {
+            DrawSpectatorPanel(*Stage);
+            DrawToolButtons(*Stage);
+        }
         DrawWaveClear(*Stage);
         DrawPlayerKillNotice(Stage->GetPlayerKillNotices());
     }

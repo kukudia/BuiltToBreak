@@ -78,6 +78,7 @@ private:
     int32 PropulsionPage = 0;
     int32 PreviewDesignPage = 0;
     int32 LastPreviewHangar = INDEX_NONE;
+    bool bShipDesignDropdownOpen = false;
     double NextPropulsionSample = 0.0;
     TWeakObjectPtr<const ABTBVehicle> PropulsionOwner;
     TArray<FBTBThrusterReading> ThrusterReadings;
@@ -93,6 +94,7 @@ private:
     void DrawSpectatorPanel(const class ABTBSiegeStage& Stage);
     void DrawBattleBar(const class ABTBSiegeStage& Stage);
     void DrawDeployDesignList(const class ABTBSiegeStage& Stage, float Top);
+    void DrawShipActionsCard(const class ABTBSiegeStage& Stage);
     void DrawHangarMarkers(const class ABTBSiegeStage& Stage, float PanelRight, float PanelBottom);
     void DrawDurabilityRow(const TCHAR* Label, float Current, float Maximum, float Top);
     void DrawSiegeDefeat(const class ABTBSiegeStage& Stage, bool bCanReturnToMenu);
