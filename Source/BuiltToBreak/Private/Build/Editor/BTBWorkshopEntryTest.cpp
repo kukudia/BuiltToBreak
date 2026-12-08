@@ -11,6 +11,7 @@
 #include "Components/ScrollBox.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
@@ -96,10 +97,19 @@ bool FCheckWorkshopWorld::Update()
                 Mode->GetWorkshop()->GetTool() == BTB::Build::EBuildTool::Select);
         }
     }
-    if (Test->TestTrue(TEXT("Workshop PIE has a ready viewport for input"), bViewportReady) && Controller)
+    if (Test->TestTrue(TEXT("Workshop PIE has a ready viewport for input"), bViewportReady) && Controller && Widget)
     {
         const FGeometry Geometry = Viewport->GetCachedGeometry();
         const FVector2D Point = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5);
+        // The HUD tests the current Slate cursor, not the coordinates in the injected event.
+        FSlateApplication& Slate = FSlateApplication::Get();
+        const FVector2D PreviousCursor = Slate.GetCursorPos();
+        Slate.SetCursorPos(Point);
+        ON_SCOPE_EXIT
+        {
+            Slate.SetCursorPos(PreviousCursor);
+        };
+        Test->TestFalse(TEXT("Viewport center accepts world input"), Widget->BlocksWorldInput());
         const FPointerEvent Press(0, Point, Point, { EKeys::RightMouseButton }, EKeys::RightMouseButton, 0,
             FModifierKeysState());
         if (bHeadlessInput)
