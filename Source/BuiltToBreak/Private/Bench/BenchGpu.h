@@ -6,7 +6,7 @@
 
 class FJsonObject;
 
-namespace BTB::Migration
+namespace BTB::Bench
 {
 class FBenchGpu
 {

@@ -4,6 +4,7 @@ DerivedDataCache/
 Intermediate/
 Saved/
 /LocalArtifacts/
+/Content/MigrationBackups/
 /Builds/
 /Build/*/FileOpenOrder/*.log
 .vs/

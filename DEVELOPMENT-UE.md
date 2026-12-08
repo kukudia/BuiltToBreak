@@ -1,5 +1,7 @@
 
-# BuiltToBreak UE 开发日志
+# BuiltToBreak UE 开发说明
+
+Unity → UE 移植阶段已结项。打开 BuiltToBreak.uproject，从正式主菜单进入工坊、探索或 Meridian 攻城。使用 UE 5.9.0 CL 60738873；在项目根目录运行 ./Tools/CI/verify.ps1 -Engine <Engine目录>，构建 Editor 并用独立用户目录执行 BTB 自动化。持续性能回归见 [UE performance](.github/workflows/ue-perf.yml)，历史对照及待验范围见 [移植结项](Docs/Migration/README.md)。
 
 Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Siege/BTBSiegeRecovery.cpp) 设置目标，车辆在固定仿真步上按电力分配施力和对准。源码函数图、Unity 场景实配、PIE 结果和缺口见 [受供电返航](Docs/Migration/Results/2026-12-06-powered-recovery.md)。
 
@@ -236,50 +238,9 @@ flowchart TD
 
 编辑器命令 `BTBBakeVehicleFinish` 负责生成可编辑材质资产；运行时不生成资源。`BTB.Sim.Vehicle` 断言 95 个 Finch 部件对应一个实例批次、RGB 数据和共享材质，`BTB.Sim.Fracture` 验证碎片继续继承视觉与物理生命周期。正式外部网格、贴图、清权与 cook/PSO 采样仍需单独验收。
 
-```text
-Source/BuiltToBreak/
-├── Public/Migration/
-│   └── BTBBenchGameMode.h
-└── Private/Migration/
-    ├── BTBBenchGameMode.cpp
-    ├── BenchDesign.{h,cpp}
-    ├── BenchFleet.{h,cpp}
-    ├── BenchGpu.{h,cpp}
-    ├── BenchQuery.{h,cpp}
-    ├── BenchChaos.{h,cpp}
-    └── BenchCompoundBody.h
-```
+P0 专用灰盒台架已退役。持续性能测试使用 [舰队交火台架](Source/BuiltToBreak/Private/Bench/BTBFleetEngagementGameMode.cpp) 和 [RHI 采样器](Source/BuiltToBreak/Private/Bench/BenchGpu.cpp)，复用正式舰船装配与仿真。
 
-```mermaid
-flowchart TD
-    A["ABTBBenchGameMode::StartPlay"] -->|query| Q["RunQueryProbe"]
-    A --> D["LoadBenchDesign"]
-    D -->|40 艘查询| Q40["RunFleetQueryProbe → TestPair"]
-    D -->|assembly| G["AssembleBenchRecords"]
-    D -->|fleet| F["FBenchFleet::Create"]
-    D -->|physics| C["FBenchChaos::Create"]
-    F --> U["Tick → FBenchFleet::Update"]
-    U --> GPU["FBenchGpu::Sample → WriteReport"]
-    C --> X["Tick (PostPhysics) → FBenchChaos::Finish"]
-    X --> S["SplitProbeHull → 登记子体与验证"]
-    S -->|通过| P["销毁父 Actor"]
-    S -->|失败| R["销毁当前舰已生成的子 Actor"]
-    Q --> J["ABTBBenchGameMode::Finish → JSON"]
-    Q40 --> J
-    G --> J
-    GPU --> J
-    P --> J
-    R --> J
-```
-
-[运行入口](Source/BuiltToBreak/Private/Migration/BTBBenchGameMode.cpp) ·
-[构型读取](Source/BuiltToBreak/Private/Migration/BenchDesign.cpp) ·
-[实例化](Source/BuiltToBreak/Private/Migration/BenchFleet.cpp) ·
-[RHI 采样](Source/BuiltToBreak/Private/Migration/BenchGpu.cpp) ·
-[查询](Source/BuiltToBreak/Private/Migration/BenchQuery.cpp) ·
-[接触和切分](Source/BuiltToBreak/Private/Migration/BenchChaos.cpp)
-
-P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Parts/DT_PartStats.uasset)。编辑器命令行和 P0 探针共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
+P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Parts/DT_PartStats.uasset)。编辑器校验与运行时构型读写共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
 
 ```text
 Source/

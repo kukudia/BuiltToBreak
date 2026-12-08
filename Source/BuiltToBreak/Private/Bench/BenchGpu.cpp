@@ -1,5 +1,5 @@
 // Binds the Windows memory query to the adapter used by the active D3D12 device.
-#include "Migration/BenchGpu.h"
+#include "Bench/BenchGpu.h"
 
 #include "Dom/JsonObject.h"
 #include "DynamicRHI.h"
@@ -12,7 +12,7 @@
 #include "Windows/HideWindowsPlatformTypes.h"
 #endif
 
-namespace BTB::Migration
+namespace BTB::Bench
 {
 void FBenchGpu::Initialize(FJsonObject& Report)
 {

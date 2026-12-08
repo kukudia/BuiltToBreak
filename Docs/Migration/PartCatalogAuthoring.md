@@ -25,14 +25,4 @@ flowchart LR
 
 [目录校验](../../Source/BTBRuntime/Private/Design/Parts/PartCatalog.cpp) · [可编辑字段](../../Source/BTBRuntime/Public/Design/Parts/PartCatalogAsset.h) · [构型读写](../../Source/BTBRuntime/Private/Design/DesignStore.cpp) · [工坊会话](../../Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) · [载具装配](../../Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
-旧表已归档为 [LegacyPartCatalog.json](Fixtures/LegacyPartCatalog.json)，只用于历史对照和显式编辑器迁移。项目正常使用时无需导入，也不会从 JSON 回退。需要在空目录复现迁移时，命令拒绝覆盖已有资产；先备份，使用空的隔离 checkout 操作。
-
-```powershell
-$editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
-$project = (Resolve-Path BuiltToBreak.uproject).Path
-$legacy = (Resolve-Path Docs/Migration/Fixtures/LegacyPartCatalog.json).Path
-& $editor $project -run=BTBImportPartCatalog "-Input=$legacy" -unattended -nullrhi
-& $editor $project -run=BTBImportPartCatalog -VerifyOnly "-Input=$legacy" -unattended -nullrhi
-# 日常校验不带旧输入，允许合法的有意调参。
-& $editor $project -run=BTBImportPartCatalog -VerifyOnly -unattended -nullrhi
-```
+一次性旧表导入已随[移植结项](README.md)归档。日常通过编辑器维护资产，用 BTB 自动化检查目录、构型加载和装配。

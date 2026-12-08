@@ -17,7 +17,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Materials/MaterialInterface.h"
-#include "Migration/BenchGpu.h"
+#include "Bench/BenchGpu.h"
 #include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -39,7 +39,7 @@ struct FFleetEngagementRun
     TArray<BTB::Combat::FTurretTargetSelector> TurretSelectors;
     TArray<BTB::Combat::FTurretCooldown> TurretCooldowns;
     BTB::Combat::FTurretSearchScheduler Scheduler;
-    BTB::Migration::FBenchGpu Gpu;
+    BTB::Bench::FBenchGpu Gpu;
     FString Output;
     int32 ShipsPerTeam = 10;
     int32 StructuresRequested = 0;

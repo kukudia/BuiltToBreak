@@ -4,6 +4,8 @@
 **日期**：2026-12-03
 **状态**：11 项待确认**全部已定**；各档位帧时间 P95 规格，40 舰有独立稳态门槛；满编交火验收；GPU 驱动；双引擎并行；**默认全 AI 辅助**
 **命名**：产品名 **Built to Break /《生而为碎》**；工程代号与代码前缀 **`BTB`**（见 §0.3）
+**适用性**：本文记录移植阶段制定的设计和验收约定。当前项目状态与维护入口见 [移植结项](Migration/README.md)。
+
 **配套文档**：
 - [`BuiltToBreak-UE-Technical-Route.md`](BuiltToBreak-UE-Technical-Route.md) —— 模块依赖、相位、类清单、LOD、加载、确定性、工具链、音频、输入
 - [`BuiltToBreak-Collaboration-Standards.md`](BuiltToBreak-Collaboration-Standards.md) —— AI 文档规范、代码规范、版本控制、协作、资产、术语表

@@ -105,4 +105,3 @@ P3 首个可玩关卡 [L_MeridianSiege](../../Content/BTB/Maps/L_MeridianSiege.u
 - **M9**：`BTB.Sim.FleetAbstraction` 覆盖 600 m 进入/300 m 退出滞回、离屏/交互禁用、5 Hz 期望值积分、时间跳跃补算与同状态确定性；10 舰全步进对照位置/生命一致。世界层探索世界生成 4 艘真实巡逻舰（-350 m），抽象 2 s 位移 801.9 cm（10 个 5 Hz 步），玩家靠近 120 m 后恢复 tick/物理；`-BTBM9Smoke` 通过。
 - **ParityMatrix**：`parity-check.mjs` 校验 22/22 行 `UEStatus` 已填写（100% 覆盖）、9/9 个 P3 行含 UE 验收证据；Unity 运行时数值对照仍作为证据强度限制标注，不阻塞覆盖门禁。
 - **剩余**：无 P3 门禁剩余；Unity 运行时数值对照与正式资产/打包复核作为证据强度备注。
-

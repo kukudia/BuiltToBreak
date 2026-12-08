@@ -8,7 +8,7 @@ Unity 对照基线为 `a07efb538dd96963cad2bf084ca840326cdeeade`。核对 `Asset
 
 库里的 **IMPORT UNITY SAVES** 从本机 HY-Sandbox 的四类目录读取 JSON。重名保留 UE 文件，无法识别的构型记入结果和日志。导入复制原文件到 `Saved/BTB/Workshop`，后续编辑写 UE 格式，并保留原有部件 ID 和未解释的构型、部件字段。Unity 原始目录只读。导入前无需改名或移动原文件。
 
-工坊仍采用 UE 原生绘制的临时界面。Unity 部件图片与材质热栏、轴拖拽、自动朝向、完整构型选择与预览、地基/outpost 编辑与运行行为仍有差异。完整 Unity 场景画面、鼠标手感和所有旧档逐个重读未验收。参见 [移植 Agent 工作约定](../../Migration-Agent.md)。
+工坊仍采用 UE 原生绘制的临时界面。Unity 部件图片与材质热栏、轴拖拽、自动朝向、完整构型选择与预览、地基/outpost 编辑与运行行为仍有差异。完整 Unity 场景画面、鼠标手感和所有旧档逐个重读未验收。参见 [移植 Agent 工作约定](https://github.com/kukudia/BuiltToBreak/blob/b1086b8581e2d1bda193527cb41615eceb72f63b/Docs/Migration/Migration-Agent.md)。
 
 在 `D:/git_projects/UE/BuiltToBreak` 使用 UE CL 60738873 执行：
 

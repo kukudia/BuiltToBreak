@@ -39,15 +39,10 @@ v0 读取依赖版本化路径映射，缺失或路径/ID 冲突时在实例化�
 
 保存从 UE 局部位姿反向换算到交换坐标，并将 v0 升级为 v1。货舱等尚未接入玩法的字段按原 JSON 值保留。Windows 上先保存同目录临时文件，再替换目标。构型数据仍可直接编辑 JSON。正式 UE 部件资源、DataAsset 和运行时物理装配待后续接入。
 
-部件目录可附带 `connection`，保存部件原点下的探测盒中心和按 Prefab 顺序排列的可用连接点。位置按 UE 轴序用厘米表示，法线是单位向量。探测盒宽度按 Unity 的恢复规则取格数乘 100 cm 减 10 cm。连接点的位置只应用部件位姿的旋转与平移。执行以下命令可从固定的 Unity Git 提交核对目录中的数据，省略 `--check` 可重新生成。
-
-```powershell
-node Tools/Migration/export-design-parts.mjs D:/git_projects/Unity/HY-Sandbox --check
-```
-
+部件目录可附带 `connection`，保存部件原点下的探测盒中心和按 Prefab 顺序排列的可用连接点。位置按 UE 轴序用厘米表示，法线是单位向量。探测盒宽度按 Unity 的恢复规则取格数乘 100 cm 减 10 cm。连接点的位置只应用部件位姿的旋转与平移。旧 Unity 部件表导出工具已归档；现有属性在 UE 部件资产中维护。
 在下方的导入命令加入 `-Topology` 即可检查静态图。图从每个连接点沿法线外移 5 cm，以半径 8 cm 球探测目标部件编辑盒，再匹配 25 cm 内的反向连接点。单向命中即可在构型图中生成一条双向边。当前只使用 Finch 的编辑盒和可用连接点。Unity 运行时的其他 Collider、层过滤、互占连接点和动态拆装仍需独立逐边对照。
 
-部件目录还可附带 `power`，描述 Prefab 上的无线供电组件。`generator` 用 `outputPower`，`relay` 用 `powerRangeCm` 与 `connectionRangeCm`，`load` 用 `minWorkingPower` 与 `standardWorkingPower`，三者都带 `offsetCm`（组件相对部件原点的位置，按 UE 轴序用厘米表示）。Unity 的供电范围以米保存，导出时乘 100。上面的 `--check` 命令同时核对连接点与供电数据。
+部件目录还可附带 `power`，描述 Prefab 上的无线供电组件。`generator` 用 `outputPower`，`relay` 用 `powerRangeCm` 与 `connectionRangeCm`，`load` 用 `minWorkingPower` 与 `standardWorkingPower`，三者都带 `offsetCm`（组件相对部件原点的位置，按 UE 轴序用厘米表示）。Unity 的供电范围以米保存，导出时乘 100。
 
 `BTBRuntime` 的 [FPowerNetwork](../../Source/BTBRuntime/Public/Power/PowerNetwork.h) 按单位局部坐标的轴对齐盒把中继与发电机连成电网，再按已启动负载的剩余需求比例分配；覆盖固定在船体坐标系，转向与移动不改变电网成员。同一负载可被多个独立电网叠加补足，空闲负载不占功率。`BTB.Power.Network` 验证阈值、边界、叠加、禁用与对角覆盖，`BTB.Power.Catalog` 验证导出字段和失败隔离，`BTB.Power.Finch` 用样本验证 2 发电机、8 中继、28 负载的分配，以及移开唯一覆盖中继后的失电和重连恢复。真实工作请求由后续飞行与武器控制设置，尚无玩法入口。
 

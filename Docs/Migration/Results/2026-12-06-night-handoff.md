@@ -34,6 +34,6 @@
 
 ## 恢复方式
 
-- 读 [当前检查点](../Next-Feature.md) 与 [功能排期](../Feature-Chronology.md)：下一项是 `34725ef3` 的表现层（扫描带、周界、HUD 文案、回收粒子），入口链路已由 `BTB.Editor.SiegeInterwaveSweep` 覆盖。
+- 读 [当前检查点](https://github.com/kukudia/BuiltToBreak/blob/b1086b8581e2d1bda193527cb41615eceb72f63b/Docs/Migration/Next-Feature.md) 与 [功能排期](../Feature-Chronology.md)：下一项是 `34725ef3` 的表现层（扫描带、周界、HUD 文案、回收粒子），入口链路已由 `BTB.Editor.SiegeInterwaveSweep` 覆盖。
 - 构建与用例命令见各结果文档末尾；`BTB.Editor.*` 用例需 `-dx12` 与 PIE 地图。
 - 已知入口：主菜单 → 工坊／攻城；夹具 `Docs/Migration/Fixtures/Finch.design.json`、`SalvageFinch.design.json`。
