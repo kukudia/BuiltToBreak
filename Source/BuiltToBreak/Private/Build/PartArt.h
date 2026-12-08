@@ -25,12 +25,12 @@ UMaterialInterface* LoadStructuralSurface(const FString& MaterialId);
 void AddStructuralInstance(UInstancedStaticMeshComponent& Root, const FString& MaterialId, const FTransform& Pose);
 void ClearStructuralInstances(UInstancedStaticMeshComponent& Root);
 UStaticMesh* LoadMesh(const Design::FDesignPartDefinition& Part);
-UTexture2D* LoadIcon(const Design::FDesignPartDefinition& Part);
+UTexture2D* LoadPartIcon(const Design::FDesignPartDefinition& Part);
 USkeletalMesh* LoadArticulatedMesh(const Design::FDesignPartDefinition& Part);
 #if WITH_EDITOR
 UStaticMesh* LoadMesh(const FString& UnityPath);
 USkeletalMesh* LoadUniversalThrusterRig();
-UTexture2D* LoadIcon(const FString& UnityPath);
+UTexture2D* LoadPartIcon(const FString& UnityPath);
 #endif
 bool IsHoverMesh(const UStaticMesh& Mesh);
 FVector HoverNozzleCenter(const UStaticMesh& Mesh);

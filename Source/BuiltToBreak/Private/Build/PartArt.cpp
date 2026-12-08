@@ -104,7 +104,7 @@ UStaticMesh* LoadMesh(const Design::FDesignPartDefinition& Part)
     return LoadPartReference(Part.Mesh);
 }
 
-UTexture2D* LoadIcon(const Design::FDesignPartDefinition& Part)
+UTexture2D* LoadPartIcon(const Design::FDesignPartDefinition& Part)
 {
     return LoadPartReference(Part.Icon);
 }
@@ -125,7 +125,7 @@ USkeletalMesh* LoadUniversalThrusterRig()
     return LoadOptional<USkeletalMesh>(FString(ArtRoot) / TEXT("PolygonSciFiSpace") / UniversalThrusterRigPath);
 }
 
-UTexture2D* LoadIcon(const FString& UnityPath)
+UTexture2D* LoadPartIcon(const FString& UnityPath)
 {
     return LoadOptional<UTexture2D>(IconPackage(UnityPath));
 }

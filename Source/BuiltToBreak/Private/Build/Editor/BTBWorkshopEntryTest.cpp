@@ -76,7 +76,14 @@ bool FCheckWorkshopWorld::Update()
     ABTBBuildPlayerController* Controller = World ?
         Cast<ABTBBuildPlayerController>(World->GetFirstPlayerController()) : nullptr;
     UBTBBuildWidget* Widget = Controller ? Controller->GetBuildWidget() : nullptr;
-    if ((!Mode || !Widget) && FPlatformTime::Seconds() - StartTime < 8.0)
+    UGameViewportClient* ViewportClient = World ? World->GetGameViewport() : nullptr;
+    auto* Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
+    const bool bNullRHI = FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
+    // PIE can create the HUD before Slate sizes the viewport after menu travel.
+    // FSceneViewport drops clicks while its extent is zero.
+    const bool bViewportReady = Viewport && (bNullRHI ||
+        (Viewport->GetSizeXY() != FIntPoint::ZeroValue && !ViewportClient->IgnoreInput()));
+    if ((!Mode || !Widget || !bViewportReady) && FPlatformTime::Seconds() - StartTime < 8.0)
     {
         return false;
     }
@@ -89,14 +96,12 @@ bool FCheckWorkshopWorld::Update()
                 Mode->GetWorkshop()->GetTool() == BTB::Build::EBuildTool::Select);
         }
     }
-    if (auto* Viewport = World->GetGameViewport() ? World->GetGameViewport()->GetGameViewport() : nullptr;
-        Controller && Viewport)
+    if (Test->TestTrue(TEXT("Workshop PIE has a ready viewport for input"), bViewportReady) && Controller)
     {
         const FGeometry Geometry = Viewport->GetCachedGeometry();
         const FVector2D Point = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5);
         const FPointerEvent Press(0, Point, Point, { EKeys::RightMouseButton }, EKeys::RightMouseButton, 0,
             FModifierKeysState());
-        const bool bNullRHI = FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
         if (bNullRHI)
         {
             Controller->InputKey(FInputKeyEventArgs(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton,

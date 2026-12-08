@@ -444,7 +444,7 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
             const FString Prefab = FPaths::GetBaseFilename(Definition.UnityPath);
             const auto* Match = Algo::FindByPredicate(Sources,
                 [&Prefab](const auto& Entry) { return Prefab == Entry.Prefab; });
-            const UTexture2D* Icon = PartArt::LoadIcon(Definition);
+            const UTexture2D* Icon = PartArt::LoadPartIcon(Definition);
             const UStaticMesh* Mesh = Match ? PartArt::LoadMesh(Definition) : nullptr;
             if (!Icon || Icon->Source.GetSizeX() != 128 || Icon->Source.GetSizeY() != 128 ||
                 (Match && (!Mesh || !Mesh->GetRenderData() || Mesh->GetBounds().SphereRadius <= 0 ||

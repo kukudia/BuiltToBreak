@@ -415,6 +415,12 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
         return true;
     }
 
+    // A split hull can keep the controller after losing its last hover thruster.
+    // Keep its power network active without binding an unusable hover system.
+    if (HoverThrusters.IsEmpty())
+    {
+        ControllerNode = INDEX_NONE;
+    }
     Unit = Sim->RegisterUnit(PowerNodes, ControllerNode, HoverThrusters, Settings, Hull);
     if (Unit.Slot == INDEX_NONE)
     {
@@ -1542,7 +1548,8 @@ void ABTBVehicle::SubmitSimulationInput()
     }
     const FVector Location = Hull->GetComponentLocation();
     BTB::Sim::FUnitInput Input;
-    Input.bHoverRequested = bHoverRequested && !bHangarGuidance && Hull->IsSimulatingPhysics();
+    Input.bHoverRequested = bHoverRequested && !HoverThrusters.IsEmpty() &&
+        !bHangarGuidance && Hull->IsSimulatingPhysics();
     Input.bGuidedLiftRequested = bHangarGuidance && Hull->IsGravityEnabled();
     Input.HeightErrorCm = TargetHeightCm - static_cast<float>(Location.Z);
     Input.MassKg = GetHullMassKg();
