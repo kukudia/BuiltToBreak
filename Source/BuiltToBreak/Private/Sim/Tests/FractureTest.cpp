@@ -227,6 +227,11 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     BlastTarget->GetHull()->SetPhysicsLinearVelocity(FVector::ZeroVector);
     BlastTarget->GetHull()->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector, false);
     const FVector TargetVelocityBefore = BlastTarget->GetHull()->GetPhysicsLinearVelocity();
+    TArray<float> TargetHealth;
+    for (const auto& Part : BlastTarget->GetAssembly().Parts)
+    {
+        TargetHealth.Add(BlastTarget->GetDamageModel().GetDurability(Part.PartIndex));
+    }
     const FVector CockpitHit = Vehicle->GetCockpitLocation();
     TestTrue(TEXT("The production weapon path destroys the source cockpit"),
         Vehicle->ApplyWeaponHit(CockpitHit, 1000000.0f, 0.0));
@@ -234,8 +239,15 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
         Vehicle->IsCockpitDestroyed() &&
         Vehicle->GetAssembly().Parts[Vehicle->GetAssembly().CockpitPartIndex].Explosion.bEnabled);
     Vehicle->ReleaseDestroyedHull();
+    for (const auto& Part : BlastTarget->GetAssembly().Parts)
+    {
+        TestEqual(TEXT("The blast does not directly damage the nearby ship"),
+            BlastTarget->GetDamageModel().GetDurability(Part.PartIndex), TargetHealth[Part.PartIndex]);
+    }
     World->Tick(LEVELTICK_All, 1.0f / 60.0f);
     const FVector TargetVelocityAfter = BlastTarget->GetHull()->GetPhysicsLinearVelocity();
+    AddInfo(FString::Printf(TEXT("Blast probe ship: %.1f cm/s velocity change, %d parts checked"),
+        (TargetVelocityAfter - TargetVelocityBefore).Size(), TargetHealth.Num()));
     TestTrue(TEXT("Cockpit destruction emits its authored blast impulse"),
         (TargetVelocityAfter - TargetVelocityBefore).Size() > 0.1f);
     TestTrue(TEXT("Explosion impulse respects the authored 50 m/s speed-change cap"),

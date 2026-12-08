@@ -61,6 +61,53 @@ UWorld* EntryTestWorld()
     return Context ? Context->World() : nullptr;
 }
 
+// Place a real catalog cockpit so the weapon hit exercises the production fracture dispatch.
+bool BurstProbe(FAutomationTestBase& Test, AActor& Context, AActor* Owner,
+    TFunctionRef<FVector(double)> Locate)
+{
+    BTB::Design::FDesignCatalog Catalog;
+    FString Error;
+    if (!Test.TestTrue(TEXT("Load blast probe catalog"), BTB::Design::FDesignStore::LoadCatalog(
+        FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error)))
+    {
+        return false;
+    }
+    const auto* Cockpit = Catalog.FindByPredicate([](const auto& Part)
+    {
+        return Part.bCockpit && Part.Explosion.bEnabled && Part.Explosion.RadiusCm >= 1000.0;
+    });
+    if (!Test.TestNotNull(TEXT("Find an authored 10 m cockpit"), Cockpit))
+    {
+        return false;
+    }
+    BTB::Design::FDesignDocument Design;
+    auto& Part = Design.Parts.AddDefaulted_GetRef();
+    Part.Id = TEXT("blast-probe-cockpit");
+    Part.TypeId = Cockpit->Id;
+    Part.LocalTransform.SetScale3D(FVector(Cockpit->GridSizeCells));
+    FActorSpawnParameters Params;
+    Params.Owner = Owner;
+    Params.OverrideLevel = Context.GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    const FVector Origin = Locate(Cockpit->Explosion.RadiusCm);
+    auto* Probe = Context.GetWorld()->SpawnActor<ABTBVehicle>(Origin, FRotator::ZeroRotator, Params);
+    if (!Test.TestNotNull(TEXT("Spawn blast probe"), Probe))
+    {
+        return false;
+    }
+    const bool bReady = Test.TestTrue(*FString::Printf(TEXT("Initialize blast probe: %s"), *Error),
+        Probe->InitializeFromDesign(Design, Catalog, Error));
+    bool bBurst = false;
+    if (bReady)
+    {
+        Probe->ApplyWeaponHit(Probe->GetCockpitLocation(), 1.0e6f, Context.GetWorld()->GetTimeSeconds());
+        Probe->ReleaseDestroyedHull();
+        bBurst = Test.TestTrue(TEXT("The probe cockpit detonated"), Probe->IsCockpitDestroyed());
+    }
+    Probe->Destroy();
+    return bBurst;
+}
+
 bool HasExplorationBackdrop(UWorld& World)
 {
     for (TActorIterator<AActor> Actor(&World); Actor; ++Actor)
@@ -443,6 +490,16 @@ bool FCheckBTBExplorationBuildings::Update()
                                 FMath::IsNearlyEqual(Health[0], Before[0] - 17.0f));
                             const int32 BeforeDrops = Stage->GetSalvage().GetDropCount();
                             const FVector Hold = Restored->GetActorTransform().TransformPosition(FVector(0, 50, 150));
+                            if (Health.Num() == 2 && BurstProbe(*Test, *Stage, nullptr,
+                                [&Hold](double Radius) { return Hold + FVector(0, 0, Radius + 20.0); }))
+                            {
+                                TArray<float> AfterBlast;
+                                Restored->CaptureModuleHealth(AfterBlast);
+                                Test->AddInfo(FString::Printf(TEXT("Blast probe exploration: ground %.3f -> %.3f, hold %.3f -> %.3f"),
+                                    Health[0], AfterBlast[0], Health[1], AfterBlast[1]));
+                                Test->TestTrue(TEXT("Cab blast directly damages the in-range hold; out-of-range lower module is unchanged"),
+                                    AfterBlast[1] < Health[1] && AfterBlast[1] > 0.0f && AfterBlast[0] == Health[0]);
+                            }
                             Stage->DamageBuildingsSphere(Hold, 20.0, 500.0);
                             const auto* Visuals = Restored->FindComponentByClass<UInstancedStaticMeshComponent>();
                             FTransform DestroyedVisual;
@@ -684,7 +741,17 @@ void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
         Column->InvalidateSupport();
         Column->RefreshSupport(*Island);
         Test.TestTrue(TEXT("An undamaged column remains anchored"), Column->GetCoreHealth() > 0 && Column->GetCoreComponent()->IsVisible());
-        const int32 Removed = Stage.DamageTerrainSphere(GroundHit.ImpactPoint - FVector(0, 0, 100), 550.0, 250.0);
+        TArray<float> Before;
+        Column->CaptureModuleHealth(Before);
+        BurstProbe(Test, Stage, &Stage, [&GroundHit](double) { return GroundHit.ImpactPoint - FVector(0, 0, 100); });
+        TArray<float> After;
+        Column->CaptureModuleHealth(After);
+        FHitResult Crater;
+        const bool bCrater = Stage.NeedsGroundRepair() && TraceSiegeGround(Stage, Crater) &&
+            Crater.ImpactPoint.Z < GroundHit.ImpactPoint.Z;
+        Test.AddInfo(FString::Printf(TEXT("Blast probe siege: depth %.1f cm, lower %.3f -> %.3f, core %.3f -> %.3f"),
+            GroundHit.ImpactPoint.Z - Crater.ImpactPoint.Z, Before[0], After[0], Before[1], After[1]));
+        Test.TestTrue(TEXT("In-range siege modules retain health in the blast frame"), Before == After);
         Column->InvalidateSupport();
         Column->RefreshSupport(*Island);
         const bool bCompoundDebris = [&]()
@@ -700,7 +767,7 @@ void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
             return false;
         }();
         Test.TestTrue(TEXT("Removing the foundation detaches both connected modules as one Chaos body"),
-            Removed > 0 && bCompoundDebris && Column->GetCoreHealth() == 0.0f &&
+            bCrater && bCompoundDebris && Column->GetCoreHealth() == 0.0f &&
             !Column->GetCoreComponent()->IsVisible());
     }
     Column->Destroy();
@@ -1292,6 +1359,8 @@ bool FCheckBTBExplorationCockpitBurst::Update()
     }
     Test->TestTrue(TEXT("The production cockpit explosion damages terrain through the active world stage"),
         RemovedTerrainCells > 0);
+    Test->AddInfo(FString::Printf(TEXT("Blast probe exploration: %d/%d solid cells removed in %.1f cm radius"),
+        RemovedTerrainCells, SolidCellsInBlast.Num(), Radius));
     Vehicle->ApplyWeaponHit(Cockpit, 1.0f, World->GetTimeSeconds());
     Test->TestEqual(TEXT("Repeated damage does not replay the cockpit effect"), Lines->BatchedLines.Num(), After);
     return true;
