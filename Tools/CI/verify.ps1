@@ -21,11 +21,17 @@ $build = Join-Path $engineRoot 'Build/BatchFiles/Build.bat'
 & $build BuiltToBreakEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
 if ($LASTEXITCODE -ne 0) { throw "Editor build failed ($LASTEXITCODE)" }
 
-$log = Join-Path $root ("Saved/Logs/CI-{0}.log" -f [guid]::NewGuid())
+$runId = [guid]::NewGuid()
+$log = Join-Path $root ("Saved/Logs/CI-{0}.log" -f $runId)
+$testProfile = Join-Path $root ("Saved/Automation/CI-{0}" -f $runId)
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 $editor = Join-Path $engineRoot 'Binaries/Win64/UnrealEditor-Cmd.exe'
+# PIE enters the real menu and reads the default Workshop library. Isolate that library
+# and the Editor preferences from the developer's saves and previous automation runs.
+# The suite also checks projected HUD hitboxes, cargo visuals and an actual screenshot.
 $process = Start-Process -FilePath $editor -ArgumentList @(
-    ('"{0}"' -f $project), '-unattended', '-nullrhi', '-nosplash', '-nosound',
+    ('"{0}"' -f $project), '-unattended', '-d3d12', '-RenderOffscreen', '-nosplash', '-nosound',
+    ('-UserDir="{0}"' -f $testProfile),
     '-ExecCmds="Automation RunTests BTB"', '-TestExit="Automation Test Queue Empty"',
     ('-abslog="{0}"' -f $log)
 ) -WindowStyle Hidden -PassThru

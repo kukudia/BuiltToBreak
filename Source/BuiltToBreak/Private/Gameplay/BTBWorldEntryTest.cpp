@@ -1737,17 +1737,24 @@ bool FCheckBTBExplorationThrusters::Update()
         }
         TArray<FBTBThrusterReading> Readings;
         Vehicle->GatherThrusterReadings(Readings);
-        const bool bHasPoweredUniversal = Readings.ContainsByPredicate([](const FBTBThrusterReading& Row)
+        const FVector LocalHeading = Vehicle->GetHull()->GetComponentQuat().UnrotateVector(Expected);
+        bool bHasAlignedThrust = false;
+        for (const FBTBThrusterReading& Row : Readings)
         {
-            return Row.Kind == BTB::Flight::EThrusterKind::Universal && Row.CurrentNewtons > 0.0f;
-        });
-        if (Index == 0 && !bHasPoweredUniversal)
+            if (Row.Kind == BTB::Flight::EThrusterKind::Universal && Row.CurrentNewtons > 0.0f)
+            {
+                // Chaos can advance the hull pose after propulsion samples it. Allow that pose
+                // change while still rejecting force along the old heading after a 90-degree turn.
+                const bool bAligned = FVector::DotProduct(Row.LocalForceAxis, LocalHeading) > 0.98;
+                Test->TestTrue(TEXT("Applied universal thrust points along the new heading"), bAligned);
+                bHasAlignedThrust |= bAligned;
+            }
+        }
+        if (!bHasAlignedThrust)
         {
-            // Allow initial load allocation; subsequent directions must have power on their first step.
+            // The command changes immediately, while the physical nozzle turns before applying force.
             break;
         }
-        Test->TestTrue(FString::Printf(TEXT("%s applies universal thrust as soon as its heading is published"),
-            *DriveKeys[Index].ToString()), bHasPoweredUniversal);
         SendKey(DriveKeys[Index], IE_Released);
         if (Index == UE_ARRAY_COUNT(DriveKeys) - 1)
         {

@@ -1,5 +1,7 @@
 # 当前检查点
 
+2026-12-08：进入内部试玩验收，暂停新增玩法。[验收记录](Results/2026-12-08-internal-playtest.md) 汇总独立存档的离屏 DX12 门禁、Win64 包三项 smoke 和实机步骤。下一步重点从打包主菜单检查清波时右键保持、维修点击和返航重读；通过后按 PR 门禁合入。完整 Unity 对照和发行验收继续分别按 P4/P5 处理。
+
 2026-12-07 修复 Siege 清波时驾驶输入交回 HUD，以及 Ship Actions 的 Undeploy 点击区域。已统一项目内 SpaceKit 的装配朝向。后续用实际鼠标复查清波时仍按住右键的情况，并检查非对称部件和喷口的近景。[本轮记录](Results/2026-12-07-siege-handoff-spacekit.md)
 
 2026-12-07 已统一探索和 Siege 的取景输入。Siege 部署后保留机库镜头，Close 恢复原视角。维修和采集 Bot 已接原版模型和 Chaos 飞行。下一步用实际键鼠复核 F1/F2、机库和驾驶环绕，观察 Bot 急转弯及移动母舰靠泊。[本轮记录](Results/2026-12-07-camera-bot-flight.md)
