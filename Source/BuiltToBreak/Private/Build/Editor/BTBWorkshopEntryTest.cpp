@@ -78,10 +78,10 @@ bool FCheckWorkshopWorld::Update()
     UBTBBuildWidget* Widget = Controller ? Controller->GetBuildWidget() : nullptr;
     UGameViewportClient* ViewportClient = World ? World->GetGameViewport() : nullptr;
     auto* Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
-    const bool bNullRHI = FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
-    // PIE can create the HUD before Slate sizes the viewport after menu travel.
-    // FSceneViewport drops clicks while its extent is zero.
-    const bool bViewportReady = Viewport && (bNullRHI ||
+    // Offscreen CI has no desktop mouse routing. An interactive PIE run still exercises Slate.
+    const bool bHeadlessInput = FParse::Param(FCommandLine::Get(), TEXT("nullrhi")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen"));
+    const bool bViewportReady = Viewport && (bHeadlessInput ||
         (Viewport->GetSizeXY() != FIntPoint::ZeroValue && !ViewportClient->IgnoreInput()));
     if ((!Mode || !Widget || !bViewportReady) && FPlatformTime::Seconds() - StartTime < 8.0)
     {
@@ -102,7 +102,7 @@ bool FCheckWorkshopWorld::Update()
         const FVector2D Point = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5);
         const FPointerEvent Press(0, Point, Point, { EKeys::RightMouseButton }, EKeys::RightMouseButton, 0,
             FModifierKeysState());
-        if (bNullRHI)
+        if (bHeadlessInput)
         {
             Controller->InputKey(FInputKeyEventArgs(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton,
                 IE_Pressed, 1.0f, false, 0));
@@ -114,7 +114,7 @@ bool FCheckWorkshopWorld::Update()
         Test->TestTrue(TEXT("Right mouse starts the workshop free-look camera"), Controller->IsNavigating());
         Test->TestFalse(TEXT("Right mouse hides the workshop cursor"), Controller->bShowMouseCursor);
         const FPointerEvent Release(0, Point, Point, {}, EKeys::RightMouseButton, 0, FModifierKeysState());
-        if (bNullRHI)
+        if (bHeadlessInput)
         {
             Controller->InputKey(FInputKeyEventArgs(Viewport, INPUTDEVICEID_NONE, EKeys::RightMouseButton,
                 IE_Released, 0.0f, false, 0));
