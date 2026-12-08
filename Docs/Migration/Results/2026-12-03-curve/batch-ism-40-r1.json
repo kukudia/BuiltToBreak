@@ -1,0 +1,66 @@
+{
+	"budgetCsv": "D:/git_projects/UE/BuiltToBreak/Builds/P1Curve/Windows/BuiltToBreak/Saved/BTBBench/batch-ism-budget.csv",
+	"strict": false,
+	"schemaVersion": 1,
+	"scenario": "batch-ism",
+	"engine": "5.9.0-60738873+++UE5+Release-5.9",
+	"ships": 40,
+	"seed": 4721,
+	"gpuFrameMs": 7.4586999999999994,
+	"vramMB": 552.583168,
+	"totalAssemblyMs": 1.1726021766662598,
+	"fixtureReadParseConvertMs": 1.6184002161026001,
+	"fixtureMd5": "0c282e9418dffb06fb29a124e1816e57",
+	"partsPerShip": 95,
+	"cvars":
+	{
+		"r.VSync": 0,
+		"t.MaxFPS": 0,
+		"r.DynamicRes.OperationMode": 0,
+		"r.ScreenPercentage": 100,
+		"r.Nanite": 0,
+		"r.Shadow.Virtual.Enable": 0,
+		"r.DynamicGlobalIlluminationMethod": 0,
+		"r.ReflectionMethod": 0,
+		"r.AntiAliasingMethod": 0,
+		"r.DefaultFeature.AutoExposure": 0
+	},
+	"smoothFrameRate": false,
+	"singleDesignRecordAssemblyMs": 0.02680000034160912,
+	"components": 15,
+	"instances": 3800,
+	"registrationGameThreadMs": 1.1253000002398039,
+	"rhi": "D3D12",
+	"gpuAdapter": "NVIDIA GeForce RTX 3070",
+	"gpuDriver": "621.01",
+	"warmupSeconds": 6,
+	"requestedSeconds": 22,
+	"presentWindowBeginQpc": "81184186288",
+	"presentWindowEndQpc": "81404186288",
+	"worldTickIntervalMs":
+	{
+		"samples": 2102,
+		"p50": 11.427402496337891,
+		"p95": 16.542699187994003,
+		"p99": 16.725901514291763,
+		"max": 17.193298786878586
+	},
+	"gpuFrameSamples": 2102,
+	"gpuTimingDiscontinuities": 0,
+	"vramSamples": 87,
+	"gameThreadInstanceUpdateMs":
+	{
+		"samples": 2102,
+		"p50": 0.11650100350379944,
+		"p95": 0.13650208711624146,
+		"p99": 0.19240006804466248,
+		"max": 1.1422000825405121
+	},
+	"peakSampledAsyncTrees": 0,
+	"worstFrameMs": 17.193298786878586,
+	"worstFrameAtSeconds": 14.432541098445654,
+	"worstFrameIndex": 1378,
+	"exitCode": 0,
+	"passed": true,
+	"error": ""
+}

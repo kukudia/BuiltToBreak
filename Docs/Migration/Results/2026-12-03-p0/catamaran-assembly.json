@@ -1,0 +1,18 @@
+{
+	"schemaVersion": 1,
+	"scenario": "assembly",
+	"engine": "5.9.0-60738873+++UE5+Release-5.9",
+	"ships": 2,
+	"seed": 4721,
+	"gpuFrameMs": null,
+	"vramMB": null,
+	"totalAssemblyMs": 0.21139904856681824,
+	"fixtureReadParseConvertMs": 14.713101089000702,
+	"fixtureMd5": "19daae3f5c42f1cdf5b9d204064108d5",
+	"partsPerShip": 1081,
+	"singleDesignRecordAssemblyMs": 0.20109999968553893,
+	"recordGroups": 10,
+	"assembledRecords": 1081,
+	"passed": true,
+	"error": ""
+}

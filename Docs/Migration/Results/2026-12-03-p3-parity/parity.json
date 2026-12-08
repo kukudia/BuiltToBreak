@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "tool": "BTBParityCheck",
+  "path": "Docs/Migration/ParityMatrix.csv",
+  "header": [
+    "ID",
+    "Module",
+    "Behavior",
+    "Phase",
+    "UnitySource",
+    "Sample",
+    "Acceptance",
+    "UEStatus",
+    "Owner"
+  ],
+  "rows": 22,
+  "filled": 22,
+  "coverage": 1,
+  "p3Rows": 9,
+  "p3WithEvidence": 9,
+  "emptyStatus": [],
+  "malformed": [],
+  "missingP3": [],
+  "weakP3": [],
+  "passed": true
+}

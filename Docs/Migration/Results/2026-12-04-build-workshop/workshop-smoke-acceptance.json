@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"passed": true,
+	"error": "",
+	"target": "Smoke Design",
+	"playerBlocks": 2,
+	"enemyBlocks": 1,
+	"buildingBlocks": 1,
+	"baseBlocks": 1,
+	"cockpitRejected": true,
+	"saveRoundTrip": true,
+	"uiVerified": true,
+	"debugToggled": true,
+	"renderedBlocks": 2,
+	"feedbackEffects": 4,
+	"feedbackSounds": 13,
+	"lastFeedback": "Placed",
+	"uiTargetLabel": "Design  /  Smoke Design",
+	"elapsedSeconds": 2.3479630053043365,
+	"targetsVisited": 9,
+	"steps": [
+		"ready",
+		"player design: 2 blocks",
+		"undo/redo and save round-trip",
+		"enemy design: 1 blocks",
+		"building design: 1 blocks, cockpit rejected",
+		"base design: 1 blocks",
+		"ghost + presentation: rendered 2, effects 4, sounds 13",
+		"UI: 'Design  /  Smoke Design', debug toggle ok",
+		"screenshot: D:\\git_projects\\UE\\BuiltToBreak\\LocalArtifacts\\BuildWorkshop\\workshop.png"
+	]
+}

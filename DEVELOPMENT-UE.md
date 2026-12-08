@@ -1,47 +1,246 @@
 
-# BuiltToBreak UE 开发日志
+# BuiltToBreak UE 开发说明
+
+Unity → UE 移植阶段已结项。打开 BuiltToBreak.uproject，从正式主菜单进入工坊、探索或 Meridian 攻城。使用 UE 5.9.0 CL 60738873；在项目根目录运行 ./Tools/CI/verify.ps1 -Engine <Engine目录>，构建 Editor 并用独立用户目录执行 BTB 自动化。持续性能回归见 [UE performance](.github/workflows/ue-perf.yml)，历史对照及待验范围见 [移植结项](Docs/Migration/README.md)。
+
+Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Siege/BTBSiegeRecovery.cpp) 设置目标，车辆在固定仿真步上按电力分配施力和对准。源码函数图、Unity 场景实配、PIE 结果和缺口见 [受供电返航](Docs/Migration/Results/2026-12-06-powered-recovery.md)。
+
+## 2026-12-04 夜班检查点
+
+- 探索前哨新增三座出生点导引航标，使用三个 ISM 批次且不增加碰撞；烘焙入口和资产预算见 [探索场景说明](Docs/Migration/Exploration.md) 与 [前哨资产规格](Docs/Migration/AssetSpec-Outpost.md)。
+- UE 5.9 CL 60738873 Editor 构建通过。`run-p3-world.ps1 -Render` 在 DX12 验证 49 列加载、挖掘与重载后保留改动，开局截图可见航标。重复烘焙确认地图哈希不变。报告：`Saved/BTBWorld/world-smoke-b5cb2e3e-8a28-4153-b065-fa94e748a842.json`。
+- 40 舰/160 炮塔 L1 DX12 的初始复测发现约 19 ms 全量 GC。L1 夹具现用 `-ForceDPCVars=gc.PauseGCTimeLimitSeconds=0` 并报告生效值，三轮正式复测全部通过：P95 10.628–12.715 ms、P99 13.990–14.156 ms、最大帧 16.913–17.563 ms、显存 559.4–561.5 MB。证据在 `Saved/BTBBench/L1-effective-gc/`；该结论限于当前机器/RHI 与固定夹具。
+- 当前尚未完成手动键鼠、Unity 同负载对照和外部模型授权核查。
+- Win64 Development 打包版已通过 DX12 探索与工坊烟测。工坊改用运行时可用的灯光组件访问器，探索中非模拟载具从装配结果读取质量，复测的质量警告为 0。Editor 全量自动化 58 项通过。
+- 打包版 L1 使用默认 30 秒 GC 暂停上限，三轮 60 秒全部通过。P95 5.134–5.872 ms，P99 5.466–6.935 ms，最大帧 10.434–14.385 ms，超 16.67 ms 的帧为 0，显存 567.8–569.4 MB。报告位于 `Saved/NightPackagedL1/`。
+- 三座航标已使用项目原创的八角信号壳静态网格。升级后的正式探索地图通过 DX12 烟测，开局截图位于 `Saved/BTBWorld/world-smoke-ec69793e-1209-4826-a4ca-7d3246ceceb6.opening.png`。
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
+## 建造工坊（BuildManager / SaveManager）
+
+部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
+
+主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
+
+工坊、探索、飞行试炼和 Siege 自由镜头共用 [ReadBTBMouseLook](Source/BuiltToBreak/Private/Gameplay/BTBMouseLook.h)。水平和垂直使用设置里同一个乘数，向上移动鼠标增加俯仰角。
+
+探索和 Siege 共用右键捕获、光标和舰船环绕逻辑。F1/F2 打开后仍可按住右键取景，松开恢复面板光标。机库固定镜头由 Siege Stage 管理，部署或换购完成后保持原位，点 Close 恢复之前的视角。[FBTBPlayerCamera](Source/BuiltToBreak/Private/Gameplay/Camera/BTBPlayerCamera.cpp) · [BTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)
+
+```mermaid
+flowchart LR
+    I["World / Siege Controller::InputKey"] --> P["FBTBPlayerCamera::HandleMouseButton"]
+    P --> L["ReadLook"]
+    L --> F["ABTBSiegeStage::MoveFreeSpectator"]
+    L --> O["UpdateOrbit → ABTBVehicle::SetCameraOrbit"]
+    H["Ship Actions"] --> D["DeployDefender / ConfirmHangarPreview"]
+    D --> M["ClearHangarPreviewModel"]
+    H -->|Close| C["CancelHangarPreview → 恢复之前的视角"]
+```
+
+清波后 [Siege Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 释放人工接管并关闭工具面板。`ReleasePilot → FlushPressedKeys → CancelLook` 结束正在进行的右键取景，恢复 HUD 光标和点击。
+
+基地页选中可破坏模块后可按 **SET BASE CORE**，将其构型实例 ID 写入草稿。建筑和基地的几何编辑会按旋转模块范围重算地基尺寸与偏移，打开旧档保留原文件。`BTBMigrateDesign -Base` 调用 [ValidateBaseDesign](Source/BTBRuntime/Private/Siege/BaseDesign.cpp)，检查核心、机库和地基。占地与战间退款的流程和验证见 [自由建造与取消部署](Docs/Migration/Results/2026-12-06-free-building-and-undeploy.md)。
+
 ```text
-Source/BuiltToBreak/
-├── Public/Migration/
-│   └── BTBBenchGameMode.h
-└── Private/Migration/
-    ├── BTBBenchGameMode.cpp
-    ├── BenchDesign.{h,cpp}
-    ├── BenchFleet.{h,cpp}
-    ├── BenchQuery.{h,cpp}
-    ├── BenchChaos.{h,cpp}
-    └── BenchCompoundBody.h
+Source/
+├── BTBRuntime/Public/Build/{BuildTypes.h,BuildLibrary.h,BuildWorkshop.h,BuildGrid.h}
+├── BTBRuntime/Private/Build/{BuildLibrary.cpp,BuildWorkshop.cpp,BuildGrid.cpp}
+├── BuiltToBreak/Public/Build/{BTBBuildGameMode.h,BTBBuildPlayerController.h,BTBBuildStage.h}
+├── BuiltToBreak/Public/UI/{BTBBuildWidget.h,BTBBuildEntryButton.h}
+└── BuiltToBreak/Private/Build/Editor/BTBBakeWorkshopCommandlet.{h,cpp}
 ```
 
 ```mermaid
 flowchart TD
-    A["ABTBBenchGameMode::StartPlay"] -->|query| Q["RunQueryProbe"]
-    A --> D["LoadBenchDesign"]
-    D -->|assembly| G["AssembleBenchRecords"]
-    D -->|fleet| F["FBenchFleet::Create"]
-    D -->|physics| C["FBenchChaos::Create"]
-    F --> U["Tick → FBenchFleet::Update"]
-    C --> X["Tick (PostPhysics) → FBenchChaos::Finish"]
-    X --> S["SplitProbeHull → 登记子体与验证"]
-    S -->|通过| P["销毁父 Actor"]
-    S -->|失败| R["销毁当前舰已生成的子 Actor"]
-    Q --> J["ABTBBenchGameMode::Finish → JSON"]
-    G --> J
-    U --> J
-    P --> J
-    R --> J
+    A["主菜单 BUILD WORKSHOP"] --> B["OpenLevel L_BuildWorkshop"]
+    B --> C["ABTBBuildGameMode::StartPlay"]
+    C --> D["FBuildWorkshop::Initialize → FBuildLibrary"]
+    D --> E["SwitchTargetKind PlayerDesign"]
+    E --> F["ABTBBuildStage::InitializeStage → ISM/Floor/Ghost"]
+    C --> G["ABTBBuildPlayerController::EnsureWidget → UBTBBuildWidget"]
+    G -->|目标页签| H["SwitchTargetKind: Designs/EnemyDesigns/BuildingDesigns/BaseDesigns"]
+    G -->|部件或热栏 1–8 / 工具| I["SetPendingPart / SetTool"]
+    G -->|右键按下 / 松开| R["UpdateCamera → ReadBTBMouseLook / 恢复编辑"]
+    G -->|库内导入| S["ImportUnityDesigns → FBuildLibrary::ImportUnityDesign"]
+    G -->|Esc → Back to Menu| T["ReturnToWorkshopEntry"]
+    I --> J["PreviewAt → ValidatePlacement → FBuildGeometry::GetBounds"]
+    G -->|选中方块| X["ABTBBuildStage::UpdateSelection → 原网格套 Preview 材质"]
+    J -->|LMB| K["PlacePreview → FBuildSession::Place"]
+    G -->|Delete/Ctrl+Z/Y| L["Delete/Undo/Redo"]
+    K --> M["Autosave → FDesignStore::Save"]
+    L --> M
+    H --> N["SwitchTarget → FDesignStore::Load → ImportDesign"]
+    K --> O["OnAction → ABTBBuildStage::PlayBuildFeedback → SFX + 线框脉冲"]
+    G -->|T| U["ToggleAutoOrient → PreviewAt"]
+    G -->|LMB on handle| V["BeginAxisDrag → UpdateAxisDrag"]
+    V -->|普通拖动| Y["PreviewAxisEdit → ABTBBuildStage::SetGhost"]
+    Y -->|LMB release| P["MoveSelected / RotateSelected"]
+    V -->|Shift 拖动移动轴| CP["DuplicateTowardAxisTarget → MoveSelected → SaveInternal"]
+    V -->|Esc / navigation / UI takeover| W["CancelAxisDrag"]
+    G -->|W/A/S/D Q/E| P
+    P --> M
+    F --> Q["DrawDebugScene: 网格/范围/连接点"]
+    F --> X["DrawAxisHandles: 移动箭头 / 旋转环"]
 ```
 
-[运行入口](Source/BuiltToBreak/Private/Migration/BTBBenchGameMode.cpp) ·
-[构型读取](Source/BuiltToBreak/Private/Migration/BenchDesign.cpp) ·
-[实例化](Source/BuiltToBreak/Private/Migration/BenchFleet.cpp) ·
-[查询](Source/BuiltToBreak/Private/Migration/BenchQuery.cpp) ·
-[接触和切分](Source/BuiltToBreak/Private/Migration/BenchChaos.cpp)
+建造工具中按 **T** 切换自动朝向（默认关闭，保存在本机设置），**R** 可手动转动预览。Move 和 Rotate 工具选中部件后可拖箭头或环，分别按一格和四分之一圈预览；松手提交一次，Esc 取消。拖拽入口见 [BTBBuildAxisDrag](Source/BuiltToBreak/Private/Build/BTBBuildAxisDrag.cpp)，渲染与拾取共用 [手柄几何](Source/BuiltToBreak/Private/Build/BTBBuildAxisHandles.h)。
 
-P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [Config/DesignParts.json](Config/DesignParts.json)。编辑器命令行和 P0 探针共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
+按住 **Shift** 拖移动箭头时，工坊朝指针按部件在轴上的宽度连续复制。每次成功放置都会选中新副本、写盘，并记录一次可单独撤销的操作。松开 Shift 暂停复制，松开鼠标结束拖拽。
+
+主要文件位于 [输入控制器](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)、[工坊 HUD](Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)、[构型会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) 和 [构型库](Source/BTBRuntime/Private/Build/BuildLibrary.cpp)。验证范围与 Unity 对照见 [验收记录](Docs/Migration/Results/2026-12-04-build-workshop/acceptance.md)。
+
+库内点选只读档并预览，按 **OPEN SELECTED** 才交给控制器切换构型。Esc 可直接取消这次浏览。绘制复用[主菜单轮廓组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
+
+```mermaid
+flowchart LR
+    A["工坊 HUD · SelectLibraryDesign"] --> B["FBuildLibrary::Load"]
+    B -->|可读| C["SetDesign · 绘制轮廓"]
+    B -->|失败| D["清除轮廓并禁用打开"]
+    C -.->|点击 OPEN SELECTED| E["控制器 · LoadDesign"]
+    E --> F["FBuildWorkshop::SwitchTarget"]
+```
+
+## 操控、战斗与伤害迁移
+
+探索和飞行试炼沿用同一 `FInputFrame` 语义：Q 升、E 降，目标高度按已完成的仿真时间以 10 m/s 变化，松键锁定当前高度。Meridian 守卫在可见目标中选择最近命中点，供电确认后扣耐久；武器与碰撞使用相同的旋转部件盒归属。
+
+```mermaid
+flowchart LR
+    A["PlayerTick → ApplyInputFrame"] --> B["ABTBVehicle::Tick → SubmitSimulationInput"]
+    C["ABTBSiegeStage::UpdateDefenderAI"] --> D["ABTBVehicle::ApplyWeaponHit"]
+    E["HandleHullHit → RecordContact"] --> F["ResolvePartAtWorldLocation"]
+    D --> F
+    F --> G["FDamageModel → FractureDestroyedParts"]
+    G --> H["radius disconnect → rebuild hulls and fragments"]
+    H --> I["WorldSession::DamageSphere → rebuild voxel seams"]
+    H --> J["OverlapMulti → nearest collision point → AddImpulseAtLocation"]
+    K["DA_Part_MainThruster / DA_Part_MainThrusterBig"] --> L["FThrustModel power-aware fixed axis"]
+    L --> M["Chaos force at authored mount"]
+```
+
+[载具入口](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp) · [守卫战斗](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [本轮验收](Docs/Migration/Results/2026-12-05-flight-combat.md)
+
+### 自主舰局部航线
+
+[探索据点守军](Source/BuiltToBreak/Private/World/BTBWorldOutposts.cpp)和[攻城攻击舰](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)共用[舰体航线适配](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)。适配层保存每艘舰的航点并扫掠真实碰撞几何。飞控提交前，[远场感知与预测](Source/BTBRuntime/Private/Navigation/FlightPerception.cpp)读取缓存的障碍和相对运动，必要时提前降速或让行。三维搜索和预测都不拥有刚体；实际施力仍由供电推进控制。下图为源码推导，[本轮验证](Docs/Migration/Results/2026-12-06-flight-perception.md)另记。
+
+```mermaid
+flowchart LR
+    E["ABTBWorldStage::PilotGuard"] --> A["ABTBVehicle::ApplyAutonomousFlight"]
+    S["ABTBSiegeStage::UpdateAttackerAI"] --> A
+    A --> B{"舰体扫掠 / 缓存航段"}
+    B -->|"无路线且受阻，重试间隔已过"| P["FLocalFlightPath::Find"]
+    P -->|"找到：升降优先，其次 3D A*"| V["ApplyFlightIntent：每舰缓存 Chaos 障碍位置与速度"]
+    P -->|"无路：制动，稍后重试"| V
+    B -->|"可直行或可跟随缓存"| V
+    V --> N["ChooseFlightVelocity：远场预读 / 近场相对扫掠"]
+    N -->|"继续、减速、让行或停止"| C["SetTargetHeightCm / ApplyInputFrame"]
+    C --> D["ABTBVehicle::Tick → SubmitSimulationInput / StepPropulsion"]
+```
+
+## P3 Meridian 攻城
+
+打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。
+
+```text
+Source/BuiltToBreak/
+├── Public/Siege/
+│   ├── BTBSiegeGameMode.h
+│   ├── BTBSiegeStage.h
+│   └── Hangars/BTBSiegeHangar.h
+└── Private/Siege/
+    ├── BTBSiegeGameMode.cpp
+    ├── BTBSiegeStage.cpp
+    ├── Editor/BTBBakeMeridianCommandlet.{h,cpp}
+    ├── Editor/MeridianEnvironment.{h,cpp}
+    ├── Hangars/BTBSiegeHangar.cpp
+    └── UI/BTBSiegeHUD.{h,cpp}
+```
+
+下图按源码推导运行次序。地图保存入口是 [BTBBakeMeridianCommandlet::Main](Source/BuiltToBreak/Private/Siege/Editor/BTBBakeMeridianCommandlet.cpp)，运行入口是 [ABTBSiegeGameMode::StartPlay](Source/BuiltToBreak/Private/Siege/BTBSiegeGameMode.cpp)。部署、路线和结算见 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)，门和壳由 [ABTBSiegeHangar](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 管理。
+
+地图烘焙与环境刷新共用 `ApplyMeridianEnvironment`。它使用 UE 5.9 自带天空与云素材，保存可编辑的环境 Actor，并生成关卡引用的地平面材质。`-UpdateFinishes` 为已有 Meridian 地图烘焙机库、舱门、停机坪、结构和核心材质。[环境源码](Source/BuiltToBreak/Private/Siege/Editor/MeridianEnvironment.cpp) · [材质规格和复烘焙命令](Docs/Migration/AssetSpec-MeridianFinishes.md)
+
+```mermaid
+flowchart TD
+    A["ABTBSiegeGameMode::StartPlay"] --> B["InitializeStage → ReadBaseLayout"]
+    B --> C["ReadPlayerCommands"]
+    C -->|D 或数字键| D["DeployDefender → FindDeploymentSlot"]
+    P["ABTBSiegeHUD::NotifyHitBoxClick → ChooseHangarDesign"] -->|空库点选构型| D
+    P -->|换购已停泊备用舰| Q["SetHangarDesign → 预览 → ConfirmHangarPreview"]
+    D -->|可容且成功生成| E["TrySpend → 记录泊位与航线"]
+    D -->|拒绝| F["HUD 显示原因"]
+    C -->|Space| G["BeginWave"]
+    G -.->|Tick / PrePhysics| H["UpdateHangarRoutes → 开门与出库"]
+    H --> I["UpdateDefenderAI → LineTrace → ApplyWeaponHit"]
+    I --> J["FWaveDirector::Tick"]
+    J -->|清波| K["UpdateHangarRoutes → 泊位"]
+    K -->|全部归位| L["FSiegeMatch::CompleteReturn"]
+    J -->|核心毁坏或战斗超时| M["ResolveDefeat"]
+    M -.->|R| N["OpenLevel"]
+```
+
+## P2 可玩循环切片
+
+启动地图 `L_FinchPreview` 后，`ABTBPlayableGameMode` 会生成一艘 Finch 玩家舰和一艘目标舰。玩家控制器把 WASD、Q/E、Space、Shift 转成 `ABTBVehicle` 已有的巡航、升降、悬浮与制动命令；右键旋转跟随视角，左键在射程和无遮挡时攻击目标驾驶舱。击毁三艘目标舰获胜；目标每 4 秒尝试无遮挡回击玩家驾驶舱，玩家驾驶舱失效则失败。胜败后按 R 均可重新开始。玩家和目标以 Finch 部件盒及共享实例材质生成可辨识的灰盒外观，关卡提供简易地面；HUD 显示耐久、目标距离/健康、悬浮状态、锁定提示与控制。
+
+```text
+Source/BuiltToBreak/
+├── Public/Gameplay/{BTBPlayableGameMode.h,BTBPlayablePlayerController.h,BTBPlayableHUD.h}
+├── Private/Gameplay/{BTBPlayableGameMode.cpp,BTBPlayablePlayerController.cpp,BTBPlayableHUD.cpp}
+└── Public/Sim/BTBVehicle.h
+```
+
+```mermaid
+flowchart TD
+    A[GameDefaultMap: L_FinchPreview] --> B[ABTBPlayableGameMode::StartPlay]
+    B --> C[Spawn player and target ABTBVehicle]
+    C --> D[ABTBPlayablePlayerController::PlayerTick]
+    D --> E[Vehicle input commands -> BTBSimulationSubsystem -> Chaos]
+    F[Left mouse] --> G[Range and visibility lock]
+    G --> H[ABTBVehicle::ApplyWeaponHit -> FDamageModel]
+    H --> I{Target cockpit health}
+    I -->|alive| J[HUD refreshes health]
+    I -->|destroyed| K[Count kill -> spawn next target]
+    L[4-second return-fire timer] --> M[Damage player hull]
+    M --> N{Player cockpit health}
+    N -->|alive| J
+    N -->|depleted| O[Show ship lost]
+    O -->|R| P[RestartMission]
+    P --> C
+```
+
+这只是 P2 的玩法闭环探针，不代表 P2 出口完成：当前 HUD 仍为临时 Canvas 绘制，操作尚未走统一量化输入帧，回击是定时模拟而非敌舰 AI；炮塔、碰撞伤害接线、真实断裂碎片、UMG ViewModel/路由/样式、音频和 20 舰打包性能验收仍未完成。验证以 UE 编译、自动化、编辑器载图和 PIE 为准，不能用空场景自动化替代实际试玩。
+
+用 UE 5.9 CL 60738873 重现代码自动化与玩法 smoke：
+
+```powershell
+./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-trial-smoke.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+玩法 smoke 在真实地图与 Chaos 游戏世界里自动执行三次目标击毁、胜利重开、驾驶舱失效和失败重开；它验证世界路径和状态转换，不验证渲染画面或键鼠手感。详细阶段差距见 [P2 状态](Docs/Migration/P2-Status.md)。
+
+### 载具表现与高性能批处理
+
+载具和断裂碎片共用 `Source/BuiltToBreak/Private/Sim/Presentation/VehicleVisuals.{h,cpp}`：每个完整载具或碎片只保留一个 `UInstancedStaticMeshComponent`，部件的局部盒变换批量提交，角色/推进器/炮塔/发电机颜色通过 3 个 Per Instance Custom Data 浮点传入共享材质 `/Game/BTB/Vehicles/Materials/M_HullFinish`。断裂只复制源实例的材质与颜色缓冲，不创建部件级 Actor 或材质实例，保持物理部件数与渲染实例数分离。
+
+```mermaid
+flowchart TD
+    A[ABTBVehicle::InitializeVehicle] --> B[FVehicleVisualBatch::Add]
+    B --> C[ISM transforms + RGB custom data]
+    C --> D[M_HullFinish]
+    E[ABTBVehicle::FractureDestroyedParts] --> F[ABTBFragment::InitializeFragment]
+    F --> G[SourceVisual material + PartColors]
+    G --> C
+```
+
+编辑器命令 `BTBBakeVehicleFinish` 负责生成可编辑材质资产；运行时不生成资源。`BTB.Sim.Vehicle` 断言 95 个 Finch 部件对应一个实例批次、RGB 数据和共享材质，`BTB.Sim.Fracture` 验证碎片继续继承视觉与物理生命周期。正式外部网格、贴图、清权与 cook/PSO 采样仍需单独验收。
+
+P0 专用灰盒台架已退役。持续性能测试使用 [舰队交火台架](Source/BuiltToBreak/Private/Bench/BTBFleetEngagementGameMode.cpp) 和 [RHI 采样器](Source/BuiltToBreak/Private/Bench/BenchGpu.cpp)，复用正式舰船装配与仿真。
+
+P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Parts/DT_PartStats.uasset)。编辑器校验与运行时构型读写共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
 
 ```text
 Source/
@@ -63,7 +262,7 @@ Source/
 
 ```mermaid
 flowchart TD
-    A["UBTBMigrateDesignCommandlet::Main"] --> B["FDesignStore::LoadCatalog"]
+    A["UBTBMigrateDesignCommandlet::Main"] --> B["LoadPartCatalog"]
     B -->|成功| C["FDesignStore::Load"]
     C --> D["Decode → ReadTransform / ResolvePart"]
     D -->|全部通过| E["发布构型快照"]
@@ -91,7 +290,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["RebuildPreview 或 SavePreviewMap"] --> B["ABTBDesignPreview::TryRebuildPreview"]
-    B --> C["FDesignStore::LoadCatalog → Load"]
+    B --> C["LoadPartCatalog → Load"]
     C -->|校验通过| D["注册隐藏的候选部件"]
     C -->|失败| E["保留原部件并返回错误"]
     D -->|注册失败| X["销毁候选部件"] --> E
@@ -99,3 +298,393 @@ flowchart TD
     F -->|命令行| G["UPackage::SavePackage"]
     F -->|编辑器| H["标记关卡待保存"]
 ```
+
+## P1 仿真子系统
+
+[UBTBSimulationSubsystem](Source/BTBRuntime/Public/Sim/BTBSimulationSubsystem.h) 由 Game / PIE 世界创建。C++ 单位所有者调用 `RegisterUnit` 登记局部供电节点和可选悬浮绑定，按帧提交 `FUnitInput`，在退出时调用 `ReleaseUnit`。供电节点索引与悬浮绑定在该次注册期间固定。结构重组需要重新注册。推力、推力变化率和倾斜增益使用 UE 力单位，Unity 的对应参数需要乘 100。
+
+```text
+Source/BTBRuntime/
+├── Public/Sim/
+│   ├── ActivationSet.h
+│   ├── BTBSimulationSubsystem.h
+│   └── WakeAudit.h
+└── Private/Sim/
+    ├── ActivationSet.cpp
+    ├── BTBSimulationSubsystem.cpp
+    ├── WakeAudit.cpp
+    └── Tests/SimulationSubsystemTest.cpp
+```
+
+源码推导的运行时流程如下。
+
+```mermaid
+flowchart TD
+    A["单位所有者 RegisterUnit / SubmitInput"] -.-> B["UBTBSimulationSubsystem::Tick"]
+    W["QueueWake / EndTimeSkip"] -.-> C["StepFixed → FActivationSet::Step"]
+    B -->|60 Hz，每帧最多 2 步| C
+    C -->|活动| D["RefreshHoverRequests → 脏时 FPowerNetwork::Rebuild"]
+    C -->|离开活动| X["SuspendUnit → 清空供电与悬浮命令"]
+    D --> E["StepHover → 高度/姿态求解与逐推进器供电缩放"]
+    E --> F["FindOutput / GetPowerStates"]
+    B -->|每 10 个运行帧，在固定步之后| G["RunWakeAudit → FWakeAudit::Verify"]
+    G -->|存在漏唤醒| H["WriteCsv → wake.csv → ensure"]
+    R["ReleaseUnit / Deinitialize"] --> S["释放注册与状态"]
+```
+
+[调度与命令生成](Source/BTBRuntime/Private/Sim/BTBSimulationSubsystem.cpp) · [激活规则](Source/BTBRuntime/Private/Sim/ActivationSet.cpp) · [供电分配](Source/BTBRuntime/Private/Power/PowerNetwork.cpp) · [悬浮分配](Source/BTBRuntime/Private/Flight/HoverThrust.cpp) · [独立审计](Source/BTBRuntime/Private/Sim/WakeAudit.cpp) · [世界 Tick 自动化](Source/BTBRuntime/Private/Sim/Tests/SimulationSubsystemTest.cpp)
+
+游戏线程 Tick 读取最近一次提交的快照并发布命令。超过补步上限的整步时间计入 `GetDroppedSeconds()`。睡眠与静态单位跳过分配和飞行，退出活动或控制器失电会清空悬浮命令。审计仅在发现漏唤醒时写入 `Saved/BTBWakeAudit/<会话>/wake.csv` 并触发诊断断言。正式载具已由 `ABTBVehicle` 通过 `IUnitBody` 在固定步内把悬浮力与稳定角速度写入 Chaos；玩家输入与玩法入口仍在后续阶段接入。
+
+验证入口为 `./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'`。其中 `BTB.Sim.World` 通过真实 `UWorld::Tick` 验证调度、失电和恢复、睡眠与排队唤醒、审计频率、补步上限及槽位复用。
+
+## P1 装配、伤害、建造与载具
+
+装配、伤害、建造与计数器留在 `BTBRuntime`（纯逻辑、可自动化），生产刚体与载具在 `BuiltToBreak`（Chaos、Enhanced Input 与 Actor 生命周期）。
+
+```text
+Source/BTBRuntime/
+├── Public/
+│   ├── Assembly/ShipAssembly.h
+│   ├── Combat/DamageModel.h
+│   ├── Build/BuildGrid.h
+│   ├── Diag/StatChannel.h
+│   └── Flight/PropulsionControl.h
+└── Private/
+    ├── Assembly/{ShipAssembly.cpp, Tests/ShipAssemblyTest.cpp}
+    ├── Combat/{DamageModel.cpp, Tests/DamageModelTest.cpp}
+    ├── Build/{BuildGrid.cpp, Tests/BuildGridTest.cpp}
+    ├── Diag/{StatChannel.cpp, Tests/StatChannelTest.cpp}
+    └── Flight/{PropulsionControl.cpp, Tests/PropulsionTest.cpp}
+
+Source/BuiltToBreak/
+├── Public/Sim/{BTBHullBody.h, BTBVehicle.h}
+└── Private/Sim/
+    ├── BTBHullBody.cpp
+    ├── BTBVehicle.cpp
+    ├── Presentation/
+    │   ├── VehicleVisuals.{h,cpp}
+    │   └── Editor/BTBBakeVehicleFinishCommandlet.{h,cpp}
+    └── Tests/VehicleTest.cpp
+```
+
+```mermaid
+flowchart TD
+    A["ABTBVehicle::InitializeVehicle"] --> B["LoadPartCatalog / Load"]
+    B --> C["FShipBody::Build → 质量、质心、惯量、碰撞盒"]
+    C --> D["UBTBHullBody::Initialize → Chaos 复合刚体 + 质量覆盖"]
+    C --> E["FPowerNetwork::BuildNodes → 供电节点"]
+    C --> F["目录 hover / thrust → FHoverSettings 与推进器绑定"]
+    E --> G["RegisterUnit(..., IUnitBody*)"]
+    F --> G
+    H["ABTBVehicle::Tick → SubmitInput"] --> G
+    G --> I["StepFixed → StepHover → 逐推进器力与稳定角速度"]
+    I --> J["IUnitBody::ApplyHoverThrust / SetWorldAngularVelocity"]
+    H --> V["ABTBVehicle::StepPropulsion"]
+    V --> K["FPropulsionControl::Evaluate → FThrustModel::AvailableAcceleration"]
+    K --> L["主推固定轴 / 通用沿命令方向"]
+    L --> W["SetLoadRequested → 模拟固定步分配功率"]
+    W --> M["确认供电 → AddForceAtLocation"]
+    M --> X["GatherThrusterReadings → F1 实际推力"]
+    M --> P["每帧 UpdateThrusterPresentation → 转动喷口子骨"]
+    P --> VFX["UpdateThrusterJets → 按当前喷口姿态绘制两股喷焰"]
+    J --> N["Chaos 刚体"]
+    M --> N
+    O["碰撞队列 / ABTBVehicle::ApplyWeaponHit"] --> T["FDamageModel 记录首次归零的部件"]
+    T --> P["ABTBVehicle::Tick (PrePhysics) → FFracturePlan::Plan"]
+    P --> Q["ApplyRetainedParts：当前主体重建、质心速度和供电状态"]
+    P --> S["ABTBFragment::InitializeFragment：碎片碰撞、渲染实例和质心速度"]
+```
+
+[装配](Source/BTBRuntime/Private/Assembly/ShipAssembly.cpp) · [伤害](Source/BTBRuntime/Private/Combat/DamageModel.cpp) · [建造与撤销](Source/BTBRuntime/Private/Build/BuildGrid.cpp) · [计数器](Source/BTBRuntime/Private/Diag/StatChannel.cpp) · [推进控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) · [生产刚体](Source/BuiltToBreak/Private/Sim/BTBHullBody.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
+
+固定步内的悬浮输出经 `IUnitBody` 直接写入刚体。主推和通用推进共享飞控油门。通用喷口按已完成的模拟时间每秒最多转向 300 度，达到对准门槛才施力；玩家、舰队 AI 和机库导引共享这条规则。HUD 和喷焰读取同一份输出，喷焰方向与实际推力相反。断裂仅规划当前刚体持有的部件。对已连通的主体，移除部件后先检查存活邻居之间是否仍连通，必要时重新划分所有存活部件。探索和攻城都接入了这条链路。复现命令与采样见 [断裂处理验收](Docs/Migration/Results/2026-12-04-fracture/index.md)和[本轮交互及推进器验收](Docs/Migration/Results/2026-12-07-player-controls.md)。
+## P1 Siege/天气调度核心
+
+纲领 §2.5 第 6 步的两项玩法在 P1 只落调度核心，表现与场景留到 P3：
+
+- [FWeatherDirector](Source/BTBRuntime/Public/Weather/WeatherDirector.h)：探索波次、事件概率、15 s 预警、流星/龙卷时长与生成请求。
+- [FPhaseClock](Source/BTBRuntime/Public/Siege/PhaseClock.h)：准备期、战斗/返航时限与逐舰停滞判定。
+
+```mermaid
+flowchart TD
+    A["FWeatherDirector::StartExploration(now, seed)"] --> B["TickExploration → 波次到期"]
+    B --> C["BeginWave → 概率判定 → 事件类型"]
+    C --> D["预警期：只倒计时"]
+    C -->|流星| E["Tick → 间隔与末段截断 → FMeteorSpawn*"]
+    C -->|龙卷| F["Tick → 一次 FTornadoSpawn"]
+    E --> G["世界侧实例化与销毁（P3）"]
+    F --> G
+    H["FPhaseClock::BeginBattle(prep)"] --> I["Tick(phase, dt) → 准备期/战斗/返航时限"]
+    I --> J["返航：逐舰停滞与位移阈值 → FPhaseFailure*"]
+    J --> K["返航指引与场景失败处理（P3）"]
+```
+
+正式探索由菜单进入 `L_Exploration`。天气横幅和操作反馈各有一行。Meridian 开波时独立投掷天气事件，正式 HUD 显示相同的倒计时与 ACTIVE。
+
+```mermaid
+flowchart LR
+    A["ABTBWorldGameMode::TickWeather"] --> B["FWeatherDirector::TickExploration"]
+    B --> C["ProcessWeatherFrame：按秒或阶段更新横幅"]
+    C --> D["ABTBSiegeHUD::DrawHUD：探索分支"]
+    E["ReleaseExplorationWorld：清除横幅"] --> D
+```
+
+[探索天气入口](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp) · [正式 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [探索天气横幅验收](Docs/Migration/Results/2026-12-05-weather-banner.md)
+
+探索和 Meridian 各自持有调度器，共用 [FWeatherPresentation](Source/BuiltToBreak/Private/Weather/WeatherPresentation.cpp) 生成、显示和清理 Actor。
+
+```mermaid
+flowchart LR
+    A["FWeatherDirector::Tick → Finish"] --> B["FWeatherPresentation::Apply"]
+    B --> C["RetireEvent(false)：回收在途流星和龙卷"]
+    D["ReleaseExplorationWorld"] --> F["FWeatherPresentation::Clear：回收全部天气 Actor"]
+    D --> E["FWeatherDirector::Clear"]
+    G["ABTBMeteor::HandleHit"] --> H["关灯，刚体保留 5 s"]
+    G -->|探索地形| I["下一帧 DamageTerrainSphere"]
+```
+
+Meridian 的 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 在开波时将天气计入目标，Battle 中更新天气；敌舰清空且事件结束才能返回。判负和离场同步清除天气。
+
+```mermaid
+flowchart LR
+    A["ABTBSiegeStage::BeginWave"] --> B["FWeatherDirector::BeginWave"]
+    B --> C["ABTBSiegeStage::TickWeather"]
+    C --> D["FWeatherPresentation::Apply → HUD"]
+    C --> E["FSiegeMatch::SetWaveObjectivePending"]
+    E --> F["配额、敌舰、天气全清 → Returning"]
+    G["ResolveDefeat / EndPlay"] --> H["ABTBSiegeStage::ClearWeather"]
+```
+
+[Meridian 天气验收](Docs/Migration/Results/2026-12-05-siege-weather.md) · [天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)
+
+## P2 垂直切片验收轮
+
+入口地图为 `L_FinchPreview`。UMG 主菜单提供构型库、画质预设、探索、Meridian 攻城、飞行试炼和建造工坊。飞行试炼保留 Esc 暂停、继续同一任务和 UMG 战斗 HUD。
+
+主菜单的 [HandleDesignChanged](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp) 把选中项的完整路径交给 [UBTBMenuDesignPreview::LoadDesign](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。预览按存档里的尺寸、位置和旋转绘制正交轮廓，不生成舰艇 Actor。读取失败时清除轮廓并禁用出击按钮。源码流程：
+
+```mermaid
+flowchart LR
+    A["工坊 RotateSelected → Autosave"] --> B["ReturnToWorkshopEntry"]
+    B --> C["SetDesignLibrary 扫描工坊文件"]
+    C --> D["HandleDesignChanged 解析选中路径"]
+    D --> E["LoadDesign → FDesignStore::Load"]
+    E -->|成功| F["NativePaint 绘制轮廓"]
+    E -->|失败| G["清除轮廓 / 禁用出击"]
+    F -->|点击探索| H["HandleLaunchClicked → OnLaunchRequested"]
+    H -.->|委托| I["玩家控制器 → 探索关卡 → 载具装配"]
+```
+
+探索使用菜单选中的构型。WASD 飞行，Q/E 升降，Z/X 挖填，M 进入 Meridian，Esc 回主菜单。探索会话内地形改动跨流送保留，离开探索后重建地形。天气按探索时钟触发，回到探索时重新启动时钟。
+
+Meridian Stage 的 `BaseDesignFile` 指向可编辑的布局文件。进场时 `DeployBaseDesign` 按构型创建模块和机库，复用地图布景与原模块饰面。敌方射线命中实体模块才扣耐久。模块损伤保留到下一波，核心模块损毁后判负。旧关卡预览可将该字段留空。正式地图可用 `-run=BTBBakeMeridian -UpdateBaseDesign` 写入默认构型入口。
+
+菜单选中的 Design 用于部署守卫舰。HUD 显示价格、机库净空和占用状态，可点机库部署，也可用 D 自动选库或数字键指定库位。点 Start wave 或按 Space 开波，战败后 R 重试，N 进入探索，Esc 回主菜单。选 `SalvageFinch` 可用货舱和采集机，HUD 显示回收数量。工坊构型结算回原路径，随包构型复制到工坊构型库，副本名称带 `Siege`。写盘失败时显示操作原因并保持攻城会话。
+
+按 Tab 或点 Next Ship 轮转观战盟友、敌舰和场地全景。V 切换自由镜头，WASD/QE 移动，右键拖动转向。焦点舰驾驶舱失效后自动回到全景。HUD 显示焦点舰、核心耐久和战斗时钟。波次完成时短暂显示 CLEAR，败北面板显示失败原因、已结算波次和重试入口。
+
+```mermaid
+flowchart LR
+    A["Tab / Next Ship"] --> B["ABTBSiegeStage::CycleSpectatorTarget"]
+    B --> C["APlayerController::SetViewTarget"]
+    D["ABTBSiegeStage::Tick"] --> E["RestoreOverviewIfFocusLost"]
+    E --> C
+    D --> F["GetWaveClearAge / GetMatch"]
+    F --> G["ABTBSiegeHUD::DrawWaveClear / DrawSiegeDefeat"]
+```
+
+[Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [运行证据](Docs/Migration/Results/2026-12-05-meridian-video-comparison.md)
+
+Meridian 运行时用所选基地构型的地基生成有限浮空岛。关卡里的静态预览保留供编辑，运行时使用体素面和碰撞。种子、边缘留量、体素尺寸和深度可在 Stage 的 Island 分类中编辑。战间修复恢复地基范围内的体素。离开关卡销毁本次岛面。
+
+```mermaid
+flowchart LR
+    A["ABTBSiegeStage::DeployBaseDesign"] --> B["ABTBSiegeIsland::Initialize"]
+    C["载具爆炸 / 流星命中"] --> D["ABTBSiegeIsland::DamageSphere"]
+    D --> E["FWorldSession::DamageSphere"]
+    F["ABTBSiegeStage::RepairBase"] --> G["ABTBSiegeIsland::RepairGround"]
+    B --> H["ABTBWorldColumnActor::BuildVoxelMesh"]
+    E --> H
+    G --> H
+```
+
+战间 `Repair` 按钮显示耐久损失和缺件折算的合计费用。修缮检查缺件空间，确认币额后在原位恢复模块。Stage 的 `StartingCoins` 和 `BaseRepairCoinsPerHealth` 可在详情面板调整，默认分别为 6000 和 0.03。
+
+主菜单的 `SIEGE BASE` 与守卫舰构型独立。四个 Unity 示例随项目提供，工坊的 `BaseDesigns` 通过构型校验后也可选择。选择随 OpenLevel 参数传入 Stage，战败重试使用同一基地文件。探索按 M 首次进入攻城时使用地图默认的 Meridian。
+
+### 正式入口与构型货舱往返
+
+探索的 [UBTBSalvageSession](Source/BuiltToBreak/Private/Salvage/BTBSalvageSession.cpp) 绑定巡逻舰。部件的致命毁伤提交后可生成掉落，物理残骸到期时按当前位置转换其余部件。换模式时清除探索掉落与残骸。探索与 Meridian 共用掉落 Actor 和 HUD 信标。
+
+探索按 P、Esc 或切攻城时调用 `SettleExplorationCargo`。工坊构型原位保存，随包构型先生成工坊副本。坏档会阻止模式切换并保持飞行现场。正式入口 PIE 注入坏档后修复文件，重试生成备份，攻城部署按构型部件 ID 恢复 19 枚金币。60 项 NullRHI 通过，日志 `Saved/Logs/CI-40e7e393-9bb4-4cf1-aa9c-c77e614125ec.log`。
+
+探索返航命令把构型名称传给 `L_BuildWorkshop`。工坊从玩家库打开同名构型并以构型为中心聚焦。正式入口 PIE 验证带 Unicode 名称的原构型被重新打开，60 项 NullRHI 通过。日志 `Saved/Logs/CI-106b189c-41d9-4081-92b3-8b145879ab5e.log`。
+
+探索驾驶舱被毁后，`ABTBWorldGameMode::Tick` 保留原构型引用、释放残骸并停止飞行控制。死亡面板支持 R 或重生按钮。它先保存空货舱，再打开同一构型的新探索会话。正式菜单 PIE 验证全部原模块恢复、三类货舱均为空，之后从同一文件部署攻城时金币仍为零。60 项 NullRHI 通过，日志 `Saved/Logs/CI-58d56051-fdf1-40ed-9ff2-5bb65726c35f.log`。
+
+```mermaid
+flowchart LR
+    A["ABTBVehicle::FractureDestroyedParts"] --> B["OnPartDestroyed"]
+    A --> C["SpawnDetachedFragment"]
+    D["ReleaseDestroyedHull"] --> C
+    C --> E["ABTBFragment::LifeSpanExpired"]
+    E --> F["UBTBSalvageSession::ConvertModule"]
+    B --> F
+    F --> G["ConvertWreckBlock → ABTBLootDrop"]
+    G --> H["ABTBSiegeHUD::DrawLootBeacons"]
+```
+
+探索启动与 Meridian 首次部署都调用 `UBTBSalvageSession::BindCarrier`。组件从已装配的构型恢复货舱，用原部件索引查询断裂后重建的供电节点。正式菜单 PIE 验证探索恢复 17 枚金币，吸附后为 19 枚，采集机额外送达 1 件特殊部件。同一轮 60 项 NullRHI 通过，日志为 `Saved/Logs/CI-7930e70f-d55f-4013-8658-1d815cac4d62.log`。每波归队和离开 Meridian 时，`SaveReturnCargo` 按原 ID 覆盖仍在船上的货舱快照，脱离船体的货舱以空仓写回。
+
+`ABTBLootDrop` 在生成时缓存名称和数量，负责散落和网格悬浮。`DrawLootBeacons` 读取 Stage 的掉落视图，按投影和视线筛选后画分类信标。屏幕文字在掉落附近避让，放不下时保留信标。`run-p3-salvage.ps1 -Render` 使用 DX12 运行攻城回收夹具，并在掉落生成后捕获截图。
+
+以下流程按源码推导。验收范围见 [工坊至返航验收记录](Docs/Migration/Gameplay-Parity-Next.md)。
+
+```mermaid
+flowchart TD
+    A["Meridian HUD 部署 / 探索 SpawnPlayer"] --> B["UBTBSalvageSession::BindCarrier"]
+    B --> C["FDesignStore::Load → FCargoHold::Restore"]
+    C --> I["BeginWave → DestroyAttackerAt → SpawnWreckLoot"]
+    I --> J["TickSalvage → 预留货位 → 供电后入仓"]
+    J --> K["Tick：归队 → CompleteReturn"]
+    K --> F
+    D["N 返回探索或 Esc 返回菜单"] --> E["ABTBWorldGameMode::SettleSiegeCargo"]
+    E --> F["ABTBSiegeStage::SaveReturnCargoNow → SaveReturnCargo"]
+    F -->|波次写入成功| I
+    F -->|离场写入成功| G["切换模式或返回菜单"]
+    F -->|写入失败| H["显示原因并保留当前会话"]
+    H -->|恢复存档后重试| D
+    G -.->|从菜单重新选择同一构型| A
+```
+
+正式攻城通过 HUD 和键盘调用同一 Stage 接口。炮塔从可见目标提交供电请求，在固定步确认达到工作功率后开火。命中后画出光束和火花。驾驶舱失效后先处理回收，再由载具提交断裂，剩余船体作为 Chaos 刚体留在攻城场景。ABTBVehicle 在武器命中或物理接触伤害提交时统一触发爆炸音效和 10 米光环，世界批次在载具移除后继续播放效果。[攻城 HUD](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) · [Stage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) · [载具](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
+
+```mermaid
+flowchart LR
+    A[主菜单] --> B["ABTBWorldGameMode::OpenFromMenu"]
+    B --> C["StartSelectedMode"]
+    C -->|探索| D["CreateExplorationWorld / Weather.StartExploration"]
+    C -->|攻城| E["StartSiegeLoad / HandleSiegeLevelLoaded"]
+    D -->|M| E
+    E --> F["HUD 点击或键盘 → DeployDefender / BeginWave"]
+    F --> H["UpdateDefenderAI → 可见目标 → 固定步供电 → ApplyWeaponHit"]
+    H --> I["驾驶舱失效 → 载具爆炸反馈 → 攻城回收与 ReleaseDestroyedHull"]
+    F --> G["SettleSiegeCargo"]
+    G -->|N| D
+    G -->|Esc| A
+```
+
+```text
+Source/
+├── BTBRuntime/                 # 纯逻辑：输入帧、AI、炮塔索敌、避障、结构支撑、簇构建、确定性、音频策略
+├── BTBAudio/                   # 六总线、voice 限流、CombatIntensity 混音、48 kHz 合成 SFX
+└── BuiltToBreak/
+    ├── Gameplay/               # Menu/Playing/Won/Lost、UMG 菜单/HUD、demo
+    ├── Sim/                    # 载具统一输入、碰撞伤害、运行时断裂、碎片 Actor、避障适配
+    ├── Bench/                  # 20 舰满编交火
+    ├── Diag/                   # MemProbe、PerfCapture、VehicleDeterminism
+    ├── Migration/              # load/cluster 基准
+    └── UI/                     # ViewModel、路由、样式、UMG 控件
+```
+
+关键运行数据（2026-12-03，RTX 3070，1280×720 DX12）：20 舰 80 炮塔三次 60 秒，P95 10.666–10.724 ms、GPU 4.75–4.78 ms、显存 584.7–588.6 MB；1,129 部件大舰加载 34.52 ms；M10/M11 探针 16 簇/舰、三角面降 88.0%，决策保留原生 ISM；38 项 `BTB.*` 自动化成功。验收媒体（PNG/MP4）保存在 gitignored 的 `LocalArtifacts/P2/`；完整数据与命令见 [P2 验收归档](Docs/Migration/Results/2026-12-03-p2/index.md)，工具用法见 [Tools](Docs/Migration/Tools.md)。
+
+```powershell
+./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-engagement.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-load-test.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-cluster.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-tools.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-determinism.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+./Tools/Migration/run-p2-demo.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+本阶段尚未闭环：Unity 运行时逐项对照、正式资产流式/cook 包加载、P3 的 40 舰 L1 与音频预算、完整输入回放。状态和剩余项见 [P2 状态](Docs/Migration/P2-Status.md)。
+
+编辑器 PIE 退出崩溃已修复：运行时 `USoundSubmix` 曾被音频设备加入 Root Set 且 Outer 是 PIE GameInstance，PIE 清理对 GameInstance 子对象调用 `MarkAsGarbage()` 时触发 `!IsRooted()`。Submix 现挂 transient package、用 `SetParentSubmix` 连接、在 `Deinitialize` 解除 Root；回归测试 `MigrationEditor.PIEExit` 验证 rooted 对象为 0 且 PIE 正常结束。见 [D-25](Docs/Migration/DecisionLog.md)。
+
+## P3 攻城规则核心
+
+P3 先落可自动化的规则层：比赛规则、波次导演、机库规则与双模式流。四者不持有 Actor、不加载关卡；世界层回填快照、执行生成/销毁与场景切换。
+
+```text
+Source/BTBRuntime/
+├── Public/Siege/{SiegeMatch.h, WaveDirector.h, HangarRules.h}
+├── Private/Siege/{SiegeMatch.cpp, WaveDirector.cpp, HangarRules.cpp}
+├── Public/Sim/GameModeFlow.h
+├── Private/Sim/GameModeFlow.cpp
+└── Private/{Siege,Sim}/Tests/*.cpp
+```
+
+```mermaid
+flowchart TD
+    A["FSiegeMatch::BeginNextWave"] --> B["配额：first + (wave-1)×growth，封顶"]
+    B --> C["FWaveDirector::BeginWave → 首舰延迟 5 s"]
+    C --> D["Tick：先结算击毁/消失/孤舱，再按间隔生成"]
+    D --> E["FAttackerSpawnRequest → 世界生成 → RegisterSpawned"]
+    D --> F["FAttackerResolution → 世界销毁 Actor"]
+    B --> G["清空配额与敌机 → 天气目标 → 清波奖励"]
+    G --> H["EnableReturnSettlement ? Returning : Intermission"]
+    H --> I["FPhaseClock 返航时限/停滞判定"]
+    I --> J["CompleteReturn → 待结金币入账"]
+    K["FHangarRules::ValidateHangars"] --> L["数量≤6、直立、净空≥3×2×3 m"]
+    M["FindDeploymentSlot"] --> N["净空/占用/操作状态 → 选槽，不扣金币"]
+    O["FGameModeFlow"] --> P["Building/Choosing/Loading/Exploring/Siege/Returning/Failed"]
+```
+
+[比赛规则](Source/BTBRuntime/Private/Siege/SiegeMatch.cpp) · [波次导演](Source/BTBRuntime/Private/Siege/WaveDirector.cpp) · [机库规则](Source/BTBRuntime/Private/Siege/HangarRules.cpp) · [模式流](Source/BTBRuntime/Private/Sim/GameModeFlow.cpp) · [状态](Docs/Migration/P3-Status.md) · [D-26](Docs/Migration/DecisionLog.md)
+
+实测数据：Finch 装配包围盒 17.9×7.4×17.9 m；MeridianAirworks 的 4 个机库中 2 个重库（内空 20×10×30 m）可容 Finch、2 个升库（12×8×16 m）净空不足；20×10×24 机库外壳 372/309 瓦片、费用 9,280/8,020。波次第 3 波蜂群 8 艘、第 5 波精英 6 艘且击毁奖励 240；返航结算下 3,000 币 → 待结 470 → 返回后 3,470。
+
+```powershell
+./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+结果 42/42 `BTB.*` 成功（新增 `BTB.Siege.Match`、`BTB.Siege.WaveDirector`、`BTB.Siege.Hangar`、`BTB.Sim.GameModeFlow`），构建成功、0 Fail。原始清单见 [P3 规则核心归档](Docs/Migration/Results/2026-12-03-p3-rules/index.md)。
+
+### 运行时攻城切片
+
+`ABTBSiegeStage` 把规则接进真实世界：按 Meridian 夹具摆 4 个灰盒泊位与核心，`FindDeploymentSlot` 选槽后生成 Finch 并扣费；`FWaveDirector` 在 130 m 环带生成真实 Chaos 敌舰，`FFleetPilot` 追踪核心；清波 2 s 后返航结算，核心血量归零判负。
+
+```text
+Source/BuiltToBreak/
+├── Public/Siege/{BTBSiegeStage.h, BTBSiegeGameMode.h}
+└── Private/Siege/{BTBSiegeStage.cpp, BTBSiegeGameMode.cpp}
+```
+
+```powershell
+./Tools/Migration/run-p3-siege.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'
+```
+
+冒烟实测：4 机库/2 可用，槽 0/2 各部署一艘 Finch（475/舰），升库槽 1 以净空拒绝且余额不变；第 1 波 2 艘敌舰在 1.0/2.0 s 生成并被真实武器伤害击毁；返航待结 590，结算后 2,640 且只结算一次；第 2 波核心归零判 `Defeat`，全程 4.17 s。报告见 [siege-smoke.json](Docs/Migration/Results/2026-12-03-p3-rules/siege-smoke.json)。
+
+尚未闭环：正式机库外壳/滑门/改造与返航飞行航线、Meridian 正式关卡与 Additive 模式切换、Unity 运行时逐项对照，以及 40 舰/音频预算/M9/Soak/Trend。P3 出口未签，详见 [P3 状态](Docs/Migration/P3-Status.md)。
+
+Meridian 空机库旁的箭头可切换适配构型，点击机库预览，再按 Enter 或点击 Deploy ship 购买。带回收的正式攻城先部署菜单所选货舱载具。换型入口随后开放给空机库，结算仍由首舰负责。
+
+```mermaid
+flowchart LR
+    A["ABTBSiegeHUD::NotifyHitBoxClick"] --> B["CycleHangarDesign"]
+    A --> C["DeployDefender"]
+    B --> D["HangarFitsBlueprint"]
+    C --> E["SpawnShip / TrySpend"]
+```
+
+Meridian 的攻城观察面板在归队时显示独立的 60 秒返航时限和 15 秒位移检查。时钟只跟踪尚未入库的存活守卫，搁浅或超时会腾出其泊位，正常返航继续结算。
+
+Meridian 在部署和战间显示敌舰选择。工坊 EnemyDesigns 里有合法舰型时使用这批构型，空库使用打包的 Finch、Pike、Manta。默认构型的 JSON 来自 Unity 固定提交 a07efb538dd96963cad2bf084ca840326cdeeade 中 Combat.asset 引用的 WorldBlueprints/Enemies。三艘分别有 95、120、116 块，精英波选 Pike。常规波可随机或指定舰型，同一时间最多出现 4 艘敌舰。
+
+Meridian 交战中双击出库盟友接管飞行。WASD 平移，Q/E 调高和降低高度，Shift 刹车，空格切换悬浮，炮塔继续自动瞄准。Tab 回到全景。舰船失效或进入返航时自动交还控制。
+
+可按机库数字键切换预览位置。预览期间滑门打开，Backspace 或 Cancel 退出。D 可快速购买并自动分配泊位。
+
+战间选择已停泊的备用舰可预览换购。旧舰按原价扣除耐久修理报价后折抵，确认成功时更新原泊位。绑定探索存档的主回收舰保留独立泊位。
+
+攻城 Canvas 名牌按 0.1 秒刷新阵营、舰体与驾驶舱耐久以及遮挡，逐帧投影到视口并避让其他名牌和攻城面板。近距离及关注舰显示数值，摧毁后立刻隐藏。
+
+攻城战报来自 WaveDirector 接受的击杀结算，每条保留五秒。守卫致命命中记录其舰型，其他来源只显示被击毁的敌舰和待结奖励。宽屏右侧最多显示五条，并为舰船名牌保留排除区。
+
+探索和攻城共用 [F1 推进器面板](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp)，页签依次为 Hover、Main、Universal。探索读取当前玩家舰，攻城跟随焦点舰。面板以 0.1 秒间隔从 `GatherThrusterReadings` 取实际推力与供电比例。探索打开面板即释放指针，按 F1 或 Esc 关闭。松键后主推和通用推进沿最后输入方向按共享 2.5/s 油门率衰减。玩家非制动方向由相机相对输入决定，AI 仍用速度误差导引。`StepPropulsion` 更新实际施力和供电；[通用喷口的表现更新](Source/BuiltToBreak/Private/Sim/Presentation/BTBUniversalThrusterVisual.cpp)每帧转向，底座固定，双喷焰跟随喷口骨骼并使用实际推力决定长度；两种悬浮部件的 [共用网格与朝向](Source/BuiltToBreak/Private/Build/PartArt.cpp)也用于工坊预览。
+
+攻城的 F2 抽屉启用供电范围、连接线路、方块状态和飞行路线。覆盖盒与线路读取 `UBTBSimulationSubsystem` 的实时节点、分配状态和网络拓扑。受损方块读取舰体耐久，断连读取当前连接图，返航引导线与泊位控制共用目标点。开关可在关闭抽屉后继续显示，同屏可按阵营过滤。P3 DX12 冒烟可加 `-CaptureDiagnostics`。

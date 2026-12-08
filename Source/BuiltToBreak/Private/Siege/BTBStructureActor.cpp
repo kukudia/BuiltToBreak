@@ -1,0 +1,559 @@
+#include "Siege/BTBStructureActor.h"
+
+#include "Bots/BTBRepairBot.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
+#include "Power/PowerNetwork.h"
+#include "Siege/BTBSiegeIsland.h"
+#include "Sim/BTBHullBody.h"
+
+ABTBStructureActor::ABTBStructureActor()
+{
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("FoundationOrigin")));
+}
+
+void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
+    UMaterialInterface* Material, const FString& MaterialId)
+{
+    auto* Component = NewObject<UStaticMeshComponent>(this);
+    AddInstanceComponent(Component);
+    Component->SetupAttachment(RootComponent);
+    Component->SetRelativeTransform(LocalPose);
+    Component->SetStaticMesh(&Mesh);
+    Component->SetMaterial(0, Material);
+    Component->SetCollisionProfileName(TEXT("BlockAll"));
+    Component->RegisterComponent();
+    ModuleHealth.Add(Component, {MaxHealth, MaxHealth, OrderedModules.Num(), MaterialId});
+    if (MaterialId == TEXT("glass"))
+    {
+        Component->SetCastShadow(false);
+    }
+    OrderedModules.Add(Component);
+    if (bCore)
+    {
+        Core = Component;
+    }
+}
+
+bool ABTBStructureActor::IsModuleAlive(int32 Index) const
+{
+    return OrderedModules.IsValidIndex(Index) && ModuleHealth.FindChecked(OrderedModules[Index]).Current > 0;
+}
+
+bool ABTBStructureActor::IsModuleRepairable(int32 Index) const
+{
+    if (!OrderedModules.IsValidIndex(Index))
+    {
+        return false;
+    }
+    const auto& Health = ModuleHealth.FindChecked(OrderedModules[Index]);
+    return Health.Current > 0.0f && Health.Current < Health.Maximum;
+}
+
+FTransform ABTBStructureActor::GetModuleWorldTransform(int32 Index) const
+{
+    return OrderedModules[Index]->GetComponentTransform();
+}
+
+void ABTBStructureActor::RepairLiveModule(int32 Index, float Amount)
+{
+    if (Amount > 0.0f && IsModuleRepairable(Index))
+    {
+        auto& Health = ModuleHealth.FindChecked(OrderedModules[Index]);
+        Health.Current = FMath::Min(Health.Current + Amount, Health.Maximum);
+    }
+}
+
+bool ABTBStructureActor::ConfigureRepairBays(const BTB::Design::FDesignDocument& Modules,
+    const BTB::Design::FDesignCatalog& Catalog, TSubclassOf<ABTBRepairBot> BotClass, FString& OutError)
+{
+    using namespace BTB::Power;
+    TArray<FPowerNode> Nodes;
+    if (!FPowerNetwork::BuildNodes(Modules, Catalog, Nodes, OutError))
+    {
+        return false;
+    }
+    RepairBotClass = BotClass ? BotClass.Get() : ABTBRepairBot::StaticClass();
+    for (const auto& Node : Nodes)
+    {
+        if (Node.Role == EPowerRole::Generator)
+        {
+            RepairGenerators.Add(Node);
+        }
+        else if (Node.Role == EPowerRole::Load &&
+            Modules.Parts[Node.PartIndex].ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"), ESearchCase::IgnoreCase))
+        {
+            RepairBays.Add({Node, nullptr});
+        }
+    }
+    SpawnMissingRepairBots();
+    return true;
+}
+
+void ABTBStructureActor::SpawnMissingRepairBots()
+{
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    for (auto& Bay : RepairBays)
+    {
+        if (!Bay.Bot.IsValid() && IsModuleAlive(Bay.Load.PartIndex))
+        {
+            const FTransform Pose = GetModuleWorldTransform(Bay.Load.PartIndex);
+            if (auto* Bot = GetWorld()->SpawnActor<ABTBRepairBot>(RepairBotClass.Get(), Pose, Params))
+            {
+                Bay.Bot = Bot;
+                Bot->Initialize(*this, Bay.Load.PartIndex);
+                Bot->SetActorTickEnabled(bRepairActive);
+            }
+        }
+    }
+}
+
+void ABTBStructureActor::SetRepairActive(bool bActive)
+{
+    bRepairActive = bActive;
+    for (auto& Bay : RepairBays)
+    {
+        if (auto* Bot = Bay.Bot.Get())
+        {
+            if (!bActive)
+            {
+                Bot->ResetToBay();
+            }
+            Bot->SetActorTickEnabled(bActive);
+        }
+    }
+}
+
+bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
+{
+    auto* Bay = RepairBays.FindByPredicate([BayIndex](const auto& Entry) { return Entry.Load.PartIndex == BayIndex; });
+    if (!Bay)
+    {
+        return false;
+    }
+    Bay->Load.bWorkRequested = bRequested && bRepairActive && IsModuleAlive(BayIndex);
+    if (!Bay->Load.bWorkRequested)
+    {
+        return false;
+    }
+
+    // Allocate only among this base's active bays. Legacy relay coverage has no role in this budget.
+    float Output = 0.0f;
+    for (const auto& Generator : RepairGenerators)
+    {
+        if (IsModuleAlive(Generator.PartIndex))
+        {
+            Output += FMath::Max(0.0f, Generator.OutputPower);
+        }
+    }
+    if (Output <= 0.0f)
+    {
+        return false;
+    }
+    const auto Demand = [](const BTB::Power::FPowerNode& Load)
+    {
+        return FMath::Max3(0.0f, Load.MinWorkingPower, Load.StandardWorkingPower);
+    };
+    float TotalDemand = 0.0f;
+    for (const auto& Entry : RepairBays)
+    {
+        if (Entry.Load.bWorkRequested && IsModuleAlive(Entry.Load.PartIndex))
+        {
+            TotalDemand += Demand(Entry.Load);
+        }
+    }
+    const float SupplyFraction = TotalDemand > Output ? Output / TotalDemand : 1.0f;
+    return SupplyFraction * Demand(Bay->Load) >= Bay->Load.MinWorkingPower;
+}
+
+bool ABTBStructureActor::IsRepairPowerRequested(int32 BayIndex) const
+{
+    const auto* Bay = RepairBays.FindByPredicate([BayIndex](const auto& Entry) { return Entry.Load.PartIndex == BayIndex; });
+    return Bay && Bay->Load.bWorkRequested;
+}
+
+bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float Damage)
+{
+    FModuleHealth* Health = ModuleHealth.Find(Cast<UStaticMeshComponent>(&Component));
+    if (!Health || Health->Current <= 0.0f || !FMath::IsFinite(Damage) || Damage <= 0.0f)
+    {
+        return false;
+    }
+    Health->Current = FMath::Max(0.0f, Health->Current - Damage);
+    if (Health->Current == 0.0f)
+    {
+        SetModulePresent(*CastChecked<UStaticMeshComponent>(&Component), Health->Index, false);
+        InvalidateSupport();
+        OnModuleDestroyed.Broadcast(Health->Index, Component.GetComponentLocation());
+        return true;
+    }
+    return false;
+}
+
+void ABTBStructureActor::BuildModuleVisualBatches()
+{
+    TMap<TPair<UStaticMesh*, UMaterialInterface*>, UInstancedStaticMeshComponent*> Batches;
+    for (auto* Module : OrderedModules)
+    {
+        auto& State = ModuleHealth.FindChecked(Module);
+        check(!State.Batch);
+        // The original component keeps its collision, health, and stable gameplay identity.
+        Module->SetHiddenInGame(true);
+        auto*& Batch = Batches.FindOrAdd({Module->GetStaticMesh(), Module->GetMaterial(0)});
+        if (!Batch)
+        {
+            Batch = NewObject<UInstancedStaticMeshComponent>(this);
+            AddInstanceComponent(Batch);
+            Batch->SetupAttachment(RootComponent);
+            Batch->SetStaticMesh(Module->GetStaticMesh());
+            Batch->SetMaterial(0, Module->GetMaterial(0));
+            Batch->SetCollisionProfileName(TEXT("NoCollision"));
+            Batch->SetCanEverAffectNavigation(false);
+            Batch->SetCastShadow(State.MaterialId != TEXT("glass"));
+            Batch->RegisterComponent();
+            VisualBatches.Add(Batch);
+        }
+        FTransform Pose = Module->GetRelativeTransform();
+        if (State.Current <= 0.0f)
+        {
+            Pose.SetScale3D(FVector::ZeroVector);
+        }
+        State.Batch = Batch;
+        State.BatchSlot = Batch->AddInstance(Pose);
+    }
+}
+
+int32 ABTBStructureActor::GetVisualInstanceCount() const
+{
+    int32 Count = 0;
+    for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Batch : VisualBatches)
+    {
+        if (const UInstancedStaticMeshComponent* Component = Batch.Get())
+        {
+            Count += Component->GetInstanceCount();
+        }
+    }
+    return Count;
+}
+void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent)
+{
+    if (!bPresent)
+    {
+        if (auto* Bay = RepairBays.FindByPredicate([Index](const auto& Entry) { return Entry.Load.PartIndex == Index; }))
+        {
+            Bay->Load.bWorkRequested = false;
+            if (auto* Bot = Bay->Bot.Get())
+            {
+                Bot->Destroy();
+            }
+            Bay->Bot.Reset();
+        }
+    }
+    Module.SetVisibility(bPresent);
+    Module.SetCollisionEnabled(bPresent ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    const auto& State = ModuleHealth.FindChecked(&Module);
+    if (State.Batch)
+    {
+        // Reserve the slot so repeated destroys and repairs can't shift another module's visible identity.
+        FTransform Pose = Module.GetRelativeTransform();
+        if (!bPresent)
+        {
+            Pose.SetScale3D(FVector::ZeroVector);
+        }
+        State.Batch->UpdateInstanceTransform(State.BatchSlot, Pose, false, true);
+    }
+}
+
+void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage)
+{
+    for (auto* Module : OrderedModules)
+    {
+        if (ModuleHealth.FindChecked(Module).Current <= 0.0f)
+        {
+            continue;
+        }
+        const double Distance = FMath::Sqrt(Module->Bounds.GetBox().ComputeSquaredDistanceToPoint(Center));
+        if (Distance < Radius)
+        {
+            ApplyModuleDamage(*Module, Damage * (1.0 - Distance / Radius));
+        }
+    }
+}
+
+void ABTBStructureActor::CaptureModuleHealth(TArray<float>& OutHealth) const
+{
+    OutHealth.Reset(OrderedModules.Num());
+    for (auto* Module : OrderedModules)
+    {
+        OutHealth.Add(ModuleHealth.FindChecked(Module).Current);
+    }
+}
+
+void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
+{
+    check(Health.Num() == OrderedModules.Num());
+    for (int32 Index = 0; Index < Health.Num(); ++Index)
+    {
+        auto* Module = OrderedModules[Index];
+        auto& State = ModuleHealth.FindChecked(Module);
+        State.Current = FMath::Clamp(Health[Index], 0.0f, State.Maximum);
+        SetModulePresent(*Module, Index, State.Current > 0.0f);
+    }
+    SpawnMissingRepairBots();
+}
+
+bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
+    const BTB::Design::FDesignCatalog& Catalog, const ABTBSiegeIsland& Ground, FString& OutError)
+{
+    return ConfigureSupport(Modules, Catalog, [&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); },
+        OutError);
+}
+
+bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
+    const BTB::Design::FDesignCatalog& Catalog, TFunctionRef<bool(const FVector&)> IsFoundationPoint, FString& OutError)
+{
+    check(OrderedModules.Num() == Modules.Parts.Num());
+    if (!BTB::Design::FBlockGraph::Build(Modules, Catalog, SupportGraph, OutError) ||
+        !BTB::Assembly::FShipBody::Build(Modules, Catalog, ModuleBody, OutError))
+    {
+        return false;
+    }
+
+    GroundAnchors.SetNum(OrderedModules.Num());
+    for (int32 Index = 0; Index < Modules.Parts.Num(); ++Index)
+    {
+        const auto& Part = Modules.Parts[Index];
+        const auto* Type = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
+        for (const auto& Connector : Type->Connection->Connectors)
+        {
+            const FVector Normal = GetActorTransform().TransformVectorNoScale(
+                Part.LocalTransform.TransformVectorNoScale(Connector.Normal));
+            if (Normal.Z >= -0.75)
+            {
+                continue;
+            }
+            const FVector Point = GetActorTransform().TransformPosition(
+                Part.LocalTransform.TransformPositionNoScale(Connector.PositionCm));
+            if (IsFoundationPoint(Point))
+            {
+                GroundAnchors[Index].AddUnique(Point);
+            }
+        }
+    }
+
+    InitiallySupported.Init(false, OrderedModules.Num());
+    for (const auto& Group : SupportGraph.FindComponents())
+    {
+        if (Group.ContainsByPredicate([this](int32 Index) { return !GroundAnchors[Index].IsEmpty(); }))
+        {
+            for (int32 Index : Group)
+            {
+                InitiallySupported[Index] = true;
+            }
+        }
+    }
+    return true;
+}
+
+void ABTBStructureActor::RefreshSupport(const ABTBSiegeIsland& Ground)
+{
+    RefreshSupport([&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); });
+}
+
+void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> SupportsAnchor)
+{
+    if (!bSupportDirty || GroundAnchors.IsEmpty())
+    {
+        return;
+    }
+    bSupportDirty = false;
+    TBitArray<> Visited(false, OrderedModules.Num());
+    for (int32 Index = 0; Index < OrderedModules.Num(); ++Index)
+    {
+        // Older layouts can contain authored floating decoration. Apply collapse only to groups
+        // that actually had foundation support when commissioned.
+        Visited[Index] = !InitiallySupported[Index] || ModuleHealth.FindChecked(OrderedModules[Index]).Current <= 0.0f;
+    }
+
+    TArray<int32> Group;
+    for (int32 Root = 0; Root < OrderedModules.Num(); ++Root)
+    {
+        if (Visited[Root])
+        {
+            continue;
+        }
+        Group.Reset();
+        Group.Add(Root);
+        Visited[Root] = true;
+        bool bAnchored = false;
+        for (int32 Head = 0; Head < Group.Num(); ++Head)
+        {
+            const int32 Index = Group[Head];
+            if (!bAnchored)
+            {
+                bAnchored = GroundAnchors[Index].ContainsByPredicate(SupportsAnchor);
+            }
+            for (int32 Neighbor : SupportGraph.GetNeighbors(Index))
+            {
+                if (!Visited[Neighbor])
+                {
+                    Visited[Neighbor] = true;
+                    Group.Add(Neighbor);
+                }
+            }
+        }
+        if (!bAnchored)
+        {
+            SpawnDebris(Group);
+        }
+    }
+    Debris.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
+}
+
+bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
+{
+    BTB::Assembly::FShipBody Body;
+    FString Error;
+    if (!BTB::Assembly::FShipBody::Subset(ModuleBody, ModuleIndices, Body, Error))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("BTB structure fragment: %s"), *Error);
+        return false;
+    }
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AActor* Fragment = GetWorld()->SpawnActor<AActor>(Params);
+    if (!Fragment)
+    {
+        return false;
+    }
+    auto* Hull = NewObject<UBTBHullBody>(Fragment, TEXT("StructureFragment"));
+    Fragment->AddInstanceComponent(Hull);
+    Fragment->SetRootComponent(Hull);
+    Fragment->SetActorTransform(GetActorTransform());
+    if (!Hull->Initialize(Body, Error))
+    {
+        Fragment->Destroy();
+        UE_LOG(LogTemp, Warning, TEXT("BTB structure fragment: %s"), *Error);
+        return false;
+    }
+    Hull->RegisterComponent();
+    for (int32 Index : ModuleIndices)
+    {
+        auto* Original = OrderedModules[Index];
+        auto* Visual = NewObject<UStaticMeshComponent>(Fragment);
+        Fragment->AddInstanceComponent(Visual);
+        Visual->SetupAttachment(Hull);
+        Visual->SetRelativeTransform(Original->GetRelativeTransform());
+        Visual->SetStaticMesh(Original->GetStaticMesh());
+        Visual->SetMaterial(0, Original->GetMaterial(0));
+        Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Visual->RegisterComponent();
+        ModuleHealth.FindChecked(Original).Current = 0.0f;
+        SetModulePresent(*Original, Index, false);
+    }
+    Hull->SetSimulatePhysics(true);
+    Fragment->SetLifeSpan(30.0f);
+    Debris.Add(Fragment);
+    return true;
+}
+
+void ABTBStructureActor::EndPlay(EEndPlayReason::Type Reason)
+{
+    for (const auto& Bay : RepairBays)
+    {
+        if (auto* Bot = Bay.Bot.Get())
+        {
+            Bot->Destroy();
+        }
+    }
+    for (const auto& Entry : Debris)
+    {
+        if (AActor* Fragment = Entry.Get())
+        {
+            Fragment->Destroy();
+        }
+    }
+    Super::EndPlay(Reason);
+}
+
+float ABTBStructureActor::GetCoreHealth() const
+{
+    return ModuleHealth.FindRef(Core.Get()).Current;
+}
+
+float ABTBStructureActor::GetCoreMaxHealth() const
+{
+    return ModuleHealth.FindRef(Core.Get()).Maximum;
+}
+
+int64 ABTBStructureActor::GetRepairQuote(float CoinsPerHealth, int64 ReplacementValue, int32 ReferenceModuleCount) const
+{
+    int32 Missing = 0;
+    double LostHealth = 0.0;
+    for (const auto& Entry : ModuleHealth)
+    {
+        const FModuleHealth& Health = Entry.Value;
+        if (Health.Current <= 0.0f && Health.Maximum > 0.0f)
+        {
+            ++Missing;
+        }
+        else
+        {
+            LostHealth += Health.Maximum - Health.Current;
+        }
+    }
+    return FMath::CeilToInt64(LostHealth * CoinsPerHealth +
+        static_cast<double>(ReplacementValue) * Missing / FMath::Max(1, ReferenceModuleCount));
+}
+
+bool ABTBStructureActor::HasSpaceToRepair() const
+{
+    // Existing structure and hangars are part of the original footprint. Check only live
+    // mobile bodies, such as docked ships or wrecks that might now occupy a missing tile.
+    FCollisionObjectQueryParams MobileObjects;
+    MobileObjects.AddObjectTypesToQuery(ECC_PhysicsBody);
+    MobileObjects.AddObjectTypesToQuery(ECC_Pawn);
+    MobileObjects.AddObjectTypesToQuery(ECC_WorldDynamic);
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBBaseRepairSpace), false, this);
+    for (const auto& Entry : ModuleHealth)
+    {
+        const FModuleHealth& Health = Entry.Value;
+        if (Health.Current > 0.0f || Health.Maximum <= 0.0f)
+        {
+            continue;
+        }
+        const UStaticMeshComponent& Module = *Entry.Key;
+        const FBoxSphereBounds Bounds = Module.GetStaticMesh()->GetBounds();
+        const FTransform& Pose = Module.GetComponentTransform();
+        const FVector HalfExtent = (Bounds.BoxExtent * Pose.GetScale3D().GetAbs() - FVector(1.0))
+            .ComponentMax(FVector(0.1));
+        if (GetWorld()->OverlapAnyTestByObjectType(Pose.TransformPosition(Bounds.Origin), Pose.GetRotation(),
+            MobileObjects, FCollisionShape::MakeBox(HalfExtent), Query))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void ABTBStructureActor::RestoreModules()
+{
+    for (auto& Entry : ModuleHealth)
+    {
+        FModuleHealth& Health = Entry.Value;
+        if (Health.Current <= 0.0f && Health.Maximum > 0.0f)
+        {
+            SetModulePresent(*Entry.Key, Health.Index, true);
+        }
+        Health.Current = Health.Maximum;
+    }
+    SpawnMissingRepairBots();
+}

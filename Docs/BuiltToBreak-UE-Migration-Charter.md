@@ -1,15 +1,18 @@
-# Built to Break → UE 5.9 Preview：AI 开发纲领与底层框架设计
+# Built to Break → UE 5.9：AI 开发纲领与底层框架设计
 
-**文档版本**：1.12
+**文档版本**：1.13
 **日期**：2026-12-03
 **状态**：11 项待确认**全部已定**；各档位帧时间 P95 规格，40 舰有独立稳态门槛；满编交火验收；GPU 驱动；双引擎并行；**默认全 AI 辅助**
 **命名**：产品名 **Built to Break /《生而为碎》**；工程代号与代码前缀 **`BTB`**（见 §0.3）
+**适用性**：本文记录移植阶段制定的设计和验收约定。当前项目状态与维护入口见 [移植结项](Migration/README.md)。
+
 **配套文档**：
 - [`BuiltToBreak-UE-Technical-Route.md`](BuiltToBreak-UE-Technical-Route.md) —— 模块依赖、相位、类清单、LOD、加载、确定性、工具链、音频、输入
 - [`BuiltToBreak-Collaboration-Standards.md`](BuiltToBreak-Collaboration-Standards.md) —— AI 文档规范、代码规范、版本控制、协作、资产、术语表
 - [`BuiltToBreak-World-Bible.md`](BuiltToBreak-World-Bible.md) —— 已确认设定、待定项、命名体系、文案规范
 
 **修订记录**
+- 1.13：按 `Build.version` 实测修正引擎记录（5.9.0 / CL 60738873 / Release-5.9）；建立 `p0-baseline` 标签；补 `BTBBench` 严格门禁与预算记录
 - 1.12：代码前缀由 `Keel` 改为 **`BTB`**（除本行记录外无残留）；标题定为三词 `Built to Break` + 中文《生而为碎》；撤掉双语例外
 - 1.7：验收口径锁定为满编交火（技术路线 §13.1）；工具链列为 P1 交付物并进入门禁
 
@@ -19,7 +22,7 @@
 
 | 项 | 结论 | 日期 |
 |---|---|---|
-| 引擎 | **UE 5.9 Preview（Preview 2）** | 2026-12-02 |
+| 引擎 | **UE 5.9.0 / CL 60738873 / `++UE5+Release-5.9` / `IsPromotedBuild=1`**（2026-12-03 由 `Engine/Build/Build.version` 实测） | 2026-12-02 |
 | 迁移性质 | 换引擎重写 | 2026-12-02 |
 | 开发方式 | 自底向上搭框架，性能预算前置 | 2026-12-02 |
 | 首要需求 | 2/10/20/40 舰全部 ≥60 FPS | 2026-12-02 |
@@ -39,17 +42,17 @@
 | AI 驱动 | **必须走模拟输入入口**（Q11） | 2026-12-03 |
 | 开发模式 | **默认全部 AI 辅助**：人负责目标、验收与决策 | 2026-12-03 |
 
-### 0.1 Preview 的代价与对策
+### 0.1 引擎版本风险与对策
 
 | 代价 | 缓解 |
 |---|---|
 | API 会变 | **`BTBCompat` 隔离** |
 | 插件多标 5.8 | 只引必需，源码入库 |
 | 报错搜不到 | 源码版引擎 |
-| 不可用于发行 | P5 预留 2–4 周升级 |
+| Launcher 可能仍标注 Preview | P5 预留 2–4 周升级；若确认正式版则释放该预算 |
 | 构建可能被撤回 | 安装归档 + CL 锁定 |
 
-**铁律 0**：Preview 易变 API 只能出现在 `BTBCompat` 或标注 `// BTB-PREVIEW-ONLY:`。
+**铁律 0**：易变引擎 API 只能出现在 `BTBCompat` 或标注 `// BTB-PREVIEW-ONLY:`。本机构建虽显示 Release 分支与 `IsPromotedBuild=1`，仍按 Preview 对待——隔离成本极低，且能覆盖 Launcher 标注与 `Build.version` 不一致的情况。
 
 ### 0.2 性能冲突规则
 
@@ -165,9 +168,9 @@ class UBTBSimulationSubsystem : public UTickableWorldSubsystem {
 
 原生实例化和 Niagara 池化。按 §5 的现场测量决定是否引入簇合并或自定义 GPU 路径。
 
-### 2.5 搭建顺序（不可跳步）
+### 2.5 底层搭建与玩法排期
 
-P0 先验证原生实例化、宽相、Chaos 接触和断裂发布。正式实现顺序为模块骨架 → 数据与拓扑 → 刚体/断裂与原生实例化 → 激活集和供电 → 损伤、飞行 → Siege/天气 → UI。GPU 方案由 §5.5 的数据决定。
+P0 先验证原生实例化、宽相、Chaos 接触和断裂发布。底层依赖按模块骨架 → 数据与拓扑 → 刚体/断裂与原生实例化 → 激活集和供电搭建。玩家功能按 [HY-Sandbox 主线功能顺序](Migration/Feature-Chronology.md) 排期，遇到硬依赖时先接通所需能力。GPU 方案由 §5.5 的数据决定。
 
 ---
 
@@ -580,7 +583,7 @@ draw call ≤400（目标 40–80）、三角面 ≤8M、overdraw ≤2×、显�
 
 `ue-fleet-spike-plan.md` → **`archive/ue-fleet-spike-plan-5.8.md`**。原为 UE 5.8.4 的 10 日 Spike 计划，与 5.9 Preview 决策冲突。按 A+C 处理：主体归档（加归档说明），同时作为 5.9 出问题时的回退预案保留。
 
-V0/V1 已纳入技术路线 §12。旧 Spike 归档暂未见于本仓库，复现与回退状态见 [P0 运行说明](Migration/P0-Runbook.md)。
+V0/V1 已纳入技术路线 §12。旧计划见 [5.8.4 Spike 归档](archive/ue-fleet-spike-plan-5.8.md)，复现与回退状态见 [P0 运行说明](Migration/P0-Runbook.md)。
 
 ---
 

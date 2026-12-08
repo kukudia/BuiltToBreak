@@ -1,11 +1,16 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "{E2A44C80-40CD-BA7B-1939-9E963BDE5D27}",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "",
 	"Modules": [
 		{
 			"Name": "BTBRuntime",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "BTBAudio",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
 		},
@@ -22,6 +27,10 @@
 			"TargetAllowList": [
 				"Editor"
 			]
+		},
+		{
+			"Name": "ProceduralMeshComponent",
+			"Enabled": true
 		}
 	]
 }

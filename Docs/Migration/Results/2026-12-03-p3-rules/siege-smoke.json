@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"passed": true,
+	"error": "",
+	"hangars": 4,
+	"usableHangarsBeforeDeploy": 2,
+	"deployed": 2,
+	"spawnedAttackers": 2,
+	"destroyedAttackers": 2,
+	"spawnedBeforeKill": 2,
+	"wave": 2,
+	"coins": 2640,
+	"coinsAfterDeploy": 2050,
+	"returnSettlements": 1,
+	"baseHealth": 0,
+	"elapsedSeconds": 4.1712273173616268,
+	"phase": "Defeat",
+	"status": "Base core destroyed.",
+	"milestones": [
+		"0.00 Stage initialized with four hangars",
+		"0.17 Deployed defender in heavy-bay--1 for 475 coins",
+		"0.17 Deployed defender in heavy-bay-1 for 475 coins",
+		"0.17 Wave 1 begun",
+		"1.17 Spawned Raider-1-1",
+		"2.17 Spawned Raider-1-2",
+		"2.17 Wave cleared: returning",
+		"4.17 Return settled: 2640 coins",
+		"4.17 Wave 2 begun",
+		"4.17 Defeat: base core destroyed"
+	]
+}

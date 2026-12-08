@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repo": "HY-Sandbox",
+    "commit": "a07efb538dd96963cad2bf084ca840326cdeeade",
+    "file": "Assets/Siege/Construction/Examples/MeridianAirworks.json",
+    "note": "Hangar blocks extracted from the 612-block Meridian base; sizes are Unity Block.x/y/z meters (width/height/depth)."
+  },
+  "hangars": [
+    { "id": "heavy-bay--1", "widthM": 22, "heightM": 12, "depthM": 32, "entrance": "front" },
+    { "id": "lift-bay--1", "widthM": 14, "heightM": 10, "depthM": 18, "entrance": "roof" },
+    { "id": "heavy-bay-1", "widthM": 22, "heightM": 12, "depthM": 32, "entrance": "front" },
+    { "id": "lift-bay-1", "widthM": 14, "heightM": 10, "depthM": 18, "entrance": "roof" }
+  ]
+}

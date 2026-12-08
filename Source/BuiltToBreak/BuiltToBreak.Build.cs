@@ -9,13 +9,25 @@ public class BuiltToBreak : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "DeveloperSettings" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "Json", "PhysicsCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "BTBAudio", "Json", "PhysicsCore", "RHI", "ProceduralMeshComponent" });
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/Finch.design.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SalvageFinch.design.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeAttackers/*.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/ExplorationBuildings/*.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/MeridianAirworks.layout.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/StarterBastion.layout.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/SkylineLogistics.layout.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/TwinFoundry.layout.json", StagedFileType.NonUFS);
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("dxgi.lib");
+		}
 
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.Add("UnrealEd");
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "MeshDescription", "StaticMeshDescription", "AssetRegistry" });
 		}
 
 		// Uncomment if you are using Slate UI

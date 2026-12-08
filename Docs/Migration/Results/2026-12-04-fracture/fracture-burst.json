@@ -1,0 +1,16 @@
+{
+	"schemaVersion": 1,
+	"tool": "BTBFractureBurst",
+	"passed": true,
+	"ships": 16,
+	"requestedShips": 16,
+	"fractured": 16,
+	"fragments": 16,
+	"retainedParts": 1488,
+	"burstMs": 2.9592998325824738,
+	"objectsBefore": 59118,
+	"objectsAfterBurst": 59182,
+	"objectsAfterSettle": 59182,
+	"objectDeltaAfterSettle": 64,
+	"settleSeconds": 2
+}

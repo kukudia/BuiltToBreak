@@ -1,0 +1,60 @@
+{
+	"schemaVersion": 1,
+	"scenario": "engagement",
+	"engine": "5.9.0-60738873+++UE5+Release-5.9",
+	"ships": 40,
+	"shipsPerTeam": 20,
+	"turrets": 160,
+	"partsPerShip": 95,
+	"partsTotal": 3800,
+	"seed": 4721,
+	"warmupSeconds": 6,
+	"requestedSeconds": 60,
+	"note": "Fixed 60 Hz virtual display pins Present intervals; frame P95 is reported as measured and game-thread work separately.",
+	"rhi": "D3D12",
+	"gpuAdapter": "NVIDIA GeForce RTX 3070",
+	"gpuDriver": "621.01",
+	"frameIntervalMs":
+	{
+		"samples": 12057,
+		"p50": 4.7964006662368774,
+		"p95": 6.4251013100147247,
+		"p99": 7.1979016065597534,
+		"max": 29.030300676822662
+	},
+	"pilotWorkMs":
+	{
+		"samples": 12057,
+		"p50": 0.35610049962997437,
+		"p95": 0.58060139417648315,
+		"p99": 0.81319734454154968,
+		"max": 1.4113001525402069
+	},
+	"turretWorkMs":
+	{
+		"samples": 12057,
+		"p50": 0.22400170564651489,
+		"p95": 0.70739910006523132,
+		"p99": 0.86690112948417664,
+		"max": 1.431196928024292
+	},
+	"gpuFrameSamples": 12057,
+	"gpuTimingDiscontinuities": 0,
+	"vramSamples": 238,
+	"gpuFrameMs": 3.8029999999999999,
+	"vramMB": 628.58444799999995,
+	"shots": 19579,
+	"hits": 19579,
+	"worstFrameMs": 29.030300676822662,
+	"worstSampleIndex": 5009,
+	"worstSampleMs": 29.030300676822662,
+	"overBudgetFraction": 8.29393713195654e-05,
+	"l1": true,
+	"p95GateMs": 16.670000000000002,
+	"averageFps": 208.48967164883916,
+	"sampleSeconds": 60.005630500614643,
+	"p99GateMs": 7.1979016065597534,
+	"exitCode": 0,
+	"passed": true,
+	"error": ""
+}

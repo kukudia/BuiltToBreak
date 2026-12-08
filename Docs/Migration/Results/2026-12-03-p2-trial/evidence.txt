@@ -1,0 +1,7 @@
+LogInit: Command Line: -nullrhi -unattended -nosplash -nosound -BTBTrialSmoke -abslog=D:\git_projects\UE\BuiltToBreak\Saved\Logs\P2Trial-fb75f653-f745-4472-a344-9cdf6dd725b8.log -game
+[2026.12.03-05.56.44:814][  0]LogLoad: Game class is 'BTBPlayableGameMode'
+[2026.12.03-05.57.05:515][ 86]LogTemp: Display: BTBTrialSmoke: PASS win, restart, loss, restart
+LogInit: Command Line: -dx12 -RenderOffscreen -unattended -nosplash -nosound -ResX=1280 -ResY=720 -BTBTrialSmoke -ExecCmds="Shot showui" -abslog=D:\git_projects\UE\BuiltToBreak\Saved\Logs\P2-Render.log -game
+[2026.12.03-05.57.04:298][  0]LogLoad: Game class is 'BTBPlayableGameMode'
+[2026.12.03-05.57.17:624][  1]LogCore: Display: Tracing Screenshot "ScreenShot00000" taken with size: 1280 x 720
+[2026.12.03-05.57.38:599][541]LogTemp: Display: BTBTrialSmoke: PASS win, restart, loss, restart

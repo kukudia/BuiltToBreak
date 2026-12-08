@@ -1,0 +1,8 @@
+﻿{
+    "schemaVersion":  1,
+    "tool":  "BTBDeterminism",
+    "mode":  "two-identical-simulations",
+    "detail":  "[2026.12.03-10.58.15:205][304]LogAutomationController: Vehicle determinism: samples=60 maxDeviationCm=0.0000 mismatch=0.00% hashEqual=0",
+    "passed":  true,
+    "log":  "D:\\git_projects\\UE\\BuiltToBreak\\Saved\\Logs\\P2Determinism-7ecc5a3e-aa5f-43d4-ae98-9dfca4e5d0b4.log"
+}

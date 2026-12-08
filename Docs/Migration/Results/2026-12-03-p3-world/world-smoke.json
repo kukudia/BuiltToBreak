@@ -1,0 +1,28 @@
+{
+	"schemaVersion": 1,
+	"passed": true,
+	"error": "",
+	"seed": 14721,
+	"cellSizeCm": 200,
+	"chunkSize": 8,
+	"worldHeight": 24,
+	"loadRadius": 3,
+	"unloadRadius": 5,
+	"loadedColumns": 49,
+	"generatedColumns": 94,
+	"columnActors": 49,
+	"generatedAtStart": 49,
+	"generatedAtMove": 91,
+	"generatedBeforeReturn": 92,
+	"editedColumnGeneration": 50,
+	"editBefore": 1,
+	"editAfter": 0,
+	"editedColumn": [
+		8,
+		0,
+		0
+	],
+	"elapsedSeconds": 1.4493037005304359,
+	"status": "streaming and edits verified",
+	"commandStatus": ""
+}

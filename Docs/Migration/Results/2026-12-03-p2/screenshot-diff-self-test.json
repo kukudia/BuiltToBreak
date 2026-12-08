@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "tool": "BTBScreenshotDiff.selfTest",
+  "tinyChangePassed": true,
+  "brokenChangeFailed": true,
+  "tiny": {
+    "schemaVersion": 1,
+    "tool": "BTBScreenshotDiff",
+    "expected": "LocalArtifacts\\P2\\ScreenshotDiffSelfTest\\self-expected.png",
+    "actual": "LocalArtifacts\\P2\\ScreenshotDiffSelfTest\\self-tiny.png",
+    "width": 160,
+    "height": 90,
+    "changedPixels": 25,
+    "totalPixels": 14400,
+    "changedFraction": 0.001736111111111111,
+    "meanAbsError": 0.14930555555555555,
+    "maxAbsError": 86,
+    "psnr": 37.04505941803987,
+    "thresholds": {
+      "pixelThreshold": 8,
+      "maxChangedFraction": 0.01,
+      "maxMeanAbsError": 2.0
+    },
+    "diffImage": "LocalArtifacts\\P2\\ScreenshotDiffSelfTest\\self-tiny-diff\\diff.png",
+    "passed": true
+  },
+  "broken": {
+    "schemaVersion": 1,
+    "tool": "BTBScreenshotDiff",
+    "expected": "LocalArtifacts\\P2\\ScreenshotDiffSelfTest\\self-expected.png",
+    "actual": "LocalArtifacts\\P2\\ScreenshotDiffSelfTest\\self-broken.png",
+    "width": 160,
+    "height": 90,
+    "changedPixels": 14400,
+    "totalPixels": 14400,
+    "changedFraction": 1.0,
+    "meanAbsError": 47.9875,
+    "maxAbsError": 148,
+    "psnr": 11.139464413020265,
+    "thresholds": {
+      "pixelThreshold": 8,
+      "maxChangedFraction": 0.01,
+      "maxMeanAbsError": 2.0
+    },
+    "diffImage": "LocalArtifacts\\P2\\ScreenshotDiffSelfTest\\self-broken-diff\\diff.png",
+    "passed": false
+  },
+  "passed": true
+}
