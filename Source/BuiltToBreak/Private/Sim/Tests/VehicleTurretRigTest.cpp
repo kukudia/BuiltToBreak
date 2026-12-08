@@ -2,6 +2,8 @@
 #include "Sim/BTBVehicle.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Build/PartArt.h"
+#include "Design/Parts/PartCatalog.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -29,11 +31,20 @@ bool FBTBVehicleTurretRigTest::RunTest(const FString& Parameters)
     Actor->SetRootComponent(Parent);
     Parent->RegisterComponent();
     const FTransform Mount(FRotator(0, 90, 0), FVector(500, 100, 250));
+    BTB::Design::FDesignCatalog Catalog;
+    FString Error;
+    if (!TestTrue(TEXT("Load turret catalog"), BTB::Design::LoadPartCatalog(Catalog, Error)))
+    {
+        AddError(Error);
+        return false;
+    }
     for (const TCHAR* Path : {TEXT("Blocks/Turret"), TEXT("Blocks/ProjectileTurretSingle"),
         TEXT("Blocks/ProjectileTurretDouble"), TEXT("Blocks/TestFallback")})
     {
         BTB::Presentation::FVehicleTurretRig Rig;
-        Rig.Initialize(*Parent, Mount, Path);
+        const FString Prefab = FString(Path) + TEXT(".prefab");
+        const auto* Definition = Catalog.FindByPredicate([&](const auto& Part) { return Part.UnityPath.EndsWith(Prefab); });
+        Rig.Initialize(*Parent, Mount, Path, Definition ? BTB::PartArt::LoadArticulatedMesh(*Definition) : nullptr);
         BTB::Presentation::FTurretMuzzlePoses Muzzles;
         Rig.GetMuzzlePoses(FTransform::Identity, Muzzles);
         TestEqual(TEXT("Single muzzle salvo has one ordered barrel"), Muzzles.Num(),

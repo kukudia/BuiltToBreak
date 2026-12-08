@@ -2,15 +2,25 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Design/Parts/PartCatalogTypes.h"
 #include "Flight/ThrustModel.h"
 #include "Power/PowerTypes.h"
 #include "Salvage/Cargo.h"
 #include "Siege/HangarRules.h"
 
 class FJsonObject;
+class USkeletalMesh;
+class UStaticMesh;
+class UTexture2D;
 
 namespace BTB::Design
 {
+using ::FDesignConnector;
+using ::FDesignConnectionDefinition;
+using ::FDesignExplosionDefinition;
+using ::FDesignHoverDefinition;
+using ::FDesignThrustDefinition;
+
 struct FDesignPart
 {
     FString Id;
@@ -83,19 +93,6 @@ struct FDesignDocument
     TOptional<FOutpostDefinition> Outpost;
 };
 
-struct FDesignConnector
-{
-    FVector PositionCm = FVector::ZeroVector;
-    FVector Normal = FVector::ZeroVector;
-};
-
-struct FDesignConnectionDefinition
-{
-    FVector ProbeCenterCm = FVector::ZeroVector;
-    TArray<FDesignConnector> Connectors;
-    bool bAutoOrient = false;
-};
-
 // Durability's collision tuning. Energy is joules with meters per second; thresholds are authored in centimeters.
 struct FDesignCollisionDefinition
 {
@@ -103,39 +100,6 @@ struct FDesignCollisionDefinition
     FVector SizeCm = FVector(100.0);
     float SpeedThresholdCmPerSec = 200.0f;
     float DamagePerJoule = 0.1f;
-};
-
-// Unity's Thruster subclasses. Newtons are converted to UE force units by the binding that consumes them.
-struct FDesignThrustDefinition
-{
-    Flight::EThrusterKind Kind = Flight::EThrusterKind::Hover;
-    float MaxThrustN = 0.0f;
-    float MaxThrustChangeRateNPerSec = 0.0f;
-};
-
-// HoverFlightController settings. HeightP is not serialized by Unity and is applied per kilogram by the binding.
-struct FDesignHoverDefinition
-{
-    float TargetHeightCm = 1000.0f;
-    float ToleranceCm = 10.0f;
-    float HeightI = 0.1f;
-    float HeightD = 2.0f;
-    float GravityCompensation = 1.0f;
-    float TiltP = 8.0f;
-    float TiltD = 2.0f;
-    float MaxTiltDeg = 15.0f;
-    float RotationSmoothing = 5.0f;
-    float HeadingResponse = 5.0f;
-};
-
-// Authored Block explosion; an older catalog without the record leaves it disabled.
-struct FDesignExplosionDefinition
-{
-    bool bEnabled = false;
-    float ImpulseNs = 0.0f;
-    float TerrainEnergy = 0.0f;
-    float RadiusCm = 0.0f;
-    float DisconnectProbability = 0.0f;
 };
 
 struct FDesignPartDefinition
@@ -157,6 +121,9 @@ struct FDesignPartDefinition
     TOptional<FDesignThrustDefinition> Thrust;
     TOptional<FDesignHoverDefinition> Hover;
     bool bHangar = false;
+    TSoftObjectPtr<UStaticMesh> Mesh;
+    TSoftObjectPtr<USkeletalMesh> ArticulatedMesh;
+    TSoftObjectPtr<UTexture2D> Icon;
 };
 
 using FDesignCatalog = TArray<FDesignPartDefinition>;
@@ -165,7 +132,6 @@ class BTBRUNTIME_API FDesignStore
 {
 public:
     // Both calls publish their output only on success.
-    static bool LoadCatalog(const FString& Path, FDesignCatalog& OutCatalog, FString& OutError);
     // Only the workshop accepts empty drafts. Runtime assembly still requires a nonempty construct.
     static bool Load(const FString& Path, const FDesignCatalog& Catalog, FDesignDocument& InOutDesign, FString& OutError,
         bool bAllowEmpty = false);

@@ -50,7 +50,7 @@ Unity 的供电以 `ControlUnit` 为单位：`PowerGeneratingUnit`、`PowerTrans
 
 | 决策 | 内容 |
 |---|---|
-| 数据来源 | 功率参数由固定 Unity 提交 `a07efb53` 的 Prefab 导出到 [部件目录](../../Config/DesignParts.json) 的 `power` 字段，`export-design-parts.mjs --check` 校验。 |
+| 数据来源 | 功率参数由固定 Unity 提交 `a07efb53` 的 Prefab 导出到 [旧目录快照](Fixtures/LegacyPartCatalog.json) 的 `power` 字段，`export-design-parts.mjs --check` 校验。 |
 | 范围语义 | 中继覆盖与互连都按世界坐标轴对齐盒判断，含边界；中继互连取两端 `connectionRangeCm` 的较小值，发电机只受中继连接范围约束。 |
 | 分配 | 同一电网输出累加；覆盖负载按 `max(minWorkingPower, standardWorkingPower)` 的剩余需求比例分配；空闲负载不占功率，只有登记可用性时才累计 `PotentialPower`。 |
 | 确定性 | 负载按节点顺序收集并升序处理。Unity 用 `HashSet` 顺序，差异只影响浮点舍入；UE 不复制不确定顺序。 |
@@ -530,3 +530,15 @@ UE 主菜单已经用 `BTBMenuDesignPreview` 展示当前选中构型的实时 3
 | 差异 | 主菜单没有循环战斗演出；玩家看到的仍是所选舰的静态轮廓/实时预览 |
 | 若产品重启 | 新增 `ABTBBattleAttractGameMode` + 独立关卡，只读构型、专用相机、禁用写盘入口，再补演出编排与美术；不挂生产 PlayerController |
 | 记录 | Feature-Backlog M02 按决定关闭；U02 行同步 |
+
+## D-41 UE 部件目录以资产为准（2026-12-08）
+
+背景：制作人员需要在同一个界面比较通用数据，也需要直接为每个部件换模型和编辑各自的功能参数。
+
+选项：把全部数据放入单张 DataTable 会让嵌套连接点、资源引用和功能字段难以维护；只用 Data Asset 则需要逐个打开部件才能对比通用数据。
+
+结论：通用数值由 DataTable 持有，每行引用一个单独的部件 Data Asset。构型继续按稳定 ID 解析，旧 Unity Prefab 路径继续用于历史数据导入。目录旧 JSON 只归档作迁移输入。
+
+反转条件：如果将来有外部系统需要批量生成部件，新增受校验的 Editor 导入工具，仍以保存后的 UE 资产为运行真源。
+
+影响：[部件目录的编辑入口及运行数据流](PartCatalogAuthoring.md)。

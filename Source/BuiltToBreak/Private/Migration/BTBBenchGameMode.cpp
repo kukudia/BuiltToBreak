@@ -2,6 +2,8 @@
 // Runs one P0 benchmark scenario and writes its JSON report.
 #include "Migration/BTBBenchGameMode.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #include "BenchChaos.h"
 #include "BenchCluster.h"
 #include "BenchDesign.h"
@@ -179,13 +181,12 @@ void ABTBBenchGameMode::StartPlay()
 
 	if (Run->Scenario == TEXT("load"))
 	{
-		const FString CatalogPath = FPaths::ProjectDir() / TEXT("Config/DesignParts.json");
 		const FString DesignPath = FPaths::IsRelative(Fixture) ? FPaths::ProjectDir() / Fixture : Fixture;
 		const double ParseStart = FPlatformTime::Seconds();
 		BTB::Design::FDesignCatalog Catalog;
 		BTB::Design::FDesignDocument Design;
 		FString LoadError;
-		const bool bParsed = BTB::Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, LoadError) &&
+		const bool bParsed = BTB::Design::LoadPartCatalog(Catalog, LoadError) &&
 			BTB::Design::FDesignStore::Load(DesignPath, Catalog, Design, LoadError);
 		const double ParseMs = (FPlatformTime::Seconds() - ParseStart) * 1000.0;
 		Run->Report->SetNumberField(TEXT("fixtureReadParseConvertMs"), ParseMs);
@@ -208,7 +209,6 @@ void ABTBBenchGameMode::StartPlay()
 			return;
 		}
 		Vehicle->DesignFile.FilePath = DesignPath;
-		Vehicle->PartCatalogFile.FilePath = CatalogPath;
 		const double InitializeStart = FPlatformTime::Seconds();
 		const bool bInitialized = Vehicle->InitializeVehicle(LoadError);
 		const double InitializeMs = (FPlatformTime::Seconds() - InitializeStart) * 1000.0;
@@ -230,9 +230,8 @@ void ABTBBenchGameMode::StartPlay()
 
 	if (Run->Scenario == TEXT("cluster"))
 	{
-		const FString CatalogPath = FPaths::ProjectDir() / TEXT("Config/DesignParts.json");
 		const FString DesignPath = FPaths::IsRelative(Fixture) ? FPaths::ProjectDir() / Fixture : Fixture;
-		const bool bPassed = RunClusterProbe(DesignPath, CatalogPath, *Run->Report);
+		const bool bPassed = RunClusterProbe(DesignPath, *Run->Report);
 		Finish(bPassed, bPassed ? FString() : TEXT("Cluster probe failed"), bPassed ? 0 : 1);
 		return;
 	}

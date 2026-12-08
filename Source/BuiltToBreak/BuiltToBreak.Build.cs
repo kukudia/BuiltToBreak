@@ -21,7 +21,6 @@ public class BuiltToBreak : ModuleRules
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/StarterBastion.layout.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/SkylineLogistics.layout.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/TwinFoundry.layout.json", StagedFileType.NonUFS);
-		RuntimeDependencies.Add("$(ProjectDir)/Config/DesignParts.json", StagedFileType.NonUFS);
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PublicSystemLibraries.Add("dxgi.lib");

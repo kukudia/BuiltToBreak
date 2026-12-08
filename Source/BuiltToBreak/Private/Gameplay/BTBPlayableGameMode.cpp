@@ -128,7 +128,6 @@ ABTBVehicle* ABTBPlayableGameMode::SpawnVehicle(const FVector& Location, const F
     }
 
     Vehicle->DesignFile.FilePath = DesignPath.IsEmpty() ? GetDefaultDesignPath() : DesignPath;
-    Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     FString Error;
     if (!Vehicle->InitializeVehicle(Error))
     {

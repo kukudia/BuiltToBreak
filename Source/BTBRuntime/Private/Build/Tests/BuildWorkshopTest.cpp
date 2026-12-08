@@ -1,6 +1,8 @@
 // Covers the SaveManager port (directories, CRUD, empty designs) and the BuildManager port (target
 // switching, ghost placement, structure rules, move/rotate/delete, undo/redo and autosave).
 #include "Build/BuildLibrary.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Build/BuildWorkshop.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -29,11 +31,6 @@ void CleanupRoot(const FString& Root)
     IFileManager::Get().DeleteDirectory(*Root, false, true);
 }
 
-FString CatalogPath()
-{
-    return FPaths::ProjectConfigDir() / TEXT("DesignParts.json");
-}
-
 const FDesignPartDefinition* FindPartByPrefab(const FDesignCatalog& Catalog, const TCHAR* Prefab)
 {
     return Catalog.FindByPredicate([Prefab](const FDesignPartDefinition& Entry)
@@ -45,7 +42,7 @@ const FDesignPartDefinition* FindPartByPrefab(const FDesignCatalog& Catalog, con
 bool LoadCatalog(FDesignCatalog& OutCatalog, FAutomationTestBase& Test)
 {
     FString Error;
-    if (!FDesignStore::LoadCatalog(CatalogPath(), OutCatalog, Error))
+    if (!LoadPartCatalog(OutCatalog, Error))
     {
         Test.AddError(Error);
         return false;
@@ -71,7 +68,7 @@ bool FBTBWorkshopFootprintTest::RunTest(const FString&)
     FString Error;
     constexpr auto Kind = EBuildTargetKind::BaseDesign;
     const FString Name = TEXT("Legacy Base");
-    if (!Workshop.Initialize(CatalogPath(), Root, Error))
+    if (!Workshop.Initialize(Root, Error))
     {
         AddError(Error);
         return false;
@@ -149,7 +146,7 @@ bool FBTBWorkshopDragCopyTest::RunTest(const FString& Parameters)
     ON_SCOPE_EXIT { CleanupRoot(Root); };
     FBuildWorkshop Workshop;
     FString Error;
-    if (!TestTrue(TEXT("Open an isolated design"), Workshop.Initialize(CatalogPath(), Root, Error) &&
+    if (!TestTrue(TEXT("Open an isolated design"), Workshop.Initialize(Root, Error) &&
         Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign, TEXT("Drag Copy"), Error)))
     {
         AddError(Error);
@@ -194,7 +191,7 @@ bool FBTBBuildConnectorEditTest::RunTest(const FString& Parameters)
     const FString Root = MakeTestRoot(TEXT("ConnectorEdit"));
     FBuildWorkshop Workshop;
     FString Error;
-    if (!TestTrue(TEXT("Open an isolated workshop"), Workshop.Initialize(CatalogPath(), Root, Error) &&
+    if (!TestTrue(TEXT("Open an isolated workshop"), Workshop.Initialize(Root, Error) &&
         Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign, TEXT("Connector Edit"), Error)))
     {
         CleanupRoot(Root);
@@ -352,7 +349,7 @@ bool FBTBWorkshopUnitySaveTest::RunTest(const FString& Parameters)
     FBuildWorkshop Workshop;
     FString Error;
     if (!TestTrue(TEXT("Write Unity-format source"), FFileHelper::SaveStringToFile(Legacy, *Original)) ||
-        !TestTrue(TEXT("Start in a separate UE library"), Workshop.Initialize(CatalogPath(), Root / TEXT("UE"), Error)) ||
+        !TestTrue(TEXT("Start in a separate UE library"), Workshop.Initialize(Root / TEXT("UE"), Error)) ||
         !TestTrue(TEXT("Import Unity library"), Workshop.ImportUnityDesigns(SourceRoot, Error)) ||
         !TestTrue(TEXT("Open the named imported building"),
             Workshop.SwitchTarget(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost"), Error)))
@@ -398,7 +395,7 @@ bool FBTBBuildWorkshopTest::RunTest(const FString& Parameters)
     const FString Root = MakeTestRoot(TEXT("Workshop"));
     FBuildWorkshop Workshop;
     FString Error;
-    if (!TestTrue(TEXT("Workshop initializes"), Workshop.Initialize(CatalogPath(), Root, Error)))
+    if (!TestTrue(TEXT("Workshop initializes"), Workshop.Initialize(Root, Error)))
     {
         AddError(Error);
         CleanupRoot(Root);

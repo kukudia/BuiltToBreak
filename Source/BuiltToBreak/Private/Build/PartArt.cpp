@@ -1,6 +1,8 @@
 // Resolves locally baked part visuals and batches copies of each mesh under the original visual root.
 #include "Build/PartArt.h"
 
+#include "Design/DesignStore.h"
+
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -85,6 +87,34 @@ void AddStructuralInstance(UInstancedStaticMeshComponent& Root, const FString& M
     Batch->AddInstance(Pose);
 }
 
+template <typename T>
+T* LoadPartReference(const TSoftObjectPtr<T>& Reference)
+{
+    // Local art packs are optional; a missing package uses the same graybox fallback as an empty slot.
+    if (T* Object = Reference.Get())
+    {
+        return Object;
+    }
+    return !Reference.IsNull() && FPackageName::DoesPackageExist(Reference.ToSoftObjectPath().GetLongPackageName())
+        ? Reference.LoadSynchronous() : nullptr;
+}
+
+UStaticMesh* LoadMesh(const Design::FDesignPartDefinition& Part)
+{
+    return LoadPartReference(Part.Mesh);
+}
+
+UTexture2D* LoadIcon(const Design::FDesignPartDefinition& Part)
+{
+    return LoadPartReference(Part.Icon);
+}
+
+USkeletalMesh* LoadArticulatedMesh(const Design::FDesignPartDefinition& Part)
+{
+    return LoadPartReference(Part.ArticulatedMesh);
+}
+
+#if WITH_EDITOR
 UStaticMesh* LoadMesh(const FString& UnityPath)
 {
     return UnityPath.IsEmpty() ? nullptr : LoadOptional<UStaticMesh>(MeshPackage(UnityPath));
@@ -99,6 +129,8 @@ UTexture2D* LoadIcon(const FString& UnityPath)
 {
     return LoadOptional<UTexture2D>(IconPackage(UnityPath));
 }
+
+#endif
 
 bool IsHoverMesh(const UStaticMesh& Mesh)
 {

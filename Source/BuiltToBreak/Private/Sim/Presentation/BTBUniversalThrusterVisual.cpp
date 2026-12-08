@@ -54,8 +54,8 @@ void ABTBVehicle::UpdateThrusterPresentation(float DeltaSeconds)
 bool ABTBVehicle::EnsureUniversalThrusterVisual(int32 PartIndex)
 {
     const auto& Part = Design.Parts[PartIndex];
-    const FString Name = FPaths::GetBaseFilename(Part.ResourcePath);
-    if (Name != TEXT("UniversalThruster") && Name != TEXT("UniversalThrusterBig"))
+    const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Row) { return Row.Id == Part.TypeId; });
+    if (!Definition || !Definition->Thrust.IsSet() || Definition->Thrust->Kind != BTB::Flight::EThrusterKind::Universal)
     {
         return false;
     }
@@ -63,7 +63,7 @@ bool ABTBVehicle::EnsureUniversalThrusterVisual(int32 PartIndex)
     {
         return true;
     }
-    auto* Mesh = BTB::PartArt::LoadUniversalThrusterRig();
+    auto* Mesh = BTB::PartArt::LoadArticulatedMesh(*Definition);
     if (!Mesh)
     {
         return false;

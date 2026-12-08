@@ -2,6 +2,8 @@
 // and the deployment bay scan against the Meridian hangar layout.
 #include "Siege/HangarRules.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Assembly/ShipAssembly.h"
 #include "Design/DesignStore.h"
@@ -67,7 +69,7 @@ bool LoadMeridianHangars(TArray<FHangarPlacement>& Out, FString& OutError)
 bool LoadFinchBody(BTB::Assembly::FShipBody& Out, FString& OutError)
 {
     BTB::Design::FDesignCatalog Catalog;
-    if (!BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, OutError))
+    if (!BTB::Design::LoadPartCatalog(Catalog, OutError))
     {
         return false;
     }

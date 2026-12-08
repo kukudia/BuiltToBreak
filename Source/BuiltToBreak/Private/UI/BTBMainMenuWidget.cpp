@@ -1,5 +1,7 @@
 // Builds the main menu and maps each visible Design choice to its validated file.
 #include "UI/BTBMainMenuWidget.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Build/BuildLibrary.h"
 
 #include "Blueprint/WidgetTree.h"
@@ -107,8 +109,7 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
 
     BTB::Design::FDesignCatalog Catalog;
     FString CatalogError;
-    if (BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"),
-        Catalog, CatalogError))
+    if (BTB::Design::LoadPartCatalog(Catalog, CatalogError))
     {
         for (const FString& Path : Candidates)
         {

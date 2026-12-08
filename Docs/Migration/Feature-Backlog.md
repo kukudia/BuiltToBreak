@@ -250,7 +250,7 @@
 - [~] **B03 建筑编辑/地基/材质**：支撑组、地基板、结构材质与自动占地已接入；运行时放置与地形刷新的 Unity 对照待做。
   - 现状：`FStructureSupport` 覆盖单点拆除与失撑碎片，工坊结构目标显示地基板，`416d7853` 四种结构材质进入工坊/存取/部署/探索建筑。
 - [~] **B06 部件目录**：基线 25 种方块已进目录，另有 2 种装甲与 11 种结构件；9 种大装甲 Prefab 与部分武器/货舱字段边界待补。
-  - 现状：`Config/DesignParts.json` 37 条，含 2x1x1、2x2x1、Door、RepairBotContianer、三类推进器与全部基线方块；`PartCatalogAuthoring.md` 记录字段边界。
+  - 现状：[UE 部件目录](PartCatalogAuthoring.md) 37 条，含 2x1x1、2x2x1、Door、RepairBotContianer、三类推进器与全部基线方块；`PartCatalogAuthoring.md` 记录字段边界。
 - [~] **F01 玩家/镜头/悬浮**：升降锁高、镜头和试炼死亡/观察已接入。正式探索已补 Alt 光标切换与镜头朝向锁定，专项 PIE 验证左右 Alt 交接及恢复捕获。实际键鼠与 Unity 数值仍待对照。固定 Unity 基线的正式探索每帧覆盖 Tab 镜头循环，未发现可持续的上下船入口。见 [探索操作与验收](Exploration.md)。
   - 初稿实现：`BTB::Input::FInputFrame` + `ABTBVehicle` 控制；`CameraBoom` 轨道；死亡/观察用 `FGameModeFlow` + HUD 事件。
 - [~] **F02 推进器飞行（`ffd6dc00`）**：主/通用/悬浮推力已接入。玩家切换方向时通用推进器保持供电请求并沿输入施力，喷口和喷焰每帧平滑跟随；主推按固定方向投影。小型悬浮推进器已进入 B06 目录。正式探索 PIE 已验证 W/D/S/A 切向，巡航闭环和实机手感待验。见 [推进器迁移与验收](Results/2026-12-06-thrusters.md)。
@@ -314,7 +314,7 @@ Unity 正式触发不是独立爆炸武器，而是 `Block.canExplode` 的部件
 
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|
-| C01-1 爆炸四字段与 `canExplode` | 目录与装配回读完成 | `Block.cs:30-36`；Cockpit/CargoHold/推进器/炮塔/发电机 Prefab 实配 | `Config/DesignParts.json` 已导出爆炸记录，`FShipBody::Build` 将其复制给部件，断边和冲量见 C01-2/3 | 目录可导出/回读 `canExplode`、`explosionForce`、`explosionDamage`、`explosionRadius`、`explosionDisconnectProbability`；Finch 95 部件与 Cockpit 样本逐值一致 |
+| C01-1 爆炸四字段与 `canExplode` | 目录与装配回读完成 | `Block.cs:30-36`；Cockpit/CargoHold/推进器/炮塔/发电机 Prefab 实配 | 爆炸记录已迁入逐部件 Data Asset，`FShipBody::Build` 将其复制给部件，断边和冲量见 C01-2/3 | 目录可导出/回读 `canExplode`、`explosionForce`、`explosionDamage`、`explosionRadius`、`explosionDisconnectProbability`；Finch 95 部件与 Cockpit 样本逐值一致 |
 | C01-2 半径概率断边 | 已接入 | `ExplosionPropagation.cs:26-84` | 毁坏源按源部件原点和目录半径独立采样当前刚体内活部件，再于重组前双向清边 | 确定性拓扑覆盖断边双向性、稳定索引和旧图不变；随机分布实测待补 |
 | C01-3 冲量与碰撞免伤 | 已接入 | `ExplosionPropagation.cs:86-180`；`Build.unity:33893-33896` | 当前重组后的动态部件和碎片按最近点、线性衰减、0.75 缩放、50m/s 限值偏心施力；同载具开启 1 s 碰撞免伤 | 编译与自动化通过；仍需 DX12 速度和旋转实测 |
 | C01-4 地形球形破坏 | 已接入 | `ExplosionDamageSession.cs:45-52`；`ProceduralVoxelWorld.cs:498-577` | 探索世界会对已生成体素按球形能量累计，土/岩/金属硬度 20/60/100，编辑后重建触及列及接缝；无新结构支撑系统 | `BTB.World.VoxelBlast` 覆盖范围边界、材料阈值、累积能量和列边界；支撑重算依赖 W01 |
@@ -348,7 +348,7 @@ Unity 的 `WeatherEventDirector` 同时存在于 `Exploration` 与 `SiegeGamepla
 
 Unity 的“自选基地”选的是玩家要防守的基地设计，不是敌方基地。菜单标题为 `SIEGE / SELECT BASE`，来源是 4 个示例（Starter Bastion、Skyline Logistics、Twin Foundry、Meridian Airworks）加 `persistentDataPath/BaseBlueprints` 玩家存档（`MainMenuController.cs:109-121,201`；`MenuBlueprintLibrary.cs:49-71`；`Assets/Siege/Construction/Settings.asset:16-23`）。示例机库数为 1/1/2/4，Meridian 为 4 座；选择影响基地模块、唯一核心 `siegeCoreId`、机库/泊位、浮岛地形与刷怪环、修缮报价（`SiegeConstructionSettings.cs:47-79`；`SiegeGameplayStage.cs:161-187,207-249`；`SiegeBase.cs:88-121,123-175`）。起始币固定 6000、部署 5/块、修缮 0.03/血；波次与敌编成不随基地变化，攻方来自 `EnemyBlueprints` 或 `Combat.Ships`，最多 4 艘在场（`Assets/Siege/Construction/Combat.asset:29-34,40`；`SiegeGameplayStage.cs:140-159`）。
 
-UE 目前只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写死 `ENTER MERIDIAN SIEGE`（`BTBMainMenuWidget.cpp:88-95,343-345`）；两条入口都硬编码 `L_MeridianSiege`（`BTBWorldGameMode.cpp:156-159,611-613`）；关卡烘焙 4 座机库、一个 `SiegeCore` tag、核心固定 50000 血（`BTBBakeMeridianCommandlet.cpp:187`；`BTBSiegeStage.cpp:95-133,151-211`）；HUD 标题写死 `MERIDIAN AIRWORKS`（`BTBSiegeHUD.cpp:131`）。基地设计目录 `BaseDesigns` 已在工坊可存，但部件目录没有 Hangar 条目、没有核心指定 UI、攻城也不读该文件（`BuildTypes.h:70-73`；`Config/DesignParts.json`）。
+早期迁移时 UE 只有固定 Meridian：菜单只扫描玩家舰船设计，按钮写死 `ENTER MERIDIAN SIEGE`（`BTBMainMenuWidget.cpp:88-95,343-345`）；两条入口都硬编码 `L_MeridianSiege`（`BTBWorldGameMode.cpp:156-159,611-613`）；关卡烘焙 4 座机库、一个 `SiegeCore` tag、核心固定 50000 血（`BTBBakeMeridianCommandlet.cpp:187`；`BTBSiegeStage.cpp:95-133,151-211`）；HUD 标题写死 `MERIDIAN AIRWORKS`（`BTBSiegeHUD.cpp:131`）。基地设计目录 `BaseDesigns` 已在工坊可存，但部件目录没有 Hangar 条目、没有核心指定 UI、攻城也不读该文件（早期目录和工坊状态）。
 
 | 子项 | 状态 | Unity 证据 | UE 现状与缺口 | 完成判据 |
 |---|---|---|---|---|

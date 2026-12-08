@@ -1,5 +1,7 @@
 // Binds the authored siege stage, camera and player commands, and drives the runtime smoke.
 #include "Siege/BTBSiegeGameMode.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Siege/BTBSiegeInput.h"
 #include "Siege/BTBSiegePlayerController.h"
 
@@ -696,8 +698,7 @@ void ABTBSiegeGameMode::RunSalvageSmoke()
 
             BTB::Design::FDesignCatalog Catalog;
             BTB::Design::FDesignDocument Saved;
-            const FString CatalogPath = FPaths::ProjectDir() / Stage->CatalogFile.FilePath;
-            if (!BTB::Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) ||
+            if (!BTB::Design::LoadPartCatalog(Catalog, Error) ||
                 !BTB::Design::FDesignStore::Load(ReturnDesignPath, Catalog, Saved, Error))
             {
                 FinishSmoke(false, FString::Printf(TEXT("Could not read the returned design: %s"), *Error));
@@ -745,8 +746,7 @@ void ABTBSiegeGameMode::RunSalvageSmoke()
         }
         BTB::Design::FDesignCatalog Catalog;
         BTB::Design::FDesignDocument Saved;
-        const FString CatalogPath = FPaths::ProjectDir() / Stage->CatalogFile.FilePath;
-        if (!BTB::Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) ||
+        if (!BTB::Design::LoadPartCatalog(Catalog, Error) ||
             !BTB::Design::FDesignStore::Load(ReturnDesignPath, Catalog, Saved, Error))
         {
             FinishSmoke(false, FString::Printf(TEXT("Could not reread the returned design: %s"), *Error));

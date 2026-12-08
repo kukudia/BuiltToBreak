@@ -1,6 +1,8 @@
 // Builds a vehicle from its design and routes commands through the world simulation subsystem.
 #include "Sim/BTBVehicle.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #include "Build/PartArt.h"
 
 #include "Bots/BTBRepairBot.h"
@@ -80,12 +82,12 @@ bool ABTBVehicle::InitializeVehicle(FString& OutError)
     {
         return true;
     }
-    if (DesignFile.FilePath.IsEmpty() || PartCatalogFile.FilePath.IsEmpty())
+    if (DesignFile.FilePath.IsEmpty())
     {
-        OutError = TEXT("A vehicle needs both a design file and a part catalog");
+        OutError = TEXT("A vehicle needs a design file");
         return false;
     }
-    if (!BTB::Design::FDesignStore::LoadCatalog(ResolveProjectPath(PartCatalogFile.FilePath), Catalog, OutError) ||
+    if (!BTB::Design::LoadPartCatalog(Catalog, OutError) ||
         !BTB::Design::FDesignStore::Load(ResolveProjectPath(DesignFile.FilePath), Catalog, Design, OutError))
     {
         return false;
@@ -155,7 +157,8 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
     {
         const int32 PartIndex = TurretPartIndices[Index];
         const auto& Part = Design.Parts[PartIndex];
-        TurretRigs[Index].Initialize(*VisualParts, Part.LocalTransform, Part.ResourcePath);
+        TurretRigs[Index].Initialize(*VisualParts, Part.LocalTransform, Part.ResourcePath,
+            BTB::PartArt::LoadArticulatedMesh(*CatalogById.FindChecked(Part.TypeId)));
         const FString Type = FPaths::GetBaseFilename(Part.ResourcePath);
         ShellTurretMounts[Index] = Type == TEXT("ProjectileTurretSingle") || Type == TEXT("ProjectileTurretDouble");
         ArticulatedTurretParts[PartIndex] = true;
@@ -170,7 +173,7 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         PartColors[Part.PartIndex] = Tint;
         UStaticMesh** Cached = MeshesByType.Find(DesignPart.TypeId);
         UStaticMesh* Art = Cached ? *Cached : MeshesByType.Add(DesignPart.TypeId,
-            BTB::PartArt::LoadMesh(DesignPart.ResourcePath));
+            BTB::PartArt::LoadMesh(*CatalogById.FindChecked(DesignPart.TypeId)));
         PartMeshes[Part.PartIndex] = Art;
         if (!ArticulatedTurretParts[Part.PartIndex] && !EnsureUniversalThrusterVisual(Part.PartIndex))
         {
@@ -425,7 +428,7 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
 void ABTBVehicle::BeginPlay()
 {
     Super::BeginPlay();
-    if (DesignFile.FilePath.IsEmpty() || PartCatalogFile.FilePath.IsEmpty())
+    if (DesignFile.FilePath.IsEmpty())
     {
         // A placed vehicle without configured paths waits for InitializeVehicle instead of logging on spawn.
         return;
@@ -1052,7 +1055,9 @@ void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
         else if (PreviouslyAlive.IsValidIndex(TurretPartIndices[Index]) && !PreviouslyAlive[TurretPartIndices[Index]])
         {
             const auto& Part = Design.Parts[TurretPartIndices[Index]];
-            TurretRigs[Index].Initialize(*VisualParts, Part.LocalTransform, Part.ResourcePath);
+            const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
+            TurretRigs[Index].Initialize(*VisualParts, Part.LocalTransform, Part.ResourcePath,
+                Definition ? BTB::PartArt::LoadArticulatedMesh(*Definition) : nullptr);
         }
     }
 }

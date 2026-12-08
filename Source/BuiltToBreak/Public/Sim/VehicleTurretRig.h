@@ -5,6 +5,7 @@
 
 class UPoseableMeshComponent;
 class USceneComponent;
+class USkeletalMesh;
 
 namespace BTB::Presentation
 {
@@ -12,7 +13,7 @@ using FTurretMuzzlePoses = TArray<FTransform, TInlineAllocator<2>>;
 
 struct FVehicleTurretRig
 {
-    void Initialize(USceneComponent& Parent, const FTransform& PartPose, const FString& ResourcePath);
+    void Initialize(USceneComponent& Parent, const FTransform& PartPose, const FString& ResourcePath, USkeletalMesh* Art);
     void RemoveVisual();
     void AimAt(const FTransform& VehiclePose, const FVector& Target, float DeltaSeconds,
         float YawSpeed, float PitchSpeed, float MinPitch, float MaxPitch);

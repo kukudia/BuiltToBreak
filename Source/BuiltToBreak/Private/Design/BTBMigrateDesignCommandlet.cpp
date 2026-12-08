@@ -1,5 +1,7 @@
-// Runs the production design store with a specified catalog and optional output path.
+// Migrates a design through the production part assets and optionally saves an editable preview.
 #include "BTBMigrateDesignCommandlet.h"
+
+#include "Design/Parts/PartCatalog.h"
 
 #include "Design/DesignStore.h"
 #include "Design/DesignTopology.h"
@@ -21,7 +23,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogBTBDesign, Log, All);
 #if WITH_EDITOR
 namespace
 {
-bool SavePreviewMap(const FString& MapPath, const FString& Input, const FString& CatalogPath, FString& Error)
+bool SavePreviewMap(const FString& MapPath, const FString& Input, FString& Error)
 {
     FString Filename;
     if (!MapPath.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(MapPath) ||
@@ -38,19 +40,15 @@ bool SavePreviewMap(const FString& MapPath, const FString& Input, const FString&
     auto* Preview = World->SpawnActor<ABTBDesignPreview>();
     Preview->SetActorLabel(TEXT("Design Preview"));
     Preview->DesignFile.FilePath = FPaths::ConvertRelativePathToFull(Input);
-    Preview->PartCatalogFile.FilePath = FPaths::ConvertRelativePathToFull(CatalogPath);
     bool bSaved = Preview->TryRebuildPreview(Error);
     if (bSaved)
     {
         // Persist portable paths for project files and absolute paths for files outside the project.
         const FString ProjectDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
-        for (FString* Path : {&Preview->DesignFile.FilePath, &Preview->PartCatalogFile.FilePath})
+        FString Relative = Preview->DesignFile.FilePath;
+        if (FPaths::MakePathRelativeTo(Relative, *ProjectDir) && !Relative.StartsWith(TEXT("../")))
         {
-            FString Relative = *Path;
-            if (FPaths::MakePathRelativeTo(Relative, *ProjectDir) && !Relative.StartsWith(TEXT("../")))
-            {
-                *Path = MoveTemp(Relative);
-            }
+            Preview->DesignFile.FilePath = MoveTemp(Relative);
         }
 
         World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-45, -40, 0));
@@ -84,14 +82,12 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
     using namespace BTB::Design;
     FString Input;
     FString Output;
-    FString CatalogPath = FPaths::ProjectConfigDir() / TEXT("DesignParts.json");
     if (!FParse::Value(*Params, TEXT("Input="), Input) || Input.IsEmpty())
     {
-        UE_LOG(LogBTBDesign, Error, TEXT("Usage: -run=BTBMigrateDesign -Input=<path> [-Output=<path>] [-Catalog=<path>] [-Base] [-Topology] [-PreviewMap=/Game/<new map>]"));
+        UE_LOG(LogBTBDesign, Error, TEXT("Usage: -run=BTBMigrateDesign -Input=<path> [-Output=<path>] [-Base] [-Topology] [-PreviewMap=/Game/<new map>]"));
         return 1;
     }
     FParse::Value(*Params, TEXT("Output="), Output);
-    FParse::Value(*Params, TEXT("Catalog="), CatalogPath);
 
     FDesignCatalog Catalog;
     FDesignDocument Design;
@@ -100,7 +96,7 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
     FString Error;
     const bool bReportTopology = FParse::Param(*Params, TEXT("Topology"));
     const bool bBase = FParse::Param(*Params, TEXT("Base"));
-    if (!FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) || !FDesignStore::Load(Input, Catalog, Design, Error) ||
+    if (!LoadPartCatalog(Catalog, Error) || !FDesignStore::Load(Input, Catalog, Design, Error) ||
         (bBase && !BTB::Siege::ValidateBaseDesign(Design, Catalog, Hangars, Error)) ||
         (bReportTopology && !FBlockGraph::Build(Design, Catalog, Graph, Error)) ||
         (!Output.IsEmpty() && !FDesignStore::Save(Output, Catalog, Design, Error)))
@@ -111,7 +107,7 @@ int32 UBTBMigrateDesignCommandlet::Main(const FString& Params)
 
 #if WITH_EDITOR
     FString PreviewMap;
-    if (FParse::Value(*Params, TEXT("PreviewMap="), PreviewMap) && !SavePreviewMap(PreviewMap, Input, CatalogPath, Error))
+    if (FParse::Value(*Params, TEXT("PreviewMap="), PreviewMap) && !SavePreviewMap(PreviewMap, Input, Error))
     {
         UE_LOG(LogBTBDesign, Error, TEXT("%s"), *Error);
         return 1;

@@ -27,7 +27,6 @@ bool FBTBProjectileLeadIntegrationTest::RunTest(const FString&)
     auto* Ship = World->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), FVector(0, 0, 3000),
         FRotator::ZeroRotator);
     Ship->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    Ship->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     FString Error;
     if (!TestTrue(TEXT("Finch initializes"), Ship->InitializeVehicle(Error)))
     {

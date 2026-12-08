@@ -41,7 +41,6 @@ bool FBTBVehicleDeterminismTest::RunTest(const FString& Parameters)
             return static_cast<ABTBVehicle*>(nullptr);
         }
         Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-        Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
         FString Error;
         if (!Vehicle->InitializeVehicle(Error))
         {

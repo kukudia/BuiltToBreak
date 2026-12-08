@@ -1,6 +1,8 @@
 // Validates a design and replaces the preview only after every new component is registered.
 #include "Design/BTBDesignPreview.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #include "Build/PartArt.h"
 #include "Components/StaticMeshComponent.h"
 #include "Design/DesignStore.h"
@@ -18,7 +20,6 @@ ABTBDesignPreview::ABTBDesignPreview()
 {
     RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DesignRoot"));
     DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     GrayboxMesh = Cube.Object;
 }
@@ -35,16 +36,16 @@ void ABTBDesignPreview::RebuildPreview()
 bool ABTBDesignPreview::TryRebuildPreview(FString& OutError)
 {
     using namespace BTB::Design;
-    if (!GetWorld() || !IsValid(GrayboxMesh) || DesignFile.FilePath.IsEmpty() || PartCatalogFile.FilePath.IsEmpty())
+    if (!GetWorld() || !IsValid(GrayboxMesh) || DesignFile.FilePath.IsEmpty())
     {
-        OutError = TEXT("Design preview requires a world, mesh, design file and part catalog");
+        OutError = TEXT("Design preview requires a world, mesh and design file");
         return false;
     }
 
     const FString ProjectDir = FPaths::ProjectDir();
     FDesignCatalog Catalog;
     FDesignDocument Design;
-    if (!FDesignStore::LoadCatalog(FPaths::ConvertRelativePathToFull(ProjectDir, PartCatalogFile.FilePath), Catalog, OutError) ||
+    if (!LoadPartCatalog(Catalog, OutError) ||
         !FDesignStore::Load(FPaths::ConvertRelativePathToFull(ProjectDir, DesignFile.FilePath), Catalog, Design, OutError))
     {
         return false;
@@ -67,7 +68,8 @@ bool ABTBDesignPreview::TryRebuildPreview(FString& OutError)
         auto* Mesh = NewObject<UStaticMeshComponent>(this, PartName, RF_Transactional);
         Candidate.Add(Mesh);
         Mesh->SetupAttachment(GetRootComponent());
-        UStaticMesh* Art = BTB::PartArt::LoadMesh(Part.ResourcePath);
+        const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Entry) { return Entry.Id == Part.TypeId; });
+        UStaticMesh* Art = Definition ? BTB::PartArt::LoadMesh(*Definition) : nullptr;
         Mesh->SetStaticMesh(Art ? Art : GrayboxMesh.Get());
         Mesh->SetRelativeTransform(Art ? BTB::PartArt::FitMesh(*Art, Part.LocalTransform) : Part.LocalTransform);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);

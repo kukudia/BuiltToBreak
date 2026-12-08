@@ -2,16 +2,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Design/Parts/PartCatalogTypes.h"
 
 namespace BTB::Flight
 {
-// Mirrors the Unity thruster subclasses that contribute to cruise acceleration.
-enum class EThrusterKind : uint8
-{
-    Hover = 0,
-    Main,
-    Universal,
-};
+using EThrusterKind = EBTBPartThrustKind;
 
 // One owned thruster as the budget sees it. Axes are world-space unit vectors.
 struct FThrustSource

@@ -297,7 +297,7 @@ void ABTBBuildStage::AppendBlockVisuals(int32 EndIndex)
         UStaticMesh* Mesh = Cached ? *Cached : nullptr;
         if (Definition && !Cached)
         {
-            Mesh = RevealMeshesByType.Add(Definition->Id, BTB::PartArt::LoadMesh(Definition->UnityPath));
+            Mesh = RevealMeshesByType.Add(Definition->Id, BTB::PartArt::LoadMesh(*Definition));
         }
         const FTransform Pose(Block.Rotation, Block.CenterCm, Scale);
         if (&Block != Selected)
@@ -369,7 +369,7 @@ void ABTBBuildStage::UpdateSelection()
         if (const auto* Definition = Workshop->FindPart(Selected->PartTypeId))
         {
             UStaticMesh** Cached = RevealMeshesByType.Find(Definition->Id);
-            UStaticMesh* Art = Cached ? *Cached : BTB::PartArt::LoadMesh(Definition->UnityPath);
+            UStaticMesh* Art = Cached ? *Cached : BTB::PartArt::LoadMesh(*Definition);
             if (Art)
             {
                 Mesh = Art;

@@ -1,6 +1,8 @@
 // Verifies that the baked Finch level reloads and rejects a bad import without losing its current parts.
 #include "Design/BTBDesignPreview.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 #include "Components/StaticMeshComponent.h"
 #include "Design/DesignStore.h"
@@ -35,8 +37,7 @@ bool FBTBDesignPreviewTest::RunTest(const FString& Parameters)
     FDesignDocument Source;
     const FString Base = FPaths::ProjectDir();
     if (!TestTrue(TEXT("Saved source paths resolve"), FPaths::IsRelative(Preview.DesignFile.FilePath) &&
-        FPaths::IsRelative(Preview.PartCatalogFile.FilePath) &&
-        FDesignStore::LoadCatalog(Base / Preview.PartCatalogFile.FilePath, Catalog, Error) &&
+        LoadPartCatalog(Catalog, Error) &&
         FDesignStore::Load(Base / Preview.DesignFile.FilePath, Catalog, Source, Error)) ||
         !TestEqual(TEXT("Finch fixture size"), Source.Parts.Num(), 95) ||
         !TestEqual(TEXT("Baked part count"), Preview.GetPartComponents().Num(), 95))

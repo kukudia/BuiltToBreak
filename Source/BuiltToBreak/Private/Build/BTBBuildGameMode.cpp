@@ -79,7 +79,7 @@ void ABTBBuildGameMode::StartPlay()
         }
     }
     FString Error;
-    if (!Workshop->Initialize(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), WorkshopRoot, Error))
+    if (!Workshop->Initialize(WorkshopRoot, Error))
     {
         UE_LOG(LogBTBBuild, Error, TEXT("Workshop initialization failed: %s"), *Error);
         if (bSmoke)

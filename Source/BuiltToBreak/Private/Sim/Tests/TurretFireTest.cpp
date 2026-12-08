@@ -33,7 +33,6 @@ bool FBTBTurretFireTest::RunTest(const FString& Parameters)
     auto* Shooter = World->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), FVector(0, 0, 3000),
         FRotator::ZeroRotator);
     Shooter->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    Shooter->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     FString Error;
     if (!TestTrue(TEXT("Finch initializes"), Shooter->InitializeVehicle(Error)))
     {

@@ -60,7 +60,7 @@ public:
     FBuildWorkshop();
 
     // Loads the part catalog and prepares the library. No target is active until SwitchTarget(Kind).
-    bool Initialize(const FString& InCatalogPath, const FString& InRootDirectory, FString& OutError);
+    bool Initialize(const FString& InRootDirectory, FString& OutError);
     bool IsInitialized() const { return bInitialized; }
     const Design::FDesignCatalog& GetCatalog() const { return Catalog; }
     FBuildLibrary& GetLibrary() { return Library; }
@@ -178,7 +178,6 @@ private:
     void ResetEmptySession(const FBuildTargetContext& Context);
 
     bool bAutoOrient = false;
-    FString CatalogPath;
     Design::FDesignCatalog Catalog;
     FBuildLibrary Library;
     TUniquePtr<FBuildSession> Session;

@@ -42,7 +42,7 @@ bool FCheckBTBOutpostExamples::Update()
     const FString Root = FPaths::ProjectSavedDir() / TEXT("BTB/OutpostExamplesTest") / FGuid::NewGuid().ToString();
     constexpr auto Kind = BTB::Build::EBuildTargetKind::BuildingDesign;
     if (!Test->TestTrue(TEXT("Open Building Designs with a disposable library"),
-        Workshop->Initialize(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Root, Error) &&
+        Workshop->Initialize(Root, Error) &&
         Mode->SwitchTargetKind(Kind, Error)))
     {
         Test->AddError(Error);
@@ -136,7 +136,7 @@ bool FCheckBTBGeneratedOutpost::Update()
     const FString Root = FPaths::ProjectSavedDir() / TEXT("BTB/GeneratedOutpostTest") / FGuid::NewGuid().ToString();
     constexpr auto Kind = BTB::Build::EBuildTargetKind::BuildingDesign;
     if (!Test->TestTrue(TEXT("Open Building Designs with a disposable library"),
-        Workshop->Initialize(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Root, Error) &&
+        Workshop->Initialize(Root, Error) &&
         Mode->SwitchTargetKind(Kind, Error)))
     {
         Test->AddError(Error);

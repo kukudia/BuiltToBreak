@@ -1,32 +1,38 @@
-# 部件表制作
+# UE 部件目录制作
 
-Unity `25b5ce24` 为固定基线的部件 Prefab 提供了批量编辑入口。UE 工坊和构型读档共用 `Config/DesignParts.json`。下列命令可把这一目录导出成 UTF-8 CSV，编辑后先检查再应用。
+运行时部件配置来自 `/Game/BTB/Parts/DT_PartStats` 和表内引用的 `DA_Part_*`。在 Content Browser 打开 **Content/BTB/Parts**：
 
-```powershell
-node Tools/Migration/author-design-parts.mjs export Saved/DesignParts.csv
-# 用表格软件编辑并保存为 CSV UTF-8
-node Tools/Migration/author-design-parts.mjs check Saved/DesignParts.csv
-node Tools/Migration/author-design-parts.mjs apply Saved/DesignParts.csv
-git diff -- Config/DesignParts.json
-```
+| 要改什么 | 打开哪里 |
+| --- | --- |
+| 批量比较质量、耐久、占用格尺寸、碰撞盒尺寸和碰撞伤害 | 打开 **DT_PartStats**，在表格比较各行，在 Row Editor 修改并保存。 |
+| 更换模型、炮塔/通用推进器骨骼网格、图标、连接点 | 在对应表行双击 **Part**，修改 Data Asset 的 Presentation 或 Connections。 |
+| 调发电、输电、用电、推力、悬浮控制或爆炸 | 在部件 Data Asset 展开对应分组。启用部件所需的可选配置，Power Role 会显示该角色使用的参数。 |
 
-导出要求目标 CSV 尚不存在。行列可以重排，表头和每个部件的 ID、路径、角色、尺寸需保持原值。清空参数单元格会沿用目录中的当前值。可编辑质量、耐久、爆炸、推力和供电字段。单位以列名为准，数字使用英文小数点。每次修改前从当前目录导出，避免旧表的非空值覆盖其他修改。应用到副本时在命令末尾添加 `--catalog <path>`。
+每种部件占一行。行名供编辑查找，Sort Order 控制目录顺序；构型通过 Data Asset 的 **Part ID** 查找，不依赖行名或资产名。已有 ID 与 Legacy Prefab Path 不应改动。新增部件时，创建 **BTB Part Asset**，填写唯一且稳定的 ID（建议 32 位 GUID），再给表添加一行并指定 Part。全新 UE 部件可将 Legacy Prefab Path 留空。改变尺寸时一起核对模型适配、碰撞与连接点。连接点用部件局部厘米坐标；Normal 是指向外侧的单位向量。
 
-修改会成批校验。缺行、重复部件、身份变化、无对应组件的参数、非法值和最低功率超过额定功率均会报告失败。通过后一次替换目录。重新进入工坊或重新加载构型时读到新值。尺寸、碰撞和连接点一起影响拓扑与实例，尺寸列只读。建造成本、武器、货舱和无人机参数各由现有运行模块维护，仍待统一为可编辑目录字段。固定 Unity Prefab 的[导出工具](../../Tools/Migration/export-design-parts.mjs)用于迁移基线，直接执行写入模式会以基线参数刷新目录。
-
-源码推导的数据流如下。
+保存后重新进入工坊或重新装载关卡/载具；已创建的会话和实例继续使用其装配时取得的快照。缺少模型或图标时保留简模或文字。独立的建筑简模和关卡手工布景保持原样。构型存档继续使用原有 JSON 交换格式。建造成本、武器射击、货舱与无人机逻辑中原来由各模块管理的参数未并入本次目录迁移。
 
 ```mermaid
 flowchart LR
-    CSV["CSV"] --> Apply["applyTable"]
-    Apply -->|校验失败| Error["显示行或字段错误"]
-    Apply -->|通过| Catalog["Config/DesignParts.json"]
-    Catalog --> Store["FDesignStore::LoadCatalog"]
-    Store --> Workshop["FBuildWorkshop::Initialize"]
-    Workshop --> Palette["UBTBBuildWidget::RebuildPartPalette"]
-    Workshop --> StoreLoad["FDesignStore::Load → ResolvePart"]
+    Table["DT_PartStats"] --> Resolve["LoadPartCatalog → ResolvePartCatalog"]
+    Parts["各 DA_Part"] --> Resolve
+    Resolve -->|完整校验通过| Workshop["FBuildWorkshop::Initialize"]
+    Resolve -->|完整校验通过| Design["FDesignStore::Load → ResolvePart"]
+    Workshop --> Palette["UBTBBuildWidget：图标／BTBBuildStage：网格"]
+    Design --> Vehicle["ABTBVehicle::InitializeResolvedDesign"]
+    Resolve -->|失败| Error["指出行与字段组，保留调用者原快照"]
 ```
 
-[CSV 工具](../../Tools/Migration/author-design-parts.mjs) · [目录读取](../../Source/BTBRuntime/Private/Design/DesignStore.cpp) · [工坊会话](../../Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) · [部件栏](../../Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)
+[目录校验](../../Source/BTBRuntime/Private/Design/Parts/PartCatalog.cpp) · [可编辑字段](../../Source/BTBRuntime/Public/Design/Parts/PartCatalogAsset.h) · [构型读写](../../Source/BTBRuntime/Private/Design/DesignStore.cpp) · [工坊会话](../../Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) · [载具装配](../../Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)
 
-在目录副本验证了 26 项无修改回写、清空质量保持 2 kg、耐久由 150 改为 175.5、预检不落盘、拒绝末行路径修改和不适用的发电字段。无修改和被拒绝的导入前后 SHA-256 一致。UE 5.9 Editor 的 `BTBMigrateDesign -Catalog=<edited.json> -Input=Docs/Migration/Fixtures/Finch.design.json -Output=<copy> -Topology` 读取修改后的目录并写出 Finch 副本，识别 95 部件、15 类型、4 炮塔和 125 边组成的单一连通组。工坊与部件栏沿[正式入口源码](../../Source/BuiltToBreak/Private/Build/BTBBuildGameMode.cpp)核对目录来源。按照本轮范围，已有工坊行为沿用既有验收。
+旧表已归档为 [LegacyPartCatalog.json](Fixtures/LegacyPartCatalog.json)，只用于历史对照和显式编辑器迁移。项目正常使用时无需导入，也不会从 JSON 回退。需要在空目录复现迁移时，命令拒绝覆盖已有资产；先备份，使用空的隔离 checkout 操作。
+
+```powershell
+$editor = 'D:/Epic Installs/UE_5.9/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
+$project = (Resolve-Path BuiltToBreak.uproject).Path
+$legacy = (Resolve-Path Docs/Migration/Fixtures/LegacyPartCatalog.json).Path
+& $editor $project -run=BTBImportPartCatalog "-Input=$legacy" -unattended -nullrhi
+& $editor $project -run=BTBImportPartCatalog -VerifyOnly "-Input=$legacy" -unattended -nullrhi
+# 日常校验不带旧输入，允许合法的有意调参。
+& $editor $project -run=BTBImportPartCatalog -VerifyOnly -unattended -nullrhi
+```

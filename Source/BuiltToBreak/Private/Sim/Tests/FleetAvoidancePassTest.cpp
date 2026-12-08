@@ -2,6 +2,8 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Design/DesignStore.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
@@ -54,7 +56,7 @@ bool FCheckFleetAvoidancePass::Update()
         BTB::Design::FDesignDocument Design;
         FString Error;
         if (!Test->TestTrue(TEXT("Read the Finch catalog"),
-            BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error) &&
+            BTB::Design::LoadPartCatalog(Catalog, Error) &&
                 BTB::Design::FDesignStore::Load(
                     FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json"), Catalog, Design, Error)))
         {
@@ -68,7 +70,6 @@ bool FCheckFleetAvoidancePass::Update()
             {
                 return nullptr;
             }
-            Ship->PartCatalogFile.FilePath = FPaths::ProjectConfigDir() / TEXT("DesignParts.json");
             Ship->DesignFile.FilePath = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json");
             if (!Ship->InitializeVehicle(Error))
             {

@@ -1040,7 +1040,6 @@ void ABTBWorldGameMode::SpawnPlayer()
         return;
     }
     PlayerVehicle->DesignFile.FilePath = DesignPath;
-    PlayerVehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     PlayerVehicle->bIsPlayerVehicle = true;
     FString Error;
     if (!PlayerVehicle->InitializeVehicle(Error))

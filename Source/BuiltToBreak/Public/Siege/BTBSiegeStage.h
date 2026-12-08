@@ -195,9 +195,6 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     FFilePath AttackerDesignFile;
 
-    UPROPERTY(EditAnywhere, Category = "Siege")
-    FFilePath CatalogFile;
-
     // Set on arenas prepared for a data driven base. Legacy arena previews can leave it blank.
     UPROPERTY(EditAnywhere, Category = "Siege|Base")
     FFilePath BaseDesignFile;

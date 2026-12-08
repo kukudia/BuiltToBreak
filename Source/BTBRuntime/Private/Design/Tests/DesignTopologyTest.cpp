@@ -1,6 +1,8 @@
 // Covers the imported Finch graph and geometry cases that can silently split an assembly.
 #include "Design/DesignTopology.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Combat/ExplosionSeparation.h"
 #include "Misc/AutomationTest.h"
@@ -17,7 +19,7 @@ bool FBTBDesignTopologyTest::RunTest(const FString& Parameters)
     FDesignCatalog Catalog;
     FBlockGraph Graph;
     FString Error;
-    if (!FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error) ||
+    if (!LoadPartCatalog(Catalog, Error) ||
         !FDesignStore::Load(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json"), Catalog, Design, Error) ||
         !FBlockGraph::Build(Design, Catalog, Graph, Error))
     {

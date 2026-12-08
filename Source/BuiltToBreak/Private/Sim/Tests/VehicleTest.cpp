@@ -42,7 +42,6 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         return false;
     }
     Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
 
     FString Error;
     if (!TestTrue(TEXT("Vehicle initializes from the Finch design"), Vehicle->InitializeVehicle(Error)))
@@ -59,7 +58,12 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Every power participant is registered"), Vehicle->GetPowerNodes().Num(), 38);
     TestTrue(TEXT("Unit registration succeeded"), Vehicle->GetUnit().Slot != INDEX_NONE);
     const UInstancedStaticMeshComponent* VisualParts = Vehicle->GetVisualParts();
-    const auto* UniversalRig = BTB::PartArt::LoadUniversalThrusterRig();
+    const auto FindPart = [Vehicle](const TCHAR* Prefab)
+    {
+        return Vehicle->GetCatalog().FindByPredicate([Prefab](const auto& Part) { return Part.UnityPath.EndsWith(Prefab); });
+    };
+    const auto* Universal = FindPart(TEXT("/UniversalThruster.prefab"));
+    const auto* UniversalRig = Universal ? BTB::PartArt::LoadArticulatedMesh(*Universal) : nullptr;
     TArray<UPoseableMeshComponent*> NozzleRigs;
     TestNotNull(TEXT("Vehicle owns its instanced visual batch"), VisualParts);
     if (VisualParts)
@@ -83,8 +87,10 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Visual batch carries RGB instance data"), VisualParts->NumCustomDataFloats, 3);
         TestEqual(TEXT("Visual batch fills RGB data for every instance"), VisualParts->PerInstanceSMCustomData.Num(), VisualParts->GetInstanceCount() * 3);
     }
-    auto* SmallHover = BTB::PartArt::LoadMesh(TEXT("HoverThruster.prefab"));
-    auto* BigHover = BTB::PartArt::LoadMesh(TEXT("HoverThrusterBig.prefab"));
+    const auto* SmallPart = FindPart(TEXT("/HoverThruster.prefab"));
+    const auto* BigPart = FindPart(TEXT("/HoverThrusterBig.prefab"));
+    auto* SmallHover = SmallPart ? BTB::PartArt::LoadMesh(*SmallPart) : nullptr;
+    auto* BigHover = BigPart ? BTB::PartArt::LoadMesh(*BigPart) : nullptr;
     TestEqual(TEXT("Both hover sizes share the same mesh"), SmallHover, BigHover);
     if (BigHover)
     {

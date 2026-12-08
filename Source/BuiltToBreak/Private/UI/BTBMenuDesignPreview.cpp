@@ -1,6 +1,8 @@
 // Projects the selected design's persisted part poses into a fitted orthographic wireframe.
 #include "UI/BTBMenuDesignPreview.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #include "Design/DesignStore.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
@@ -18,7 +20,7 @@ bool UBTBMenuDesignPreview::LoadDesign(const FString& Path)
     FDesignCatalog Catalog;
     FDesignDocument Design;
     FString Error;
-    if (!FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error) ||
+    if (!LoadPartCatalog(Catalog, Error) ||
         !FDesignStore::Load(Path, Catalog, Design, Error))
     {
         Clear();

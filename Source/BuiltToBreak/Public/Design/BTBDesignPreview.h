@@ -19,9 +19,6 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Design", meta = (FilePathFilter = "json"))
     FFilePath DesignFile;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Design", meta = (FilePathFilter = "json"))
-    FFilePath PartCatalogFile;
-
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Design")
     TObjectPtr<UStaticMesh> GrayboxMesh;
 

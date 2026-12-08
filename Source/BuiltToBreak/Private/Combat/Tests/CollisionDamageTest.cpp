@@ -37,7 +37,6 @@ bool FBTBCollisionDamageTest::RunTest(const FString& Parameters)
         return false;
     }
     Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     Vehicle->bIsPlayerVehicle = true;
     Vehicle->bEnableFracture = false;
     FString Error;

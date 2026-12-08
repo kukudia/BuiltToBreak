@@ -1,6 +1,8 @@
 // Implements the workshop coordinator. Every public edit validates first, commits to the session, then
 // autosaves so the source's "save on every edit" behaviour survives a crash between actions.
 #include "Build/BuildWorkshop.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Design/StructuralMaterials.h"
 
 #include "HAL/FileManager.h"
@@ -87,10 +89,9 @@ FBuildWorkshop::FBuildWorkshop()
 {
 }
 
-bool FBuildWorkshop::Initialize(const FString& InCatalogPath, const FString& InRootDirectory, FString& OutError)
+bool FBuildWorkshop::Initialize(const FString& InRootDirectory, FString& OutError)
 {
-    CatalogPath = InCatalogPath;
-    if (!Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, OutError))
+    if (!Design::LoadPartCatalog(Catalog, OutError))
     {
         return false;
     }

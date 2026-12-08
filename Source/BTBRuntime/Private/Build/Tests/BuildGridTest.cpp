@@ -1,6 +1,8 @@
 // Covers grid snapping for both authored sizes, overlap rejection, and undo/redo restoring cells and counts.
 #include "Build/BuildGrid.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
@@ -28,7 +30,7 @@ bool FBTBBuildGridTest::RunTest(const FString& Parameters)
     FDesignCatalog Catalog;
     FString Error;
     if (!TestTrue(TEXT("Load part catalog"),
-        FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error)))
+        LoadPartCatalog(Catalog, Error)))
     {
         AddError(Error);
         return false;

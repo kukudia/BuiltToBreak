@@ -1,6 +1,8 @@
 // Copies the Unity-matched pack assets and renders workshop icons in an isolated preview scene.
 #include "Build/Editor/BTBBakePartArtCommandlet.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_EDITOR
 #include "Algo/Find.h"
 #include "Materials/Material.h"
@@ -399,7 +401,7 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     Registry.ScanPathsSynchronous({SourceRoot, PartArt::ArtRoot});
     Design::FDesignCatalog Catalog;
     FString Error;
-    if (!Design::FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error))
+    if (!Design::LoadPartCatalog(Catalog, Error))
     {
         UE_LOG(LogTemp, Error, TEXT("%s"), *Error);
         return 1;
@@ -442,8 +444,8 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
             const FString Prefab = FPaths::GetBaseFilename(Definition.UnityPath);
             const auto* Match = Algo::FindByPredicate(Sources,
                 [&Prefab](const auto& Entry) { return Prefab == Entry.Prefab; });
-            const UTexture2D* Icon = PartArt::LoadIcon(Definition.UnityPath);
-            const UStaticMesh* Mesh = Match ? PartArt::LoadMesh(Definition.UnityPath) : nullptr;
+            const UTexture2D* Icon = PartArt::LoadIcon(Definition);
+            const UStaticMesh* Mesh = Match ? PartArt::LoadMesh(Definition) : nullptr;
             if (!Icon || Icon->Source.GetSizeX() != 128 || Icon->Source.GetSizeY() != 128 ||
                 (Match && (!Mesh || !Mesh->GetRenderData() || Mesh->GetBounds().SphereRadius <= 0 ||
                     Mesh->GetMaterial(0) != CopiedMaterial)))
@@ -514,6 +516,16 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
     int32 MatchCount = 0;
     for (const auto& Definition : Catalog)
     {
+        if (Definition.Icon.IsNull())
+        {
+            continue;
+        }
+        const FString IconPath = Definition.Icon.ToSoftObjectPath().GetLongPackageName();
+        // Only this tool's own output packages may be overwritten by an icon rebake.
+        if (IconPath != PartArt::IconPackage(Definition.UnityPath))
+        {
+            continue;
+        }
         const FString Prefab = FPaths::GetBaseFilename(Definition.UnityPath);
         const auto* Match = Algo::FindByPredicate(Sources, [&Prefab](const auto& Entry) { return Prefab == Entry.Prefab; });
         if (Definition.bTurret && Match)
@@ -525,7 +537,11 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
                 return 1;
             }
         }
-        UStaticMesh* Mesh = PartArt::LoadMesh(Definition.UnityPath);
+        UStaticMesh* Mesh = PartArt::LoadMesh(Definition);
+        if (!Mesh)
+        {
+            Mesh = PartArt::LoadMesh(Definition.UnityPath);
+        }
         if (Match && !Mesh)
         {
             const FString Source = FString(SourceRoot) + Match->Mesh;
@@ -553,15 +569,14 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
         MatchCount += Match != nullptr;
         if (!Mesh)
         {
-            const FString Path = PartArt::IconPackage(Definition.UnityPath);
-            if (!bRebake && FPackageName::DoesPackageExist(Path))
+            if (!bRebake && FPackageName::DoesPackageExist(IconPath))
             {
                 continue;
             }
             auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
             Mesh = Cube ? MakeBlockThumbnailMesh(*Cube, Definition.GridSizeCells) : nullptr;
         }
-        if (!Mesh || !BakeIcon(Studio, *Mesh, PartArt::IconPackage(Definition.UnityPath),
+        if (!Mesh || !BakeIcon(Studio, *Mesh, IconPath,
             bRebake || (bRebakeSpaceKit && Match) || (bRebakeHover && PartArt::IsHoverMesh(*Mesh))))
         {
             UE_LOG(LogTemp, Error, TEXT("Cannot render the workshop icon for %s"), *Prefab);

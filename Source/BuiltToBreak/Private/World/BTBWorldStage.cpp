@@ -1,6 +1,8 @@
 // World session ownership, streaming actor bookkeeping and terrain edits.
 #include "World/BTBWorldStage.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
@@ -58,8 +60,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     BuildingLibrary = {};
     BuildingCatalog.Reset();
     FString CatalogError;
-    if (BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"),
-        BuildingCatalog, CatalogError))
+    if (BTB::Design::LoadPartCatalog(BuildingCatalog, CatalogError))
     {
         BuildingLibrary.Load(BTB::Build::FBuildLibrary(), BuildingCatalog);
         for (const auto& Entry : BuildingCatalog)
@@ -235,7 +236,6 @@ void ABTBWorldStage::SpawnFarPatrol()
             continue;
         }
         Ship->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-        Ship->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
         Ship->bIsPlayerVehicle = false;
         FString Error;
         if (!Ship->InitializeVehicle(Error))

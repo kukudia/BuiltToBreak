@@ -2,6 +2,8 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Build/BuildLibrary.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Bots/BTBRepairBot.h"
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildPlayerController.h"
@@ -67,8 +69,7 @@ bool BurstProbe(FAutomationTestBase& Test, AActor& Context, AActor* Owner,
 {
     BTB::Design::FDesignCatalog Catalog;
     FString Error;
-    if (!Test.TestTrue(TEXT("Load blast probe catalog"), BTB::Design::FDesignStore::LoadCatalog(
-        FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error)))
+    if (!Test.TestTrue(TEXT("Load blast probe catalog"), BTB::Design::LoadPartCatalog(Catalog, Error)))
     {
         return false;
     }
@@ -705,7 +706,7 @@ void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
     BTB::Design::FDesignCatalog Catalog;
     FString Error;
     if (!Test.TestTrue(TEXT("Load the production catalog for the support check"),
-        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error)))
+        BTB::Design::LoadPartCatalog(Catalog, Error)))
     {
         return;
     }
@@ -965,7 +966,7 @@ void CheckSavedCoins(FAutomationTestBase& Test, const FString& DesignFile, int32
     BTB::Design::FDesignDocument Design;
     FString Error;
     if (!Test.TestTrue(TEXT("Read the settled design from disk"),
-        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+        BTB::Design::LoadPartCatalog(Catalog, Error) &&
         BTB::Design::FDesignStore::Load(DesignFile, Catalog, Design, Error)))
     {
         return;
@@ -1476,7 +1477,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     BTB::Design::FDesignDocument Design;
     FString Error;
     if (!TestTrue(TEXT("Read the read-only salvage fixture"),
-        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+        BTB::Design::LoadPartCatalog(Catalog, Error) &&
         BTB::Design::FDesignStore::Load(Sample, Catalog, Design, Error)))
     {
         return false;
@@ -2068,7 +2069,7 @@ bool FBTBRepairSortieTest::RunTest(const FString& Parameters)
     BTB::Design::FDesignDocument Design;
     FString Error;
     if (!TestTrue(TEXT("Read the isolated repair fixture source"),
-        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+        BTB::Design::LoadPartCatalog(Catalog, Error) &&
         BTB::Design::FDesignStore::Load(FPaths::ProjectDir() /
             TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json"), Catalog, Design, Error)))
     {
@@ -2197,7 +2198,7 @@ bool FCheckBTBMeridianRepair::Update()
         BTB::Design::FDesignCatalog Catalog;
         BTB::Design::FDesignDocument Design;
         if (!Test->TestTrue(TEXT("Read the active Meridian layout to locate generators"),
-            BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectDir() / TEXT("Config/DesignParts.json"), Catalog, Error) &&
+            BTB::Design::LoadPartCatalog(Catalog, Error) &&
             BTB::Design::FDesignStore::Load(Stage->BaseDesignFile.FilePath, Catalog, Design, Error)))
         {
             Test->AddInfo(Error);

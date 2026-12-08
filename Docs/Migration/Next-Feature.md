@@ -96,7 +96,7 @@
 
 ## 部件表制作已接入
 
-Unity `25b5ce24` 增加了由 `Assets/Resources/BlockData/Blocks.csv` 生成部件 Prefab 字段的编辑器工作流。UE 已有 `Config/DesignParts.json` 及固定基线的导出工具。
+Unity `25b5ce24` 增加了由 `Assets/Resources/BlockData/Blocks.csv` 生成部件 Prefab 字段的编辑器工作流。UE 已切换到 [DataTable 与逐部件 Data Asset](PartCatalogAuthoring.md)；旧目录归档用于一次性迁移和对照。
 
 从 Unity 表头、导入检查和固定基线的部件定义核对 UE 是否已有等价制作入口。若存在缺口，在 UE 项目内补齐可重复的表格导入与错误反馈，并验证部件 ID、构型重读及工坊部件栏从同一份目录取值。
 

@@ -2,29 +2,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Design/Parts/PartCatalogTypes.h"
 
 namespace BTB::Power
 {
-// Unity's PowerGeneratingUnit, PowerTransmissionDevice and Power components map to these roles.
-enum class EPowerRole : uint8
-{
-    None = 0,
-    Generator,
-    Relay,
-    Load,
-};
-
-// Catalog metadata for one part type. Ranges are centimeters; the offset is relative to the part origin.
-struct FPowerPartDefinition
-{
-    EPowerRole Role = EPowerRole::None;
-    FVector OffsetCm = FVector::ZeroVector;
-    float OutputPower = 0.0f;
-    float PowerRangeCm = 0.0f;
-    float ConnectionRangeCm = 0.0f;
-    float MinWorkingPower = 0.0f;
-    float StandardWorkingPower = 0.0f;
-};
+using EPowerRole = EBTBPartPowerRole;
+using ::FPowerPartDefinition;
 
 // Resolved participant for one placed part. Refresh the unit-local position and request flags before rebuilding.
 struct FPowerNode

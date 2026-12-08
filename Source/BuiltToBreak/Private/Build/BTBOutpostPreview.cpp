@@ -83,7 +83,7 @@ FString ABTBBuildStage::ShowOutpostPreview(const BTB::Design::FOutpostDefinition
             {
                 const auto* Definition = Workshop->FindPart(Part.TypeId);
                 Cached = &MeshesByType.Add(Part.TypeId,
-                    Definition ? BTB::PartArt::LoadMesh(Definition->UnityPath) : nullptr);
+                    Definition ? BTB::PartArt::LoadMesh(*Definition) : nullptr);
             }
             if (Part.MaterialId.IsEmpty())
             {

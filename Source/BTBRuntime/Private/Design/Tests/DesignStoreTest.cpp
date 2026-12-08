@@ -1,6 +1,8 @@
 // Exercises file round trips and failure isolation through the production design store.
 #include "Design/DesignStore.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
@@ -30,7 +32,7 @@ bool FBTBDesignStoreTest::RunTest(const FString& Parameters)
     FDesignCatalog Catalog;
     FDesignDocument Active;
     FString Error;
-    if (!TestTrue(TEXT("Load versioned catalog"), FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error)) ||
+    if (!TestTrue(TEXT("Load versioned catalog"), LoadPartCatalog(Catalog, Error)) ||
         !TestTrue(TEXT("Load Finch"), FDesignStore::Load(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json"), Catalog, Active, Error)))
     {
         AddError(Error);

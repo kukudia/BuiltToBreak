@@ -35,7 +35,7 @@ v0 读取依赖版本化路径映射，缺失或路径/ID 冲突时在实例化�
 
 ## UE 使用与验收
 
-`BTBRuntime` 的 [FDesignStore](../../Source/BTBRuntime/Public/Design/DesignStore.h) 负责构型读写。当前 [部件目录](../../Config/DesignParts.json) 来自 Finch 的 15 个部件定义，含连接与供电参数，供 B02 和 P01 验证用。v0 从文件名取得构型 ID，移除可选的 `.design` 后缀，再按路径查表。v1 按 ID 查表，有路径时同时核对。导入按文件顺序保留实例，验证全部通过后才替换当前构型。
+`BTBRuntime` 的 [FDesignStore](../../Source/BTBRuntime/Public/Design/DesignStore.h) 负责构型读写。当前 [UE 部件目录](PartCatalogAuthoring.md) 来自 DataTable 和逐部件 Data Asset，含连接与供电参数，供 B02 和 P01 验证用。v0 从文件名取得构型 ID，移除可选的 `.design` 后缀，再按路径查表。v1 按 ID 查表，有路径时同时核对。导入按文件顺序保留实例，验证全部通过后才替换当前构型。
 
 保存从 UE 局部位姿反向换算到交换坐标，并将 v0 升级为 v1。货舱等尚未接入玩法的字段按原 JSON 值保留。Windows 上先保存同目录临时文件，再替换目标。构型数据仍可直接编辑 JSON。正式 UE 部件资源、DataAsset 和运行时物理装配待后续接入。
 
@@ -55,7 +55,7 @@ UE 5.9 Editor 命令行实测 Finch 共 125 条静态边，95 个部件属于同
 
 ## 生产部件属性
 
-部件目录同时保存装配、伤害和飞行所需的 Prefab 数值。全部字段由 `export-design-parts.mjs` 从固定提交导出，`--check` 逐字段核对：
+部件目录同时保存装配、伤害和飞行所需的 Prefab 数值。初始迁移输入由 `export-design-parts.mjs` 从固定提交导出，`--check` 核对归档；实际配置以 UE 资产为准：
 
 | 字段 | 含义 |
 |---|---|

@@ -1,6 +1,8 @@
 // Covers mass properties, the Finch assembly, and the fracture partition used after a part is destroyed.
 #include "Assembly/ShipAssembly.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
@@ -119,8 +121,7 @@ bool FBTBShipAssemblyTest::RunTest(const FString& Parameters)
     // The real Finch fixture carries the exported mass and durability of 15 part types.
     FDesignCatalog Catalog;
     FDesignDocument Finch;
-    if (!TestTrue(TEXT("Load catalog"), FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"),
-            Catalog, Error)) ||
+    if (!TestTrue(TEXT("Load catalog"), LoadPartCatalog(Catalog, Error)) ||
         !TestTrue(TEXT("Load Finch"), FDesignStore::Load(FPaths::ProjectDir() /
             TEXT("Docs/Migration/Fixtures/Finch.design.json"), Catalog, Finch, Error)) ||
         !TestTrue(TEXT("Assemble Finch"), FShipBody::Build(Finch, Catalog, Body, Error)))

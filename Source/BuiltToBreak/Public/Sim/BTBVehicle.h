@@ -56,9 +56,6 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Design", meta = (FilePathFilter = "json"))
     FFilePath DesignFile;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Design", meta = (FilePathFilter = "json"))
-    FFilePath PartCatalogFile;
-
     // Builds the hull, power nodes and hover bindings. Repeated calls return the previous result.
     UFUNCTION(BlueprintCallable, Category = "Vehicle")
     bool InitializeVehicle(FString& OutError);

@@ -33,7 +33,6 @@ bool FCheckFlightPerception::Update()
     {
         return true;
     }
-    Ship->PartCatalogFile.FilePath = FPaths::ProjectConfigDir() / TEXT("DesignParts.json");
     Ship->DesignFile.FilePath = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json");
     FString Error;
     if (!Ship->InitializeVehicle(Error))

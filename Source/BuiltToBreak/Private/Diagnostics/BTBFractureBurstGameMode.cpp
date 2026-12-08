@@ -45,7 +45,6 @@ void ABTBFractureBurstGameMode::StartPlay()
             continue;
         }
         Ship->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-        Ship->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
         // Keep the fixture intact until the scripted hit even if a hull contacts the map.
         Ship->GetDamageModel().SetCollisionScale(0.0f);
         FString Error;

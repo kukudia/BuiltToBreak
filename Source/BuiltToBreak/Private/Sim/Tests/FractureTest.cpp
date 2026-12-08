@@ -90,7 +90,6 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
         return false;
     }
     Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     FString Error;
     if (!TestTrue(TEXT("Vehicle initializes"), Vehicle->InitializeVehicle(Error)))
     {
@@ -216,7 +215,6 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
         return false;
     }
     BlastTarget->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    BlastTarget->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     if (!TestTrue(TEXT("Blast target initializes"), BlastTarget->InitializeVehicle(Error)))
     {
         AddError(Error);

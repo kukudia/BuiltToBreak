@@ -17,7 +17,7 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 ## 建造工坊（BuildManager / SaveManager）
 
-部件数值可通过 CSV 批量维护。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
+部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
 
 主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
 
@@ -113,7 +113,7 @@ flowchart LR
     G --> H["radius disconnect → rebuild hulls and fragments"]
     H --> I["WorldSession::DamageSphere → rebuild voxel seams"]
     H --> J["OverlapMulti → nearest collision point → AddImpulseAtLocation"]
-    K["DesignParts: MainThruster / MainThrusterBig"] --> L["FThrustModel power-aware fixed axis"]
+    K["DA_Part_MainThruster / DA_Part_MainThrusterBig"] --> L["FThrustModel power-aware fixed axis"]
     L --> M["Chaos force at authored mount"]
 ```
 
@@ -279,7 +279,7 @@ flowchart TD
 [查询](Source/BuiltToBreak/Private/Migration/BenchQuery.cpp) ·
 [接触和切分](Source/BuiltToBreak/Private/Migration/BenchChaos.cpp)
 
-P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [Config/DesignParts.json](Config/DesignParts.json)。编辑器命令行和 P0 探针共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
+P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Parts/DT_PartStats.uasset)。编辑器命令行和 P0 探针共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
 
 ```text
 Source/
@@ -301,7 +301,7 @@ Source/
 
 ```mermaid
 flowchart TD
-    A["UBTBMigrateDesignCommandlet::Main"] --> B["FDesignStore::LoadCatalog"]
+    A["UBTBMigrateDesignCommandlet::Main"] --> B["LoadPartCatalog"]
     B -->|成功| C["FDesignStore::Load"]
     C --> D["Decode → ReadTransform / ResolvePart"]
     D -->|全部通过| E["发布构型快照"]
@@ -329,7 +329,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["RebuildPreview 或 SavePreviewMap"] --> B["ABTBDesignPreview::TryRebuildPreview"]
-    B --> C["FDesignStore::LoadCatalog → Load"]
+    B --> C["LoadPartCatalog → Load"]
     C -->|校验通过| D["注册隐藏的候选部件"]
     C -->|失败| E["保留原部件并返回错误"]
     D -->|注册失败| X["销毁候选部件"] --> E
@@ -409,7 +409,7 @@ Source/BuiltToBreak/
 
 ```mermaid
 flowchart TD
-    A["ABTBVehicle::InitializeVehicle"] --> B["FDesignStore::LoadCatalog / Load"]
+    A["ABTBVehicle::InitializeVehicle"] --> B["LoadPartCatalog / Load"]
     B --> C["FShipBody::Build → 质量、质心、惯量、碰撞盒"]
     C --> D["UBTBHullBody::Initialize → Chaos 复合刚体 + 质量覆盖"]
     C --> E["FPowerNetwork::BuildNodes → 供电节点"]

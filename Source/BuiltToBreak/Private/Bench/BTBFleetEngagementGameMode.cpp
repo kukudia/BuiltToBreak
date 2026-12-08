@@ -137,7 +137,6 @@ ABTBVehicle* ABTBFleetEngagementGameMode::SpawnShip(int32 Index, int32 Team, con
         return nullptr;
     }
     Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    Vehicle->PartCatalogFile.FilePath = TEXT("Config/DesignParts.json");
     Vehicle->bEnableFracture = false;
     Vehicle->SetHoverRequested(true);
     FString Error;

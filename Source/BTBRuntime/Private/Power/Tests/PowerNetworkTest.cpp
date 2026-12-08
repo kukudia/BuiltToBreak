@@ -1,6 +1,8 @@
 // Covers grid formation, shortfall splitting and the imported Finch power layout.
 #include "Power/PowerNetwork.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
@@ -218,7 +220,7 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
     FDesignCatalog Catalog;
     FString Error;
     if (!TestTrue(TEXT("Load catalog with power definitions"),
-        FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error)))
+        LoadPartCatalog(Catalog, Error)))
     {
         AddError(Error);
         return false;
@@ -266,68 +268,6 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
 
     // Malformed power data rejects the whole catalog and keeps the previous one.
     auto& Files = IFileManager::Get();
-    const FString Dir = FPaths::ProjectSavedDir() / TEXT("PowerTests") / FGuid::NewGuid().ToString();
-    if (!TestTrue(TEXT("Create isolated directory"), Files.MakeDirectory(*Dir, true)))
-    {
-        return false;
-    }
-    struct FCleanup
-    {
-        FString Dir;
-        ~FCleanup() { IFileManager::Get().DeleteDirectory(*Dir, false, true); }
-    } Cleanup{Dir};
-
-    TSharedRef<FJsonObject> BadPart = MakeShared<FJsonObject>();
-    BadPart->SetStringField(TEXT("partId"), TEXT("bad-power"));
-    BadPart->SetStringField(TEXT("resourcePath"), TEXT("Assets/Resources/Blocks/1x1x1.prefab"));
-    BadPart->SetStringField(TEXT("role"), TEXT("block"));
-    BadPart->SetNumberField(TEXT("massKg"), 1.0);
-    BadPart->SetNumberField(TEXT("durability"), 100.0);
-    TArray<TSharedPtr<FJsonValue>> GridCells;
-    for (int32 Axis = 0; Axis < 3; ++Axis)
-    {
-        GridCells.Add(MakeShared<FJsonValueNumber>(1.0));
-    }
-    BadPart->SetArrayField(TEXT("gridSizeCells"), GridCells);
-    TSharedRef<FJsonObject> BadCollision = MakeShared<FJsonObject>();
-    TArray<TSharedPtr<FJsonValue>> SizeCm;
-    for (int32 Axis = 0; Axis < 3; ++Axis)
-    {
-        SizeCm.Add(MakeShared<FJsonValueNumber>(90.0));
-    }
-    BadCollision->SetArrayField(TEXT("sizeCm"), SizeCm);
-    BadCollision->SetNumberField(TEXT("speedThresholdCmPerSec"), 200.0);
-    BadCollision->SetNumberField(TEXT("damagePerJoule"), 0.1);
-    BadPart->SetObjectField(TEXT("collision"), BadCollision);
-    TSharedRef<FJsonObject> BadPower = MakeShared<FJsonObject>();
-    BadPower->SetStringField(TEXT("role"), TEXT("generator"));
-    BadPower->SetNumberField(TEXT("outputPower"), -1.0);
-    TArray<TSharedPtr<FJsonValue>> Offset;
-    Offset.Add(MakeShared<FJsonValueNumber>(0.0));
-    Offset.Add(MakeShared<FJsonValueNumber>(0.0));
-    Offset.Add(MakeShared<FJsonValueNumber>(0.0));
-    BadPower->SetArrayField(TEXT("offsetCm"), Offset);
-    BadPart->SetObjectField(TEXT("power"), BadPower);
-    TSharedRef<FJsonObject> BadRoot = MakeShared<FJsonObject>();
-    BadRoot->SetNumberField(TEXT("schemaVersion"), 1.0);
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    Rows.Add(MakeShared<FJsonValueObject>(BadPart));
-    BadRoot->SetArrayField(TEXT("parts"), Rows);
-    FString Json;
-    if (!TestTrue(TEXT("Serialize malformed catalog"),
-        FJsonSerializer::Serialize(BadRoot, TJsonWriterFactory<>::Create(&Json))))
-    {
-        return false;
-    }
-    const FString Path = Dir / TEXT("bad-catalog.json");
-    const FDesignPartDefinition* Previous = Catalog.GetData();
-    if (!TestTrue(TEXT("Write malformed catalog"), FFileHelper::SaveStringToFile(Json, *Path)))
-    {
-        return false;
-    }
-    TestFalse(TEXT("Negative outputPower rejects the catalog"), FDesignStore::LoadCatalog(Path, Catalog, Error));
-    TestTrue(TEXT("Rejected catalog keeps the previous definitions"), Catalog.GetData() == Previous);
-
     // Power offsets are placed by the part pose and the unit root, without grid scale.
     FDesignCatalog Synthetic;
     FDesignPartDefinition RelayDefinition;
@@ -378,7 +318,7 @@ bool FBTBPowerFinchTest::RunTest(const FString& Parameters)
     FDesignDocument Design;
     TArray<FPowerNode> Nodes;
     FString Error;
-    if (!FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error) ||
+    if (!LoadPartCatalog(Catalog, Error) ||
         !FDesignStore::Load(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json"), Catalog, Design,
             Error) ||
         !FPowerNetwork::BuildNodes(Design, Catalog, Nodes, Error))

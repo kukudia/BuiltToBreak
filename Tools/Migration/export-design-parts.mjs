@@ -1,4 +1,4 @@
-// Refreshes Finch part definitions (connection geometry and power components) from the pinned Unity prefabs,
+// Refreshes the archived v1 migration input (connection geometry and power components) from the pinned Unity prefabs,
 // without opening Unity.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ if (!unity || (mode && mode !== '--check')) {
 }
 
 const revision = 'a07efb538dd96963cad2bf084ca840326cdeeade';
-const catalogPath = new URL('../../Config/DesignParts.json', import.meta.url);
+const catalogPath = new URL('../../Docs/Migration/Fixtures/LegacyPartCatalog.json', import.meta.url);
 const original = readFileSync(catalogPath, 'utf8');
 const catalog = JSON.parse(original);
 const axes = ([x, y, z], scale = 1) => [z * scale, x * scale, y * scale];

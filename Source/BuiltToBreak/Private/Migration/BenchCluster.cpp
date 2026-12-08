@@ -1,5 +1,7 @@
 #include "Migration/BenchCluster.h"
 
+#include "Design/Parts/PartCatalog.h"
+
 #include "Design/DesignStore.h"
 #include "Dom/JsonObject.h"
 #include "Render/ClusterBuilder.h"
@@ -28,15 +30,15 @@ FIntVector PartCells(const Design::FDesignPartDefinition* Definition, const Desi
 }
 }
 
-bool RunClusterProbe(const FString& DesignPath, const FString& CatalogPath, FJsonObject& Report)
+bool RunClusterProbe(const FString& DesignPath, FJsonObject& Report)
 {
     Design::FDesignCatalog Catalog;
     Design::FDesignDocument Design;
     FString Error;
-    if (!Design::FDesignStore::LoadCatalog(CatalogPath, Catalog, Error) ||
+    if (!Design::LoadPartCatalog(Catalog, Error) ||
         !Design::FDesignStore::Load(DesignPath, Catalog, Design, Error))
     {
-        UE_LOG(LogTemp, Error, TEXT("BTB cluster probe could not load %s / %s: %s"), *DesignPath, *CatalogPath, *Error);
+        UE_LOG(LogTemp, Error, TEXT("BTB cluster probe could not load %s: %s"), *DesignPath, *Error);
         Report.SetStringField(TEXT("error"), Error);
         return false;
     }

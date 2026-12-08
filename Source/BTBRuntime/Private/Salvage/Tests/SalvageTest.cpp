@@ -1,6 +1,8 @@
 // Covers salvage cargo capacity/reservations/power gating, wreck conversion determinism and the atomic return
 // writer that must never lose or double count a player blueprint.
 #include "Salvage/Cargo.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Salvage/CargoPersistence.h"
 #include "Salvage/WreckSalvage.h"
 
@@ -239,7 +241,7 @@ bool FBTBSalvagePersistenceTest::RunTest(const FString& Parameters)
     BTB::Design::FDesignDocument Design;
     FString Error;
     if (!TestTrue(TEXT("Load the part catalog"),
-        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error)) ||
+        BTB::Design::LoadPartCatalog(Catalog, Error)) ||
         !TestTrue(TEXT("Load Finch"),
             BTB::Design::FDesignStore::Load(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/Finch.design.json"),
                 Catalog, Design, Error)))
@@ -408,7 +410,7 @@ bool FBTBSalvageDesignTest::RunTest(const FString& Parameters)
     BTB::Design::FDesignDocument Design;
     FString Error;
     if (!TestTrue(TEXT("Load the part catalog"),
-        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error)) ||
+        BTB::Design::LoadPartCatalog(Catalog, Error)) ||
         !TestTrue(TEXT("Load the salvage fixture"),
             BTB::Design::FDesignStore::Load(FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json"),
                 Catalog, Design, Error)))

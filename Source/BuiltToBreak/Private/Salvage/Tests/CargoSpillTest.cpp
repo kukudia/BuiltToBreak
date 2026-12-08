@@ -2,6 +2,8 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Design/DesignStore.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
@@ -31,7 +33,7 @@ bool FCheckCargoSpill::Update()
     BTB::Design::FDesignDocument Design;
     FString Error;
     if (!Test->TestTrue(TEXT("Read the salvage catalog"),
-        BTB::Design::FDesignStore::LoadCatalog(FPaths::ProjectConfigDir() / TEXT("DesignParts.json"), Catalog, Error) &&
+        BTB::Design::LoadPartCatalog(Catalog, Error) &&
             BTB::Design::FDesignStore::Load(
                 FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json"),
                 Catalog, Design, Error)))

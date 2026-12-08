@@ -9,6 +9,8 @@ class UStaticMesh;
 class UMaterialInterface;
 class UTexture2D;
 
+namespace BTB::Design { struct FDesignPartDefinition; }
+
 namespace BTB::PartArt
 {
 inline constexpr TCHAR ArtRoot[] = TEXT("/Game/BTB/Art");
@@ -22,9 +24,14 @@ FString IconPackage(const FString& UnityPath);
 UMaterialInterface* LoadStructuralSurface(const FString& MaterialId);
 void AddStructuralInstance(UInstancedStaticMeshComponent& Root, const FString& MaterialId, const FTransform& Pose);
 void ClearStructuralInstances(UInstancedStaticMeshComponent& Root);
+UStaticMesh* LoadMesh(const Design::FDesignPartDefinition& Part);
+UTexture2D* LoadIcon(const Design::FDesignPartDefinition& Part);
+USkeletalMesh* LoadArticulatedMesh(const Design::FDesignPartDefinition& Part);
+#if WITH_EDITOR
 UStaticMesh* LoadMesh(const FString& UnityPath);
 USkeletalMesh* LoadUniversalThrusterRig();
 UTexture2D* LoadIcon(const FString& UnityPath);
+#endif
 bool IsHoverMesh(const UStaticMesh& Mesh);
 FVector HoverNozzleCenter(const UStaticMesh& Mesh);
 FTransform FitMesh(const UStaticMesh& Mesh, const FTransform& GridPose);

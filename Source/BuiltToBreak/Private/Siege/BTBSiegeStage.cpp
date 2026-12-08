@@ -1,5 +1,7 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
+
+#include "Design/Parts/PartCatalog.h"
 #include "Build/PartArt.h"
 #include "Design/StructuralMaterials.h"
 #include "Input/InputFrame.h"
@@ -178,7 +180,6 @@ ABTBSiegeStage::ABTBSiegeStage()
     CombatLines->bUseEditorCompositing = false;
 
     DefenderDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
-    CatalogFile.FilePath = TEXT("Config/DesignParts.json");
 }
 
 double ABTBSiegeStage::NowSeconds() const
@@ -514,7 +515,7 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     bInitialized = true;
 
     BTB::Design::FDesignCatalog Catalog;
-    if (!BTB::Design::FDesignStore::LoadCatalog(ResolveSiegeProjectPath(CatalogFile.FilePath), Catalog, OutError))
+    if (!BTB::Design::LoadPartCatalog(Catalog, OutError))
     {
         Status = OutError;
         return false;
@@ -1314,7 +1315,6 @@ bool ABTBSiegeStage::SetHangarDesign(int32 Slot, int32 Index, FString& OutStatus
         if (Model)
         {
             Model->DesignFile.FilePath = DefenderOptions[Index].Path;
-            Model->PartCatalogFile.FilePath = CatalogFile.FilePath;
         }
         else
         {
@@ -1701,7 +1701,6 @@ ABTBVehicle* ABTBSiegeStage::SpawnShip(const FString& DesignPath, const FVector&
     }
 
     Vehicle->DesignFile.FilePath = DesignPath;
-    Vehicle->PartCatalogFile.FilePath = CatalogFile.FilePath;
     Vehicle->SetHoverRequested(true);
     if (!Vehicle->InitializeVehicle(OutError))
     {
@@ -1934,7 +1933,7 @@ bool ABTBSiegeStage::SaveReturnCargoNow(bool bSurvived)
     }
 
     BTB::Design::FDesignCatalog Catalog;
-    if (!BTB::Design::FDesignStore::LoadCatalog(ResolveSiegeProjectPath(CatalogFile.FilePath), Catalog, ReturnCargoFailure))
+    if (!BTB::Design::LoadPartCatalog(Catalog, ReturnCargoFailure))
     {
         return false;
     }
