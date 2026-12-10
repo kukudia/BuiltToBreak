@@ -7,6 +7,7 @@
 ## 编辑与生成
 
 - 播放入口 `L_Exploration` 的 World Settings 使用 `BTBWorldGameMode`。
+- 探索优先使用工坊中有效的 Building Designs。如果没有有效构型，就从随项目打包的 `Docs/Migration/Fixtures/ExplorationBuildings` 读取内置建筑，不向玩家库写入文件。要编辑内置建筑，可在工坊复制样例后再修改。
 - 在 Content Browser 打开 `L_ExplorationOutpost` 编辑地形 Stage、日照、雾、场景布置。中继站和维护平台各有独立 Actor，可在 Details 中调整各 ISM 组件的实例。地形材质在 Stage 上设置，材质资产位于 `/Game/BTB/World/Outpost/Materials`。
 - 关卡使用 2 m 体素。中继站与维护平台由 UE Engine BasicShapes 和项目自制材质搭建，按 20–60 m 载具的第三人称距离设计，使用静态实例批次和无碰撞远地面。两处设施是飞行地标，可破坏地形仍提供实体碰撞。源布局、调色、种子和灯光参数在 [ExplorationOutpost.cpp](../../Source/BuiltToBreak/Private/World/Editor/ExplorationOutpost.cpp)。没有引入第三方下载。
 - 出生点前方有三座航标。两座框出航道，第三座引向左侧维护平台。在 `04 | Maintenance Approach Markers` Actor 下可调整底座与立柱、面板、信号灯三个无碰撞实例组。
@@ -47,7 +48,9 @@ flowchart TD
     Host --> Load["StartSelectedMode · 请求流送 L_ExplorationOutpost"]
     Load -.-> Visible["Tick · 等待流送关卡可见"]
     Visible --> Init["FinishExplorationLoad · 找到场景 Stage"]
-    Init --> Ring["InitializeWorld · 先生成全部开局体素列，再创建网格与碰撞"]
+    Init --> Library["InitializeWorld → FWorldBuildingLibrary · 工坊有效构型 / 空库用内置样例"]
+    Library --> Ring["InitializeWorld · 先生成全部开局体素列，再创建网格与碰撞"]
+    Ring --> Sites["RegisterBuildingSite → TickStreamedBuildings · 占地就绪后生成建筑"]
     Ring --> Surface["BuildMesh · 通过 FWorldSession::FindSurface 读取表面和边界"]
     Surface --> Merge["合并同高同材质顶面与同范围侧壁 · 提交 Chaos 碰撞"]
     Ring --> Distant["FDistanceTerrain::Refresh · 生成远景，跳过已加载的碰撞列"]

@@ -17,6 +17,8 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
+在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
+
 ## 建造工坊（BuildManager / SaveManager）
 
 部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
@@ -25,7 +27,7 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 工坊、探索、飞行试炼和 Siege 自由镜头共用 [ReadBTBMouseLook](Source/BuiltToBreak/Private/Gameplay/BTBMouseLook.h)。水平和垂直使用设置里同一个乘数，向上移动鼠标增加俯仰角。
 
-探索和 Siege 共用右键捕获、光标和舰船环绕逻辑。F1/F2 打开后仍可按住右键取景，松开恢复面板光标。机库固定镜头由 Siege Stage 管理，部署或换购完成后保持原位，点 Close 恢复之前的视角。[FBTBPlayerCamera](Source/BuiltToBreak/Private/Gameplay/Camera/BTBPlayerCamera.cpp) · [BTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)
+探索和 Siege 共用右键捕获、光标和舰船环绕逻辑。F1/F2 打开后仍可按住右键取景，松开恢复面板光标。机库固定镜头由 Siege Stage 管理，部署、换购或 Undeploy 后保持原位，点 Close 恢复之前的视角。[FBTBPlayerCamera](Source/BuiltToBreak/Private/Gameplay/Camera/BTBPlayerCamera.cpp) · [BTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)
 
 ```mermaid
 flowchart LR
@@ -35,6 +37,7 @@ flowchart LR
     L --> O["UpdateOrbit → ABTBVehicle::SetCameraOrbit"]
     H["Ship Actions"] --> D["DeployDefender / ConfirmHangarPreview"]
     D --> M["ClearHangarPreviewModel"]
+    H -->|Undeploy| U["UndeployDefender → 清模型并保留机库相机"]
     H -->|Close| C["CancelHangarPreview → 恢复之前的视角"]
 ```
 
@@ -675,7 +678,7 @@ Meridian 的攻城观察面板在归队时显示独立的 60 秒返航时限和 
 
 Meridian 在部署和战间显示敌舰选择。工坊 EnemyDesigns 里有合法舰型时使用这批构型，空库使用打包的 Finch、Pike、Manta。默认构型的 JSON 来自 Unity 固定提交 a07efb538dd96963cad2bf084ca840326cdeeade 中 Combat.asset 引用的 WorldBlueprints/Enemies。三艘分别有 95、120、116 块，精英波选 Pike。常规波可随机或指定舰型，同一时间最多出现 4 艘敌舰。
 
-Meridian 交战中双击出库盟友接管飞行。WASD 平移，Q/E 调高和降低高度，Shift 刹车，空格切换悬浮，炮塔继续自动瞄准。Tab 回到全景。舰船失效或进入返航时自动交还控制。
+Meridian 交战中单击出库盟友接管飞行。WASD 平移，Q/E 调高和降低高度，Shift 刹车，空格切换悬浮，炮塔继续自动瞄准。Tab、驾驶舱毁坏或自动返航交还驾驶权时，自由相机从当前画面接手并停在原地，玩家可再次主动移动镜头。普通观战仍可循环目标。
 
 可按机库数字键切换预览位置。预览期间滑门打开，Backspace 或 Cancel 退出。D 可快速购买并自动分配泊位。
 

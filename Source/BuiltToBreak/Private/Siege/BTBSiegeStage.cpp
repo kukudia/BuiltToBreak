@@ -11,6 +11,8 @@
 #include "Bots/BTBRepairBot.h"
 #include "Build/BuildLibrary.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -242,7 +244,7 @@ void ABTBSiegeStage::CycleSpectatorTarget(APlayerController& Controller)
         ReleasePilot(false);
         return;
     }
-    RestoreOverviewIfFocusLost();
+    HoldViewIfFocusLost();
     if (IsFreeSpectator())
     {
         ToggleFreeSpectator(Controller);
@@ -272,28 +274,27 @@ void ABTBSiegeStage::CycleSpectatorTarget(APlayerController& Controller)
     Controller.SetViewTarget(Target ? Target : this);
 }
 
-void ABTBSiegeStage::RestoreOverviewIfFocusLost()
+void ABTBSiegeStage::HoldViewIfFocusLost()
 {
     if (SpectatorShip.IsExplicitlyNull() || (SpectatorShip.IsValid() && !SpectatorShip->IsCockpitDestroyed()))
     {
         return;
     }
-    SpectatorShip.Reset();
-    // A detached hull may survive for salvage, but it no longer has a live flight camera.
-    if (!IsFreeSpectator())
+    if (!IsFreeSpectator() && !HangarPreviewCamera.IsValid())
     {
         if (auto* Controller = GetWorld()->GetFirstPlayerController())
         {
-            Controller->SetViewTarget(SpectatorOverview.IsValid() ? SpectatorOverview.Get() : this);
+            StartFreeCameraAtCurrentView(*Controller);
         }
     }
+    SpectatorShip.Reset();
 }
 
 void ABTBSiegeStage::ToggleFreeSpectator(APlayerController& Controller)
 {
     CancelHangarPreview();
     ReleasePilot(true);
-    RestoreOverviewIfFocusLost();
+    HoldViewIfFocusLost();
     if (auto* Camera = FreeSpectatorCamera.Get())
     {
         AActor* Target = SpectatorShip.IsValid() ? static_cast<AActor*>(SpectatorShip.Get()) : SpectatorOverview.Get();
@@ -308,17 +309,29 @@ void ABTBSiegeStage::ToggleFreeSpectator(APlayerController& Controller)
     {
         SpectatorOverview = PreviousTarget;
     }
+    StartFreeCameraAtCurrentView(Controller);
+}
+
+bool ABTBSiegeStage::StartFreeCameraAtCurrentView(APlayerController& Controller)
+{
     FVector Position;
     FRotator Rotation;
+    // GetPlayerViewPoint uses the rendered camera cache, which survives destruction of the target.
     Controller.GetPlayerViewPoint(Position, Rotation);
     FActorSpawnParameters Params;
     Params.Owner = this;
     Params.OverrideLevel = GetLevel();
     if (auto* Camera = GetWorld()->SpawnActor<ACameraActor>(Position, Rotation, Params))
     {
+        if (Controller.PlayerCameraManager)
+        {
+            Camera->GetCameraComponent()->SetFieldOfView(Controller.PlayerCameraManager->GetFOVAngle());
+        }
         FreeSpectatorCamera = Camera;
         Controller.SetViewTarget(Camera);
+        return true;
     }
+    return false;
 }
 
 ABTBVehicle* ABTBSiegeStage::GetPilotedShip() const
@@ -335,6 +348,7 @@ void ABTBSiegeStage::RegisterHullClick(APlayerController& Controller, ABTBVehicl
     {
         return;
     }
+    CancelHangarPreview();
     ReleasePilot(true);
     if (IsFreeSpectator())
     {
@@ -361,13 +375,13 @@ void ABTBSiegeStage::ReleasePilot(bool bKeepFocus)
         Ship->SetHoverRequested(true);
         Ship->SetTargetHeightCm(Ship->GetActorLocation().Z);
     }
-    if (!bKeepFocus)
+    if (bHadPilot && !bKeepFocus)
     {
-        SpectatorShip.Reset();
-        if (auto* Controller = GetWorld()->GetFirstPlayerController())
+        if (auto* Controller = GetWorld()->GetFirstPlayerController(); Controller && !IsFreeSpectator())
         {
-            Controller->SetViewTarget(SpectatorOverview.IsValid() ? SpectatorOverview.Get() : this);
+            StartFreeCameraAtCurrentView(*Controller);
         }
+        SpectatorShip.Reset();
     }
     PilotedShip.Reset();
     if (bHadPilot)
@@ -403,9 +417,13 @@ void ABTBSiegeStage::MoveFreeSpectator(const FVector& LocalMove, const FVector2D
     if (auto* Camera = FreeSpectatorCamera.Get())
     {
         FRotator Rotation = Camera->GetActorRotation();
-        Rotation.Yaw = FMath::UnwindDegrees(Rotation.Yaw + LookDelta.X);
-        Rotation.Pitch = FMath::Clamp(Rotation.Pitch + LookDelta.Y, -85.0, 85.0);
-        Rotation.Roll = 0.0;
+        if (!LookDelta.IsNearlyZero())
+        {
+            // Preserve the inherited orientation until the player deliberately looks around.
+            Rotation.Yaw = FMath::UnwindDegrees(Rotation.Yaw + LookDelta.X);
+            Rotation.Pitch = FMath::Clamp(Rotation.Pitch + LookDelta.Y, -85.0, 85.0);
+            Rotation.Roll = 0.0;
+        }
         const FVector Move = FRotator(0.0, Rotation.Yaw, 0.0).RotateVector(LocalMove.GetClampedToMaxSize(1.0));
         Camera->SetActorLocationAndRotation(Camera->GetActorLocation() + Move * 4800.0 * DeltaSeconds, Rotation);
     }
@@ -1192,7 +1210,13 @@ bool ABTBSiegeStage::UndeployDefender(int32 Slot, FString& OutStatus)
     FHangarBay& Bay = Bays[Slot];
     if (PreviewHangar == Slot)
     {
-        CancelHangarPreview();
+        ClearHangarPreviewModel();
+    }
+    else if (PreviewHangar == INDEX_NONE)
+    {
+        // The overview also offers Undeploy. Open that bay so the player can see the vacant berth.
+        FString CameraStatus;
+        PreviewHangarDesign(Slot, CameraStatus);
     }
     RemoveDockedDefender(Bay);
     OutStatus = FString::Printf(TEXT("Undeployed %s. Refunded %lld coins."), *Bay.Placement.Id, Refund.GetValue());
@@ -2763,7 +2787,7 @@ void ABTBSiegeStage::ResolveDefeat(const TCHAR* Reason)
         Base->SetRepairActive(false);
     }
     CancelHangarPreview();
-    ReleasePilot(true);
+    ReleasePilot(false);
     Waves.Stop();
     ClearWeather();
     for (int32 Index = Attackers.Num() - 1; Index >= 0; --Index)
@@ -3073,9 +3097,9 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     }
     else if (!GetPilotedShip() && !PilotedShip.IsExplicitlyNull())
     {
-        ReleasePilot(true);
+        ReleasePilot(false);
     }
-    RestoreOverviewIfFocusLost();
+    HoldViewIfFocusLost();
 }
 
 int32 ABTBSiegeStage::DestroyAttackers()

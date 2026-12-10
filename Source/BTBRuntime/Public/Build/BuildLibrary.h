@@ -16,6 +16,7 @@ public:
     explicit FBuildLibrary(FString InRootDirectory = FString());
 
     static FString GetDefaultRootDirectory();
+    static FString GetBundledBuildingDirectory();
     const FString& GetRootDirectory() const { return RootDirectory; }
     void SetRootDirectory(const FString& InRootDirectory);
     FString GetDirectory(EBuildTargetKind Kind) const;

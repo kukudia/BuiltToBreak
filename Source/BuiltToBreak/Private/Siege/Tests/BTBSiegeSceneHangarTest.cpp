@@ -59,11 +59,14 @@ static bool ClickHangarUndeploy(FAutomationTestBase* Test, ABTBSiegeStage& Stage
     }
     const int64 Expected = Stage.GetMatch().GetCoins() + Stage.GetUndeployRefund(Slot).Get(-1);
     const int32 BeforeShips = Stage.GetDeployedCount();
+    const AActor* const View = HUD.GetOwningPlayerController()->GetViewTarget();
     // AHUD adds the scene-view coordinate offset inside this method; dispatch the
     // named region after checking the visible row to keep the test independent of RHI viewport scale.
     HUD.NotifyHitBoxClick(FName(TEXT("SiegeBayUndeploy"), Slot + 1));
     Test->TestTrue(TEXT("Undeploy removes the docked ship and pays the quoted refund"),
         Stage.GetDeployedCount() == BeforeShips - 1 && Stage.GetMatch().GetCoins() == Expected);
+    Test->TestTrue(TEXT("Undeploy retains the open Ship Actions card and exact camera"),
+        Stage.GetPreviewHangar() == Slot && HUD.GetOwningPlayerController()->GetViewTarget() == View);
     return true;
 }
 
@@ -477,12 +480,20 @@ bool FCheckBTBSiegeSceneHangar::Update()
         const int64 Repair = Stage->GetDefenderRepairQuote(Slot);
         Test->TestTrue(TEXT("Refund deducts the ship's repair quote"),
             Repair > 0 && Stage->GetUndeployRefund(Slot).Get(-1) == PurchasePrice - Repair);
+        Test->TestEqual(TEXT("Ship Actions was closed before using the overview Undeploy action"),
+            Stage->GetPreviewHangar(), INDEX_NONE);
         const FName UndeployBox(TEXT("SiegeBayUndeploy"), Slot + 1);
         HUD->NotifyHitBoxClick(UndeployBox);
+        Test->TestTrue(TEXT("Undeploy from the overview opens the emptied bay"),
+            Stage->GetPreviewHangar() == Slot && Controller->GetViewTarget() != Overview &&
+            !Stage->HasSelectedHangarPreview());
         Test->TestTrue(TEXT("Undeploy clears the berth and refunds exactly the residual value"),
             Stage->GetDeployedCount() == 0 && !IsValid(Defender) && Stage->GetMatch().GetCoins() == Balance - Repair);
         HUD->NotifyHitBoxClick(UndeployBox);
         Test->TestEqual(TEXT("A repeated command cannot refund twice"), Stage->GetMatch().GetCoins(), Balance - Repair);
+        HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
+        Test->TestTrue(TEXT("Close restores the pre-preview camera after Undeploy"),
+            Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == Overview);
         return true;
     }
     if (bTimedOut)

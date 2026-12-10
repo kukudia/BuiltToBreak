@@ -16,6 +16,7 @@
 #include "Components/LineBatchComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Sim/Physics/BTBPhysicsDebugSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Gameplay/BTBWorldGameMode.h"
@@ -186,8 +187,7 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         ThrusterJets->SetStaticMesh(ThrusterJetMesh.LoadSynchronous());
     }
     SetActorTransform(SpawnPose);
-    Hull->SetLinearDamping(GroupLinearDamping);
-    Hull->SetAngularDamping(GroupAngularDamping);
+    UBTBPhysicsDebugSubsystem::ConfigureHull(*Hull, GroupLinearDamping, GroupAngularDamping);
     Hull->SetSimulatePhysics(true);
     if (!Hull->IsSimulatingPhysics())
     {

@@ -1055,10 +1055,15 @@ bool FSettleBTBSiegeWave::Update()
                     Ally && FMath::FindDeltaAngleDegrees(StartOrbit.Yaw, Ally->GetCameraOrbitRotation().Yaw) > 0.1 &&
                     FMath::FindDeltaAngleDegrees(StartOrbit.Pitch, Ally->GetCameraOrbitRotation().Pitch) > 0.1);
                 Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Released, 0.f));
+                FVector CameraPosition;
+                FRotator CameraRotation;
+                Controller->GetPlayerViewPoint(CameraPosition, CameraRotation);
                 Stage->CycleSpectatorTarget(*Controller);
-                Test->TestTrue(TEXT("The Tab action releases controls and restores overview"),
-                    !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() &&
-                    Cast<ACameraActor>(Controller->GetViewTarget()));
+                AActor* HoldCamera = Controller->GetViewTarget();
+                Test->TestTrue(TEXT("The Tab action releases controls and holds the visible viewpoint"),
+                    !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() && Stage->IsFreeSpectator() &&
+                    Cast<ACameraActor>(HoldCamera) && HoldCamera->GetActorLocation().Equals(CameraPosition, 0.1) &&
+                    HoldCamera->GetActorRotation().Equals(CameraRotation, 0.1));
                 Stage->RegisterHullClick(*Controller, Ally, 1.6);
                 if (auto* HUD = Controller->GetHUD<ABTBSiegeHUD>())
                 {
@@ -1119,8 +1124,8 @@ bool FSettleBTBSiegeWave::Update()
         Test->TestTrue(TEXT("Recovery starts a fresh countdown before the income settles"),
             Stage->ActorHasTag(RecoveryClockObserved));
         Test->TestFalse(TEXT("Recovery clock stops when refit opens"), Clock.IsActive());
-        Test->TestTrue(TEXT("Destroyed enemy focus falls back to the overview camera"),
-            Stage->ActorHasTag(EnemyViewRestored));
+        Test->TestTrue(TEXT("Pilot handoff or lost focus leaves a free camera"),
+            Stage->ActorHasTag(EnemyViewRestored) && Stage->IsFreeSpectator());
         Test->TestTrue(FString::Printf(
             TEXT("The test observed the weather gate with no attackers (t=%.1f phase=%d banner=%s)"),
             FPlatformTime::Seconds() - StartTime, static_cast<int32>(Phase), *Stage->GetWeatherBanner()),
@@ -1463,6 +1468,62 @@ bool FCheckBTBExplorationRespawn::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckBTBBundledExplorationBuilding, FAutomationTestBase*, Test);
+bool FCheckBTBBundledExplorationBuilding::Update()
+{
+    const BTB::Build::FBuildLibrary Workshop;
+    TArray<FString> Names;
+    FString Error;
+    if (!Workshop.List(BTB::Build::EBuildTargetKind::BuildingDesign, Names, Error) || !Names.IsEmpty())
+    {
+        Test->AddInfo(TEXT("Clean-profile building check skipped because the workshop library is in use."));
+        return true;
+    }
+    UWorld* World = EntryTestWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Stage = Mode ? Mode->GetStage() : nullptr;
+    if (!Test->TestNotNull(TEXT("Direct exploration has initialized its world stage"), Stage))
+    {
+        return true;
+    }
+
+    const auto& Settings = Stage->GetSettings();
+    const auto& Templates = Stage->GetBuildingLibrary().GetTemplates();
+    if (!Test->TestFalse(TEXT("Exploration loads bundled templates with an empty workshop"), Templates.IsEmpty()))
+    {
+        return true;
+    }
+    const BTB::World::FWorldBuildingSites Planner(Settings, Templates);
+    for (int32 Radius = 1; Radius <= Settings.WorldRadiusInChunks; ++Radius)
+    {
+        for (int32 Y = -Radius; Y <= Radius; ++Y)
+        {
+            for (int32 X = -Radius; X <= Radius; ++X)
+            {
+                const FIntPoint Column(X, Y);
+                const auto Site = Planner.Select(Column);
+                if (!Site)
+                {
+                    continue;
+                }
+                Stage->SetFocus(Site->FootprintCm.GetCenter());
+                for (int32 Tick = 0; Tick < 128 && !Stage->FindStreamedBuilding(Column); ++Tick)
+                {
+                    Stage->Tick(0.0f);
+                }
+                const auto* Building = Stage->FindStreamedBuilding(Column);
+                Test->TestTrue(TEXT("A bundled site spawns a complete physical building on loaded terrain"),
+                    Building && Building->GetActorEnableCollision() && !Building->IsHidden() &&
+                    Building->GetModuleCount() == Templates[Site->TemplateIndex].Design.Parts.Num() &&
+                    Stage->GetAreaReadiness(Site->FootprintCm) >= 1.0f);
+                return true;
+            }
+        }
+    }
+    Test->AddError(TEXT("No bundled building site was generated."));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorldEntryTest, "BTB.Editor.WorldEntry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -1578,6 +1639,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this,
         TEXT("Docs/Migration/Fixtures/Finch.design.json"), true));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBBundledExplorationBuilding(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

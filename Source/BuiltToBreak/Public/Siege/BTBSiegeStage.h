@@ -397,8 +397,9 @@ private:
     TArray<FDefenderCombatMount> DefenderCombatMounts;
     int32 NextDefenderSearchMount = 0;
     void ResolveDefeat(const TCHAR* Reason);
-    void RestoreOverviewIfFocusLost();
+    void HoldViewIfFocusLost();
     void ReleasePilot(bool bKeepFocus);
+    bool StartFreeCameraAtCurrentView(APlayerController& Controller);
     FTransform GetDeploymentTransform(int32 Slot) const;
     bool IsDeploymentClear(int32 Slot, const AActor* OutgoingShip, FString& OutError) const;
     bool CanReplaceDefender(const FHangarBay& Bay) const;

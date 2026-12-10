@@ -63,6 +63,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     if (BTB::Design::LoadPartCatalog(BuildingCatalog, CatalogError))
     {
         BuildingLibrary.Load(BTB::Build::FBuildLibrary(), BuildingCatalog);
+        BuildingLibrary.LoadBundledIfEmpty(BuildingCatalog);
         for (const auto& Entry : BuildingCatalog)
         {
             BuildingPartIndices.Add(Entry.Id, static_cast<int32>(&Entry - BuildingCatalog.GetData()));

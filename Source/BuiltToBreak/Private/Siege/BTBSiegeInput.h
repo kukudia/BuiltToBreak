@@ -37,7 +37,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     const bool bPiloting = Stage.GetPilotedShip() != nullptr;
     const bool bPreview = Stage.GetPreviewHangar() != INDEX_NONE;
     // Siege defaults to a free camera. Hangar preview replaces it while the Ship Actions card is up.
-    if (!bPiloting && !bPreview && !Stage.IsFreeSpectator())
+    if (!bPiloting && !bPreview && !Stage.IsFreeSpectator() && !Stage.GetSpectatorShip())
     {
         Stage.ToggleFreeSpectator(Controller);
     }
