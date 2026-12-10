@@ -7,5 +7,5 @@ class ABTBStructureActor;
 
 namespace BTB::Tests
 {
-bool CheckStructureBlast(ABTBStructureActor& Structure, FString& OutError);
+void RunStructureBlastSmoke(ABTBStructureActor& Structure, TFunction<void(bool, const FString&)> Report);
 }

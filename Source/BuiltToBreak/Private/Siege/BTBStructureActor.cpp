@@ -5,10 +5,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Gameplay/BTBEnvironmentBlast.h"
 #include "Materials/MaterialInterface.h"
 #include "Power/PowerNetwork.h"
 #include "Siege/BTBSiegeIsland.h"
 #include "Sim/BTBHullBody.h"
+#include "TimerManager.h"
 
 ABTBStructureActor::ABTBStructureActor()
 {
@@ -191,6 +193,20 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
         SetModulePresent(*CastChecked<UStaticMeshComponent>(&Component), Health->Index, false);
         InvalidateSupport();
         OnModuleDestroyed.Broadcast(Health->Index, Component.GetComponentLocation());
+        if (ModuleBody.Parts.IsValidIndex(Health->Index))
+        {
+            const auto Explosion = ModuleBody.Parts[Health->Index].Explosion;
+            if (Explosion.bEnabled && Explosion.RadiusCm > 0.0f)
+            {
+                const FVector Origin = Component.GetComponentLocation();
+                // Schedule chain reactions after the current damage pass has visited every module.
+                GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
+                    [this, Origin, Explosion]()
+                    {
+                        BTB::Gameplay::ApplyEnvironmentBlast(*this, Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                    }));
+            }
+        }
         return true;
     }
     return false;

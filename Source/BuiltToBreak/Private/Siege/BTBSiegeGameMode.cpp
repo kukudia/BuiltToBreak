@@ -167,13 +167,13 @@ void ABTBSiegeGameMode::StartPlay()
 
     if (bStructureBlastSmoke)
     {
+        SetActorTickEnabled(false);
         for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
         {
             if (It->GetOwner() == Stage && It->GetCoreComponent())
             {
-                FString Error;
-                const bool bPassed = BTB::Tests::CheckStructureBlast(**It, Error);
-                FinishSmoke(bPassed, Error);
+                BTB::Tests::RunStructureBlastSmoke(**It,
+                    [this](bool bPassed, const FString& Error) { FinishSmoke(bPassed, Error); });
                 return;
             }
         }

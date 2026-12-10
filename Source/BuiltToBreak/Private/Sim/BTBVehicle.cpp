@@ -19,10 +19,7 @@
 #include "Sim/Physics/BTBPhysicsDebugSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
-#include "Gameplay/BTBWorldGameMode.h"
-#include "Siege/BTBSiegeGameMode.h"
-#include "Siege/BTBSiegeStage.h"
-#include "World/BTBWorldStage.h"
+#include "Gameplay/BTBEnvironmentBlast.h"
 #include "Flight/ThrustModel.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
@@ -1340,33 +1337,14 @@ bool ABTBVehicle::FractureDestroyedParts()
         SpawnDetachedFragment(Fragment.PartIndices, SourcePose, LinearVelocity, AngularVelocity, WorldCenterOfMass);
     }
 
-    const ABTBWorldGameMode* WorldMode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
-    ABTBWorldStage* Stage = WorldMode ? WorldMode->GetStage() : nullptr;
-    const auto* SiegeMode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>();
-    auto* Siege = WorldMode ? WorldMode->GetSiegeStage() : SiegeMode ? SiegeMode->GetStage() : nullptr;
-    if (!IsValid(Siege))
+    for (const int32 SourceIndex : Destroyed)
     {
-        Siege = Cast<ABTBSiegeStage>(GetOwner());
-    }
-    if (IsValid(Stage) || IsValid(Siege))
-    {
-        for (const int32 SourceIndex : Destroyed)
+        const auto& Explosion = Body.Parts[SourceIndex].Explosion;
+        if (Explosion.bEnabled && Explosion.RadiusCm > 0.0f)
         {
-            const auto& Explosion = Body.Parts[SourceIndex].Explosion;
-            if (Explosion.bEnabled)
-            {
-                const FVector Origin = SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation());
-                if (IsValid(Siege))
-                {
-                    Siege->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
-                    Siege->DamageBaseSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
-                }
-                else
-                {
-                    Stage->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
-                    Stage->DamageBuildingsSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
-                }
-            }
+            BTB::Gameplay::ApplyEnvironmentBlast(*this,
+                SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation()),
+                Explosion.RadiusCm, Explosion.TerrainEnergy);
         }
     }
 

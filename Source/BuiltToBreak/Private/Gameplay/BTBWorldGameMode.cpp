@@ -1338,13 +1338,17 @@ void ABTBWorldGameMode::RunSmoke()
             FinishSmoke(false, TEXT("The packaged world did not plan an authored building site."));
             return;
         }
+        if (Step == 2)
+        {
+            return;
+        }
         for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
         {
             if (It->GetOwner() == Stage && !It->IsHidden() && It->GetModuleCount() >= 2)
             {
-                FString Error;
-                const bool bPassed = BTB::Tests::CheckStructureBlast(**It, Error);
-                FinishSmoke(bPassed, Error);
+                Step = 2;
+                BTB::Tests::RunStructureBlastSmoke(**It,
+                    [this](bool bPassed, const FString& Error) { FinishSmoke(bPassed, Error); });
                 return;
             }
         }

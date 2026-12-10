@@ -1,0 +1,30 @@
+// Dispatches blasts across standalone Siege and the streamed Exploration/Siege modes.
+#include "BTBEnvironmentBlast.h"
+
+#include "Engine/World.h"
+#include "Gameplay/BTBWorldGameMode.h"
+#include "Siege/BTBSiegeGameMode.h"
+#include "Siege/BTBSiegeStage.h"
+#include "World/BTBWorldStage.h"
+
+void BTB::Gameplay::ApplyEnvironmentBlast(AActor& Source, const FVector& Origin, double Radius, double Damage)
+{
+    const UWorld* World = Source.GetWorld();
+    const auto* WorldMode = World->GetAuthGameMode<ABTBWorldGameMode>();
+    const auto* SiegeMode = World->GetAuthGameMode<ABTBSiegeGameMode>();
+    auto* Siege = WorldMode ? WorldMode->GetSiegeStage() : SiegeMode ? SiegeMode->GetStage() : nullptr;
+    if (!IsValid(Siege))
+    {
+        Siege = Cast<ABTBSiegeStage>(Source.GetOwner());
+    }
+    if (IsValid(Siege))
+    {
+        Siege->DamageTerrainSphere(Origin, Radius, Damage);
+        Siege->DamageBaseSphere(Origin, Radius, Damage);
+    }
+    else if (auto* Stage = WorldMode ? WorldMode->GetStage() : nullptr; IsValid(Stage))
+    {
+        Stage->DamageTerrainSphere(Origin, Radius, Damage);
+        Stage->DamageBuildingsSphere(Origin, Radius, Damage);
+    }
+}
