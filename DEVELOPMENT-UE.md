@@ -147,11 +147,14 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["驾驶舱爆炸或陨石冲击"] --> B["DamageBaseSphere / DamageBuildingsSphere"]
+    A["驾驶舱爆炸：当前模式的 Stage"] --> B["DamageBaseSphere / DamageBuildingsSphere"]
+    M["陨石冲击：命中的场景"] --> B
     B --> C["ApplyModuleBlast：断开范围内接点并扣除模块耐久"]
     C --> D["RefreshSupport：失去地基支撑的模块变为碎片"]
     C --> E["探索流送保留断裂；基地整修恢复接点"]
 ```
+
+用 Win64 Development 包验证接点断裂时，分别以 `/Game/BTB/Maps/L_MeridianSiege` 和 `/Game/BTB/Maps/L_Exploration` 启动，并加 `-BTBStructureBlastSmoke -unattended -d3d12 -RenderOffscreen`。探针会摧毁场景结构附近的驾驶舱，并在 `BTBStructureBlastSmoke` 日志打印实际断开的接点数。两张地图都应记录 `cockpitDestroyed=1` 和大于零的 `brokenContacts`。
 
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。
 

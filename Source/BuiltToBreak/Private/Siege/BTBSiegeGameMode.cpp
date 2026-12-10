@@ -2,6 +2,7 @@
 #include "Siege/BTBSiegeGameMode.h"
 
 #include "Design/Parts/PartCatalog.h"
+#include "Gameplay/Tests/StructureBlastSmoke.h"
 #include "Siege/BTBSiegeInput.h"
 #include "Siege/BTBSiegePlayerController.h"
 
@@ -26,6 +27,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 
 namespace
 {
@@ -63,7 +65,8 @@ void ABTBSiegeGameMode::StartPlay()
     Super::StartPlay();
     const bool bSiegeSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeSmoke"));
     bSalvageSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSalvageSmoke"));
-    bSmoke = bSiegeSmoke || bSalvageSmoke;
+    const bool bStructureBlastSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBStructureBlastSmoke"));
+    bSmoke = bSiegeSmoke || bSalvageSmoke || bStructureBlastSmoke;
     bLiveCombatSmoke = bSiegeSmoke && FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeLiveCombat"));
     for (TActorIterator<ABTBSiegeStage> It(GetWorld()); It; ++It)
     {
@@ -161,6 +164,22 @@ void ABTBSiegeGameMode::StartPlay()
     }
     SmokeStartedAt = GetWorld()->GetTimeSeconds();
     StepStartedAt = SmokeStartedAt;
+
+    if (bStructureBlastSmoke)
+    {
+        for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
+        {
+            if (It->GetOwner() == Stage && It->GetCoreComponent())
+            {
+                FString Error;
+                const bool bPassed = BTB::Tests::CheckStructureBlast(**It, Error);
+                FinishSmoke(bPassed, Error);
+                return;
+            }
+        }
+        FinishSmoke(false, TEXT("No deployed Siege base was found."));
+        return;
+    }
 
     if (!bSmoke)
     {

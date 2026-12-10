@@ -50,7 +50,7 @@ void ABTBWorldStage::ReleaseBuildingCargo(FIntPoint Column, int32 ModuleIndex, c
 
 void ABTBWorldStage::DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage)
 {
-    if (RadiusCm <= 0.0 || Damage <= 0.0)
+    if (!FMath::IsFinite(RadiusCm) || RadiusCm <= 0.0 || OriginCm.ContainsNaN())
     {
         return;
     }
@@ -58,7 +58,7 @@ void ABTBWorldStage::DamageBuildingsSphere(const FVector& OriginCm, double Radiu
     {
         const auto& Entry = Pair.Value;
         if (auto* Actor = Entry.Actor.Get(); Entry.bReady && Actor &&
-            Actor->GetComponentsBoundingBox().ComputeSquaredDistanceToPoint(OriginCm) < FMath::Square(RadiusCm))
+            Actor->GetComponentsBoundingBox().ComputeSquaredDistanceToPoint(OriginCm) <= FMath::Square(RadiusCm))
         {
             Actor->ApplyModuleBlast(OriginCm, RadiusCm, Damage);
         }

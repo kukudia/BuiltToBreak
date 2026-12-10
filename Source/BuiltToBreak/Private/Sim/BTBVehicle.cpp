@@ -20,6 +20,7 @@
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Gameplay/BTBWorldGameMode.h"
+#include "Siege/BTBSiegeGameMode.h"
 #include "Siege/BTBSiegeStage.h"
 #include "World/BTBWorldStage.h"
 #include "Flight/ThrustModel.h"
@@ -1341,7 +1342,12 @@ bool ABTBVehicle::FractureDestroyedParts()
 
     const ABTBWorldGameMode* WorldMode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
     ABTBWorldStage* Stage = WorldMode ? WorldMode->GetStage() : nullptr;
-    auto* Siege = Cast<ABTBSiegeStage>(GetOwner());
+    const auto* SiegeMode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>();
+    auto* Siege = WorldMode ? WorldMode->GetSiegeStage() : SiegeMode ? SiegeMode->GetStage() : nullptr;
+    if (!IsValid(Siege))
+    {
+        Siege = Cast<ABTBSiegeStage>(GetOwner());
+    }
     if (IsValid(Stage) || IsValid(Siege))
     {
         for (const int32 SourceIndex : Destroyed)
