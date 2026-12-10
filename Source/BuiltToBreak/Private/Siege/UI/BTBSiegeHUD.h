@@ -79,7 +79,6 @@ private:
     int32 PreviewDesignPage = 0;
     int32 LastPreviewHangar = INDEX_NONE;
     void ResetShipPicker(const ABTBSiegeStage& Stage, int32 Slot);
-    bool bShipDesignDropdownOpen = false;
     double NextPropulsionSample = 0.0;
     TWeakObjectPtr<const ABTBVehicle> PropulsionOwner;
     TArray<FBTBThrusterReading> ThrusterReadings;

@@ -65,7 +65,6 @@ flowchart TD
     G -->|目标页签| H["SwitchTargetKind: Designs/EnemyDesigns/BuildingDesigns/BaseDesigns"]
     G -->|部件或热栏 1–8 / 工具| I["SetPendingPart / SetTool"]
     G -->|右键按下 / 松开| R["UpdateCamera → ReadBTBMouseLook / 恢复编辑"]
-    G -->|库内导入| S["ImportUnityDesigns → FBuildLibrary::ImportUnityDesign"]
     G -->|Esc → Back to Menu| T["ReturnToWorkshopEntry"]
     I --> J["PreviewAt → ValidatePlacement → FBuildGeometry::GetBounds"]
     G -->|选中方块| X["ABTBBuildStage::UpdateSelection → 原网格套 Preview 材质"]
@@ -143,6 +142,16 @@ flowchart LR
 ```
 
 ## P3 Meridian 攻城
+
+波次参数位于 Content Browser 的 `/Game/BTB/Siege/DA_SiegeWaves`。可以编辑敌舰构型、波次规模、奖励、并发、间隔和种子。左上只保留数值，开始波次按钮位于底部中央，部署卡始终显示可选构型。
+
+```mermaid
+flowchart LR
+    A["驾驶舱爆炸或陨石冲击"] --> B["DamageBaseSphere / DamageBuildingsSphere"]
+    B --> C["ApplyModuleBlast：断开范围内接点并扣除模块耐久"]
+    C --> D["RefreshSupport：失去地基支撑的模块变为碎片"]
+    C --> E["探索流送保留断裂；基地整修恢复接点"]
+```
 
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。
 

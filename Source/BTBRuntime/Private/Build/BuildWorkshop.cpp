@@ -228,54 +228,6 @@ TArray<FString> FBuildWorkshop::ListTargets(EBuildTargetKind Kind) const
     return Names;
 }
 
-bool FBuildWorkshop::ImportUnityDesigns(const FString& UnityDataRoot, FString& OutSummary)
-{
-    const TCHAR* Folders[] = { TEXT("Saves"), TEXT("EnemyBlueprints"), TEXT("BuildingBlueprints"), TEXT("BaseBlueprints") };
-    IFileManager& Files = IFileManager::Get();
-    if (!Files.DirectoryExists(*UnityDataRoot))
-    {
-        OutSummary = TEXT("Unity's save directory was not found.");
-        return false;
-    }
-    int32 Imported = 0;
-    int32 Existing = 0;
-    TArray<FString> Rejected;
-    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Folders); ++Index)
-    {
-        const EBuildTargetKind Kind = static_cast<EBuildTargetKind>(Index);
-        const FString Directory = UnityDataRoot / Folders[Index];
-        TArray<FString> Names;
-        Files.FindFiles(Names, *(Directory / TEXT("*.json")), true, false);
-        for (const FString& FileName : Names)
-        {
-            const FString Name = FPaths::GetBaseFilename(FileName);
-            if (Library.Exists(Kind, Name) || (Kind == Target.Kind && Name.Equals(Target.Name, ESearchCase::IgnoreCase)))
-            {
-                ++Existing;
-                continue;
-            }
-            FString Error;
-            if (Library.ImportUnityDesign(Kind, Directory / FileName, Catalog, Error))
-            {
-                ++Imported;
-            }
-            else
-            {
-                Rejected.Add(FileName + TEXT(": ") + Error);
-                UE_LOG(LogTemp, Warning, TEXT("Workshop import %s/%s: %s"), Folders[Index], *FileName, *Error);
-            }
-        }
-    }
-    OutSummary = FString::Printf(TEXT("Unity designs: %d imported, %d already present, %d rejected."),
-        Imported, Existing, Rejected.Num());
-    if (!Rejected.IsEmpty())
-    {
-        OutSummary += TEXT(" ") + Rejected[0];
-    }
-    OnChanged.Broadcast();
-    return Rejected.IsEmpty() || Imported > 0;
-}
-
 bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError)
 {
     if (!bInitialized)

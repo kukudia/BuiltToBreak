@@ -1,5 +1,6 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBSiegeWaveProfile.h"
 
 #include "Design/Parts/PartCatalog.h"
 #include "Build/PartArt.h"
@@ -553,26 +554,33 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
         return false;
     }
 
+    const auto* WaveProfile = LoadObject<UBTBSiegeWaveProfile>(nullptr, UBTBSiegeWaveProfile::ObjectPath);
+    if (!WaveProfile)
+    {
+        OutError = Status = TEXT("Missing Siege wave profile.");
+        return false;
+    }
     BTB::Siege::FSiegeMatchSettings MatchSettings;
     MatchSettings.InitialCoins = StartingCoins;
-    MatchSettings.FirstWaveSize = 2;
-    MatchSettings.WaveGrowth = 1;
-    MatchSettings.MaximumWaveSize = 48;
-    MatchSettings.KillReward = 120;
-    MatchSettings.CompletionReward = 350;
-    MatchSettings.EliteEveryNWaves = 5;
-    MatchSettings.EliteRewardMultiplier = 2;
-    MatchSettings.SwarmEveryNWaves = 3;
-    MatchSettings.SwarmSizeMultiplier = 2;
+    MatchSettings.FirstWaveSize = WaveProfile->FirstWaveSize;
+    MatchSettings.WaveGrowth = WaveProfile->WaveGrowth;
+    MatchSettings.MaximumWaveSize = WaveProfile->MaximumWaveSize;
+    MatchSettings.KillReward = WaveProfile->KillReward;
+    MatchSettings.CompletionReward = WaveProfile->CompletionReward;
+    MatchSettings.EliteEveryNWaves = WaveProfile->EliteEveryNWaves;
+    MatchSettings.EliteRewardMultiplier = WaveProfile->EliteRewardMultiplier;
+    MatchSettings.SwarmEveryNWaves = WaveProfile->SwarmEveryNWaves;
+    MatchSettings.SwarmSizeMultiplier = WaveProfile->SwarmSizeMultiplier;
     Match = BTB::Siege::FSiegeMatch(MatchSettings);
     Match.EnableReturnSettlement();
 
     BTB::Siege::FWaveDirectorSettings WaveSettings;
-    WaveSettings.WaveSpawnDelaySeconds = FMath::Max(0.1f, WaveSpawnDelaySeconds);
-    WaveSettings.SpawnIntervalSeconds = FMath::Max(0.1f, SpawnIntervalSeconds);
-    WaveSettings.MaximumActiveEnemies = 4;
+    ActiveWaveSpawnDelay = FMath::Max(0.1f, WaveSpawnDelayOverride.Get(WaveProfile->FirstSpawnDelay));
+    WaveSettings.WaveSpawnDelaySeconds = ActiveWaveSpawnDelay;
+    WaveSettings.SpawnIntervalSeconds = FMath::Max(0.1f, SpawnIntervalOverride.Get(WaveProfile->SpawnInterval));
+    WaveSettings.MaximumActiveEnemies = FMath::Clamp(WaveProfile->MaximumActiveEnemies, 1, 48);
     WaveSettings.AttackRadiusM = 130.0f;
-    WaveSettings.SpawnSeed = 14741;
+    WaveSettings.SpawnSeed = WaveProfile->SpawnSeed;
     WaveSettings.StrandedCockpitSeconds = 12.0f;
     WaveSettings.StalemateGraceSeconds = 5.0f;
     Waves = BTB::Siege::FWaveDirector(WaveSettings);
@@ -584,7 +592,7 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
     ClockSettings.SignificantMovementCm = 200.0f;
     Clock = BTB::Siege::FPhaseClock(ClockSettings);
 
-    if (!LoadAttackerOptions(Catalog, OutError))
+    if (!LoadAttackerOptions(*WaveProfile, Catalog, OutError))
     {
         Status = OutError;
         return false;
@@ -715,6 +723,14 @@ int32 ABTBSiegeStage::DamageTerrainSphere(const FVector& OriginCm, double Radius
         return Removed;
     }
     return 0;
+}
+
+void ABTBSiegeStage::DamageBaseSphere(const FVector& OriginCm, double RadiusCm, double Damage)
+{
+    if (auto* Base = DeployedBase.Get())
+    {
+        Base->ApplyModuleBlast(OriginCm, RadiusCm, Damage);
+    }
 }
 
 bool ABTBSiegeStage::RepairBase(FString& OutStatus)
@@ -1063,10 +1079,10 @@ void ABTBSiegeStage::LoadDefenderOptions(const BTB::Design::FDesignCatalog& Cata
     }
 }
 
-bool ABTBSiegeStage::LoadAttackerOptions(const BTB::Design::FDesignCatalog& Catalog, FString& OutError)
+bool ABTBSiegeStage::LoadAttackerOptions(const UBTBSiegeWaveProfile& Profile,
+    const BTB::Design::FDesignCatalog& Catalog, FString& OutError)
 {
     AttackerOptions.Reset();
-    SelectedAttackerOption = INDEX_NONE;
     const auto Add = [this, &Catalog](const FString& Path, const FString& Name)
     {
         BTB::Design::FDesignDocument Design;
@@ -1081,61 +1097,20 @@ bool ABTBSiegeStage::LoadAttackerOptions(const BTB::Design::FDesignCatalog& Cata
         AttackerOptions.Add({Name, Body.Parts.Num(), Body.Parts.Num() * DeploymentCoinsPerBlock, Path});
     };
 
-    if (!AttackerDesignFile.FilePath.IsEmpty())
+    for (const FFilePath& Entry : Profile.EnemyDesigns)
     {
-        const FString Path = ResolveSiegeProjectPath(AttackerDesignFile.FilePath);
+        const FString Path = ResolveSiegeProjectPath(Entry.FilePath);
         FString Name = FPaths::GetBaseFilename(Path);
         Name.RemoveFromEnd(TEXT(".design"));
         Add(Path, Name);
     }
-    else
-    {
-        const BTB::Build::FBuildLibrary Workshop;
-        constexpr auto Enemy = BTB::Build::EBuildTargetKind::EnemyDesign;
-        TArray<FString> Names;
-        if (Workshop.List(Enemy, Names, OutError))
-        {
-            for (const FString& Name : Names)
-            {
-                Add(Workshop.GetPath(Enemy, Name), Name);
-            }
-        }
-        // Combat.asset uses these three entries only when the editable enemy catalog has no valid ship.
-        if (AttackerOptions.IsEmpty())
-        {
-            const FString Directory = ResolveSiegeProjectDirectory(TEXT("Docs/Migration/Fixtures/SiegeAttackers"));
-            for (const TCHAR* Name : {TEXT("Finch"), TEXT("Pike"), TEXT("Manta")})
-            {
-                Add(Directory / (FString(Name) + TEXT(".json")), Name);
-            }
-        }
-    }
+
     if (AttackerOptions.IsEmpty())
     {
         OutError = TEXT("No valid siege attacker designs are available.");
         return false;
     }
     OutError.Reset();
-    return true;
-}
-
-FString ABTBSiegeStage::GetAttackerSelectionName() const
-{
-    return AttackerOptions.IsValidIndex(SelectedAttackerOption)
-        ? AttackerOptions[SelectedAttackerOption].DisplayName
-        : AttackerOptions.Num() == 1 ? AttackerOptions[0].DisplayName : TEXT("Random");
-}
-
-bool ABTBSiegeStage::CycleAttackerOption(FString& OutStatus)
-{
-    if (!bInitializedOk || !Match.CanRefit() || AttackerOptions.Num() < 2)
-    {
-        OutStatus = TEXT("Enemy selection is available during deployment and refit.");
-        return false;
-    }
-    SelectedAttackerOption = SelectedAttackerOption + 1 < AttackerOptions.Num()
-        ? SelectedAttackerOption + 1 : INDEX_NONE;
-    OutStatus = FString::Printf(TEXT("Enemy selection: %s"), *GetAttackerSelectionName());
     return true;
 }
 
@@ -1232,28 +1207,6 @@ bool ABTBSiegeStage::IsReplacementPreview() const
 bool ABTBSiegeStage::HasSelectedHangarPreview() const
 {
     return HangarPreview.IsValid();
-}
-
-bool ABTBSiegeStage::CycleHangarDesign(int32 Slot, FString& OutStatus)
-{
-    if (!CanChangeHangarDesign(Slot))
-    {
-        OutStatus = bEnableSalvage && !bSalvageInitialized ? TEXT("Deploy the selected cargo carrier first.") :
-            TEXT("Choose an empty hangar or a docked reserve ship between waves.");
-        return false;
-    }
-    FHangarBay& Bay = Bays[Slot];
-    for (int32 Offset = 1; Offset < DefenderOptions.Num(); ++Offset)
-    {
-        const int32 Candidate = (Bay.DesignIndex + Offset) % DefenderOptions.Num();
-        const auto& Option = DefenderOptions[Candidate];
-        if (BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Option.Bounds.GetSize()))
-        {
-            return SetHangarDesign(Slot, Candidate, OutStatus);
-        }
-    }
-    OutStatus = TEXT("No other flight design fits this hangar.");
-    return false;
 }
 
 FString ABTBSiegeStage::GetDefenderOptionName(int32 Index) const
@@ -1694,7 +1647,7 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     }
     // Arm the gate before any attacker can resolve; the warning counts as part of the objective.
     TickWeather(Now);
-    Clock.BeginBattle(WaveSpawnDelaySeconds);
+    Clock.BeginBattle(ActiveWaveSpawnDelay);
     ReturningStartedAt = -1.0;
     bReturning = false;
     for (FHangarBay& Bay : Bays)
@@ -2041,29 +1994,6 @@ int32 ABTBSiegeStage::GetUsableHangarCount() const
         }
     }
     return Count;
-}
-
-FString ABTBSiegeStage::GetHangarLabel(int32 Slot) const
-{
-    return Bays.IsValidIndex(Slot) ? Bays[Slot].Placement.Id : FString();
-}
-
-FString ABTBSiegeStage::GetHangarStatus(int32 Slot) const
-{
-    if (!Bays.IsValidIndex(Slot) || !Bays[Slot].Hangar.IsValid())
-    {
-        return TEXT("Unavailable");
-    }
-    const FHangarBay& Bay = Bays[Slot];
-    const auto& Design = DefenderOptions[Bay.DesignIndex];
-    if (Bay.Defender.IsValid() && PreviewHangar != Slot)
-    {
-        return FString::Printf(TEXT("%s  %s"), *DefenderOptions[Bay.DeployedDesignIndex].Name.Left(14),
-            Bay.RouteLeg == 0 ? TEXT("Docked") : TEXT("In service"));
-    }
-    return BTB::Siege::HangarFitsBlueprint(Bay.Placement.Size, Design.Bounds.GetSize())
-        ? FString::Printf(TEXT("%s  %d"), *Design.Name.Left(13), Design.PartBoxes.Num() * FMath::Max(1, DeploymentCoinsPerBlock))
-        : FString::Printf(TEXT("%s  Too big"), *Design.Name.Left(11));
 }
 
 int32 ABTBSiegeStage::FindSceneHangar(const AActor* HitActor) const
@@ -2955,7 +2885,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
 
         TArray<BTB::Siege::FAttackerSnapshot> Snapshots;
         BuildSnapshots(Snapshots);
-        const BTB::Siege::FWaveFrame Frame = Waves.Tick(Now, Match, AttackerOptions, SelectedAttackerOption,
+        const BTB::Siege::FWaveFrame Frame = Waves.Tick(Now, Match, AttackerOptions, INDEX_NONE,
             true, Snapshots);
         for (const BTB::Siege::FAttackerSpawnRequest& Request : Frame.Spawns)
         {

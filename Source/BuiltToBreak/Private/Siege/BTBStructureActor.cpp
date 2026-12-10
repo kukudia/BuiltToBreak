@@ -272,6 +272,25 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
 
 void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage)
 {
+    if (!FMath::IsFinite(Radius) || Radius <= 0.0 || Center.ContainsNaN())
+    {
+        return;
+    }
+    // A joint is tested at the contact point, independently of damage to either module.
+    const double RadiusSquared = FMath::Square(Radius);
+    for (TConstDualSetBitIterator<> Unused(BrokenContacts, BrokenContacts); false; ++Unused)
+    {
+    }
+    for (int32 Index = 0; Index < SupportContacts.Num(); ++Index)
+    {
+        const auto& Contact = SupportContacts[Index];
+        if (!BrokenContacts[Index] && IsModuleAlive(Contact.PartA) && IsModuleAlive(Contact.PartB) &&
+            FVector::DistSquared(Center, GetActorTransform().TransformPosition(Contact.PositionCm)) <= RadiusSquared)
+        {
+            BrokenContacts[Index] = true;
+            InvalidateSupport();
+        }
+    }
     for (auto* Module : OrderedModules)
     {
         if (ModuleHealth.FindChecked(Module).Current <= 0.0f)
@@ -284,6 +303,28 @@ void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, 
             ApplyModuleDamage(*Module, Damage * (1.0 - Distance / Radius));
         }
     }
+}
+
+void ABTBStructureActor::CaptureBrokenContacts(TArray<int32>& OutContacts) const
+{
+    OutContacts.Reset();
+    for (TConstSetBitIterator<> Contact(BrokenContacts); Contact; ++Contact)
+    {
+        OutContacts.Add(Contact.GetIndex());
+    }
+}
+
+void ABTBStructureActor::RestoreBrokenContacts(TConstArrayView<int32> Contacts)
+{
+    BrokenContacts.Init(false, SupportContacts.Num());
+    for (int32 Index : Contacts)
+    {
+        if (BrokenContacts.IsValidIndex(Index))
+        {
+            BrokenContacts[Index] = true;
+        }
+    }
+    InvalidateSupport();
 }
 
 void ABTBStructureActor::CaptureModuleHealth(TArray<float>& OutHealth) const
@@ -319,12 +360,21 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
     const BTB::Design::FDesignCatalog& Catalog, TFunctionRef<bool(const FVector&)> IsFoundationPoint, FString& OutError)
 {
     check(OrderedModules.Num() == Modules.Parts.Num());
-    if (!BTB::Design::FBlockGraph::Build(Modules, Catalog, SupportGraph, OutError) ||
+    BTB::Design::FBlockGraph SupportGraph;
+    if (!BTB::Design::FBlockGraph::Build(Modules, Catalog, SupportGraph, OutError, &SupportContacts) ||
         !BTB::Assembly::FShipBody::Build(Modules, Catalog, ModuleBody, OutError))
     {
         return false;
     }
 
+    BrokenContacts.Init(false, SupportContacts.Num());
+    ModuleContacts.SetNum(OrderedModules.Num());
+    for (int32 Index = 0; Index < SupportContacts.Num(); ++Index)
+    {
+        const auto& Contact = SupportContacts[Index];
+        ModuleContacts[Contact.PartA].Add(Index);
+        ModuleContacts[Contact.PartB].Add(Index);
+    }
     GroundAnchors.SetNum(OrderedModules.Num());
     for (int32 Index = 0; Index < Modules.Parts.Num(); ++Index)
     {
@@ -399,9 +449,11 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
             {
                 bAnchored = GroundAnchors[Index].ContainsByPredicate(SupportsAnchor);
             }
-            for (int32 Neighbor : SupportGraph.GetNeighbors(Index))
+            for (int32 ContactIndex : ModuleContacts[Index])
             {
-                if (!Visited[Neighbor])
+                const auto& Contact = SupportContacts[ContactIndex];
+                const int32 Neighbor = Index == Contact.PartA ? Contact.PartB : Contact.PartA;
+                if (!BrokenContacts[ContactIndex] && !Visited[Neighbor])
                 {
                     Visited[Neighbor] = true;
                     Group.Add(Neighbor);
@@ -510,8 +562,9 @@ int64 ABTBStructureActor::GetRepairQuote(float CoinsPerHealth, int64 Replacement
             LostHealth += Health.Maximum - Health.Current;
         }
     }
-    return FMath::CeilToInt64(LostHealth * CoinsPerHealth +
+    const int64 ModuleQuote = FMath::CeilToInt64(LostHealth * CoinsPerHealth +
         static_cast<double>(ReplacementValue) * Missing / FMath::Max(1, ReferenceModuleCount));
+    return BrokenContacts.Find(true) != INDEX_NONE ? FMath::Max<int64>(1, ModuleQuote) : ModuleQuote;
 }
 
 bool ABTBStructureActor::HasSpaceToRepair() const
@@ -546,6 +599,7 @@ bool ABTBStructureActor::HasSpaceToRepair() const
 
 void ABTBStructureActor::RestoreModules()
 {
+    RestoreBrokenContacts(TConstArrayView<int32>());
     for (auto& Entry : ModuleHealth)
     {
         FModuleHealth& Health = Entry.Value;

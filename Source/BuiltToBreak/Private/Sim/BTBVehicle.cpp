@@ -1353,10 +1353,12 @@ bool ABTBVehicle::FractureDestroyedParts()
                 if (IsValid(Siege))
                 {
                     Siege->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                    Siege->DamageBaseSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
                 }
                 else
                 {
                     Stage->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                    Stage->DamageBuildingsSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
                 }
             }
         }

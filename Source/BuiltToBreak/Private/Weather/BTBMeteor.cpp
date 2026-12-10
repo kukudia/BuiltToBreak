@@ -91,11 +91,13 @@ void ABTBMeteor::HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor
                     if (auto* Stage = Cast<ABTBSiegeStage>(ActiveIsland->GetOwner()))
                     {
                         Stage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
+                        Stage->DamageBaseSphere(Impact, RadiusCm, 200.0);
                     }
                 }
                 else if (auto* ActiveStage = Cast<ABTBWorldStage>(Terrain.Get()))
                 {
                     ActiveStage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
+                    ActiveStage->DamageBuildingsSphere(Impact, RadiusCm, 200.0);
                 }
             }));
     }
@@ -107,6 +109,13 @@ void ABTBMeteor::HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor
             const double RadiusCm = FMath::Max<double>(Stage->GetSettings().CellSizeCm * 1.5f, Mesh->Bounds.SphereRadius);
             GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Stage,
                 [Stage, Impact, RadiusCm]() { Stage->DamageBuildingsSphere(Impact, RadiusCm, 200.0); }));
+        }
+        else if (auto* Siege = Cast<ABTBSiegeStage>(Building->GetOwner()))
+        {
+            const FVector Impact = Hit.ImpactPoint;
+            const double RadiusCm = FMath::Max(150.0, Mesh->Bounds.SphereRadius);
+            GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Siege,
+                [Siege, Impact, RadiusCm]() { Siege->DamageBaseSphere(Impact, RadiusCm, 200.0); }));
         }
     }
 }

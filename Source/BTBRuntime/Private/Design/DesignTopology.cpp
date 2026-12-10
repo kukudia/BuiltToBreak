@@ -41,14 +41,14 @@ FPlacedConnections PlaceConnections(const FTransform& Pose, const FDesignPartDef
     return Result;
 }
 
-double FindMatch(const FDesignConnector& Source, const FPlacedConnections& Target)
+const FDesignConnector* FindMatch(const FDesignConnector& Source, const FPlacedConnections& Target)
 {
     const FVector Probe = Source.PositionCm + ProbeOffsetCm * Source.Normal;
     const FVector LocalProbe = Target.BoxRotation.UnrotateVector(Probe - Target.BoxCenter);
     const FVector Outside = (LocalProbe.GetAbs() - Target.HalfSize).ComponentMax(FVector::ZeroVector);
     if (Outside.SizeSquared() > FMath::Square(ProbeRadiusCm))
     {
-        return TNumericLimits<double>::Max();
+        return nullptr;
     }
     // Unity accepts the first matching enabled point on each candidate, in prefab order.
     for (const FDesignConnector& Point : Target.Points)
@@ -57,14 +57,15 @@ double FindMatch(const FDesignConnector& Source, const FPlacedConnections& Targe
         if (DistanceSquared < FMath::Square(MatchRadiusCm) &&
             FVector::DotProduct(Source.Normal, Point.Normal) < -OppositeDotThreshold)
         {
-            return DistanceSquared;
+            return &Point;
         }
     }
-    return TNumericLimits<double>::Max();
+    return nullptr;
 }
 }
 
-bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Catalog, FBlockGraph& OutGraph, FString& OutError)
+bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Catalog, FBlockGraph& OutGraph,
+    FString& OutError, TArray<FBlockContact>* OutContacts)
 {
     TArray<FPlacedConnections> Placed;
     Placed.Reserve(Design.Parts.Num());
@@ -85,6 +86,7 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
     // Scan part bounds once per source to limit connector tests to nearby boxes.
     TArray<TSet<int32>> Adjacency;
     Adjacency.SetNum(Placed.Num());
+    TArray<FBlockContact> Contacts;
     TArray<int32> Candidates;
     for (int32 Source = 0; Source < Placed.Num(); ++Source)
     {
@@ -103,14 +105,21 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
         for (const FDesignConnector& Point : Placed[Source].Points)
         {
             int32 Best = INDEX_NONE;
+            const FDesignConnector* BestMatch = nullptr;
             double BestDistance = TNumericLimits<double>::Max();
             for (const int32 Target : Candidates)
             {
-                const double Distance = FindMatch(Point, Placed[Target]);
+                const FDesignConnector* Match = FindMatch(Point, Placed[Target]);
+                if (!Match)
+                {
+                    continue;
+                }
+                const double Distance = FVector::DistSquared(Point.PositionCm, Match->PositionCm);
                 if (Distance < BestDistance || (Best != INDEX_NONE && Distance == BestDistance &&
                     Design.Parts[Target].Id.Compare(Design.Parts[Best].Id, ESearchCase::CaseSensitive) < 0))
                 {
                     Best = Target;
+                    BestMatch = Match;
                     BestDistance = Distance;
                 }
             }
@@ -119,6 +128,20 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
                 // A directional hit suffices for static adjacency. Multiple points on one face share one graph edge.
                 Adjacency[Source].Add(Best);
                 Adjacency[Best].Add(Source);
+                if (OutContacts)
+                {
+                    // Reverse matches share a midpoint. Keep at most one contact at each joint position.
+                    const FBlockContact Contact{FMath::Min(Source, Best), FMath::Max(Source, Best),
+                        (Point.PositionCm + BestMatch->PositionCm) * 0.5};
+                    if (Source < Best || !Contacts.ContainsByPredicate([&Contact](const FBlockContact& Existing)
+                        {
+                            return Existing.PartA == Contact.PartA && Existing.PartB == Contact.PartB &&
+                                Existing.PositionCm == Contact.PositionCm;
+                        }))
+                    {
+                        Contacts.Add(Contact);
+                    }
+                }
             }
         }
     }
@@ -134,6 +157,10 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
     }
     Candidate.Offsets.Add(Candidate.NeighborIndices.Num());
     OutGraph = MoveTemp(Candidate);
+    if (OutContacts)
+    {
+        *OutContacts = MoveTemp(Contacts);
+    }
     OutError.Reset();
     return true;
 }

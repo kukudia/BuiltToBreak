@@ -346,11 +346,15 @@ bool FBTBWorkshopUnitySaveTest::RunTest(const FString& Parameters)
     const FString Original = SourceRoot / TEXT("BuildingBlueprints/Old Outpost.json");
     IFileManager::Get().MakeDirectory(*(SourceRoot / TEXT("BuildingBlueprints")), true);
     const FString Legacy = TEXT(R"json({"siegeCoreId":"old-core","foundation":{"width":8},"outpost":{"radius":12},"blocks":[{"id":"old-core","resourcePath":"Assets/Resources/Blocks/1x1x1.prefab","x":1,"y":1,"z":1,"posX":0.5,"posY":0.5,"posZ":0.5,"rotX":0,"rotY":0,"rotZ":0,"rotW":1,"cargo":[{"opaque":17}]}]})json");
+    const FBuildLibrary Library(Root / TEXT("UE"));
     FBuildWorkshop Workshop;
     FString Error;
     if (!TestTrue(TEXT("Write Unity-format source"), FFileHelper::SaveStringToFile(Legacy, *Original)) ||
         !TestTrue(TEXT("Start in a separate UE library"), Workshop.Initialize(Root / TEXT("UE"), Error)) ||
-        !TestTrue(TEXT("Import Unity library"), Workshop.ImportUnityDesigns(SourceRoot, Error)) ||
+        !TestTrue(TEXT("Place a legacy document in the UE library"),
+            IFileManager::Get().MakeDirectory(*FPaths::GetPath(
+                Library.GetPath(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost"))), true) &&
+            FFileHelper::SaveStringToFile(Legacy, *Library.GetPath(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost")))) ||
         !TestTrue(TEXT("Open the named imported building"),
             Workshop.SwitchTarget(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost"), Error)))
     {
@@ -375,13 +379,8 @@ bool FBTBWorkshopUnitySaveTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Construction metadata survives"), Reloaded.SourceFields &&
         Reloaded.SourceFields->GetStringField(TEXT("siegeCoreId")) == TEXT("old-core") &&
         Reloaded.SourceFields->HasField(TEXT("foundation")) && Reloaded.SourceFields->HasField(TEXT("outpost")));
-    FString BeforeReimport;
-    FFileHelper::LoadFileToString(BeforeReimport, *Path);
-    TestTrue(TEXT("A second import skips the edited UE file"), Workshop.ImportUnityDesigns(SourceRoot, Error));
-    FString AfterReimport, AfterSource;
-    FFileHelper::LoadFileToString(AfterReimport, *Path);
+    FString AfterSource;
     FFileHelper::LoadFileToString(AfterSource, *Original);
-    TestEqual(TEXT("Reimport does not replace saved edits"), AfterReimport, BeforeReimport);
     TestEqual(TEXT("Unity source stays byte-for-byte unchanged"), AfterSource, Legacy);
     CleanupRoot(Root);
     return true;

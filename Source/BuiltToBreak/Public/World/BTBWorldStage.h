@@ -80,7 +80,7 @@ public:
     int64 GetFarPatrolSteps() const;
 
     // Blasts affect terrain and buildings. Direct terrain impacts leave buildings to the support system.
-    int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy, bool bDamageBuildings = true);
+    int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
     void DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage);
     // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
     int32 EditTerrainAt(const FVector& WorldLocation, int32 RadiusCells, int32 Delta);
@@ -191,6 +191,7 @@ private:
         BTB::World::FWorldBuildingSite Site;
         TWeakObjectPtr<ABTBStructureActor> Actor;
         TArray<float> Health;
+        TArray<int32> BrokenContacts;
         TArray<FOutpostGuard> Garrison;
         TMap<int32, TArray<BTB::Salvage::FCargoItem>> Cargo;
         int32 BuiltModules = 0;

@@ -29,6 +29,8 @@ public:
     FBTBStructureModuleDestroyed OnModuleDestroyed;
     void CaptureModuleHealth(TArray<float>& OutHealth) const;
     void RestoreModuleHealth(TConstArrayView<float> Health);
+    void CaptureBrokenContacts(TArray<int32>& OutContacts) const;
+    void RestoreBrokenContacts(TConstArrayView<int32> Contacts);
     void BuildModuleVisualBatches();
     UStaticMeshComponent* GetCoreComponent() const { return Core; }
     float GetCoreHealth() const;
@@ -75,7 +77,9 @@ private:
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> VisualBatches;
     TArray<TArray<FVector>> GroundAnchors;
     TBitArray<> InitiallySupported;
-    BTB::Design::FBlockGraph SupportGraph;
+    TArray<BTB::Design::FBlockContact> SupportContacts;
+    TArray<TArray<int32>> ModuleContacts;
+    TBitArray<> BrokenContacts;
     BTB::Assembly::FShipBody ModuleBody;
     TArray<TWeakObjectPtr<AActor>> Debris;
     struct FRepairBay

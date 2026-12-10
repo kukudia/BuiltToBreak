@@ -217,11 +217,6 @@ void UBTBBuildWidget::BuildLayout()
         AddBuildRow(FileRow, Button, 3.0f, true);
     }
     AddBuildColumnRow(LeftColumn, FileRow, 10.0f);
-    UBTBBuildEntryButton* ImportButton = MakeEntry(TEXT("ImportUnity"), TEXT("ImportUnity"), TEXT("IMPORT UNITY SAVES"),
-        Style.PanelColor, 12);
-    ImportButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
-    AddBuildColumnRow(LeftColumn, ImportButton);
-
     USizeBox* PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
         TEXT("BuildLibraryPreviewBox"));
     PreviewBox->SetHeightOverride(104.0f);

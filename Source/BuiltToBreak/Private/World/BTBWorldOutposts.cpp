@@ -351,8 +351,7 @@ void ABTBWorldStage::FireExplorationTurrets(ABTBVehicle& Player, const FVector& 
                 {
                     // Move just inside the struck face so the radius reaches the struck voxel's centre.
                     const double Cell = Settings.CellSizeCm;
-                    DamageTerrainSphere(Impact.ImpactPoint - Impact.ImpactNormal * Cell * 0.1, Cell * 0.85, Damage,
-                        /*bDamageBuildings=*/false);
+                    DamageTerrainSphere(Impact.ImpactPoint - Impact.ImpactNormal * Cell * 0.1, Cell * 0.85, Damage);
                 }
             });
     }

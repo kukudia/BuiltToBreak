@@ -122,7 +122,6 @@ public:
     bool RenameTarget(const FString& NewName, FString& OutError);
     bool DuplicateTarget(FString& OutDuplicateName, FString& OutError);
     bool DeleteTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError);
-    bool ImportUnityDesigns(const FString& UnityDataRoot, FString& OutSummary);
 
     bool SelectBlock(int32 BlockId);
     void ClearSelection();

@@ -54,7 +54,6 @@ public:
 
     // Attempts one defender deployment. INDEX_NONE picks the first usable bay; a failed attempt spends nothing.
     bool DeployDefender(int32 RequestedSlot, FString& OutError);
-    bool CycleHangarDesign(int32 Slot, FString& OutStatus);
     // Deploy-time design choice: select any existing defender design that fits the bay.
     int32 GetDefenderOptionCount() const { return DefenderOptions.Num(); }
     FString GetDefenderOptionName(int32 Index) const;
@@ -71,6 +70,7 @@ public:
     int64 GetHangarShellRepairQuote() const;
     bool NeedsGroundRepair() const;
     int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
+    void DamageBaseSphere(const FVector& OriginCm, double RadiusCm, double Damage);
     bool RepairBase(FString& OutStatus);
     int64 GetDefenderRepairQuote(int32 Slot) const;
     bool RepairDefender(int32 Slot, FString& OutStatus);
@@ -85,11 +85,8 @@ public:
     // Host/test read: the finite island generated for this deployment and its playable boundary.
     const ABTBSiegeIsland* GetIsland() const { return Island.Get(); }
     int32 GetHangarCount() const { return Bays.Num(); }
-    FString GetHangarLabel(int32 Slot) const;
-    FString GetHangarStatus(int32 Slot) const;
     int32 FindSceneHangar(const AActor* HitActor) const;
     bool TryGetHangarMarker(int32 Slot, FVector& OutLocation, bool& bOccupied) const;
-    const FString& GetDefenderDisplayName() const { return DefenderDisplayName; }
     const FString& GetBaseDisplayName() const { return BaseDisplayName; }
     void SetDefenderDisplayName(FString Name) { DefenderDisplayName = MoveTemp(Name); }
     int32 GetDefenderPrice() const;
@@ -108,7 +105,6 @@ public:
     // Inter-wave salvage sweep: counts for the HUD and the formal-entry acceptance test.
     bool IsSweepActive() const { return Sweep.IsActive(); }
     bool IsSweepComplete() const { return Sweep.IsComplete(); }
-    double GetSweepBandYCm() const { return Sweep.GetBandYCm(); }
     int32 GetSweepRetiredGroups() const { return Sweep.GetRetiredGroups(); }
     int32 GetSweepRetiredModules() const { return Sweep.GetRetiredModules(); }
     int32 GetSweepPendingGroups() const { return Sweep.GetPendingGroups(); }
@@ -127,7 +123,6 @@ public:
     const TCHAR* GetSpectatorControlLabel() const;
     ABTBVehicle* GetPilotedShip() const;
     void RegisterHullClick(APlayerController& Controller, ABTBVehicle* Ship, double RealTimeSeconds);
-    bool CycleAttackerOption(FString& OutStatus);
     bool PreviewHangarDesign(int32 Slot, FString& OutStatus);
     bool ConfirmHangarPreview(FString& OutStatus);
     TOptional<int64> GetUndeployRefund(int32 Slot) const;
@@ -136,7 +131,6 @@ public:
     int32 GetPreviewHangar() const { return PreviewHangar; }
     bool HasSelectedHangarPreview() const;
     bool IsReplacementPreview() const;
-    FString GetAttackerSelectionName() const;
     int32 GetAttackerOptionCount() const { return AttackerOptions.Num(); }
     const BTB::Siege::FPhaseClock& GetPhaseClock() const { return Clock; }
     int32 GetSpawnedAttackerTotal() const { return SpawnSerial; }
@@ -191,10 +185,6 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     FFilePath DefenderDesignFile;
 
-    // An authored arena can override the default roster with one fixed scenario design.
-    UPROPERTY(EditAnywhere, Category = "Siege")
-    FFilePath AttackerDesignFile;
-
     // Set on arenas prepared for a data driven base. Legacy arena previews can leave it blank.
     UPROPERTY(EditAnywhere, Category = "Siege|Base")
     FFilePath BaseDesignFile;
@@ -238,11 +228,12 @@ public:
     UPROPERTY(EditAnywhere, Category = "Siege")
     int32 DeploymentCoinsPerBlock = 5;
 
-    UPROPERTY(EditAnywhere, Category = "Siege")
-    float WaveSpawnDelaySeconds = 5.0f;
-
-    UPROPERTY(EditAnywhere, Category = "Siege")
-    float SpawnIntervalSeconds = 3.0f;
+    // Only smoke tests shorten the authored wave timing.
+    void SetWaveTimingForTest(float Delay, float Interval)
+    {
+        WaveSpawnDelayOverride = Delay;
+        SpawnIntervalOverride = Interval;
+    }
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     float ServiceSpeedCmPerSec = 2200.0f;
@@ -364,7 +355,8 @@ private:
     };
 
     void LoadDefenderOptions(const BTB::Design::FDesignCatalog& Catalog);
-    bool LoadAttackerOptions(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
+    bool LoadAttackerOptions(const class UBTBSiegeWaveProfile& Profile,
+        const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     bool ReadBaseLayout(FString& OutError);
     bool DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     FVector GetBaseFocus() const;
@@ -447,7 +439,6 @@ private:
 #endif
     BTB::Siege::FPhaseClock Clock;
     TArray<BTB::Siege::FSiegeShipOption> AttackerOptions;
-    int32 SelectedAttackerOption = INDEX_NONE;
     TArray<FHangarBay> Bays;
     TArray<FDefenderOption> DefenderOptions;
     TArray<FSiegeAttacker> Attackers;
@@ -474,6 +465,9 @@ private:
     int32 SpawnSerial = 0;
     int32 ReturnSettlements = 0;
     double StartedAt = 0.0;
+    TOptional<float> WaveSpawnDelayOverride;
+    TOptional<float> SpawnIntervalOverride;
+    float ActiveWaveSpawnDelay = 0.0f;
     double AutoWaveAt = -1.0;
     bool bReturning = false;
     int32 RefitPriorityBay = INDEX_NONE;

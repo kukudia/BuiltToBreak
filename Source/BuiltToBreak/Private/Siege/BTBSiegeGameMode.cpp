@@ -122,8 +122,7 @@ void ABTBSiegeGameMode::StartPlay()
     {
         Stage->bAutoAdvanceWaves = false;
         Stage->WaveWeatherChance = 0.0f;
-        Stage->WaveSpawnDelaySeconds = 1.0f;
-        Stage->SpawnIntervalSeconds = 1.0f;
+        Stage->SetWaveTimingForTest(1.0f, 1.0f);
         // The scripted kill fixture must not lose the base before both defenders clear the hangar.
         Stage->BaseWeaponDamage = 0.0f;
         // Keep the scripted economy fixture free of one-coin dock/refit drift.

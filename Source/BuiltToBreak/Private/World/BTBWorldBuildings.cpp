@@ -127,6 +127,7 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
                 if (Entry.bReady)
                 {
                     Actor->CaptureModuleHealth(Entry.Health);
+                    Actor->CaptureBrokenContacts(Entry.BrokenContacts);
                 }
                 Actor->Destroy();
                 Entry.Actor.Reset();
@@ -221,7 +222,8 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
             }, Error))
         {
             // Revisited buildings keep their original anchors even when the terrain beneath them was edited.
-            Actor->InvalidateSupport();
+            Actor->RestoreBrokenContacts(Next->BrokenContacts);
+            Next->BrokenContacts.Reset();
         }
         else
         {
