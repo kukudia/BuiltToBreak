@@ -6,7 +6,9 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 #include "Sim/Presentation/BTBPartStatusIcons.h"
+#include "World/BTBWorldStage.h"
 
 namespace
 {
@@ -20,13 +22,6 @@ constexpr float StatusIconSize = 42.0f;
 
 void ABTBSiegeHUD::DrawDiagnosticOverlays(const ABTBSiegeStage& Stage)
 {
-    for (auto It = PartStatusVisibility.CreateIterator(); It; ++It)
-    {
-        if (!It.Key().IsValid())
-        {
-            It.RemoveCurrent();
-        }
-    }
     bool bShowingOverlay = false;
     for (const bool bEnabled : DiagnosticFlags)
     {
@@ -247,11 +242,6 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
         PartStatusVisibility.Remove(&Ship);
         return;
     }
-    if (!bTriedLoadingPartStatusIcons)
-    {
-        bTriedLoadingPartStatusIcons = true;
-        PartStatusIcons = LoadObject<UBTBPartStatusIcons>(nullptr, UBTBPartStatusIcons::PackagePath);
-    }
     TMap<int32, int32> NodeByPart;
     if (bPower)
     {
@@ -270,8 +260,6 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
     const auto& Catalog = Ship.GetCatalog();
     const auto& Graph = Ship.GetGraph();
     auto& PartAlpha = PartStatusVisibility.FindOrAdd(&Ship);
-    const float Pulse = 0.86f + 0.14f * FMath::Sin(5.0 * GetWorld()->GetRealTimeSeconds());
-    const float Delta = GetWorld()->GetDeltaSeconds();
     FCollisionQueryParams Query(SCENE_QUERY_STAT(CombatPartStatus), false, &Ship);
     Query.AddIgnoredActor(PlayerOwner->GetViewTarget());
     for (const auto& Part : Ship.GetAssembly().Parts)
@@ -295,63 +283,148 @@ void ABTBSiegeHUD::DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArray
             });
             bDisconnected = Definition && Definition->Connection.IsSet() && !Definition->Connection->Connectors.IsEmpty();
         }
-        if (!bDamaged && !bDisconnected && !NodeIndex)
-        {
-            PartAlpha.Remove(Index);
-            continue;
-        }
-        const FVector World = Ship.GetActorTransform().TransformPosition(Part.Box.CenterCm);
-        FVector2D Screen;
-        if (!PlayerOwner->ProjectWorldLocationToScreen(World, Screen, true) ||
-            Screen.X < 20 || Screen.X > Canvas->SizeX - 20 || Screen.Y < 20 || Screen.Y > Canvas->SizeY - 20)
-        {
-            PartAlpha.Remove(Index);
-            continue;
-        }
-        const bool bOccluded = GetWorld()->LineTraceTestByChannel(CameraLocation, World, ECC_Visibility, Query);
-        float& Alpha = PartAlpha.FindOrAdd(Index);
-        Alpha = FMath::FInterpConstantTo(Alpha, bOccluded ? 0.0f : 1.0f, Delta, 7.0f);
-        if (Alpha <= 0.0f)
-        {
-            continue;
-        }
-        const int32 StatusCount = int32(bDisconnected) + int32(bDamaged) + int32(NodeIndex != nullptr);
-        Screen.X -= (StatusCount - 1) * (StatusIconSize + 2) * 0.5;
-        const auto DrawStatus = [this, &Screen, Opacity = Pulse * Alpha](
-            EBTBPartStatus Status, const TCHAR* Label, const FLinearColor& Color)
-        {
-            UTexture2D* Icon = PartStatusIcons ? PartStatusIcons->Icons.FindRef(Status).Get() : nullptr;
-            if (Icon && Icon->GetResource())
-            {
-                const FVector2D Size(Icon->GetSizeX(), Icon->GetSizeY());
-                const FVector2D DrawSize = Size * (StatusIconSize / FMath::Max(1.0, Size.GetMax()));
-                FCanvasTileItem Tile(Screen - DrawSize * 0.5, Icon->GetResource(), DrawSize,
-                    FLinearColor(1.0f, 1.0f, 1.0f, Opacity));
-                Tile.BlendMode = SE_BLEND_Translucent;
-                Canvas->DrawItem(Tile);
-            }
-            else
-            {
-                DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.88f * Opacity), Screen.X - 21, Screen.Y - 11, 42, 22);
-                DrawText(Label, Color.CopyWithNewOpacity(Opacity), Screen.X - 17, Screen.Y - 7, GEngine->GetSmallFont(), 0.8f);
-            }
-            Screen.X += StatusIconSize + 2.0f;
-        };
+        TArray<EBTBPartStatus, TInlineAllocator<3>> Statuses;
         if (bDisconnected)
         {
-            DrawStatus(EBTBPartStatus::NoConnection, TEXT("LINK"), LostPower);
+            Statuses.Add(EBTBPartStatus::NoConnection);
         }
         if (bDamaged)
         {
-            const bool bBroken = Current <= 0.0f;
-            DrawStatus(bBroken ? EBTBPartStatus::Broken : EBTBPartStatus::Damaged,
-                bBroken ? TEXT("BRKN") : TEXT("DMG"), bBroken ? LostPower : WeakPower);
+            Statuses.Add(Current <= 0.0f ? EBTBPartStatus::Broken : EBTBPartStatus::Damaged);
         }
         if (NodeIndex)
         {
-            const bool bWorking = States[*NodeIndex].bWorking;
-            DrawStatus(bWorking ? EBTBPartStatus::UnderPower : EBTBPartStatus::NoPower,
-                bWorking ? TEXT("LOW") : TEXT("PWR"), bWorking ? WeakPower : LostPower);
+            Statuses.Add(States[*NodeIndex].bWorking ? EBTBPartStatus::UnderPower : EBTBPartStatus::NoPower);
         }
+        DrawPartStatusAt(Index, Ship.GetActorTransform().TransformPosition(Part.Box.CenterCm),
+            CameraLocation, Query, Statuses, PartAlpha);
+    }
+}
+
+void ABTBSiegeHUD::DrawStructurePartStatus(const ABTBSiegeStage* Siege, const ABTBWorldStage* Exploration,
+    const FVector& Eye)
+{
+    for (auto It = PartStatusVisibility.CreateIterator(); It; ++It)
+    {
+        if (!It.Key().IsValid())
+        {
+            It.RemoveCurrent();
+        }
+    }
+    const bool bConnections = IsDiagnosticEnabled(EDiagnostic::ConnectionStatus);
+    const bool bDurability = IsDiagnosticEnabled(EDiagnostic::Durability);
+    const bool bPower = IsDiagnosticEnabled(EDiagnostic::PowerStatus);
+    if ((!bConnections && !bDurability && !bPower) || (Siege && DiagnosticTeam == EDiagnosticTeam::Hostile))
+    {
+        return;
+    }
+
+    TArray<FBTBStructureNameplateTarget> Targets;
+    if (Siege)
+    {
+        Siege->GatherStructureNameplateTargets(Targets);
+    }
+    else
+    {
+        Exploration->GatherStructureNameplateTargets(Targets);
+    }
+    for (const auto& Target : Targets)
+    {
+        const auto& Structure = *Target.Structure;
+        const double RangeSq = Target.Kind == EBTBStructureMarker::Base ? FMath::Square(100000.0) : MaxDistanceSquared;
+        if (Structure.IsHidden() || FVector::DistSquared(Eye, Structure.GetActorLocation()) > RangeSq)
+        {
+            PartStatusVisibility.Remove(&Structure);
+            continue;
+        }
+        TMap<int32, bool> PowerShortfalls;
+        if (bPower)
+        {
+            Structure.GatherRepairPowerShortfalls(PowerShortfalls);
+        }
+        auto& PartAlpha = PartStatusVisibility.FindOrAdd(&Structure);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(CombatPartStatus), false, &Structure);
+        Query.AddIgnoredActor(PlayerOwner->GetViewTarget());
+        for (int32 Index = 0; Index < Structure.GetModuleCount(); ++Index)
+        {
+            FVector Position;
+            bool bDamaged;
+            bool bDisconnected;
+            if (!Structure.GetLiveModuleCondition(Index, bConnections, Position, bDamaged, bDisconnected))
+            {
+                PartAlpha.Remove(Index);
+                continue;
+            }
+            TArray<EBTBPartStatus, TInlineAllocator<3>> Statuses;
+            if (bDisconnected)
+            {
+                Statuses.Add(EBTBPartStatus::NoConnection);
+            }
+            if (bDurability && bDamaged)
+            {
+                Statuses.Add(EBTBPartStatus::Damaged);
+            }
+            if (const bool* bWorking = PowerShortfalls.Find(Index))
+            {
+                Statuses.Add(*bWorking ? EBTBPartStatus::UnderPower : EBTBPartStatus::NoPower);
+            }
+            DrawPartStatusAt(Index, Position, Eye, Query, Statuses, PartAlpha);
+        }
+    }
+}
+
+void ABTBSiegeHUD::DrawPartStatusAt(int32 Index, const FVector& Position, const FVector& Eye,
+    const FCollisionQueryParams& Query, TConstArrayView<EBTBPartStatus> Statuses, TMap<int32, float>& PartAlpha)
+{
+    FVector2D Screen;
+    if (Statuses.IsEmpty() || !PlayerOwner->ProjectWorldLocationToScreen(Position, Screen, true) ||
+        Screen.X < 20 || Screen.X > Canvas->SizeX - 20 || Screen.Y < 20 || Screen.Y > Canvas->SizeY - 20)
+    {
+        PartAlpha.Remove(Index);
+        return;
+    }
+    const bool bOccluded = GetWorld()->LineTraceTestByChannel(Eye, Position, ECC_Visibility, Query);
+    float& Alpha = PartAlpha.FindOrAdd(Index);
+    Alpha = FMath::FInterpConstantTo(Alpha, bOccluded ? 0.0f : 1.0f, GetWorld()->GetDeltaSeconds(), 7.0f);
+    if (Alpha <= 0.0f)
+    {
+        return;
+    }
+    if (!bTriedLoadingPartStatusIcons)
+    {
+        bTriedLoadingPartStatusIcons = true;
+        PartStatusIcons = LoadObject<UBTBPartStatusIcons>(nullptr, UBTBPartStatusIcons::PackagePath);
+    }
+    const float Opacity = Alpha * (0.86f + 0.14f * FMath::Sin(5.0 * GetWorld()->GetRealTimeSeconds()));
+    Screen.X -= (Statuses.Num() - 1) * (StatusIconSize + 2.0f) * 0.5f;
+    for (const auto Status : Statuses)
+    {
+        UTexture2D* Icon = PartStatusIcons ? PartStatusIcons->Icons.FindRef(Status).Get() : nullptr;
+        if (Icon && Icon->GetResource())
+        {
+            const FVector2D Size(Icon->GetSizeX(), Icon->GetSizeY());
+            const FVector2D DrawSize = Size * (StatusIconSize / FMath::Max(1.0, Size.GetMax()));
+            FCanvasTileItem Tile(Screen - DrawSize * 0.5, Icon->GetResource(), DrawSize,
+                FLinearColor(1.0f, 1.0f, 1.0f, Opacity));
+            Tile.BlendMode = SE_BLEND_Translucent;
+            Canvas->DrawItem(Tile);
+        }
+        else
+        {
+            const TCHAR* Label = TEXT("DMG");
+            switch (Status)
+            {
+            case EBTBPartStatus::NoConnection: Label = TEXT("LINK"); break;
+            case EBTBPartStatus::NoPower: Label = TEXT("PWR"); break;
+            case EBTBPartStatus::UnderPower: Label = TEXT("LOW"); break;
+            case EBTBPartStatus::Broken: Label = TEXT("BRKN"); break;
+            default: break;
+            }
+            const bool bWarning = Status == EBTBPartStatus::Damaged || Status == EBTBPartStatus::UnderPower;
+            DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.88f * Opacity), Screen.X - 21, Screen.Y - 11, 42, 22);
+            DrawText(Label, (bWarning ? WeakPower : LostPower).CopyWithNewOpacity(Opacity),
+                Screen.X - 17, Screen.Y - 7, GEngine->GetSmallFont(), 0.8f);
+        }
+        Screen.X += StatusIconSize + 2.0f;
     }
 }

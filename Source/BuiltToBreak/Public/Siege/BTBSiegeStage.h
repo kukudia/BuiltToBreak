@@ -116,6 +116,7 @@ public:
     const ABTBVehicle* GetSpectatorShip() const { return SpectatorShip.Get(); }
     FString GetSpectatorShipName() const;
     void GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const;
+    void GatherStructureNameplateTargets(TArray<FBTBStructureNameplateTarget>& OutTargets) const;
     bool TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& OutLocation) const;
     TConstArrayView<FBTBSiegeCombatNotice> GetCombatNotices() const { return CombatNotices; }
     int32 GetPlayerKillCount() const { return PlayerKillNotices.GetCount(); }

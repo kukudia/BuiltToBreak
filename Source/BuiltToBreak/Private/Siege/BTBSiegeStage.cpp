@@ -482,6 +482,14 @@ void ABTBSiegeStage::GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTarg
     }
 }
 
+void ABTBSiegeStage::GatherStructureNameplateTargets(TArray<FBTBStructureNameplateTarget>& OutTargets) const
+{
+    if (const auto* Base = DeployedBase.Get(); Base && Base->GetCoreHealth() > 0.0f)
+    {
+        OutTargets.Add({Base, BaseDisplayName, EBTBStructureMarker::Base});
+    }
+}
+
 bool ABTBSiegeStage::TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& OutLocation) const
 {
     const auto Phase = Match.GetPhase();

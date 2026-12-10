@@ -10,6 +10,7 @@
 #include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBSiegeGameMode.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 #include "Sim/BTBVehicle.h"
 #include "World/BTBWorldStage.h"
 
@@ -490,6 +491,8 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
     FRotator View;
     PlayerOwner->GetPlayerViewPoint(Eye, View);
     constexpr double RangeSq = FMath::Square(22000.0);
+    // The siege overview is farther out than the combat range for ship nameplates.
+    constexpr double BaseRangeSq = FMath::Square(100000.0);
     const double Now = GetWorld()->GetRealTimeSeconds();
     const auto* Focus = Siege ? Siege->GetSpectatorShip() : nullptr;
     const AActor* StageOwner = Siege ? static_cast<const AActor*>(Siege) : Exploration;
@@ -505,13 +508,16 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
     {
         NextNameplateSample = Now + 0.1;
         TArray<FBTBNameplateTarget> Targets;
+        TArray<FBTBStructureNameplateTarget> Structures;
         if (Siege)
         {
             Siege->GatherNameplateTargets(Targets);
+            Siege->GatherStructureNameplateTargets(Structures);
         }
         else
         {
             Exploration->GatherNameplateTargets(Targets);
+            Exploration->GatherStructureNameplateTargets(Structures);
         }
         Targets.Sort([&Eye, Focus](const auto& A, const auto& B)
         {
@@ -524,6 +530,50 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
         });
         auto Previous = MoveTemp(Nameplates);
         Nameplates.Reset();
+        const auto AddPlate = [&](const AActor& Actor, const FVector& Anchor) -> FNameplate&
+        {
+            const FNameplate* Old = Previous.FindByPredicate(
+                [&Actor](const auto& Entry) { return Entry.Actor.Get() == &Actor; });
+            FNameplate& Plate = Nameplates.AddDefaulted_GetRef();
+            if (Old)
+            {
+                Plate = *Old;
+            }
+            Plate.bTracked = true;
+            Plate.Actor = &Actor;
+            Plate.Anchor = Anchor;
+            return Plate;
+        };
+        // Reserve placement for nearby structures so a fleet cannot crowd out the objective.
+        Structures.Sort([&Eye](const auto& A, const auto& B)
+        {
+            return FVector::DistSquared(Eye, A.Structure->GetActorLocation()) <
+                FVector::DistSquared(Eye, B.Structure->GetActorLocation());
+        });
+        for (const auto& Target : Structures)
+        {
+            if (Nameplates.Num() >= 8)
+            {
+                break;
+            }
+            // Destroyed and detached modules have no collision on the parent structure.
+            const FBox Bounds = Target.Structure->GetComponentsBoundingBox(false);
+            if (!Bounds.IsValid)
+            {
+                continue;
+            }
+            const FVector Center = Bounds.GetCenter();
+            const FVector Anchor(Center.X, Center.Y, Bounds.Max.Z + 150.0);
+            const bool bBase = Target.Kind == EBTBStructureMarker::Base;
+            if (FVector::DistSquared(Eye, Anchor) > (bBase ? BaseRangeSq : RangeSq))
+            {
+                continue;
+            }
+            auto& Plate = AddPlate(*Target.Structure, Anchor);
+            Plate.StructureMarker = Target.Kind;
+            Plate.Title = Target.Name.IsEmpty() ? (bBase ? TEXT("BASE") : TEXT("BUILDING")) : Target.Name.Left(20);
+            Plate.Accent = bBase ? FLinearColor(0.40f, 0.86f, 1.0f) : FLinearColor(1.0f, 0.76f, 0.35f);
+        }
         for (const auto& Target : Targets)
         {
             if (Nameplates.Num() >= 24)
@@ -536,34 +586,32 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
             {
                 continue;
             }
-            FNameplate* Old = Previous.FindByPredicate(
-                [&Ship](const auto& Entry) { return Entry.Ship.Get() == &Ship; });
-            FNameplate& Plate = Nameplates.AddDefaulted_GetRef();
+            FNameplate& Plate = AddPlate(Ship, Anchor);
             const auto& Damage = Ship.GetDamageModel();
-            Plate.Ship = &Ship;
-            Plate.Anchor = Anchor;
-            if (Old)
-            {
-                Plate.Alpha = Old->Alpha;
-                Plate.bOccluded = Old->bOccluded;
-                Plate.NextOcclusionAt = Old->NextOcclusionAt;
-            }
+            const bool bNew = Plate.MaxHealth <= 0.0f;
+            const float PreviousHealth = Plate.Health;
             const TCHAR* Team = Target.bFriendly ? TEXT("ALLY") : Target.bElite ? TEXT("ELITE") : TEXT("HOSTILE");
             Plate.Title = FString::Printf(TEXT("%s / %s"), Team, *Target.Name.Left(18));
             Plate.Accent = Target.bFriendly ? FLinearColor(0.40f, 0.86f, 1.0f) : Target.bElite
                 ? FLinearColor(1.0f, 0.76f, 0.35f) : FLinearColor(1.0f, 0.47f, 0.38f);
             Plate.Health = Damage.GetTotalDurability();
-            Plate.MaxHealth = FMath::Max(Damage.GetTotalMaxDurability(), Old ? Old->MaxHealth : 0.0f);
+            Plate.MaxHealth = FMath::Max(Damage.GetTotalMaxDurability(), Plate.MaxHealth);
             Plate.Core = Damage.GetDurability(Ship.GetAssembly().CockpitPartIndex);
             Plate.MaxCore = Damage.GetMaxDurability(Ship.GetAssembly().CockpitPartIndex);
-            Plate.Trail = Old ? Old->Trail : Plate.Health;
-            Plate.DamageAt = Old && Plate.Health < Old->Health ? Now : Old ? Old->DamageAt : Now;
+            if (bNew)
+            {
+                Plate.Trail = Plate.Health;
+            }
+            if (bNew || Plate.Health < PreviousHealth)
+            {
+                Plate.DamageAt = Now;
+            }
         }
-        // Keep the last projection briefly when a tracked ship streams out or is destroyed.
+        // Keep the last projection briefly when a target streams out or is destroyed.
         for (auto& Old : Previous)
         {
             if (Old.Alpha > 0.0f && Nameplates.Num() < 24 &&
-                !Nameplates.ContainsByPredicate([&Old](const auto& Plate) { return Plate.Ship == Old.Ship; }))
+                !Nameplates.ContainsByPredicate([&Old](const auto& Plate) { return Plate.Actor == Old.Actor; }))
             {
                 Old.bTracked = false;
                 Nameplates.Add(MoveTemp(Old));
@@ -572,7 +620,6 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
     }
 
     constexpr float Width = 174;
-    constexpr float Height = 45;
     const float ViewWidth = Canvas->SizeX;
     const FBox2D Commands(FVector2D(24, 24), FVector2D(PanelRight, PanelBottom));
     const FVector2D ObserverOrigin = ViewWidth > 880 ? FVector2D(ViewWidth - 308, 24) : FVector2D(24, 340);
@@ -586,21 +633,26 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
     TArray<const ABTBVehicle*, TInlineAllocator<24>> VisibleShipNameplates;
     for (auto& Plate : Nameplates)
     {
-        const auto* Ship = Plate.Ship.Get();
-        const bool bLive = Plate.bTracked && Ship && !Ship->IsCockpitDestroyed();
+        const auto* Actor = Plate.Actor.Get();
+        const auto* Ship = Cast<ABTBVehicle>(Actor);
+        const bool bLive = Plate.bTracked && Actor && !Actor->IsHidden() && (!Ship || !Ship->IsCockpitDestroyed());
         if (bLive)
         {
-            Plate.Anchor = Ship->GetCockpitLocation() + FVector(0, 0, 300);
+            if (Ship)
+            {
+                Plate.Anchor = Ship->GetCockpitLocation() + FVector(0, 0, 300);
+            }
             if (Now >= Plate.NextOcclusionAt)
             {
-                FCollisionQueryParams Query(SCENE_QUERY_STAT(CombatNameplate), false, Ship);
+                FCollisionQueryParams Query(SCENE_QUERY_STAT(CombatNameplate), false, Actor);
                 Query.AddIgnoredActor(PlayerOwner->GetViewTarget());
                 Plate.bOccluded = GetWorld()->LineTraceTestByChannel(Eye, Plate.Anchor, ECC_Visibility, Query);
                 Plate.NextOcclusionAt = Now + 0.15;
             }
         }
         const FVector Anchor = Plate.Anchor;
-        const bool bVisible = bLive && !Plate.bOccluded && FVector::DistSquared(Eye, Anchor) <= RangeSq;
+        const double PlateRangeSq = Plate.StructureMarker == EBTBStructureMarker::Base ? BaseRangeSq : RangeSq;
+        const bool bVisible = bLive && !Plate.bOccluded && FVector::DistSquared(Eye, Anchor) <= PlateRangeSq;
         const float Delta = GetWorld()->GetDeltaSeconds();
         Plate.Alpha = FMath::FInterpConstantTo(Plate.Alpha, bVisible ? 1.0f : 0.0f,
             Delta, bVisible ? 1.0f / 0.18f : 1.0f / 0.3f);
@@ -613,6 +665,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
         {
             continue;
         }
+        const float Height = Plate.StructureMarker.IsSet() ? 24.0f : 45.0f;
         const float X = Screen.X - Width * 0.5f;
         const float Y = Screen.Y - Height;
         const FBox2D Bounds(FVector2D(X, Y), FVector2D(X + Width, Y + Height));
@@ -624,7 +677,34 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
             continue;
         }
         Placed.Add(Bounds);
-        if (bLive && !Plate.bOccluded)
+        if (Plate.StructureMarker.IsSet())
+        {
+            const FLinearColor Tint = Plate.Accent.CopyWithNewOpacity(Plate.Alpha);
+            DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.88f * Plate.Alpha), X, Y, Width, Height);
+            const auto Line = [this, X, Y, Tint](float X1, float Y1, float X2, float Y2)
+            {
+                DrawLine(X + X1, Y + Y1, X + X2, Y + Y2, Tint, 2.0f);
+            };
+            if (Plate.StructureMarker.GetValue() == EBTBStructureMarker::Base)
+            {
+                Line(6, 7, 20, 7);
+                Line(6, 7, 7, 14);
+                Line(20, 7, 19, 14);
+                Line(7, 14, 13, 19);
+                Line(19, 14, 13, 19);
+            }
+            else
+            {
+                Line(6, 12, 13, 6);
+                Line(13, 6, 20, 12);
+                Line(8, 11, 8, 18);
+                Line(18, 11, 18, 18);
+                Line(8, 18, 18, 18);
+            }
+            DrawText(Plate.Title, Tint, X + 28, Y + 5, GEngine->GetSmallFont());
+            continue;
+        }
+        if (Ship && bLive && !Plate.bOccluded)
         {
             VisibleShipNameplates.Add(Ship);
         }
@@ -662,6 +742,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
         Placed.Append({Commands, Observer, Feed, Drawer});
         DrawThreatMarkers(*Siege, VisibleShipNameplates, Placed);
     }
+    DrawStructurePartStatus(Siege, Exploration, Eye);
 }
 
 void ABTBSiegeHUD::DrawToolButtons(const ABTBSiegeStage& Stage)

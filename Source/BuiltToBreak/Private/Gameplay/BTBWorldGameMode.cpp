@@ -1342,10 +1342,43 @@ void ABTBWorldGameMode::RunSmoke()
         {
             return;
         }
+        if (Step == 3)
+        {
+            if (Now - StepStartedAt >= 0.5)
+            {
+                FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
+                ScreenshotPath.Reset();
+                Step = 1;
+                StepStartedAt = Now;
+            }
+            return;
+        }
         for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
         {
             if (It->GetOwner() == Stage && !It->IsHidden() && It->GetModuleCount() >= 2)
             {
+                if (!ScreenshotPath.IsEmpty())
+                {
+                    // Frame the live streamed structure and give its HUD marker time to fade in.
+                    const FVector Center = It->GetComponentsBoundingBox(false).GetCenter();
+                    const FVector Eye = Center + FVector(-4500, -4500, 3200);
+                    auto* Camera = GetWorld()->SpawnActor<ACameraActor>(Eye, (Center - Eye).Rotation());
+                    GetWorld()->GetFirstPlayerController()->SetViewTarget(Camera);
+                    TeleportPlayer(Center + FVector(3200, -3200, 1600));
+                    if (FParse::Param(FCommandLine::Get(), TEXT("BTBCaptureStructureStatus")))
+                    {
+                        if (auto* HUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>())
+                        {
+                            HUD->ToggleDiagnostics();
+                            HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 3));
+                            HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 4));
+                            It->ApplyModuleBlast(Center, 450.0, 4.0);
+                        }
+                    }
+                    Step = 3;
+                    StepStartedAt = Now;
+                    return;
+                }
                 Step = 2;
                 BTB::Tests::RunStructureBlastSmoke(**It,
                     [this](bool bPassed, const FString& Error) { FinishSmoke(bPassed, Error); });

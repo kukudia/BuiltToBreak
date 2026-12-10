@@ -145,6 +145,13 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
         return false;
     }
 
+    const float Fraction = GetRepairSupplyFraction();
+    return Fraction > 0.0f && Fraction * FMath::Max3(0.0f, Bay->Load.MinWorkingPower, Bay->Load.StandardWorkingPower)
+        >= Bay->Load.MinWorkingPower;
+}
+
+float ABTBStructureActor::GetRepairSupplyFraction() const
+{
     // Allocate only among this base's active bays. Legacy relay coverage has no role in this budget.
     float Output = 0.0f;
     for (const auto& Generator : RepairGenerators)
@@ -156,7 +163,7 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
     }
     if (Output <= 0.0f)
     {
-        return false;
+        return 0.0f;
     }
     const auto Demand = [](const BTB::Power::FPowerNode& Load)
     {
@@ -170,8 +177,29 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
             TotalDemand += Demand(Entry.Load);
         }
     }
-    const float SupplyFraction = TotalDemand > Output ? Output / TotalDemand : 1.0f;
-    return SupplyFraction * Demand(Bay->Load) >= Bay->Load.MinWorkingPower;
+    return TotalDemand > Output ? Output / TotalDemand : 1.0f;
+}
+
+void ABTBStructureActor::GatherRepairPowerShortfalls(TMap<int32, bool>& OutWorkingByPart) const
+{
+    if (!bRepairActive || RepairBays.IsEmpty())
+    {
+        return;
+    }
+    const float Fraction = GetRepairSupplyFraction();
+    if (Fraction >= 1.0f)
+    {
+        return;
+    }
+    for (const auto& Bay : RepairBays)
+    {
+        const auto& Load = Bay.Load;
+        if (Load.bWorkRequested && IsModuleAlive(Load.PartIndex) && Load.StandardWorkingPower > 0.0f)
+        {
+            OutWorkingByPart.Add(Load.PartIndex, Fraction > 0.0f &&
+                Fraction * FMath::Max(Load.MinWorkingPower, Load.StandardWorkingPower) >= Load.MinWorkingPower);
+        }
+    }
 }
 
 bool ABTBStructureActor::IsRepairPowerRequested(int32 BayIndex) const
@@ -284,6 +312,29 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
         }
         State.Batch->UpdateInstanceTransform(State.BatchSlot, Pose, false, true);
     }
+}
+
+bool ABTBStructureActor::GetLiveModuleCondition(int32 Index, bool bCheckConnections, FVector& OutPosition,
+    bool& bDamaged, bool& bDisconnected) const
+{
+    if (!IsModuleAlive(Index))
+    {
+        return false;
+    }
+    auto* Module = OrderedModules[Index];
+    const auto& Health = ModuleHealth.FindChecked(Module);
+    OutPosition = Module->Bounds.Origin;
+    bDamaged = Health.Current < Health.Maximum;
+    bDisconnected = false;
+    if (bCheckConnections && ModuleContacts.IsValidIndex(Index) && !ModuleContacts[Index].IsEmpty())
+    {
+        bDisconnected = !ModuleContacts[Index].ContainsByPredicate([this, Index](int32 ContactIndex)
+        {
+            const auto& Contact = SupportContacts[ContactIndex];
+            return !BrokenContacts[ContactIndex] && IsModuleAlive(Contact.PartA == Index ? Contact.PartB : Contact.PartA);
+        });
+    }
+    return true;
 }
 
 void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage)

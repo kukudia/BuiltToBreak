@@ -313,6 +313,43 @@ void ABTBSiegeGameMode::RunSmoke()
     {
         if (!ScreenshotPath.IsEmpty() && Stage->GetLaunchedCount() == 2)
         {
+            if (FParse::Param(FCommandLine::Get(), TEXT("BTBCaptureStructureStatus")))
+            {
+                if (StructureScreenshotAt < 0.0)
+                {
+                    if (auto* HUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>())
+                    {
+                        HUD->ToggleDiagnostics();
+                        HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 4));
+                    }
+                    for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
+                    {
+                        if (It->GetOwner() == Stage && It->GetModuleCount() > 0)
+                        {
+                            // Use an exposed module so the terrain cannot mask the readout.
+                            FVector Highest = It->GetActorLocation();
+                            for (int32 Index = 0; Index < It->GetModuleCount(); ++Index)
+                            {
+                                FVector Position;
+                                bool bDamaged;
+                                bool bDisconnected;
+                                if (It->GetLiveModuleCondition(Index, false, Position, bDamaged, bDisconnected) &&
+                                    Position.Z > Highest.Z)
+                                {
+                                    Highest = Position;
+                                }
+                            }
+                            It->ApplyModuleBlast(Highest, 35.0, 4.0);
+                            break;
+                        }
+                    }
+                    StructureScreenshotAt = Now + 0.35;
+                }
+                if (Now < StructureScreenshotAt)
+                {
+                    return;
+                }
+            }
             FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
             ScreenshotPath.Reset();
         }

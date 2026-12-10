@@ -157,6 +157,8 @@ flowchart LR
 
 用 Win64 Development 包验证接点断裂时，分别以 `/Game/BTB/Maps/L_MeridianSiege` 和 `/Game/BTB/Maps/L_Exploration` 启动，并加 `-BTBStructureBlastSmoke -unattended -d3d12 -RenderOffscreen`。默认用武器伤害摧毁探针驾驶舱。加 `-BTBBlastNonCockpit` 改测非驾驶舱可爆部件，加 `-BTBBlastMeteor` 改用真实 Chaos 陨石碰撞。两张地图的 `BTBStructureBlastSmoke` 日志都应记录大于零的 `brokenContacts`，陨石还应记录 `impacted=1 damaged=1`。
 
+验证场景标记时，探索使用 `-BTBStructureBlastSmoke -WorldScreenshot=<绝对路径>`，Siege 使用 `-BTBSiegeSmoke -SiegeScreenshot=<绝对路径>`，两者均可加 `-BTBCaptureStructureStatus`，在截图前启用 F2 状态并施加少量真实伤害。探索图标会锚定已流送建筑，基地盾牌覆盖 Siege 总览距离。状态图标和名牌共用目标来源，状态显示规则见 [部件状态图标](Docs/Migration/Part-Status-Icons.md)。
+
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。
 
 ```text

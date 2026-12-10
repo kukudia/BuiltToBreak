@@ -65,6 +65,19 @@ void ABTBWorldStage::DamageBuildingsSphere(const FVector& OriginCm, double Radiu
     }
 }
 
+void ABTBWorldStage::GatherStructureNameplateTargets(TArray<FBTBStructureNameplateTarget>& OutTargets) const
+{
+    const auto& Templates = BuildingLibrary.GetTemplates();
+    for (const auto& Pair : StreamedBuildings)
+    {
+        const auto& Entry = Pair.Value;
+        if (const auto* Structure = Entry.Actor.Get(); Entry.bReady && Structure)
+        {
+            OutTargets.Add({Structure, Templates[Entry.Site.TemplateIndex].Design.Id, EBTBStructureMarker::Building});
+        }
+    }
+}
+
 ABTBStructureActor* ABTBWorldStage::FindStreamedBuilding(FIntPoint Column) const
 {
     const auto* Entry = StreamedBuildings.Find(Column);

@@ -61,6 +61,7 @@ public:
     bool IsOutpostDefenderParked(FIntPoint Column, int32 Index) const;
     TOptional<FBTBOutpostStatus> GetNearestOutpostStatus() const;
     void GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const;
+    void GatherStructureNameplateTargets(TArray<FBTBStructureNameplateTarget>& OutTargets) const;
     const FBTBPlayerKillNotices& GetPlayerKillNotices() const { return PlayerKillNotices; }
     void ApplyPlayerWeaponHit(ABTBVehicle& Target, const FVector& HitPoint, float Damage, double Now,
         const FVector& Impulse = FVector::ZeroVector);
