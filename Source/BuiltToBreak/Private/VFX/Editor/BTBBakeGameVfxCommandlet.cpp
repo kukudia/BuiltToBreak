@@ -51,7 +51,7 @@ T* NewAsset(const FString& Package)
         RF_Public | RF_Standalone);
 }
 
-bool SaveAsset(UObject& Asset)
+bool SaveVfxAsset(UObject& Asset)
 {
     FAssetRegistryModule::AssetCreated(&Asset);
     FSavePackageArgs Args;
@@ -109,7 +109,7 @@ bool CopyArt(IAssetRegistry& Registry)
     for (const auto& Pair : Copies)
     {
         UObject* Copy = LoadAsset<UObject>(Pair.Value);
-        if (!Copy || !SaveAsset(*Copy))
+        if (!Copy || !SaveVfxAsset(*Copy))
         {
             return false;
         }
@@ -181,7 +181,7 @@ UNiagaraSystem* PrepareMuzzle(const TCHAR* Source)
         FNiagaraVariable(FNiagaraTypeDefinition::GetBoolDef(), TEXT("User.AudioOn")));
     System->RequestCompile(false);
     System->WaitForCompilationComplete();
-    return SaveAsset(*System) ? System : nullptr;
+    return SaveVfxAsset(*System) ? System : nullptr;
 }
 
 UMaterial* BakeBeamMaterial()
@@ -230,7 +230,7 @@ UMaterial* BakeBeamMaterial()
     Graph.AddExpression(Glow);
     Material->GetEditorOnlyData()->EmissiveColor.Connect(0, Glow);
     Material->PostEditChange();
-    return SaveAsset(*Material) ? Material : nullptr;
+    return SaveVfxAsset(*Material) ? Material : nullptr;
 }
 
 UStaticMesh* BakeBeamMesh(UMaterial& Material)
@@ -275,7 +275,7 @@ UStaticMesh* BakeBeamMesh(UMaterial& Material)
     }
     Mesh->GetSourceModel(0).BuildSettings.bGenerateLightmapUVs = false;
     Mesh->PostEditChange();
-    return SaveAsset(*Mesh) ? Mesh : nullptr;
+    return SaveVfxAsset(*Mesh) ? Mesh : nullptr;
 }
 }
 #endif
@@ -310,7 +310,7 @@ int32 UBTBBakeGameVfxCommandlet::Main(const FString& Params)
     Profile->CockpitExplosion = {AirSystem, 2.0f};
     Profile->LocalExplosion = {AirSystem, 0.7f};
     Profile->BeamMesh = Mesh;
-    return SaveAsset(*Profile) && ValidateArt(Registry) ? 0 : 1;
+    return SaveVfxAsset(*Profile) && ValidateArt(Registry) ? 0 : 1;
 #else
     return 1;
 #endif
