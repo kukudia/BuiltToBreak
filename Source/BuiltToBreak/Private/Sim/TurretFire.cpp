@@ -1,25 +1,25 @@
-// Resolves laser hits immediately and sweeps ballistic shells as the stage advances.
+// Resolves laser hits immediately and sweeps ballistic shells. Tracers follow the same samples.
 #include "Sim/TurretFire.h"
 
-#include "Components/LineBatchComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
+#include "VFX/BTBWorldVfx.h"
 
 namespace BTB::Combat
 {
-namespace
+void FTurretFire::Reset()
 {
-void DrawShot(UWorld& World, const FVector& Start, const FVector& End, FLinearColor Color,
-    float Lifetime, float Thickness)
-{
-    const auto Type = Lifetime > 0 ? UWorld::ELineBatcherType::WorldPersistent : UWorld::ELineBatcherType::World;
-    if (auto* Lines = World.GetLineBatcher(Type))
+    for (const FShell& Shell : Shells)
     {
-        Lines->DrawLine(Start, End, Color, SDPG_World, Thickness, Lifetime);
+        if (auto* Tracer = Shell.Tracer.Get())
+        {
+            Tracer->DestroyComponent();
+        }
     }
-}
+    Shells.Reset();
 }
 
 bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearColor Color, FTurretImpact OnImpact)
@@ -41,6 +41,7 @@ bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearCol
     }
 
     UWorld& World = *Shooter.GetWorld();
+    const auto* Vfx = World.GetSubsystem<UBTBWorldVfx>();
     const FBTBTurretWeapon& Weapon = Shooter.GetTurretWeapon(Mount);
     const double Range = FMath::Max(1.0f, Weapon.RangeCm);
     const float Damage = Weapon.Damage * Efficiency;
@@ -52,9 +53,11 @@ bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearCol
             const FVector Velocity = Shooter.GetHull()->GetPhysicsLinearVelocityAtPoint(Start) +
                 Muzzle.GetUnitAxis(EAxis::X) * Shell->SpeedCmPerSecond;
             const double Speed = Velocity.Size();
-            Shells.Add({&Shooter, Start, Speed > UE_SMALL_NUMBER ? Velocity / Speed : FVector::ZeroVector,
+            const FVector Direction = Speed > UE_SMALL_NUMBER ? Velocity / Speed : FVector::ZeroVector;
+            auto* Tracer = Vfx ? Vfx->StartShell(Start, Direction, Color) : nullptr;
+            Shells.Add({&Shooter, Start, Direction,
                 Speed, Now, Now + Shell->Lifetime, Range, Shell->RadiusCm,
-                Damage, Shell->ImpulseNs * Efficiency * 100.0f, Color, OnImpact});
+                Damage, Shell->ImpulseNs * Efficiency * 100.0f, Tracer, OnImpact});
         }
         return true;
     }
@@ -64,7 +67,10 @@ bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearCol
     FHitResult Hit;
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBTurretLaser), false, &Shooter);
     const bool bHit = World.LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query);
-    DrawShot(World, Start, bHit ? Hit.ImpactPoint : End, Color, 0.2f, 3);
+    if (Vfx)
+    {
+        Vfx->PlayLaser(Start, bHit ? Hit.ImpactPoint : End, Color);
+    }
     if (bHit)
     {
         OnImpact(Hit, Damage, FVector::ZeroVector);
@@ -76,6 +82,7 @@ void FTurretFire::Tick(UWorld& World, double Now)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(BTB_TurretShells);
     // Preserve volley order when two barrels hit in the same update.
+    const auto* Vfx = World.GetSubsystem<UBTBWorldVfx>();
     int32 Retained = 0;
     for (int32 Index = 0; Index < Shells.Num(); ++Index)
     {
@@ -91,21 +98,32 @@ void FTurretFire::Tick(UWorld& World, double Now)
             if (World.SweepSingleByChannel(Hit, Shell.Position, End, FQuat::Identity, ECC_Visibility,
                 FCollisionShape::MakeSphere(Shell.Radius), Query))
             {
+                if (auto* Tracer = Shell.Tracer.Get())
+                {
+                    Tracer->DestroyComponent();
+                }
                 Shell.OnImpact(Hit, Shell.Damage, Shell.Direction * Shell.Impulse);
                 continue;
             }
             Shell.Position = End;
             Shell.RemainingRange -= Distance;
             Shell.LastUpdate = Now;
-            DrawShot(World, End - Shell.Direction * 12.0, End, Shell.Color, 0.0f, 4);
         }
         if (Now < Shell.ExpiresAt && Shell.RemainingRange > UE_KINDA_SMALL_NUMBER)
         {
+            if (auto* Tracer = Shell.Tracer.Get(); Tracer && Vfx)
+            {
+                Vfx->MoveShell(*Tracer, Shell.Position, Shell.Direction);
+            }
             if (Retained != Index)
             {
                 Shells[Retained] = MoveTemp(Shell);
             }
             ++Retained;
+        }
+        else if (auto* Tracer = Shell.Tracer.Get())
+        {
+            Tracer->DestroyComponent();
         }
     }
     Shells.SetNum(Retained, EAllowShrinking::No);

@@ -11,7 +11,7 @@ public class BuiltToBreak : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "DeveloperSettings" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "BTBAudio", "Json", "PhysicsCore", "RHI", "ProceduralMeshComponent" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "BTBAudio", "Json", "PhysicsCore", "RHI", "ProceduralMeshComponent", "Niagara" });
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/Finch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SalvageFinch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeAttackers/*.json", StagedFileType.NonUFS);
@@ -27,7 +27,7 @@ public class BuiltToBreak : ModuleRules
 
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "MeshDescription", "StaticMeshDescription", "AssetRegistry" });
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "MeshDescription", "StaticMeshDescription", "AssetRegistry", "AssetTools" });
 		}
 
 		// Uncomment if you are using Slate UI

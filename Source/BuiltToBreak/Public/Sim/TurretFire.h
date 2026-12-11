@@ -5,6 +5,7 @@
 #include "TurretFire.generated.h"
 
 class ABTBVehicle;
+class UStaticMeshComponent;
 
 USTRUCT(BlueprintType)
 struct FBTBTurretWeapon
@@ -50,7 +51,7 @@ class FTurretFire
 public:
     bool Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearColor Color, FTurretImpact OnImpact);
     void Tick(UWorld& World, double Now);
-    void Reset() { Shells.Reset(); }
+    void Reset();
 
 private:
     struct FShell
@@ -65,7 +66,7 @@ private:
         float Radius;
         float Damage;
         float Impulse;
-        FLinearColor Color;
+        TWeakObjectPtr<UStaticMeshComponent> Tracer;
         FTurretImpact OnImpact;
     };
 

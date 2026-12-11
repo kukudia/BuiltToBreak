@@ -13,7 +13,7 @@
 #include "Combat/ExplosionSeparation.h"
 #include "Combat/ProjectileLead.h"
 #include "Engine/GameInstance.h"
-#include "Components/LineBatchComponent.h"
+#include "VFX/BTBWorldVfx.h"
 #include "Components/PoseableMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Sim/Physics/BTBPhysicsDebugSubsystem.h"
@@ -552,26 +552,9 @@ void ABTBVehicle::EmitCockpitBurstIfDestroyed()
     bCockpitBurstEmitted = true;
     UWorld* World = GetWorld();
     const FVector Center = GetCockpitLocation();
-    if (ULineBatchComponent* Lines = World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent))
+    if (auto* Vfx = World->GetSubsystem<UBTBWorldVfx>())
     {
-        constexpr int32 RayCount = 16;
-        constexpr double RadiusCm = 1000.0;
-        TArray<FBatchedLine, TInlineAllocator<2 * RayCount>> Burst;
-        for (int32 Ray = 0; Ray < RayCount; ++Ray)
-        {
-            const double Angle = 2.0 * UE_PI * Ray / RayCount;
-            const double NextAngle = 2.0 * UE_PI * (Ray + 1) / RayCount;
-            const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0);
-            const FVector Next(FMath::Cos(NextAngle), FMath::Sin(NextAngle), 0);
-            Burst.Emplace(Center + Direction * RadiusCm, Center + Next * RadiusCm,
-                FLinearColor(1.0f, 0.29f, 0.06f), 0.65f, 31.0f, SDPG_World);
-            const FVector Spark = Direction * (Ray % 2 == 0 ? 0.8 : 0.55) +
-                FVector(0, 0, (Ray % 3 + 1) * 0.22);
-            Burst.Emplace(Center + Spark * 120.0, Center + Spark * RadiusCm,
-                FLinearColor(1.0f, 0.74f, 0.31f), 0.45f, 24.0f, SDPG_World);
-        }
-        // World-owned, timed lines survive removal of the vehicle and expire automatically.
-        Lines->DrawLines(Burst);
+        Vfx->PlayExplosion(Center, true);
     }
     if (UGameInstance* Instance = World->GetGameInstance())
     {
@@ -1345,7 +1328,7 @@ bool ABTBVehicle::FractureDestroyedParts()
         {
             BTB::Gameplay::ApplyEnvironmentBlast(*this,
                 SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation()),
-                Explosion.RadiusCm, Explosion.TerrainEnergy);
+                Explosion.RadiusCm, Explosion.TerrainEnergy, SourceIndex != Body.CockpitPartIndex);
         }
     }
 

@@ -7,5 +7,6 @@ class AActor;
 
 namespace BTB::Gameplay
 {
-void ApplyEnvironmentBlast(AActor& Source, const FVector& Origin, double Radius, double Damage);
+void ApplyEnvironmentBlast(AActor& Source, const FVector& Origin, double Radius, double Damage,
+    bool bPlayEffect = true);
 }

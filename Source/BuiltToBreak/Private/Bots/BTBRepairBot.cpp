@@ -9,6 +9,7 @@
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "UObject/ConstructorHelpers.h"
+#include "VFX/BTBWorldVfx.h"
 
 using namespace BTB::Bots;
 
@@ -21,17 +22,10 @@ ABTBRepairBot::ABTBRepairBot()
     auto* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Drone"));
     Mesh->SetupAttachment(Body);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Beam = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RepairBeam"));
-    Beam->SetupAttachment(Body);
-    Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Beam->SetCastShadow(false);
-    Beam->SetVisibility(false);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     Mesh->SetStaticMesh(Sphere.Object);
     Mesh->SetRelativeScale3D(FVector(0.42, 0.32, 0.19));
     UBTBBotFlightBody::ConfigureVisual(*Mesh);
-    Beam->SetStaticMesh(Cube.Object);
 }
 
 void ABTBRepairBot::Initialize(ABTBVehicle& InCarrier, int32 InBayIndex)
@@ -59,7 +53,10 @@ void ABTBRepairBot::ResetToBay()
     TargetIndex = INDEX_NONE;
     bDocked = true;
     bOnFinalApproach = false;
-    Beam->SetVisibility(false);
+    if (Beam)
+    {
+        Beam->SetVisibility(false);
+    }
     UpdatePowerRequest(false);
     const FTransform Bay = GetModulePose(BayIndex);
     Body->HoldAtDock(Bay.TransformPositionNoScale(FVector(0, 0, 10)), Bay.GetRotation());
@@ -146,13 +143,20 @@ bool ABTBRepairBot::UpdateVehiclePowerRequest(const ABTBVehicle& Vehicle, bool b
 }
 
 
-void ABTBRepairBot::DrawRepairBeam(const FVector& Target)
+void ABTBRepairBot::UpdateRepairBeam(const FVector& Target)
 {
-    const FVector Origin = GetActorLocation();
-    const FVector Delta = Target - Origin;
-    Beam->SetWorldLocationAndRotation((Origin + Target) * 0.5, Delta.Rotation());
-    Beam->SetWorldScale3D(FVector(FMath::Max(1.0, Delta.Size()) / 100.0, 0.02, 0.02));
-    Beam->SetVisibility(true);
+    if (const auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
+    {
+        if (!Beam)
+        {
+            Beam = Vfx->StartRepair(*this);
+        }
+        if (Beam)
+        {
+            Vfx->MoveRepair(*Beam, GetActorLocation(), Target);
+            Beam->SetVisibility(true);
+        }
+    }
 }
 
 void ABTBRepairBot::Tick(float DeltaSeconds)
@@ -178,7 +182,6 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
         return Vehicle ? UBTBBotFlightBody::GetPointVelocity(*Vehicle, Point) : FVector::ZeroVector;
     };
     const double Now = GetWorld()->GetTimeSeconds();
-    Beam->SetVisibility(false);
     if (!IsTargetValid(TargetIndex, Home))
     {
         TargetIndex = INDEX_NONE;
@@ -209,7 +212,7 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
         Body->FlyTo(Standoff, PointVelocity(Standoff));
         if (FVector::DistSquared(GetActorLocation(), Target) < FMath::Square(1000.f))
         {
-            DrawRepairBeam(Target);
+            UpdateRepairBeam(Target);
             if (Now >= NextRepair)
             {
                 if (Vehicle)
@@ -223,7 +226,16 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
                 NextRepair = Now + RepairIntervalSeconds;
             }
         }
+        else if (Beam)
+        {
+            Beam->SetVisibility(false);
+        }
         return;
+    }
+
+    if (Beam)
+    {
+        Beam->SetVisibility(false);
     }
 
     if (!bOnFinalApproach)

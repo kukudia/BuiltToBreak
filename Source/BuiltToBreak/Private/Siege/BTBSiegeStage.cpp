@@ -14,7 +14,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
-#include "Components/LineBatchComponent.h"
+#include "VFX/BTBWorldVfx.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -45,7 +45,6 @@
 
 namespace
 {
-constexpr int32 MaxCombatLines = 384;
 
 UBTBAudioSubsystem* FindCombatAudio(const UWorld& World)
 {
@@ -178,9 +177,6 @@ ABTBSiegeStage::ABTBSiegeStage()
     USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
     SetRootComponent(Root);
     Salvage = CreateDefaultSubobject<UBTBSalvageSession>(TEXT("Salvage"));
-    CombatLines = CreateDefaultSubobject<ULineBatchComponent>(TEXT("CombatLines"));
-    CombatLines->SetupAttachment(Root);
-    CombatLines->bUseEditorCompositing = false;
 
     DefenderDesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
 }
@@ -198,6 +194,7 @@ void ABTBSiegeStage::MarkMilestone(const FString& Text)
 
 void ABTBSiegeStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    DefenderFire.Reset();
     CancelHangarPreview();
     ClearWeather();
     if (auto* Ground = Island.Get())
@@ -1773,25 +1770,12 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
     Attackers.RemoveAt(Index);
 }
 
-void ABTBSiegeStage::PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed)
+void ABTBSiegeStage::PlayShotFeedback(const FVector& Start, const FVector& End)
 {
-    if (CombatLines->BatchedLines.Num() + 4 > MaxCombatLines)
+    if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
     {
-        return;
+        Vfx->PlayLaser(Start, End, FLinearColor(1.0f, 0.32f, 0.10f));
     }
-
-    const FLinearColor Color = bDefender ? FLinearColor(0.29f, 0.87f, 1.0f) : FLinearColor(1.0f, 0.32f, 0.10f);
-    const FVector Beam = (End - Start).GetSafeNormal();
-    FVector Right, Up;
-    Beam.FindBestAxisVectors(Right, Up);
-    const float SparkRadius = bPartDestroyed ? 230.0f : 110.0f;
-    FBatchedLine Lines[] = {
-        {Start, End, Color, 0.14f, 21.0f, SDPG_World},
-        {End - Right * SparkRadius, End + Right * SparkRadius, Color, 0.20f, 18.0f, SDPG_World},
-        {End - Up * SparkRadius, End + Up * SparkRadius, FLinearColor::White, 0.20f, 14.0f, SDPG_World},
-        {End, End - Beam * SparkRadius, FLinearColor::White, 0.20f, 18.0f, SDPG_World}
-    };
-    CombatLines->DrawLines(Lines);
     if (UBTBAudioSubsystem* Audio = FindCombatAudio(*GetWorld()))
     {
         Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, Start);
@@ -2544,14 +2528,14 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
                 FHitResult Hit;
                 if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Target, ECC_Visibility, Query))
                 {
-                    const bool bBrokeSomething = ApplySiegeImpact(Hit, BaseWeaponDamage, FVector::ZeroVector);
-                    PlayShotFeedback(Start, Hit.ImpactPoint, false, bBrokeSomething);
+                    ApplySiegeImpact(Hit, BaseWeaponDamage, FVector::ZeroVector);
+                    PlayShotFeedback(Start, Hit.ImpactPoint);
                 }
             }
             else
             {
                 ApplyBaseDamage(BaseWeaponDamage);
-                PlayShotFeedback(Start, Target, false, false);
+                PlayShotFeedback(Start, Target);
             }
             // Temporary tuning: attackers press the core less often; turret combat is unaffected.
             Attacker.NextShotAt = Now + FMath::Max(0.2f,

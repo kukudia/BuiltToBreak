@@ -11,7 +11,6 @@
 #include "Camera/CameraActor.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/ScrollBox.h"
-#include "Components/LineBatchComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UI/BTBBuildEntryButton.h"
@@ -32,6 +31,11 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "UObject/UObjectIterator.h"
+#include "VFX/BTBVfxProfile.h"
+#include "VFX/BTBWorldVfx.h"
 #include "Navigation/FleetAvoidanceSubsystem.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -1314,9 +1318,10 @@ bool FCheckBTBExplorationCockpitBurst::Update()
     UWorld* World = EntryTestWorld();
     auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
     auto* Vehicle = Mode ? Mode->GetPlayerVehicle() : nullptr;
-    auto* Lines = World ? World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent) : nullptr;
-    if (!Test->TestTrue(TEXT("Production exploration has a live cockpit and a world effect batch"),
-        Vehicle && !Vehicle->IsCockpitDestroyed() && Lines))
+    const auto* Vfx = World ? World->GetSubsystem<UBTBWorldVfx>() : nullptr;
+    const auto* Profile = Vfx ? Vfx->GetProfile() : nullptr;
+    if (!Test->TestTrue(TEXT("Production exploration has a live cockpit and its configured explosion"),
+        Vehicle && !Vehicle->IsCockpitDestroyed() && Profile && Profile->CockpitExplosion.System))
     {
         return true;
     }
@@ -1366,17 +1371,26 @@ bool FCheckBTBExplorationCockpitBurst::Update()
             }
         }
     }
-    const int32 Before = Lines->BatchedLines.Num();
-    Vehicle->ApplyWeaponHit(Cockpit, 1.0e6f, World->GetTimeSeconds());
-    const int32 After = Lines->BatchedLines.Num();
-    Test->TestTrue(TEXT("Lethal cockpit damage emits the production explosion"),
-        Vehicle->IsCockpitDestroyed() && Vehicle->HasEmittedCockpitBurst() && After > Before);
-    if (After > Before)
+    const auto CountCockpitEffects = [World, Profile, Cockpit]()
     {
-        Test->TestTrue(TEXT("The world effect is timed and centered at the original cockpit"),
-            FMath::IsNearlyEqual(FVector::Dist(Lines->BatchedLines[Before].Start, Cockpit), 1000.0, 0.1) &&
-            Lines->BatchedLines[Before].RemainingLifeTime > 0.0f);
-    }
+        int32 Count = 0;
+        for (TObjectIterator<UNiagaraComponent> Effect; Effect; ++Effect)
+        {
+            if (Effect->GetWorld() == World && Effect->IsActive() &&
+                Effect->GetAsset() == Profile->CockpitExplosion.System &&
+                Effect->GetComponentLocation().Equals(Cockpit, 0.1) &&
+                Effect->GetComponentScale().Equals(FVector(Profile->CockpitExplosion.Scale)))
+            {
+                ++Count;
+            }
+        }
+        return Count;
+    };
+    const int32 Before = CountCockpitEffects();
+    Vehicle->ApplyWeaponHit(Cockpit, 1.0e6f, World->GetTimeSeconds());
+    Test->TestTrue(TEXT("Lethal cockpit damage emits the production explosion"),
+        Vehicle->IsCockpitDestroyed() && Vehicle->HasEmittedCockpitBurst());
+    Test->TestEqual(TEXT("Exactly one Niagara effect starts at the cockpit"), CountCockpitEffects(), Before + 1);
     Vehicle->ReleaseDestroyedHull();
     int32 RemovedTerrainCells = 0;
     for (const FIntVector& Cell : SolidCellsInBlast)
@@ -1389,7 +1403,7 @@ bool FCheckBTBExplorationCockpitBurst::Update()
     Test->AddInfo(FString::Printf(TEXT("Blast probe exploration: %d/%d solid cells removed in %.1f cm radius"),
         RemovedTerrainCells, SolidCellsInBlast.Num(), Radius));
     Vehicle->ApplyWeaponHit(Cockpit, 1.0f, World->GetTimeSeconds());
-    Test->TestEqual(TEXT("Repeated damage does not replay the cockpit effect"), Lines->BatchedLines.Num(), After);
+    Test->TestEqual(TEXT("Repeated damage does not replay the cockpit effect"), CountCockpitEffects(), Before + 1);
     return true;
 }
 

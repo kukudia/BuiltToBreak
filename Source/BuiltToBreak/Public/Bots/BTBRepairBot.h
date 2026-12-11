@@ -32,12 +32,12 @@ private:
     int32 FindTarget(const FVector& Home) const;
     bool UpdatePowerRequest(bool bRequested) const;
     bool UpdateVehiclePowerRequest(const ABTBVehicle& Vehicle, bool bRequested) const;
-    void DrawRepairBeam(const FVector& Target);
+    void UpdateRepairBeam(const FVector& Target);
 
     UPROPERTY(VisibleAnywhere, Category = "Repair")
     TObjectPtr<UBTBBotFlightBody> Body;
 
-    UPROPERTY(VisibleAnywhere, Category = "Repair")
+    UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> Beam;
 
     UPROPERTY(EditDefaultsOnly, Category = "Repair", meta = (ClampMin = "0"))

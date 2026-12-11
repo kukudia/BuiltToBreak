@@ -139,6 +139,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
 
 void ABTBWorldStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    TurretFire.Reset();
     ClearStreamedBuildings();
     for (const TPair<FIntVector, TObjectPtr<ABTBWorldColumnActor>>& Pair : ColumnActors)
     {

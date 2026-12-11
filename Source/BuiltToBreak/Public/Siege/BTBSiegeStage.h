@@ -28,7 +28,6 @@ class ABTBStructureActor;
 class ABTBDesignPreview;
 class ABTBSiegeIsland;
 class ABTBFragment;
-class ULineBatchComponent;
 
 struct FBTBSiegeCombatNotice
 {
@@ -378,7 +377,7 @@ private:
     bool SpawnAttacker(const BTB::Siege::FAttackerSpawnRequest& Request);
     void DestroyAttackerAt(int32 Index);
     void FinalizeDestroyedShip(ABTBVehicle& Vehicle);
-    void PlayShotFeedback(const FVector& Start, const FVector& End, bool bDefender, bool bPartDestroyed);
+    void PlayShotFeedback(const FVector& Start, const FVector& End);
     BTB::Combat::FTurretFire DefenderFire;
     struct FDefenderCombatMount
     {
@@ -455,8 +454,6 @@ private:
     BTB::Assembly::FShipBody DefenderBody;
     FString DefenderDisplayName;
     FString BaseDisplayName = TEXT("Meridian Airworks");
-    UPROPERTY(Transient)
-    TObjectPtr<ULineBatchComponent> CombatLines;
     int32 DefenderHitCount = 0;
     int32 CockpitBurstCount = 0;
     int32 ReleasedWreckCount = 0;

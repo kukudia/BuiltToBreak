@@ -5,11 +5,17 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Siege/BTBSiegeGameMode.h"
 #include "Siege/BTBSiegeStage.h"
+#include "VFX/BTBWorldVfx.h"
 #include "World/BTBWorldStage.h"
 
-void BTB::Gameplay::ApplyEnvironmentBlast(AActor& Source, const FVector& Origin, double Radius, double Damage)
+void BTB::Gameplay::ApplyEnvironmentBlast(AActor& Source, const FVector& Origin, double Radius, double Damage,
+    bool bPlayEffect)
 {
     const UWorld* World = Source.GetWorld();
+    if (auto* Vfx = World->GetSubsystem<UBTBWorldVfx>(); Vfx && bPlayEffect)
+    {
+        Vfx->PlayExplosion(Origin, false);
+    }
     const auto* WorldMode = World->GetAuthGameMode<ABTBWorldGameMode>();
     const auto* SiegeMode = World->GetAuthGameMode<ABTBSiegeGameMode>();
     auto* Siege = WorldMode ? WorldMode->GetSiegeStage() : SiegeMode ? SiegeMode->GetStage() : nullptr;

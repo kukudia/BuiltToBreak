@@ -1,6 +1,8 @@
 // Runs the menu/combat flow and keeps the mission actors repeatable.
 #include "Gameplay/BTBPlayableGameMode.h"
 
+#include "VFX/BTBWorldVfx.h"
+
 #include "BTBAudioSubsystem.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -628,6 +630,10 @@ void ABTBPlayableGameMode::FirePlayerShot()
     {
         Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, PlayerVehicle->GetCockpitLocation());
     }
+    if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
+    {
+        Vfx->PlayLaser(Hit.TraceStart, Hit.ImpactPoint, FLinearColor(0.1f, 0.85f, 1.0f));
+    }
     TargetVehicle->ApplyWeaponHit(Hit.ImpactPoint, 220.0f, GetWorld()->GetTimeSeconds());
     if (UBTBAudioSubsystem* Audio = GetAudio())
     {
@@ -667,6 +673,10 @@ void ABTBPlayableGameMode::ApplyReturnFire()
     if (UBTBAudioSubsystem* Audio = GetAudio())
     {
         Audio->PlaySfx(BTB::Audio::EBTBSfx::Fire, TargetVehicle->GetCockpitLocation());
+    }
+    if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
+    {
+        Vfx->PlayLaser(Hit.TraceStart, Hit.ImpactPoint, FLinearColor(1.0f, 0.32f, 0.1f));
     }
     PlayerVehicle->ApplyWeaponHit(Hit.ImpactPoint, 160.0f, GetWorld()->GetTimeSeconds());
     if (UBTBAudioSubsystem* Audio = GetAudio())

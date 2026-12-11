@@ -1,0 +1,69 @@
+// Editable presentation settings for world effects. Distances and widths are in UE centimeters.
+#pragma once
+
+#include "Engine/DataAsset.h"
+#include "BTBVfxProfile.generated.h"
+
+class UNiagaraSystem;
+class UStaticMesh;
+
+USTRUCT()
+struct FBTBVfxBurst
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, Category="VFX")
+    TObjectPtr<UNiagaraSystem> System;
+
+    UPROPERTY(EditAnywhere, Category="VFX", meta=(ClampMin="0.01"))
+    float Scale = 1.0f;
+};
+
+UCLASS()
+class BUILTTOBREAK_API UBTBVfxProfile : public UDataAsset
+{
+    GENERATED_BODY()
+
+public:
+    static constexpr const TCHAR* ObjectPath = TEXT("/Game/BTB/Art/VFX/DA_GameVFX.DA_GameVFX");
+
+    UPROPERTY(EditAnywhere, Category="Weapons")
+    FBTBVfxBurst CannonMuzzle;
+
+    UPROPERTY(EditAnywhere, Category="Weapons")
+    FBTBVfxBurst LaserMuzzle;
+
+    UPROPERTY(EditAnywhere, Category="Destruction")
+    FBTBVfxBurst CockpitExplosion;
+
+    UPROPERTY(EditAnywhere, Category="Destruction")
+    FBTBVfxBurst LocalExplosion;
+
+    UPROPERTY(EditAnywhere, Category="Destruction", meta=(ClampMin="0.1", Units="s"))
+    float CockpitExplosionMaxSeconds = 5.0f;
+
+    UPROPERTY(EditAnywhere, Category="Destruction", meta=(ClampMin="0.1", Units="s"))
+    float LocalExplosionMaxSeconds = 3.0f;
+
+    // A 100 x 100 cm cross card extending along +X from its origin, with a Tint material parameter.
+    UPROPERTY(EditAnywhere, Category="Beams")
+    TObjectPtr<UStaticMesh> BeamMesh;
+
+    UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
+    float TracerLength = 115.0f;
+
+    UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
+    float TracerWidth = 20.0f;
+
+    UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
+    float LaserWidth = 27.0f;
+
+    UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="0.01", Units="s"))
+    float LaserLifetime = 0.16f;
+
+    UPROPERTY(EditAnywhere, Category="Repair", meta=(ClampMin="1", Units="cm"))
+    float RepairBeamWidth = 12.0f;
+
+    UPROPERTY(EditAnywhere, Category="Repair")
+    FLinearColor RepairColor = FLinearColor(0.12f, 1.0f, 0.5f);
+};

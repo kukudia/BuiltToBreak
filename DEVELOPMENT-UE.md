@@ -19,6 +19,8 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
 
+在 Content Browser 打开 [DA_GameVFX](Content/BTB/Art/VFX/DA_GameVFX.uasset) 调整枪口火光、激光、弹迹、维修束及爆炸。资产来源、烘焙和验证见 [游戏特效](Docs/GameVFX.md)。
+
 ## 建造工坊（BuildManager / SaveManager）
 
 部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
