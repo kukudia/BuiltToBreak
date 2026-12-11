@@ -138,6 +138,15 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Build")
     TObjectPtr<UInstancedStaticMeshComponent> Selection;
 
+    UPROPERTY(Transient)
+    TObjectPtr<UInstancedStaticMeshComponent> HangarShell;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInstancedStaticMeshComponent> HangarGhost;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInstancedStaticMeshComponent> CoreParts;
+
     // Structure targets display their ground footprint. Persistence of Unity's foundation/outpost fields is
     // a separate format task; this slab is derived from the placed blocks for editing clarity.
     UPROPERTY(VisibleAnywhere, Category = "Build")

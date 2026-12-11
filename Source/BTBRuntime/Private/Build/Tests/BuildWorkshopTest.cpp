@@ -491,24 +491,35 @@ bool FBTBBuildWorkshopTest::RunTest(const FString& Parameters)
     // Base target: same structure rules, separate directory.
     TestTrue(TEXT("Switch to a base design"), Workshop.SwitchTarget(EBuildTargetKind::BaseDesign,
         TEXT("Fort Test"), Error));
-    TestTrue(TEXT("Place a base block"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    const auto* Core = Workshop.GetCatalog().FindByPredicate([](const auto& Part) { return Part.bBaseCore; });
+    if (!TestNotNull(TEXT("Dedicated base core is in the catalog"), Core))
+    {
+        return false;
+    }
+    TestTrue(TEXT("Choose the dedicated base core"), Workshop.SetPendingPart(Core->Id, Error));
+    TestTrue(TEXT("Place the base core"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    TestFalse(TEXT("A second core cannot be placed on an empty cell"),
+        Workshop.PlacePreview(FVector(500, 0, 1000), Down, Error));
     TestTrue(TEXT("The base file is created"), Workshop.GetLibrary().Exists(EBuildTargetKind::BaseDesign,
         TEXT("Fort Test")));
-    const int32 BaseBlockId = Workshop.GetSession().GetBlocks().Last().Id;
-    Workshop.SelectBlock(BaseBlockId);
-    TestTrue(TEXT("Designate an existing base module as core"), Workshop.SetSelectedAsBaseCore(Error));
     FDesignDocument SavedBase;
     TestTrue(TEXT("Reload the base draft"), Workshop.GetLibrary().Load(EBuildTargetKind::BaseDesign, TEXT("Fort Test"),
         Workshop.GetCatalog(), SavedBase, Error));
     TestTrue(TEXT("The base core references the same saved instance"), SavedBase.Parts.Num() == 1 &&
         SavedBase.CorePartId == SavedBase.Parts[0].Id);
     TestTrue(TEXT("The new draft has a foundation footprint"), SavedBase.Foundation.IsSet());
+    TestFalse(TEXT("Base Core cannot be saved in a standalone building"),
+        Workshop.GetLibrary().Save(EBuildTargetKind::BuildingDesign, TEXT("Invalid"), Workshop.GetCatalog(),
+            SavedBase, Error));
 
     // Switching back reloads the player file rather than the last edited structure.
     TestTrue(TEXT("Return to the player design"), Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign,
         TEXT("My Design"), Error));
     TestEqual(TEXT("Player design survived the round trip"), Workshop.GetSession().GetBlockCount(), 1);
     TestEqual(TEXT("Player stat is one cockpit"), Workshop.GetStats().CockpitCount, 1);
+    TestFalse(TEXT("Base Core is absent from the player palette"), Workshop.GetPartIds().Contains(Core->Id));
+    TestFalse(TEXT("Directly selecting a core in a vehicle workshop is also rejected"),
+        Workshop.SetPendingPart(Core->Id, Error));
     TestTrue(TEXT("SwitchTargetKind remembers the enemy target"),
         Workshop.SwitchTargetKind(EBuildTargetKind::EnemyDesign, Error) &&
         Workshop.GetCurrentName() == TEXT("Raider Test"));

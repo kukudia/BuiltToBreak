@@ -153,9 +153,6 @@ private:
     TObjectPtr<UBTBBuildEntryButton> DeleteBlockButton;
 
     UPROPERTY()
-    TObjectPtr<UBTBBuildEntryButton> SetBaseCoreButton;
-
-    UPROPERTY()
     TObjectPtr<UVerticalBox> HangarResizePanel;
 
     UPROPERTY()

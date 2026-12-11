@@ -12,6 +12,8 @@
 
 保存后重新进入工坊或重新装载关卡/载具；已创建的会话和实例继续使用其装配时取得的快照。缺少模型或图标时保留简模或文字。独立的建筑简模和关卡手工布景保持原样。构型存档继续使用原有 JSON 交换格式。建造成本、武器射击、货舱与无人机逻辑中原来由各模块管理的参数未并入本次目录迁移。
 
+**Base Core** 使用 `DA_Part_BaseCore` 和表内 `BaseCore` 行。其 Role 为 BaseCore，稳定 ID 为 `btb.base-core`。工坊只允许在 Base 中放置一枚；保存时自动用该实例 ID 填写 `siegeCoreId`。没有独立核心的旧构型仍可使用原核心记录。机库的尺寸和门位属于构型实例。
+
 ```mermaid
 flowchart LR
     Table["DT_PartStats"] --> Resolve["LoadPartCatalog → ResolvePartCatalog"]

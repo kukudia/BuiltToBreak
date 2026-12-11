@@ -168,6 +168,7 @@ void ABTBBuildPlayerController::ReleaseAxisDrag()
     if (AxisDrag->bCopyGesture || (!AxisDrag->bRotate &&
         (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift))))
     {
+        UpdateAxisDrag();
         CancelAxisDrag();
         return;
     }

@@ -68,6 +68,8 @@ public:
     bool ValidatePlacement(const FString& PartTypeId, const FVector& RequestedCenterCm,
         const FQuat& RequestedRotation, FString& OutReason) const;
     bool ValidatePose(const FPlacedBlock& Candidate, int32 IgnoreBlockId, FString& OutReason) const;
+    bool Duplicate(const FPlacedBlock& Candidate, FString& OutReason);
+    bool ValidateDuplicate(const FPlacedBlock& Candidate, FString& OutReason) const;
     bool Delete(int32 BlockId, FString& OutReason);
     bool Rotate(int32 BlockId, const FQuat& RequestedRotation, FString& OutReason);
     bool Move(int32 BlockId, const FVector& DeltaCm, FString& OutReason);
@@ -91,8 +93,6 @@ public:
     Design::FDesignDocument ExportDesign(const FString& DesignId) const;
     // Replaces the construct and clears history. Fails without publishing on unknown parts or multiple cockpits.
     bool ImportDesign(const Design::FDesignDocument& Design, FString& OutError);
-    const FString& GetCorePartId() const { return CorePartId; }
-    void SetCorePartId(const FString& Id) { CorePartId = Id; }
     void SetFoundation(const TOptional<Design::FDesignFoundation>& Value) { Foundation = Value; }
     const TOptional<Design::FOutpostDefinition>& GetOutpost() const { return Outpost; }
     bool IsOutpostEnabled() const { return bOutpost; }

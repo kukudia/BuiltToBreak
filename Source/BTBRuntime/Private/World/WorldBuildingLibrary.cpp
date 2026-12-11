@@ -15,7 +15,8 @@ constexpr double MaximumRadiusCm = 12800.0;
 bool PrepareTemplate(FWorldBuildingTemplate& Entry, const Design::FDesignCatalog& Catalog, FString& Error)
 {
     Assembly::FShipBody Body;
-    if (!Assembly::FShipBody::Build(Entry.Design, Catalog, Body, Error))
+    if (!Design::ValidateNonBaseParts(Entry.Design, Catalog, Error) ||
+        !Assembly::FShipBody::Build(Entry.Design, Catalog, Body, Error))
     {
         return false;
     }

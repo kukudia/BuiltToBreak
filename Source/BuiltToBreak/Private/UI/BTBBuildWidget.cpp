@@ -321,10 +321,6 @@ void UBTBBuildWidget::BuildLayout()
     }
     AddBuildColumnRow(RightColumn, ActionRow, 10.0f);
 
-    SetBaseCoreButton = MakeEntry(TEXT("SetBaseCore"), TEXT("SetBaseCore"), TEXT("SET BASE CORE"),
-        FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
-    SetBaseCoreButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
-    AddBuildColumnRow(RightColumn, SetBaseCoreButton, 8.0f);
     HangarResizePanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("HangarResizePanel"));
     HangarSizeText = MakeBuildText(WidgetTree, TEXT("HangarSizeText"), 11, FLinearColor::White);
     AddBuildColumnRow(HangarResizePanel, HangarSizeText, 3.0f);
@@ -846,8 +842,6 @@ void UBTBBuildWidget::Refresh()
     const bool bBaseDesign = Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BaseDesign;
     const bool bHangar = bBaseDesign && SelectedPart && SelectedPart->bHangar;
     DeleteBlockButton->SetVisibility(SelectedBlock ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
-    SetBaseCoreButton->SetVisibility(bBaseDesign && SelectedBlock && !bHangar
-        ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     HangarResizePanel->SetVisibility(bHangar ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     if (bHangar)
     {
@@ -856,7 +850,7 @@ void UBTBBuildWidget::Refresh()
             FMath::Max(1, Size.Y - 2), FMath::Max(1, Size.X - 2), FMath::Max(1, Size.Z - 2))));
         if (HangarDoorButton)
         {
-            HangarDoorButton->SetLabel(SelectedBlock->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Roof
+            HangarDoorButton->SetLabel(SelectedBlock->HangarEntrance.Get(BTB::Siege::EHangarEntrance::Front) == BTB::Siege::EHangarEntrance::Roof
                 ? TEXT("DOOR: ROOF") : TEXT("DOOR: FRONT"));
         }
     }

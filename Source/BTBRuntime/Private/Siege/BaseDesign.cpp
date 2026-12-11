@@ -1,3 +1,4 @@
+// Validates the modules, objective and bays of a deployable base design.
 #include "Siege/BaseDesign.h"
 
 namespace BTB::Siege
@@ -20,6 +21,7 @@ bool ValidateBaseDesign(const Design::FDesignDocument& Document, const Design::F
     }
 
     int32 CoreCount = 0;
+    int32 DedicatedCoreCount = 0;
     TArray<FHangarPlacement> Hangars;
     for (const Design::FDesignPart& Part : Document.Parts)
     {
@@ -29,6 +31,15 @@ bool ValidateBaseDesign(const Design::FDesignDocument& Document, const Design::F
         {
             OutReason = FString::Printf(TEXT("Unsupported building module: %s"), *Part.Id);
             return false;
+        }
+        if (Definition->bBaseCore)
+        {
+            ++DedicatedCoreCount;
+            if (DedicatedCoreCount != 1 || Part.Id != Document.CorePartId)
+            {
+                OutReason = TEXT("A dedicated Base Core must be the only base objective.");
+                return false;
+            }
         }
         if (Part.Id.Equals(Document.CorePartId, ESearchCase::CaseSensitive))
         {

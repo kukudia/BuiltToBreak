@@ -682,10 +682,6 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     {
         bHandled = Workshop->SaveCurrent(Error);
     }
-    else if (Intent == TEXT("SetBaseCore"))
-    {
-        bHandled = Workshop->SetSelectedAsBaseCore(Error);
-    }
     else if (Intent == TEXT("HangarResize"))
     {
         bHandled = Workshop->ResizeSelectedHangar(Index / 2, Index % 2 == 0 ? -2 : 2, Error);

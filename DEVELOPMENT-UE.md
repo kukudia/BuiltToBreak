@@ -23,7 +23,9 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
 
-主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
+主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。
+
+Move 普通移动按网格单位吸附；按住 Shift 拖轴时，每次按旋转后的实际占格复制一份，遇到障碍停止。选中部件时保留模型轮廓并高亮。在 **Base** 构型的零件栏中可放置机库和一枚 **Base Core**。选中机库后可按 2 m 调整宽、深、高，**DOOR** 切换前门和顶门；前门朝向由机库的水平旋转决定。基地以放置的独立 Core 为目标，旧基地构型继续读取原核心记录。
 
 工坊、探索、飞行试炼和 Siege 自由镜头共用 [ReadBTBMouseLook](Source/BuiltToBreak/Private/Gameplay/BTBMouseLook.h)。水平和垂直使用设置里同一个乘数，向上移动鼠标增加俯仰角。
 

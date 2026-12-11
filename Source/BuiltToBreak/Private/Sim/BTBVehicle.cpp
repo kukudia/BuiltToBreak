@@ -109,7 +109,8 @@ bool ABTBVehicle::InitializeFromDesign(const BTB::Design::FDesignDocument& InDes
 bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover)
 {
     const FTransform SpawnPose = GetActorTransform();
-    if (!BTB::Assembly::FShipBody::Build(Design, Catalog, Body, OutError) ||
+    if (!BTB::Design::ValidateNonBaseParts(Design, Catalog, OutError) ||
+        !BTB::Assembly::FShipBody::Build(Design, Catalog, Body, OutError) ||
         !BTB::Design::FBlockGraph::Build(Design, Catalog, Graph, OutError))
     {
         return false;

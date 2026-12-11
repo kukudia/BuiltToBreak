@@ -38,6 +38,7 @@ struct FBuildActionCounts
 
 struct FBuildPreviewResult
 {
+    TOptional<Siege::EHangarEntrance> HangarEntrance;
     bool bHit = false;
     bool bValid = false;
     FString PartTypeId;
@@ -140,7 +141,6 @@ public:
     bool PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRotate, bool bDuplicate,
         FBuildPreviewResult& Out) const;
     bool DeleteSelected(FString& OutError);
-    bool SetSelectedAsBaseCore(FString& OutError);
     bool ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FString& OutError);
     // Flips the selected bay between its front and roof opening; the design stores the choice.
     bool ToggleSelectedHangarEntrance(FString& OutError);

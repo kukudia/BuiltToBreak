@@ -18,6 +18,7 @@ enum class EBTBPartRole : uint8
     Turret,
     Cockpit,
     Hangar,
+    BaseCore,
 };
 
 UCLASS()
