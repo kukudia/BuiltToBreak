@@ -5,16 +5,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Gameplay/BTBEnvironmentBlast.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
-#include "Siege/BTBSiegeIsland.h"
-#include "Siege/BTBSiegeStage.h"
-#include "Siege/BTBStructureActor.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Weather/WeatherDirector.h"
-#include "World/BTBWorldColumnActor.h"
-#include "World/BTBWorldStage.h"
 
 ABTBMeteor::ABTBMeteor()
 {
@@ -72,41 +68,13 @@ void ABTBMeteor::HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor
     // Only end the flight presentation. The same body remains physical and can bounce.
     SetLifeSpan(5.0f);
 
-    const auto* Column = Cast<ABTBWorldColumnActor>(OtherActor);
-    AActor* Terrain = Column ? Column->GetOwner() : nullptr;
-    auto* Exploration = Cast<ABTBWorldStage>(Terrain);
-    auto* Island = Cast<ABTBSiegeIsland>(Terrain);
-    const double CellSizeCm = Island ? Island->GetCellSizeCm() : Exploration ? Exploration->GetSettings().CellSizeCm : 0.0;
-    if (CellSizeCm > 0.0)
+    // Use the actual impact location even when a ship or hangar takes the first hit.
+    // A meter-scale rock needs a wider blast to reach the seams of large structural blocks.
+    const FVector Origin = Hit.ImpactPoint - Hit.ImpactNormal * 50.0;
+    const double Radius = FMath::Max(500.0, 2.0 * Mesh->Bounds.SphereRadius);
+    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Origin, Radius]()
     {
-        // The contact lies on the surface, while terrain damage samples the interior of each cell.
-        const FVector Impact = Hit.ImpactPoint - Hit.ImpactNormal * (CellSizeCm * 0.5f);
-        const double RadiusCm = FMath::Max<double>(CellSizeCm * 1.5f, Mesh->Bounds.SphereRadius);
-        // Rebuild collision after Chaos has finished dispatching this batch of hits.
-        GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Terrain,
-            [Terrain = TWeakObjectPtr<AActor>(Terrain), Impact, RadiusCm]()
-            {
-                if (auto* ActiveIsland = Cast<ABTBSiegeIsland>(Terrain.Get()))
-                {
-                    if (auto* Stage = Cast<ABTBSiegeStage>(ActiveIsland->GetOwner()))
-                    {
-                        Stage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
-                    }
-                }
-                else if (auto* ActiveStage = Cast<ABTBWorldStage>(Terrain.Get()))
-                {
-                    ActiveStage->DamageTerrainSphere(Impact, RadiusCm, 200.0);
-                }
-            }));
-    }
-    else if (const auto* Building = Cast<ABTBStructureActor>(OtherActor))
-    {
-        if (auto* Stage = Cast<ABTBWorldStage>(Building->GetOwner()))
-        {
-            const FVector Impact = Hit.ImpactPoint;
-            const double RadiusCm = FMath::Max<double>(Stage->GetSettings().CellSizeCm * 1.5f, Mesh->Bounds.SphereRadius);
-            GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Stage,
-                [Stage, Impact, RadiusCm]() { Stage->DamageBuildingsSphere(Impact, RadiusCm, 200.0); }));
-        }
-    }
+        // Chaos must finish dispatching this hit before terrain and module collision can change.
+        BTB::Gameplay::ApplyEnvironmentBlast(*this, Origin, Radius, 200.0);
+    }));
 }

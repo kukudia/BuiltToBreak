@@ -3,7 +3,9 @@
 #include "Blueprint/WidgetTree.h"
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildPlayerController.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Editor.h"
+#include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -53,6 +55,21 @@ bool FCheckBTBHangarResize::Update()
         return true;
     }
 
+    FString Error;
+    Workshop.SetCameraLocation(FVector(0, 0, 1500));
+    if (!Test->TestTrue(TEXT("Place a new hangar on the ground from the Base palette"),
+        Workshop.SwitchTarget(EBuildTargetKind::BaseDesign, TEXT("New Hangar"), Error) &&
+        Workshop.SetPendingPart(Hangar->Id, Error) &&
+        Workshop.PlacePreview(FVector(0, 0, 1500), FVector::DownVector, Error)))
+    {
+        Test->AddError(Error);
+        return true;
+    }
+    FDesignDocument NewHangar;
+    Test->TestTrue(TEXT("The freshly placed hangar loads back from the library"),
+        Library.Load(EBuildTargetKind::BaseDesign, TEXT("New Hangar"), Catalog, NewHangar, Error) &&
+        NewHangar.Parts.Num() == 1 && NewHangar.Parts[0].TypeId == Hangar->Id);
+
     FDesignDocument Design;
     auto& Bay = Design.Parts.AddDefaulted_GetRef();
     Bay.Id = TEXT("bay");
@@ -66,7 +83,6 @@ bool FCheckBTBHangarResize::Update()
     Obstacle.TypeId = Armor->Id;
     Obstacle.LocalTransform = FTransform(FRotator::ZeroRotator, FVector(0, 400, 100), FVector(2));
     Design.CorePartId = TEXT("obstacle");
-    FString Error;
     if (!Test->TestTrue(TEXT("Open an isolated base design"),
         Library.Save(EBuildTargetKind::BaseDesign, TEXT("Resize"), Catalog, Design, Error) &&
         Workshop.SwitchTarget(EBuildTargetKind::BaseDesign, TEXT("Resize"), Error)))
@@ -76,9 +92,45 @@ bool FCheckBTBHangarResize::Update()
     }
     const auto* Block = Workshop.GetSession().GetBlocks().FindByPredicate(
         [](const auto& Entry) { return Entry.DesignPartId == TEXT("bay"); });
+    Test->TestTrue(TEXT("Base has a placeable hangar in its part palette"),
+        Workshop.GetPartIds().Contains(Hangar->Id));
+    UInstancedStaticMeshComponent* Shell = nullptr;
+    UInstancedStaticMeshComponent* Selection = nullptr;
+    for (TActorIterator<AActor> It(World); It; ++It)
+    {
+        TInlineComponentArray<UInstancedStaticMeshComponent*> Meshes(*It);
+        for (auto* Mesh : Meshes)
+        {
+            if (Mesh->GetFName() == TEXT("WorkshopHangarShell"))
+            {
+                Shell = Mesh;
+            }
+            if (Mesh->GetFName() == TEXT("BuildSelection"))
+            {
+                Selection = Mesh;
+            }
+        }
+    }
+    TArray<FTransform> ShellTiles;
+    for (int32 Index = 0; Shell && Index < Shell->GetInstanceCount(); ++Index)
+    {
+        Shell->GetInstanceTransform(Index, ShellTiles.AddDefaulted_GetRef(), true);
+    }
     if (!Test->TestTrue(TEXT("Select the roof bay"), Block && Workshop.SelectBlock(Block->Id)))
     {
         return true;
+    }
+    if (Test->TestTrue(TEXT("Selecting the hangar keeps its open shell and changes its material"),
+        Shell && Selection && ShellTiles.Num() > 1 && Shell->GetInstanceCount() == 0 &&
+        Selection->GetInstanceCount() == ShellTiles.Num() &&
+        Selection->GetStaticMesh() == Shell->GetStaticMesh() && Selection->GetMaterial(0) != Shell->GetMaterial(0)))
+    {
+        for (int32 Index = 0; Index < ShellTiles.Num(); ++Index)
+        {
+            FTransform SelectedTile;
+            Selection->GetInstanceTransform(Index, SelectedTile, true);
+            Test->TestTrue(TEXT("Highlighted shell keeps each tile in place"), ShellTiles[Index].Equals(SelectedTile));
+        }
     }
     auto* Panel = Widget->GetWidgetFromName(TEXT("HangarResizePanel"));
     Test->TestTrue(TEXT("Resize panel appears for the selected bay"), Panel && Panel->IsVisible());
@@ -142,6 +194,30 @@ bool FCheckBTBHangarResize::Update()
         Workshop.GetSelectedBlock()->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Roof);
     Test->TestTrue(TEXT("Redo restores the front entrance"), Workshop.Redo(Error) &&
         Workshop.GetSelectedBlock()->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Front);
+    Workshop.SetCameraLocation(FVector(0, 0, 400));
+    FBuildPreviewResult Preview;
+    Test->TestFalse(TEXT("The obstacle blocks one footprint stride"),
+        Workshop.PreviewAxisEdit(FVector::RightVector, 1, false, true, Preview));
+    Test->TestTrue(TEXT("Copy preview advances a whole footprint"),
+        Workshop.PreviewAxisEdit(FVector::RightVector, -1, false, true, Preview) &&
+        Preview.CenterCm.Equals(FVector(0, -600, 400)));
+    if (Test->TestTrue(TEXT("Copy the resized rotated bay"),
+        Workshop.MoveSelected(FVector::RightVector, -1, true, Error)))
+    {
+        const auto* Copy = Workshop.GetSelectedBlock();
+        Test->TestTrue(TEXT("Copy keeps instance attributes and receives a new ID"),
+            Copy && Copy->Dimensions == FIntVector(6, 6, 8) && Copy->DesignPartId != TEXT("bay") &&
+            Copy->Rotation.Equals(Rotation.Quaternion()) && Copy->CenterCm.Equals(Preview.CenterCm) &&
+            Copy->HangarEntrance.GetValue() == BTB::Siege::EHangarEntrance::Front);
+        Test->TestTrue(TEXT("Normal movement still advances one cell and ignores the moving part itself"),
+            Workshop.MoveSelected(FVector::RightVector, -1, false, Error) &&
+            Workshop.GetSelectedBlock()->CenterCm.Equals(FVector(0, -700, 400)));
+        FDesignDocument Copied;
+        Test->TestTrue(TEXT("The changed copy survives a save/reload"), Library.Load(
+            EBuildTargetKind::BaseDesign, TEXT("Resize"), Catalog, Copied, Error) &&
+            Copied.Parts.Num() == 3 && Copied.Parts.Last().LocalTransform.GetScale3D().Equals(FVector(6, 6, 8)) &&
+            Copied.Parts.Last().LocalTransform.GetLocation().Equals(FVector(0, -700, 400)));
+    }
     return true;
 }
 

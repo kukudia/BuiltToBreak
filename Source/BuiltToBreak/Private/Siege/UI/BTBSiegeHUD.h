@@ -6,6 +6,8 @@
 #include "UI/BTBCombatHudState.h"
 #include "BTBSiegeHUD.generated.h"
 
+enum class EBTBPartStatus : uint8;
+
 UCLASS()
 class ABTBSiegeHUD : public AHUD
 {
@@ -25,7 +27,8 @@ public:
 private:
     struct FNameplate
     {
-        TWeakObjectPtr<const class ABTBVehicle> Ship;
+        TWeakObjectPtr<const AActor> Actor;
+        TOptional<EBTBStructureMarker> StructureMarker;
         FString Title;
         FLinearColor Accent;
         float Health = 0.0f;
@@ -54,7 +57,10 @@ private:
     void DrawExplorationDiagnostics(const ABTBVehicle& Ship);
     void DrawDiagnosticPartStatus(const ABTBVehicle& Ship, TConstArrayView<BTB::Power::FPowerNode> Nodes,
         TConstArrayView<BTB::Power::FPowerNodeState> States, const FVector& CameraLocation, bool bShowAll = false);
-    TMap<TWeakObjectPtr<const ABTBVehicle>, TMap<int32, float>> PartStatusVisibility;
+    void DrawStructurePartStatus(const ABTBSiegeStage* Siege, const ABTBWorldStage* Exploration, const FVector& Eye);
+    void DrawPartStatusAt(int32 Index, const FVector& Position, const FVector& Eye, const FCollisionQueryParams& Query,
+        TConstArrayView<EBTBPartStatus> Statuses, TMap<int32, float>& PartAlpha);
+    TMap<TWeakObjectPtr<const AActor>, TMap<int32, float>> PartStatusVisibility;
     UPROPERTY(Transient)
     TObjectPtr<class UBTBPartStatusIcons> PartStatusIcons;
     bool bTriedLoadingPartStatusIcons = false;
@@ -79,7 +85,6 @@ private:
     int32 PreviewDesignPage = 0;
     int32 LastPreviewHangar = INDEX_NONE;
     void ResetShipPicker(const ABTBSiegeStage& Stage, int32 Slot);
-    bool bShipDesignDropdownOpen = false;
     double NextPropulsionSample = 0.0;
     TWeakObjectPtr<const ABTBVehicle> PropulsionOwner;
     TArray<FBTBThrusterReading> ThrusterReadings;

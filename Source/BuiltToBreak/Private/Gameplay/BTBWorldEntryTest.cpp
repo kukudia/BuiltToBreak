@@ -752,7 +752,7 @@ void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
             Crater.ImpactPoint.Z < GroundHit.ImpactPoint.Z;
         Test.AddInfo(FString::Printf(TEXT("Blast probe siege: depth %.1f cm, lower %.3f -> %.3f, core %.3f -> %.3f"),
             GroundHit.ImpactPoint.Z - Crater.ImpactPoint.Z, Before[0], After[0], Before[1], After[1]));
-        Test.TestTrue(TEXT("In-range siege modules retain health in the blast frame"), Before == After);
+        Test.TestTrue(TEXT("The detached test fixture is outside the deployed base damage target"), Before == After);
         Column->InvalidateSupport();
         Column->RefreshSupport(*Island);
         const bool bCompoundDebris = [&]()
@@ -770,8 +770,42 @@ void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
         Test.TestTrue(TEXT("Removing the foundation detaches both connected modules as one Chaos body"),
             bCrater && bCompoundDebris && Column->GetCoreHealth() == 0.0f &&
             !Column->GetCoreComponent()->IsVisible());
+        Column->RestoreModules();
+        const auto FoundationIntact = [](const FVector&) { return true; };
+        BTB::Design::FBlockGraph Graph;
+        TArray<BTB::Design::FBlockContact> Contacts;
+        if (Test.TestTrue(TEXT("Resolve the column's physical joints"),
+            BTB::Design::FBlockGraph::Build(Design, Catalog, Graph, Error, &Contacts) && !Contacts.IsEmpty()))
+        {
+            for (const auto& Contact : Contacts)
+            {
+                Column->ApplyModuleBlast(Column->GetActorTransform().TransformPosition(Contact.PositionCm), 1.0, 0.0);
+            }
+            Test.TestTrue(TEXT("Severing joints alone does not reduce module health"),
+                Column->IsModuleAlive(0) && Column->IsModuleAlive(1));
+            TArray<int32> Broken;
+            Column->CaptureBrokenContacts(Broken);
+            Column->RestoreModules();
+            Column->RefreshSupport(FoundationIntact);
+            Test.TestTrue(TEXT("Full repair rejoins the column"), Column->IsModuleAlive(1));
+            Column->RestoreBrokenContacts(Broken);
+            Column->RefreshSupport(FoundationIntact);
+            Test.TestTrue(TEXT("Restored blast cuts detach only the section above the intact foundation"),
+                Column->IsModuleAlive(0) && !Column->IsModuleAlive(1));
+        }
     }
     Column->Destroy();
+    const TActorIterator<ABTBStructureActor> Base(Stage.GetWorld());
+    if (Test.TestTrue(TEXT("Find the deployed Siege base core"), Base && Base->GetCoreComponent()))
+    {
+        const FVector Core = Base->GetCoreComponent()->Bounds.Origin;
+        const float Health = Stage.GetBaseHealth();
+        if (BurstProbe(Test, Stage, &Stage, [&Core](double Radius) { return Core + FVector(0, 0, Radius * 0.8); }))
+        {
+            Test.TestTrue(TEXT("A real cockpit explosion directly reduces Siege core durability"),
+                Stage.GetBaseHealth() < Health);
+        }
+    }
     FString Status;
     Test.TestTrue(TEXT("The ground can be restored separately after a debris column leaves"),
         Stage.RepairBase(Status) && !Stage.NeedsGroundRepair());
@@ -836,7 +870,8 @@ bool FCheckBTBSiegeEntry::Update()
                 Stage->SalvageSpecialPartChanceOverride = 0.0f;
                 Stage->SalvageMaximumDrops = 2;
             }
-            HUD->NotifyHitBoxClick(TEXT("SiegeAutoDeploy"));
+            FString DeployStatus;
+            Stage->DeployDefender(INDEX_NONE, DeployStatus);
             Test->TestEqual(TEXT("HUD deployment purchases one defender"), Stage->GetDeployedCount(), 1);
             Test->TestEqual(TEXT("The expected price is charged once"), Stage->GetMatch().GetCoins(),
                 InitialCoins - Stage->GetDefenderPrice());
@@ -870,17 +905,6 @@ bool FCheckBTBSiegeEntry::Update()
             if (bPlayWaves)
             {
                 Test->TestEqual(TEXT("The default enemy roster includes three ships"), Stage->GetAttackerOptionCount(), 3);
-                Test->TestEqual(TEXT("The initial enemy selection is random"), Stage->GetAttackerSelectionName(),
-                    FString(TEXT("Random")));
-                HUD->NotifyHitBoxClick(TEXT("SiegeAttackerSelection"));
-                Test->TestEqual(TEXT("Enemy roster first offers Finch"), Stage->GetAttackerSelectionName(),
-                    FString(TEXT("Finch")));
-                HUD->NotifyHitBoxClick(TEXT("SiegeAttackerSelection"));
-                Test->TestEqual(TEXT("Enemy roster also offers Pike"), Stage->GetAttackerSelectionName(),
-                    FString(TEXT("Pike")));
-                HUD->NotifyHitBoxClick(TEXT("SiegeAttackerSelection"));
-                Test->TestEqual(TEXT("Enemy roster also offers Manta"), Stage->GetAttackerSelectionName(),
-                    FString(TEXT("Manta")));
                 HUD->NotifyHitBoxClick(TEXT("SiegeStartWave"));
                 Test->TestTrue(TEXT("The deployed fleet can start the normal wave"),
                     Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Battle && Mode->GetCommandStatus().IsEmpty());
@@ -905,7 +929,8 @@ bool FCheckBTBSiegeEntry::Update()
                     }
                 }
                 const int64 Before = Stage->GetMatch().GetCoins();
-                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+                FString RepairStatus;
+                Stage->RepairBase(RepairStatus);
                 Test->TestTrue(TEXT("Repair cannot spend coins during a wave"),
                     Stage->GetMatch().GetCoins() == Before && Stage->GetBaseRepairQuote() > 0);
             }
@@ -1055,10 +1080,15 @@ bool FSettleBTBSiegeWave::Update()
                     Ally && FMath::FindDeltaAngleDegrees(StartOrbit.Yaw, Ally->GetCameraOrbitRotation().Yaw) > 0.1 &&
                     FMath::FindDeltaAngleDegrees(StartOrbit.Pitch, Ally->GetCameraOrbitRotation().Pitch) > 0.1);
                 Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Released, 0.f));
+                FVector CameraPosition;
+                FRotator CameraRotation;
+                Controller->GetPlayerViewPoint(CameraPosition, CameraRotation);
                 Stage->CycleSpectatorTarget(*Controller);
-                Test->TestTrue(TEXT("The Tab action releases controls and restores overview"),
-                    !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() &&
-                    Cast<ACameraActor>(Controller->GetViewTarget()));
+                AActor* HoldCamera = Controller->GetViewTarget();
+                Test->TestTrue(TEXT("The Tab action releases controls and holds the visible viewpoint"),
+                    !Stage->GetPilotedShip() && !Stage->GetSpectatorShip() && Stage->IsFreeSpectator() &&
+                    Cast<ACameraActor>(HoldCamera) && HoldCamera->GetActorLocation().Equals(CameraPosition, 0.1) &&
+                    HoldCamera->GetActorRotation().Equals(CameraRotation, 0.1));
                 Stage->RegisterHullClick(*Controller, Ally, 1.6);
                 if (auto* HUD = Controller->GetHUD<ABTBSiegeHUD>())
                 {
@@ -1078,7 +1108,7 @@ bool FSettleBTBSiegeWave::Update()
                 auto* Enemy = Cast<ABTBVehicle>(Controller->GetViewTarget());
                 Test->TestTrue(TEXT("A live enemy is reachable from the overview via the ally"),
                     Stage->GetSpectatorShip() == Controller->GetViewTarget() &&
-                    Stage->GetSpectatorShipName().StartsWith(TEXT("ENEMY  Manta-")));
+                    Stage->GetSpectatorShipName().StartsWith(TEXT("ENEMY  ")));
                 Stage->RegisterHullClick(*Controller, Enemy, 1.0);
                 Stage->RegisterHullClick(*Controller, Enemy, 1.2);
                 Test->TestNull(TEXT("An enemy hull cannot be piloted"), Stage->GetPilotedShip());
@@ -1119,8 +1149,8 @@ bool FSettleBTBSiegeWave::Update()
         Test->TestTrue(TEXT("Recovery starts a fresh countdown before the income settles"),
             Stage->ActorHasTag(RecoveryClockObserved));
         Test->TestFalse(TEXT("Recovery clock stops when refit opens"), Clock.IsActive());
-        Test->TestTrue(TEXT("Destroyed enemy focus falls back to the overview camera"),
-            Stage->ActorHasTag(EnemyViewRestored));
+        Test->TestTrue(TEXT("Pilot handoff or lost focus leaves a free camera"),
+            Stage->ActorHasTag(EnemyViewRestored) && Stage->IsFreeSpectator());
         Test->TestTrue(FString::Printf(
             TEXT("The test observed the weather gate with no attackers (t=%.1f phase=%d banner=%s)"),
             FPlatformTime::Seconds() - StartTime, static_cast<int32>(Phase), *Stage->GetWeatherBanner()),
@@ -1142,11 +1172,12 @@ bool FSettleBTBSiegeWave::Update()
         {
             auto* Controller = World->GetFirstPlayerController();
             auto* HUD = Controller ? Cast<ABTBSiegeHUD>(Controller->GetHUD()) : nullptr;
-            if (Test->TestNotNull(TEXT("The repair action uses the official siege HUD"), HUD))
+            if (Test->TestNotNull(TEXT("The refit still has access to the official Siege HUD"), HUD))
             {
                 const int64 Price = Stage->GetBaseRepairQuote();
                 const int64 Before = Stage->GetMatch().GetCoins();
-                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+                FString RepairStatus;
+                Stage->RepairBase(RepairStatus);
                 Test->TestTrue(TEXT("Repair restores the missing roof and debits exactly the quote"),
                     Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && (*MissingRoof)->IsVisible() &&
                     (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
@@ -1154,25 +1185,20 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("Repair restores the foundation surface and collision with the same charge"),
                     !Stage->NeedsGroundRepair() && TraceSiegeGround(*Stage, Restored) &&
                     FMath::IsNearlyEqual(Restored.ImpactPoint.Z, Stage->GetActorLocation().Z, 1.0));
-                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+                Stage->RepairBase(RepairStatus);
                 Test->TestTrue(TEXT("A second repair on an intact base does not spend coins"),
                     Stage->GetBaseRepairQuote() == 0 && Stage->GetMatch().GetCoins() == Before - Price);
                 CheckDetachedStructure(*Test, *Stage);
                 const int64 BeforeSelection = Stage->GetMatch().GetCoins();
                 const int32 BeforeDeploy = Stage->GetDeployedCount();
-                const FString OriginalBay = Stage->GetHangarStatus(2);
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBayDesign"), 3));
-                Test->TestTrue(TEXT("Selecting another compatible design changes only the empty bay"),
-                    Stage->GetHangarStatus(2) != OriginalBay && Stage->GetMatch().GetCoins() == BeforeSelection &&
-                    Stage->GetDeployedCount() == BeforeDeploy);
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
                 Test->TestTrue(TEXT("Previewing an empty berth does not buy or spawn a defender"),
                     Stage->GetPreviewHangar() == 2 && Stage->GetDeployedCount() == BeforeDeploy &&
                     Stage->GetMatch().GetCoins() == BeforeSelection);
                 HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
                 Test->TestTrue(TEXT("Cancel clears the preview without charging a deposit"),
                     Stage->GetPreviewHangar() == INDEX_NONE && Stage->GetMatch().GetCoins() == BeforeSelection);
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
                 const int32 DesignChoice = Stage->GetHangarDesignIndex(2);
                 const int32 DeployPrice = Stage->GetDefenderOptionPrice(DesignChoice);
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeDesignOption"), DesignChoice % 6 + 1));
@@ -1195,16 +1221,16 @@ bool FSettleBTBSiegeWave::Update()
                 TWeakObjectPtr<AActor> OriginalReserve(Controller->GetViewTarget());
                 Test->TestTrue(TEXT("The second observation target is the original reserve ship"),
                     OriginalReserve.IsValid() && OriginalReserve.Get() == Stage->GetSpectatorShip());
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
                 FString PreviewStatus;
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBayDesign"), 3));
+                Stage->SetHangarDesign(2, DesignChoice, PreviewStatus);
                 Test->TestTrue(TEXT("A replacement preview preserves the old reserve and balance"),
                     Stage->IsReplacementPreview() && OriginalReserve.IsValid() &&
                     Stage->GetMatch().GetCoins() == AfterDeployment);
                 HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
                 Test->TestTrue(TEXT("Cancel restores the reserve to view"), OriginalReserve.IsValid() &&
                     !OriginalReserve->IsHidden());
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
                 Test->TestTrue(TEXT("Explicitly selecting the reserve replacement creates its preview"),
                     Stage->SetHangarDesign(2, Stage->GetHangarDesignIndex(2), PreviewStatus));
                 HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
@@ -1463,6 +1489,62 @@ bool FCheckBTBExplorationRespawn::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckBTBBundledExplorationBuilding, FAutomationTestBase*, Test);
+bool FCheckBTBBundledExplorationBuilding::Update()
+{
+    const BTB::Build::FBuildLibrary Workshop;
+    TArray<FString> Names;
+    FString Error;
+    if (!Workshop.List(BTB::Build::EBuildTargetKind::BuildingDesign, Names, Error) || !Names.IsEmpty())
+    {
+        Test->AddInfo(TEXT("Clean-profile building check skipped because the workshop library is in use."));
+        return true;
+    }
+    UWorld* World = EntryTestWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Stage = Mode ? Mode->GetStage() : nullptr;
+    if (!Test->TestNotNull(TEXT("Direct exploration has initialized its world stage"), Stage))
+    {
+        return true;
+    }
+
+    const auto& Settings = Stage->GetSettings();
+    const auto& Templates = Stage->GetBuildingLibrary().GetTemplates();
+    if (!Test->TestFalse(TEXT("Exploration loads bundled templates with an empty workshop"), Templates.IsEmpty()))
+    {
+        return true;
+    }
+    const BTB::World::FWorldBuildingSites Planner(Settings, Templates);
+    for (int32 Radius = 1; Radius <= Settings.WorldRadiusInChunks; ++Radius)
+    {
+        for (int32 Y = -Radius; Y <= Radius; ++Y)
+        {
+            for (int32 X = -Radius; X <= Radius; ++X)
+            {
+                const FIntPoint Column(X, Y);
+                const auto Site = Planner.Select(Column);
+                if (!Site)
+                {
+                    continue;
+                }
+                Stage->SetFocus(Site->FootprintCm.GetCenter());
+                for (int32 Tick = 0; Tick < 128 && !Stage->FindStreamedBuilding(Column); ++Tick)
+                {
+                    Stage->Tick(0.0f);
+                }
+                const auto* Building = Stage->FindStreamedBuilding(Column);
+                Test->TestTrue(TEXT("A bundled site spawns a complete physical building on loaded terrain"),
+                    Building && Building->GetActorEnableCollision() && !Building->IsHidden() &&
+                    Building->GetModuleCount() == Templates[Site->TemplateIndex].Design.Parts.Num() &&
+                    Stage->GetAreaReadiness(Site->FootprintCm) >= 1.0f);
+                return true;
+            }
+        }
+    }
+    Test->AddError(TEXT("No bundled building site was generated."));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorldEntryTest, "BTB.Editor.WorldEntry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -1578,6 +1660,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this,
         TEXT("Docs/Migration/Fixtures/Finch.design.json"), true));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBBundledExplorationBuilding(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

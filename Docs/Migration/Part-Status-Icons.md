@@ -6,4 +6,4 @@
 
 可用 UE 5.9 的 `UnrealEditor-Cmd.exe <BuiltToBreak.uproject> -run=BTBImportPartStatusIcons -unattended -nullrhi` 补齐缺失资产。工具保留当前纹理和手工映射。需要以更新后的 PNG 覆盖已有纹理时，在 Texture Editor 对该资产执行 Reimport。
 
-`ABTBSiegeHUD::DrawDiagnosticOverlays` → `DrawDiagnosticPartStatus` → `DA_PartStatusIcons` → Canvas。只绘制通过阵营和遮挡筛选的在舰部件。普通待机负载没有失电图标。已脱离舰体的碎片不再显示诊断。
+`DrawDiagnosticPartStatus` 读取 Vehicle 的状态，`DrawStructurePartStatus` 读取 Building 和 Base 的状态。两者共用 `DrawPartStatusAt` 投影、遮挡和绘制 `DA_PartStatusIcons`。在 F2 打开对应类别后，结构会显示受损模块及失去全部原有 Connector 的存活模块。Siege 基地维修舱请求工作时，按实际分配的电力显示失电或供电不足。脱落碎片会退出诊断。

@@ -5,10 +5,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Gameplay/BTBEnvironmentBlast.h"
 #include "Materials/MaterialInterface.h"
 #include "Power/PowerNetwork.h"
 #include "Siege/BTBSiegeIsland.h"
 #include "Sim/BTBHullBody.h"
+#include "TimerManager.h"
 
 ABTBStructureActor::ABTBStructureActor()
 {
@@ -143,6 +145,13 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
         return false;
     }
 
+    const float Fraction = GetRepairSupplyFraction();
+    return Fraction > 0.0f && Fraction * FMath::Max3(0.0f, Bay->Load.MinWorkingPower, Bay->Load.StandardWorkingPower)
+        >= Bay->Load.MinWorkingPower;
+}
+
+float ABTBStructureActor::GetRepairSupplyFraction() const
+{
     // Allocate only among this base's active bays. Legacy relay coverage has no role in this budget.
     float Output = 0.0f;
     for (const auto& Generator : RepairGenerators)
@@ -154,7 +163,7 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
     }
     if (Output <= 0.0f)
     {
-        return false;
+        return 0.0f;
     }
     const auto Demand = [](const BTB::Power::FPowerNode& Load)
     {
@@ -168,8 +177,29 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
             TotalDemand += Demand(Entry.Load);
         }
     }
-    const float SupplyFraction = TotalDemand > Output ? Output / TotalDemand : 1.0f;
-    return SupplyFraction * Demand(Bay->Load) >= Bay->Load.MinWorkingPower;
+    return TotalDemand > Output ? Output / TotalDemand : 1.0f;
+}
+
+void ABTBStructureActor::GatherRepairPowerShortfalls(TMap<int32, bool>& OutWorkingByPart) const
+{
+    if (!bRepairActive || RepairBays.IsEmpty())
+    {
+        return;
+    }
+    const float Fraction = GetRepairSupplyFraction();
+    if (Fraction >= 1.0f)
+    {
+        return;
+    }
+    for (const auto& Bay : RepairBays)
+    {
+        const auto& Load = Bay.Load;
+        if (Load.bWorkRequested && IsModuleAlive(Load.PartIndex) && Load.StandardWorkingPower > 0.0f)
+        {
+            OutWorkingByPart.Add(Load.PartIndex, Fraction > 0.0f &&
+                Fraction * FMath::Max(Load.MinWorkingPower, Load.StandardWorkingPower) >= Load.MinWorkingPower);
+        }
+    }
 }
 
 bool ABTBStructureActor::IsRepairPowerRequested(int32 BayIndex) const
@@ -191,6 +221,20 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
         SetModulePresent(*CastChecked<UStaticMeshComponent>(&Component), Health->Index, false);
         InvalidateSupport();
         OnModuleDestroyed.Broadcast(Health->Index, Component.GetComponentLocation());
+        if (ModuleBody.Parts.IsValidIndex(Health->Index))
+        {
+            const auto Explosion = ModuleBody.Parts[Health->Index].Explosion;
+            if (Explosion.bEnabled && Explosion.RadiusCm > 0.0f)
+            {
+                const FVector Origin = Component.GetComponentLocation();
+                // Schedule chain reactions after the current damage pass has visited every module.
+                GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
+                    [this, Origin, Explosion]()
+                    {
+                        BTB::Gameplay::ApplyEnvironmentBlast(*this, Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                    }));
+            }
+        }
         return true;
     }
     return false;
@@ -270,8 +314,50 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
     }
 }
 
+bool ABTBStructureActor::GetLiveModuleCondition(int32 Index, bool bCheckConnections, FVector& OutPosition,
+    bool& bDamaged, bool& bDisconnected) const
+{
+    if (!IsModuleAlive(Index))
+    {
+        return false;
+    }
+    auto* Module = OrderedModules[Index];
+    const auto& Health = ModuleHealth.FindChecked(Module);
+    OutPosition = Module->Bounds.Origin;
+    bDamaged = Health.Current < Health.Maximum;
+    bDisconnected = false;
+    if (bCheckConnections && ModuleContacts.IsValidIndex(Index) && !ModuleContacts[Index].IsEmpty())
+    {
+        bDisconnected = !ModuleContacts[Index].ContainsByPredicate([this, Index](int32 ContactIndex)
+        {
+            const auto& Contact = SupportContacts[ContactIndex];
+            return !BrokenContacts[ContactIndex] && IsModuleAlive(Contact.PartA == Index ? Contact.PartB : Contact.PartA);
+        });
+    }
+    return true;
+}
+
 void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage)
 {
+    if (!FMath::IsFinite(Radius) || Radius <= 0.0 || Center.ContainsNaN())
+    {
+        return;
+    }
+    // A joint is tested at the contact point, independently of damage to either module.
+    const double RadiusSquared = FMath::Square(Radius);
+    for (TConstDualSetBitIterator<> Unused(BrokenContacts, BrokenContacts); false; ++Unused)
+    {
+    }
+    for (int32 Index = 0; Index < SupportContacts.Num(); ++Index)
+    {
+        const auto& Contact = SupportContacts[Index];
+        if (!BrokenContacts[Index] && IsModuleAlive(Contact.PartA) && IsModuleAlive(Contact.PartB) &&
+            FVector::DistSquared(Center, GetActorTransform().TransformPosition(Contact.PositionCm)) <= RadiusSquared)
+        {
+            BrokenContacts[Index] = true;
+            InvalidateSupport();
+        }
+    }
     for (auto* Module : OrderedModules)
     {
         if (ModuleHealth.FindChecked(Module).Current <= 0.0f)
@@ -284,6 +370,28 @@ void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, 
             ApplyModuleDamage(*Module, Damage * (1.0 - Distance / Radius));
         }
     }
+}
+
+void ABTBStructureActor::CaptureBrokenContacts(TArray<int32>& OutContacts) const
+{
+    OutContacts.Reset();
+    for (TConstSetBitIterator<> Contact(BrokenContacts); Contact; ++Contact)
+    {
+        OutContacts.Add(Contact.GetIndex());
+    }
+}
+
+void ABTBStructureActor::RestoreBrokenContacts(TConstArrayView<int32> Contacts)
+{
+    BrokenContacts.Init(false, SupportContacts.Num());
+    for (int32 Index : Contacts)
+    {
+        if (BrokenContacts.IsValidIndex(Index))
+        {
+            BrokenContacts[Index] = true;
+        }
+    }
+    InvalidateSupport();
 }
 
 void ABTBStructureActor::CaptureModuleHealth(TArray<float>& OutHealth) const
@@ -319,12 +427,21 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
     const BTB::Design::FDesignCatalog& Catalog, TFunctionRef<bool(const FVector&)> IsFoundationPoint, FString& OutError)
 {
     check(OrderedModules.Num() == Modules.Parts.Num());
-    if (!BTB::Design::FBlockGraph::Build(Modules, Catalog, SupportGraph, OutError) ||
+    BTB::Design::FBlockGraph SupportGraph;
+    if (!BTB::Design::FBlockGraph::Build(Modules, Catalog, SupportGraph, OutError, &SupportContacts) ||
         !BTB::Assembly::FShipBody::Build(Modules, Catalog, ModuleBody, OutError))
     {
         return false;
     }
 
+    BrokenContacts.Init(false, SupportContacts.Num());
+    ModuleContacts.SetNum(OrderedModules.Num());
+    for (int32 Index = 0; Index < SupportContacts.Num(); ++Index)
+    {
+        const auto& Contact = SupportContacts[Index];
+        ModuleContacts[Contact.PartA].Add(Index);
+        ModuleContacts[Contact.PartB].Add(Index);
+    }
     GroundAnchors.SetNum(OrderedModules.Num());
     for (int32 Index = 0; Index < Modules.Parts.Num(); ++Index)
     {
@@ -399,9 +516,11 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
             {
                 bAnchored = GroundAnchors[Index].ContainsByPredicate(SupportsAnchor);
             }
-            for (int32 Neighbor : SupportGraph.GetNeighbors(Index))
+            for (int32 ContactIndex : ModuleContacts[Index])
             {
-                if (!Visited[Neighbor])
+                const auto& Contact = SupportContacts[ContactIndex];
+                const int32 Neighbor = Index == Contact.PartA ? Contact.PartB : Contact.PartA;
+                if (!BrokenContacts[ContactIndex] && !Visited[Neighbor])
                 {
                     Visited[Neighbor] = true;
                     Group.Add(Neighbor);
@@ -510,8 +629,9 @@ int64 ABTBStructureActor::GetRepairQuote(float CoinsPerHealth, int64 Replacement
             LostHealth += Health.Maximum - Health.Current;
         }
     }
-    return FMath::CeilToInt64(LostHealth * CoinsPerHealth +
+    const int64 ModuleQuote = FMath::CeilToInt64(LostHealth * CoinsPerHealth +
         static_cast<double>(ReplacementValue) * Missing / FMath::Max(1, ReferenceModuleCount));
+    return BrokenContacts.Find(true) != INDEX_NONE ? FMath::Max<int64>(1, ModuleQuote) : ModuleQuote;
 }
 
 bool ABTBStructureActor::HasSpaceToRepair() const
@@ -546,6 +666,7 @@ bool ABTBStructureActor::HasSpaceToRepair() const
 
 void ABTBStructureActor::RestoreModules()
 {
+    RestoreBrokenContacts(TConstArrayView<int32>());
     for (auto& Entry : ModuleHealth)
     {
         FModuleHealth& Health = Entry.Value;

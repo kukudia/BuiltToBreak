@@ -6,11 +6,14 @@
 #include "Components/Button.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Misc/AutomationTest.h"
 #include "Siege/BTBSiegeIsland.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Sim/BTBVehicle.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
 
@@ -19,6 +22,9 @@ namespace
 struct FIslandProbe
 {
     int32 Step = 0;
+    bool bCheckPilotDeath = false;
+    FVector PilotViewLocation;
+    FRotator PilotViewRotation;
     double WaitUntil = 0.0;
     int32 NoticesBefore = 0;
     int32 DeployedBefore = 0;
@@ -117,8 +123,58 @@ bool FCheckSiegeIslandBoundary::Update()
         Probe->NoticesBefore = Stage->GetCombatNotices().Num();
         Probe->CoinsBefore = Stage->GetMatch().GetCoins();
         Probe->WaitUntil = Now + 25.0;
-        Probe->Step = 2;
+        Probe->Step = Probe->bCheckPilotDeath ? 5 : 2;
         return false;
+    }
+
+    if (Probe->Step == 5)
+    {
+        if (!Stage->HasPilotableDefender())
+        {
+            if (Now > Probe->WaitUntil)
+            {
+                Test->AddError(TEXT("No ally cleared its launch route for camera takeover."));
+                return true;
+            }
+            return false;
+        }
+        auto* Controller = World->GetFirstPlayerController();
+        for (TActorIterator<ABTBVehicle> Ship(World); Ship; ++Ship)
+        {
+            if (Stage->IsDefenderPilotable(*Ship))
+            {
+                Stage->RegisterHullClick(*Controller, *Ship, Now);
+                Probe->Step = 6;
+                break;
+            }
+        }
+        return false;
+    }
+    if (Probe->Step == 6)
+    {
+        auto* Ship = Stage->GetPilotedShip();
+        if (!Test->TestNotNull(TEXT("The camera follows a piloted ally before cockpit loss"), Ship))
+        {
+            return true;
+        }
+        World->GetFirstPlayerController()->GetPlayerViewPoint(Probe->PilotViewLocation, Probe->PilotViewRotation);
+        Test->TestTrue(TEXT("Apply fatal cockpit damage to the piloted ally"),
+            Ship->ApplyWeaponHit(Ship->GetCockpitLocation(), 1.0e6f, World->GetTimeSeconds()));
+        // Resolve the loss before another camera update, as in a pre-physics Siege tick.
+        Stage->Tick(0.0f);
+        Probe->Step = 7;
+        return false;
+    }
+    if (Probe->Step == 7)
+    {
+        auto* Controller = World->GetFirstPlayerController();
+        FVector Location;
+        FRotator Rotation;
+        Controller->GetPlayerViewPoint(Location, Rotation);
+        Test->TestTrue(TEXT("After a complete frame the destroyed pilot's view remains fixed in world space"),
+            Stage->IsFreeSpectator() && !Stage->GetSpectatorShip() && !Stage->GetPilotedShip() &&
+            Location.Equals(Probe->PilotViewLocation, 0.1) && Rotation.Equals(Probe->PilotViewRotation, 0.1));
+        return true;
     }
 
     if (Probe->Step == 2)
@@ -195,6 +251,20 @@ bool FBTBSiegeIslandTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckSiegeIslandBoundary(this, MakeShared<FIslandProbe>()));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegePilotDeathCameraTest, "BTB.Editor.SiegePilotDeathCamera",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBSiegePilotDeathCameraTest::RunTest(const FString& Parameters)
+{
+    auto Probe = MakeShared<FIslandProbe>();
+    Probe->bCheckPilotDeath = true;
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckSiegeIslandBoundary(this, Probe));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

@@ -5,11 +5,20 @@
 
 namespace BTB::Design
 {
+// One matched connector pair in design space. Several contacts can support a single edge.
+struct FBlockContact
+{
+    int32 PartA;
+    int32 PartB;
+    FVector PositionCm;
+};
+
 class BTBRUNTIME_API FBlockGraph
 {
 public:
     // Compact indices follow the source design's part order. Rebuild after geometry or membership changes.
-    static bool Build(const FDesignDocument& Design, const FDesignCatalog& Catalog, FBlockGraph& OutGraph, FString& OutError);
+    static bool Build(const FDesignDocument& Design, const FDesignCatalog& Catalog, FBlockGraph& OutGraph,
+        FString& OutError, TArray<FBlockContact>* OutContacts = nullptr);
 
     // Removes both directions of every edge touching a marked part; indices stay stable.
     void DisconnectParts(const TBitArray<>& DisconnectedParts);

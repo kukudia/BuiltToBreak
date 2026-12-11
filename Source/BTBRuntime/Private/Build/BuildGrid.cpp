@@ -153,25 +153,32 @@ bool FBuildSession::BuildCandidate(const FString& PartTypeId, const FVector& Req
         OutReason = TEXT("A modular unit must have exactly one Cockpit");
         return false;
     }
+    if (Definition->bBaseCore && Blocks.ContainsByPredicate([this](const FPlacedBlock& Block)
+    {
+        const auto* Existing = FindDefinition(Block.PartTypeId);
+        return Existing && Existing->bBaseCore;
+    }))
+    {
+        OutReason = TEXT("A base can have only one Base Core.");
+        return false;
+    }
 
     OutBlock = FPlacedBlock();
     OutBlock.Id = NextBlockId;
     OutBlock.PartTypeId = PartTypeId;
     OutBlock.Dimensions = Definition->GridSizeCells;
     OutBlock.Rotation = FBuildGeometry::SnapRotationToGrid(RequestedRotation);
+    if (Definition->bHangar)
+    {
+        OutBlock.HangarEntrance = Siege::EHangarEntrance::Front;
+    }
     OutBlock.CenterCm = Geometry.SnapCenterByMinCorner(RequestedCenterCm, RequestedRotation, OutBlock.Dimensions);
     if (!IsFiniteTransform(OutBlock.CenterCm, OutBlock.Rotation))
     {
         OutReason = TEXT("Placement is not finite");
         return false;
     }
-    if (IsBlocked(OutBlock, INDEX_NONE))
-    {
-        OutReason = TEXT("Placement overlaps another block");
-        return false;
-    }
-    OutReason.Reset();
-    return true;
+    return ValidatePose(OutBlock, INDEX_NONE, OutReason);
 }
 
 bool FBuildSession::ValidatePlacement(const FString& PartTypeId, const FVector& RequestedCenterCm,
@@ -183,12 +190,44 @@ bool FBuildSession::ValidatePlacement(const FString& PartTypeId, const FVector& 
 
 bool FBuildSession::ValidatePose(const FPlacedBlock& Candidate, int32 IgnoreBlockId, FString& OutReason) const
 {
+    const auto* Definition = FindDefinition(Candidate.PartTypeId);
+    if (!IsFiniteTransform(Candidate.CenterCm, Candidate.Rotation) ||
+        (Definition && Definition->bHangar && Candidate.Rotation.GetUpVector().Z < 0.999))
+    {
+        OutReason = TEXT("Invalid placement. Hangars must stay upright.");
+        return false;
+    }
     if (IsBlocked(Candidate, IgnoreBlockId))
     {
         OutReason = TEXT("The edit overlaps another block.");
         return false;
     }
     OutReason.Reset();
+    return true;
+}
+
+bool FBuildSession::ValidateDuplicate(const FPlacedBlock& Candidate, FString& OutReason) const
+{
+    const auto* Definition = FindDefinition(Candidate.PartTypeId);
+    if (!Definition || Definition->bCockpit || Definition->bBaseCore)
+    {
+        OutReason = TEXT("This part cannot be duplicated.");
+        return false;
+    }
+    return ValidatePose(Candidate, INDEX_NONE, OutReason);
+}
+
+bool FBuildSession::Duplicate(const FPlacedBlock& Candidate, FString& OutReason)
+{
+    if (!ValidateDuplicate(Candidate, OutReason))
+    {
+        return false;
+    }
+    FPlacedBlock Copy = Candidate;
+    Copy.Id = NextBlockId++;
+    Copy.DesignPartId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    Blocks.Add(Copy);
+    Push({AbsentBlock(), Copy});
     return true;
 }
 
@@ -267,9 +306,8 @@ bool FBuildSession::Rotate(int32 BlockId, const FQuat& RequestedRotation, FStrin
         OutReason = TEXT("Rotation is not finite");
         return false;
     }
-    if (IsBlocked(Candidate, BlockId))
+    if (!ValidatePose(Candidate, BlockId, OutReason))
     {
-        OutReason = TEXT("Rotation overlaps another block");
         return false;
     }
 
@@ -450,7 +488,10 @@ Design::FDesignDocument FBuildSession::ExportDesign(const FString& DesignId) con
     Design::FDesignDocument Design;
     Design.Id = DesignId;
     Design.SourceFields = DesignSourceFields;
-    Design.CorePartId = CorePartId;
+    if (Blocks.ContainsByPredicate([this](const auto& Block) { return Block.DesignPartId == CorePartId; }))
+    {
+        Design.CorePartId = CorePartId;
+    }
     Design.Foundation = Foundation;
     Design.bOutpost = bOutpost;
     Design.Outpost = Outpost;
@@ -467,6 +508,10 @@ Design::FDesignDocument FBuildSession::ExportDesign(const FString& DesignId) con
         if (const Design::FDesignPartDefinition* Definition = FindDefinition(Block.PartTypeId))
         {
             Part.ResourcePath = Definition->UnityPath;
+            if (Definition->bBaseCore)
+            {
+                Design.CorePartId = Part.Id;
+            }
         }
         Part.LocalTransform = FTransform(Block.Rotation, Block.CenterCm,
             FVector(Block.Dimensions.X, Block.Dimensions.Y, Block.Dimensions.Z));
@@ -480,6 +525,7 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
     TArray<FPlacedBlock> Candidate;
     Candidate.Reserve(Design.Parts.Num());
     int32 Cockpits = 0;
+    int32 BaseCores = 0;
     for (const Design::FDesignPart& Part : Design.Parts)
     {
         const Design::FDesignPartDefinition* Definition = FindDefinition(Part.TypeId);
@@ -513,6 +559,12 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
                 OutError = TEXT("A modular unit must have exactly one Cockpit");
                 return false;
             }
+        }
+
+        if (Definition->bBaseCore && ++BaseCores > 1)
+        {
+            OutError = TEXT("A base can contain only one Base Core.");
+            return false;
         }
 
         FPlacedBlock& Block = Candidate.AddDefaulted_GetRef();

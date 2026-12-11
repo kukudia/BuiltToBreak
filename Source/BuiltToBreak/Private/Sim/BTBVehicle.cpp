@@ -16,11 +16,10 @@
 #include "Components/LineBatchComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Sim/Physics/BTBPhysicsDebugSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
-#include "Gameplay/BTBWorldGameMode.h"
-#include "Siege/BTBSiegeStage.h"
-#include "World/BTBWorldStage.h"
+#include "Gameplay/BTBEnvironmentBlast.h"
 #include "Flight/ThrustModel.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
@@ -110,7 +109,8 @@ bool ABTBVehicle::InitializeFromDesign(const BTB::Design::FDesignDocument& InDes
 bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover)
 {
     const FTransform SpawnPose = GetActorTransform();
-    if (!BTB::Assembly::FShipBody::Build(Design, Catalog, Body, OutError) ||
+    if (!BTB::Design::ValidateNonBaseParts(Design, Catalog, OutError) ||
+        !BTB::Assembly::FShipBody::Build(Design, Catalog, Body, OutError) ||
         !BTB::Design::FBlockGraph::Build(Design, Catalog, Graph, OutError))
     {
         return false;
@@ -186,8 +186,7 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         ThrusterJets->SetStaticMesh(ThrusterJetMesh.LoadSynchronous());
     }
     SetActorTransform(SpawnPose);
-    Hull->SetLinearDamping(GroupLinearDamping);
-    Hull->SetAngularDamping(GroupAngularDamping);
+    UBTBPhysicsDebugSubsystem::ConfigureHull(*Hull, GroupLinearDamping, GroupAngularDamping);
     Hull->SetSimulatePhysics(true);
     if (!Hull->IsSimulatingPhysics())
     {
@@ -1339,26 +1338,14 @@ bool ABTBVehicle::FractureDestroyedParts()
         SpawnDetachedFragment(Fragment.PartIndices, SourcePose, LinearVelocity, AngularVelocity, WorldCenterOfMass);
     }
 
-    const ABTBWorldGameMode* WorldMode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
-    ABTBWorldStage* Stage = WorldMode ? WorldMode->GetStage() : nullptr;
-    auto* Siege = Cast<ABTBSiegeStage>(GetOwner());
-    if (IsValid(Stage) || IsValid(Siege))
+    for (const int32 SourceIndex : Destroyed)
     {
-        for (const int32 SourceIndex : Destroyed)
+        const auto& Explosion = Body.Parts[SourceIndex].Explosion;
+        if (Explosion.bEnabled && Explosion.RadiusCm > 0.0f)
         {
-            const auto& Explosion = Body.Parts[SourceIndex].Explosion;
-            if (Explosion.bEnabled)
-            {
-                const FVector Origin = SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation());
-                if (IsValid(Siege))
-                {
-                    Siege->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
-                }
-                else
-                {
-                    Stage->DamageTerrainSphere(Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
-                }
-            }
+            BTB::Gameplay::ApplyEnvironmentBlast(*this,
+                SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation()),
+                Explosion.RadiusCm, Explosion.TerrainEnergy);
         }
     }
 

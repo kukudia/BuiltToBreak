@@ -150,12 +150,15 @@ bool FBuildLibrary::Load(EBuildTargetKind Kind, const FString& Name, const Desig
         OutError = NameError;
         return false;
     }
-    if (!Design::FDesignStore::Load(GetPath(Kind, Name), Catalog, OutDesign, OutError, true))
+    Design::FDesignDocument Loaded;
+    if (!Design::FDesignStore::Load(GetPath(Kind, Name), Catalog, Loaded, OutError, true) ||
+        (Kind != EBuildTargetKind::BaseDesign && !Design::ValidateNonBaseParts(Loaded, Catalog, OutError)))
     {
         return false;
     }
     // A legacy document may carry a file-derived id; the library owns the name shown to the player.
-    OutDesign.Id = Name;
+    Loaded.Id = Name;
+    OutDesign = MoveTemp(Loaded);
     return true;
 }
 
@@ -166,6 +169,10 @@ bool FBuildLibrary::Save(EBuildTargetKind Kind, const FString& Name, const Desig
     if (!IsValidName(Name, NameError) || !EnsureDirectory(Kind, OutError))
     {
         OutError = NameError.IsEmpty() ? OutError : NameError;
+        return false;
+    }
+    if (Kind != EBuildTargetKind::BaseDesign && !Design::ValidateNonBaseParts(Design, Catalog, OutError))
+    {
         return false;
     }
     Design::FDesignDocument Named = Design;

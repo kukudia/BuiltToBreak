@@ -3,6 +3,7 @@
 #include "Build/BTBBuildStage.h"
 #include "Design/StructuralMaterials.h"
 #include "Build/PartArt.h"
+#include "Siege/HangarRules.h"
 
 #include "BTBAudioSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -41,6 +42,18 @@ FColor ColorForKind(BTB::Build::EBuildTargetKind Kind)
 FLinearColor LinearForKind(BTB::Build::EBuildTargetKind Kind)
 {
     return FLinearColor::FromSRGBColor(ColorForKind(Kind));
+}
+
+void AddHangarShell(UInstancedStaticMeshComponent& Batch, const FTransform& Pose, const FIntVector& Dimensions,
+    TOptional<BTB::Siege::EHangarEntrance> Entrance)
+{
+    const auto Size = BTB::Siege::FHangarSize::FromDesignGrid(Dimensions);
+    const FTransform Frame(Pose.GetRotation(), Pose.GetLocation());
+    for (auto Tile : BTB::Siege::HangarShellTiles(Size, Entrance.Get(BTB::Siege::EHangarEntrance::Front)))
+    {
+        Tile.SetScale3D(FVector(1.0, 1.96, 1.96));
+        Batch.AddInstance(Tile * Frame, true);
+    }
 }
 }
 
@@ -85,6 +98,18 @@ ABTBBuildStage::ABTBBuildStage()
     Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Selection->SetCastShadow(false);
     Selection->SetVisibility(false);
+
+    HangarShell = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("WorkshopHangarShell"));
+    HangarGhost = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("WorkshopHangarGhost"));
+    CoreParts = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("WorkshopBaseCores"));
+    for (auto* Batch : {HangarShell.Get(), HangarGhost.Get(), CoreParts.Get()})
+    {
+        Batch->SetupAttachment(SceneRoot);
+        Batch->SetMobility(EComponentMobility::Movable);
+        Batch->SetStaticMesh(Cube.Object);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Batch->SetCastShadow(false);
+    }
 
     Foundation = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BuildFoundation"));
     Foundation->SetupAttachment(SceneRoot);
@@ -185,7 +210,12 @@ void ABTBBuildStage::EnsureMaterials()
         if (GhostMaterial)
         {
             Ghost->SetMaterial(0, GhostMaterial);
+            HangarGhost->SetMaterial(0, GhostMaterial);
         }
+        HangarShell->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarShell.M_MeridianHangarShell")));
+        CoreParts->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/BTB/Maps/Materials/M_MeridianCore.M_MeridianCore")));
         if (FoundationMaterial)
         {
             FoundationMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.15f, 0.18f, 1.0f));
@@ -274,6 +304,8 @@ void ABTBBuildStage::RefreshBlocks()
 void ABTBBuildStage::ResetBlockVisuals()
 {
     Parts->ClearInstances();
+    HangarShell->ClearInstances();
+    CoreParts->ClearInstances();
     BTB::PartArt::ClearBatches(ArtBatches);
     BTB::PartArt::ClearStructuralInstances(*Parts);
     RevealMeshesByType.Reset();
@@ -302,7 +334,15 @@ void ABTBBuildStage::AppendBlockVisuals(int32 EndIndex)
         const FTransform Pose(Block.Rotation, Block.CenterCm, Scale);
         if (&Block != Selected)
         {
-            if (Block.MaterialId.IsEmpty())
+            if (Definition && Definition->bHangar)
+            {
+                AddHangarShell(*HangarShell, Pose, Block.Dimensions, Block.HangarEntrance);
+            }
+            else if (Definition && Definition->bBaseCore)
+            {
+                CoreParts->AddInstance(Pose, true);
+            }
+            else if (Block.MaterialId.IsEmpty())
             {
                 BTB::PartArt::AddInstance(*Parts, ArtBatches, Mesh, Pose);
             }
@@ -364,17 +404,16 @@ void ABTBBuildStage::UpdateSelection()
     // Match the ordinary mesh and pose, including imported pivots.
     UStaticMesh* Mesh = Parts ? Parts->GetStaticMesh() : nullptr;
     FTransform Pose = GridPose;
-    if (Selected->MaterialId.IsEmpty())
+    const auto* PartDefinition = Workshop->FindPart(Selected->PartTypeId);
+    if (PartDefinition && !PartDefinition->bHangar && !PartDefinition->bBaseCore &&
+        Selected->MaterialId.IsEmpty())
     {
-        if (const auto* Definition = Workshop->FindPart(Selected->PartTypeId))
+        UStaticMesh** Cached = RevealMeshesByType.Find(PartDefinition->Id);
+        UStaticMesh* Art = Cached ? *Cached : BTB::PartArt::LoadMesh(*PartDefinition);
+        if (Art)
         {
-            UStaticMesh** Cached = RevealMeshesByType.Find(Definition->Id);
-            UStaticMesh* Art = Cached ? *Cached : BTB::PartArt::LoadMesh(*Definition);
-            if (Art)
-            {
-                Mesh = Art;
-                Pose = BTB::PartArt::FitMesh(*Art, GridPose);
-            }
+            Mesh = Art;
+            Pose = BTB::PartArt::FitMesh(*Art, GridPose);
         }
     }
     if (!Mesh)
@@ -390,7 +429,14 @@ void ABTBBuildStage::UpdateSelection()
     {
         Selection->SetMaterial(Slot, SelectionMaterial);
     }
-    Selection->AddInstance(Pose, true);
+    if (PartDefinition && PartDefinition->bHangar)
+    {
+        AddHangarShell(*Selection, GridPose, Selected->Dimensions, Selected->HangarEntrance);
+    }
+    else
+    {
+        Selection->AddInstance(Pose, true);
+    }
     Selection->SetVisibility(true);
     if (SelectionMaterial)
     {
@@ -406,6 +452,7 @@ void ABTBBuildStage::UpdateSelection()
 void ABTBBuildStage::SetGhost(const BTB::Build::FBuildPreviewResult& Preview)
 {
     LastPreview = Preview;
+    HangarGhost->ClearInstances();
     // Draw the same exposed ports the placement query accepts, only while the cursor is in the world.
     for (const auto& Connector : Preview.AvailableConnectors)
     {
@@ -424,9 +471,32 @@ void ABTBBuildStage::SetGhost(const BTB::Build::FBuildPreviewResult& Preview)
         return;
     }
     const FVector Scale(Preview.Dimensions.X, Preview.Dimensions.Y, Preview.Dimensions.Z);
-    Ghost->SetWorldLocationAndRotation(Preview.CenterCm, Preview.Rotation);
-    Ghost->SetWorldScale3D(Scale);
-    Ghost->SetVisibility(true);
+    const auto* Definition = Workshop ? Workshop->FindPart(Preview.PartTypeId) : nullptr;
+    const FTransform GridPose(Preview.Rotation, Preview.CenterCm, Scale);
+    if (Definition && Definition->bHangar)
+    {
+        AddHangarShell(*HangarGhost, GridPose, Preview.Dimensions, Preview.HangarEntrance);
+        Ghost->SetVisibility(false);
+    }
+    else
+    {
+        auto* Art = Definition ? BTB::PartArt::LoadMesh(*Definition) : nullptr;
+        UStaticMesh* Fallback = Parts->GetStaticMesh();
+        if (UStaticMesh* Mesh = Art ? Art : Fallback; Ghost->GetStaticMesh() != Mesh)
+        {
+            Ghost->SetStaticMesh(Mesh);
+            Ghost->EmptyOverrideMaterials();
+            if (Mesh && GhostMaterial)
+            {
+                for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
+                {
+                    Ghost->SetMaterial(Slot, GhostMaterial);
+                }
+            }
+        }
+        Ghost->SetWorldTransform(Art ? BTB::PartArt::FitMesh(*Art, GridPose) : GridPose);
+        Ghost->SetVisibility(true);
+    }
     if (GhostMaterial)
     {
         GhostMaterial->SetVectorParameterValue(TEXT("Color"), Preview.bValid
@@ -438,6 +508,7 @@ void ABTBBuildStage::SetGhost(const BTB::Build::FBuildPreviewResult& Preview)
 void ABTBBuildStage::ClearGhost()
 {
     LastPreview = BTB::Build::FBuildPreviewResult();
+    HangarGhost->ClearInstances();
     if (Ghost)
     {
         Ghost->SetVisibility(false);

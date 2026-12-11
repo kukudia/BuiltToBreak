@@ -1,7 +1,7 @@
 
 # BuiltToBreak UE 开发说明
 
-Unity → UE 移植阶段已结项。打开 BuiltToBreak.uproject，从正式主菜单进入工坊、探索或 Meridian 攻城。使用 UE 5.9.0 CL 60738873；在项目根目录运行 ./Tools/CI/verify.ps1 -Engine <Engine目录>，构建 Editor 并用独立用户目录执行 BTB 自动化。持续性能回归见 [UE performance](.github/workflows/ue-perf.yml)，历史对照及待验范围见 [移植结项](Docs/Migration/README.md)。
+Unity → UE 移植阶段已结项。打开 BuiltToBreak.uproject，从正式主菜单进入工坊、探索或 Meridian 攻城。使用 UE 5.9.0 CL 60738873；在项目根目录运行 ./Tools/CI/verify.ps1 -Engine <Engine目录>，构建 Editor 并用独立用户目录执行 BTB 自动化。移植结项后已停用 GitHub Actions 的自托管 UE 检查；按需在本地运行 [性能回归脚本](Docs/Migration/Tools.md)。历史对照及待验范围见 [移植结项](Docs/Migration/README.md)。
 
 Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Siege/BTBSiegeRecovery.cpp) 设置目标，车辆在固定仿真步上按电力分配施力和对准。源码函数图、Unity 场景实配、PIE 结果和缺口见 [受供电返航](Docs/Migration/Results/2026-12-06-powered-recovery.md)。
 
@@ -17,15 +17,19 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
+在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
+
 ## 建造工坊（BuildManager / SaveManager）
 
 部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
 
-主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。库中可导入 Unity 的四类构型到 UE 独立目录。
+主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。
+
+Move 普通移动按网格单位吸附；按住 Shift 拖轴时，每次按旋转后的实际占格复制一份，遇到障碍停止。选中部件时保留模型轮廓并高亮。在 **Base** 构型的零件栏中可放置机库和一枚 **Base Core**。选中机库后可按 2 m 调整宽、深、高，**DOOR** 切换前门和顶门；前门朝向由机库的水平旋转决定。基地以放置的独立 Core 为目标，旧基地构型继续读取原核心记录。
 
 工坊、探索、飞行试炼和 Siege 自由镜头共用 [ReadBTBMouseLook](Source/BuiltToBreak/Private/Gameplay/BTBMouseLook.h)。水平和垂直使用设置里同一个乘数，向上移动鼠标增加俯仰角。
 
-探索和 Siege 共用右键捕获、光标和舰船环绕逻辑。F1/F2 打开后仍可按住右键取景，松开恢复面板光标。机库固定镜头由 Siege Stage 管理，部署或换购完成后保持原位，点 Close 恢复之前的视角。[FBTBPlayerCamera](Source/BuiltToBreak/Private/Gameplay/Camera/BTBPlayerCamera.cpp) · [BTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)
+探索和 Siege 共用右键捕获、光标和舰船环绕逻辑。F1/F2 打开后仍可按住右键取景，松开恢复面板光标。机库固定镜头由 Siege Stage 管理，部署、换购或 Undeploy 后保持原位，点 Close 恢复之前的视角。[FBTBPlayerCamera](Source/BuiltToBreak/Private/Gameplay/Camera/BTBPlayerCamera.cpp) · [BTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)
 
 ```mermaid
 flowchart LR
@@ -35,6 +39,7 @@ flowchart LR
     L --> O["UpdateOrbit → ABTBVehicle::SetCameraOrbit"]
     H["Ship Actions"] --> D["DeployDefender / ConfirmHangarPreview"]
     D --> M["ClearHangarPreviewModel"]
+    H -->|Undeploy| U["UndeployDefender → 清模型并保留机库相机"]
     H -->|Close| C["CancelHangarPreview → 恢复之前的视角"]
 ```
 
@@ -62,7 +67,6 @@ flowchart TD
     G -->|目标页签| H["SwitchTargetKind: Designs/EnemyDesigns/BuildingDesigns/BaseDesigns"]
     G -->|部件或热栏 1–8 / 工具| I["SetPendingPart / SetTool"]
     G -->|右键按下 / 松开| R["UpdateCamera → ReadBTBMouseLook / 恢复编辑"]
-    G -->|库内导入| S["ImportUnityDesigns → FBuildLibrary::ImportUnityDesign"]
     G -->|Esc → Back to Menu| T["ReturnToWorkshopEntry"]
     I --> J["PreviewAt → ValidatePlacement → FBuildGeometry::GetBounds"]
     G -->|选中方块| X["ABTBBuildStage::UpdateSelection → 原网格套 Preview 材质"]
@@ -140,6 +144,22 @@ flowchart LR
 ```
 
 ## P3 Meridian 攻城
+
+波次参数位于 Content Browser 的 `/Game/BTB/Siege/DA_SiegeWaves`。可以编辑敌舰构型、波次规模、奖励、并发、间隔和种子。左上只保留数值，开始波次按钮位于底部中央，部署卡始终显示可选构型。
+
+```mermaid
+flowchart LR
+    A["飞船或结构中启用 Explosion 的部件被摧毁"] --> W["BTB::Gameplay::ApplyEnvironmentBlast"]
+    M["陨石首撞：接触点与冲击范围"] --> W
+    W --> B["当前 Stage：DamageBaseSphere / DamageBuildingsSphere"]
+    B --> C["ApplyModuleBlast：断开范围内接点并扣除模块耐久"]
+    C --> D["RefreshSupport：失去地基支撑的模块变为碎片"]
+    C --> E["探索流送保留断裂；基地整修恢复接点"]
+```
+
+用 Win64 Development 包验证接点断裂时，分别以 `/Game/BTB/Maps/L_MeridianSiege` 和 `/Game/BTB/Maps/L_Exploration` 启动，并加 `-BTBStructureBlastSmoke -unattended -d3d12 -RenderOffscreen`。默认用武器伤害摧毁探针驾驶舱。加 `-BTBBlastNonCockpit` 改测非驾驶舱可爆部件，加 `-BTBBlastMeteor` 改用真实 Chaos 陨石碰撞。两张地图的 `BTBStructureBlastSmoke` 日志都应记录大于零的 `brokenContacts`，陨石还应记录 `impacted=1 damaged=1`。
+
+验证场景标记时，探索使用 `-BTBStructureBlastSmoke -WorldScreenshot=<绝对路径>`，Siege 使用 `-BTBSiegeSmoke -SiegeScreenshot=<绝对路径>`，两者均可加 `-BTBCaptureStructureStatus`，在截图前启用 F2 状态并施加少量真实伤害。探索图标会锚定已流送建筑，基地盾牌覆盖 Siege 总览距离。状态图标和名牌共用目标来源，状态显示规则见 [部件状态图标](Docs/Migration/Part-Status-Icons.md)。
 
 打开 `/Game/BTB/Maps/L_MeridianSiege` 进入 Meridian 基地。关卡保存源构型的布局和四座可编辑机库，`ABTBSiegeStage` 在运行时读取机库、核心并驱动已有攻城规则。[P3 状态](Docs/Migration/P3-Status.md) 记录操作、验证及待迁移模块。
 
@@ -675,7 +695,7 @@ Meridian 的攻城观察面板在归队时显示独立的 60 秒返航时限和 
 
 Meridian 在部署和战间显示敌舰选择。工坊 EnemyDesigns 里有合法舰型时使用这批构型，空库使用打包的 Finch、Pike、Manta。默认构型的 JSON 来自 Unity 固定提交 a07efb538dd96963cad2bf084ca840326cdeeade 中 Combat.asset 引用的 WorldBlueprints/Enemies。三艘分别有 95、120、116 块，精英波选 Pike。常规波可随机或指定舰型，同一时间最多出现 4 艘敌舰。
 
-Meridian 交战中双击出库盟友接管飞行。WASD 平移，Q/E 调高和降低高度，Shift 刹车，空格切换悬浮，炮塔继续自动瞄准。Tab 回到全景。舰船失效或进入返航时自动交还控制。
+Meridian 交战中单击出库盟友接管飞行。WASD 平移，Q/E 调高和降低高度，Shift 刹车，空格切换悬浮，炮塔继续自动瞄准。Tab、驾驶舱毁坏或自动返航交还驾驶权时，自由相机从当前画面接手并停在原地，玩家可再次主动移动镜头。普通观战仍可循环目标。
 
 可按机库数字键切换预览位置。预览期间滑门打开，Backspace 或 Cancel 退出。D 可快速购买并自动分配泊位。
 

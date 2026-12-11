@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 
+class ABTBStructureActor;
 class ABTBVehicle;
 
 struct FBTBNameplateTarget
@@ -11,6 +12,19 @@ struct FBTBNameplateTarget
     FString Name;
     bool bFriendly = false;
     bool bElite = false;
+};
+
+enum class EBTBStructureMarker : uint8
+{
+    Building,
+    Base
+};
+
+struct FBTBStructureNameplateTarget
+{
+    const ABTBStructureActor* Structure = nullptr;
+    FString Name;
+    EBTBStructureMarker Kind = EBTBStructureMarker::Building;
 };
 
 struct FBTBPlayerKillNotice

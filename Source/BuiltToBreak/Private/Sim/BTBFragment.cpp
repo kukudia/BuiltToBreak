@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Sim/BTBHullBody.h"
+#include "Sim/Physics/BTBPhysicsDebugSubsystem.h"
 #include "Sim/Presentation/VehicleVisuals.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
@@ -94,8 +95,7 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
     {
         return false;
     }
-    Hull->SetLinearDamping(LinearDamping);
-    Hull->SetAngularDamping(AngularDamping);
+    UBTBPhysicsDebugSubsystem::ConfigureHull(*Hull, LinearDamping, AngularDamping);
     Hull->SetSimulatePhysics(true);
     Hull->SetPhysicsLinearVelocity(BTB::Assembly::VelocityAtPoint(
         LinearVelocityCmPerSec, AngularVelocityRadPerSec, Hull->GetCenterOfMass(), SourceCenterOfMass));

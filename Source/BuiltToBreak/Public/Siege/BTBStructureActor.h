@@ -1,4 +1,4 @@
-// Owns the collision, visuals and module health of a deployed siege structure.
+// Owns collision, visuals and module health for streamed buildings and deployed bases.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -29,6 +29,8 @@ public:
     FBTBStructureModuleDestroyed OnModuleDestroyed;
     void CaptureModuleHealth(TArray<float>& OutHealth) const;
     void RestoreModuleHealth(TConstArrayView<float> Health);
+    void CaptureBrokenContacts(TArray<int32>& OutContacts) const;
+    void RestoreBrokenContacts(TConstArrayView<int32> Contacts);
     void BuildModuleVisualBatches();
     UStaticMeshComponent* GetCoreComponent() const { return Core; }
     float GetCoreHealth() const;
@@ -40,6 +42,9 @@ public:
     bool IsModuleAlive(int32 Index) const;
     bool IsModuleRepairable(int32 Index) const;
     FTransform GetModuleWorldTransform(int32 Index) const;
+    bool GetLiveModuleCondition(int32 Index, bool bCheckConnections, FVector& OutPosition,
+        bool& bDamaged, bool& bDisconnected) const;
+    void GatherRepairPowerShortfalls(TMap<int32, bool>& OutWorkingByPart) const;
     void RepairLiveModule(int32 Index, float Amount);
     bool ConfigureRepairBays(const BTB::Design::FDesignDocument& Modules,
         const BTB::Design::FDesignCatalog& Catalog, TSubclassOf<ABTBRepairBot> BotClass, FString& OutError);
@@ -75,7 +80,9 @@ private:
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> VisualBatches;
     TArray<TArray<FVector>> GroundAnchors;
     TBitArray<> InitiallySupported;
-    BTB::Design::FBlockGraph SupportGraph;
+    TArray<BTB::Design::FBlockContact> SupportContacts;
+    TArray<TArray<int32>> ModuleContacts;
+    TBitArray<> BrokenContacts;
     BTB::Assembly::FShipBody ModuleBody;
     TArray<TWeakObjectPtr<AActor>> Debris;
     struct FRepairBay
@@ -89,6 +96,7 @@ private:
     TSubclassOf<ABTBRepairBot> RepairBotClass;
     bool bRepairActive = false;
     void SpawnMissingRepairBots();
+    float GetRepairSupplyFraction() const;
     bool bSupportDirty = false;
     bool SpawnDebris(TConstArrayView<int32> ModuleIndices);
     void SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent);

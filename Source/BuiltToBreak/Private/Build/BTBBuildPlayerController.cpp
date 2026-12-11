@@ -654,15 +654,6 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         bHandled = Workshop->DeleteTarget(Workshop->GetTargetKind(), Value, Error);
         bRefocus = bHandled;
     }
-    else if (Intent == TEXT("ImportUnity"))
-    {
-        const FString Profile = FPlatformMisc::GetEnvironmentVariable(TEXT("USERPROFILE"));
-        const FString UnityRoot = Profile / TEXT("AppData/LocalLow/DefaultCompany/HY-Sandbox");
-        FString Summary;
-        const bool bImported = !Profile.IsEmpty() && Workshop->ImportUnityDesigns(UnityRoot, Summary);
-        BuildWidget->SetToast(Summary.IsEmpty() ? TEXT("Unity's save directory was not found.") : Summary, !bImported);
-        return;
-    }
     else if (Intent == TEXT("StructuralMaterial"))
     {
         bHandled = Workshop->SetPendingMaterial(Value);
@@ -690,10 +681,6 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     else if (Intent == TEXT("Save"))
     {
         bHandled = Workshop->SaveCurrent(Error);
-    }
-    else if (Intent == TEXT("SetBaseCore"))
-    {
-        bHandled = Workshop->SetSelectedAsBaseCore(Error);
     }
     else if (Intent == TEXT("HangarResize"))
     {

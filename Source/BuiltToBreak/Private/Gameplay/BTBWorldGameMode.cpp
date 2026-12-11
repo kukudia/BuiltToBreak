@@ -11,6 +11,7 @@
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Gameplay/Tests/StructureBlastSmoke.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/BTBWorldPlayerController.h"
 #include "HAL/PlatformMisc.h"
@@ -23,6 +24,7 @@
 #include "Salvage/BTBSalvageSession.h"
 #include "Serialization/JsonSerializer.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
@@ -121,7 +123,8 @@ void ABTBWorldGameMode::StartPlay()
     bWeatherSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBWeatherSmoke"));
     bModeSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBModeSmoke"));
     bM9Smoke = FParse::Param(FCommandLine::Get(), TEXT("BTBM9Smoke"));
-    bSmoke = bWorldSmoke || bWeatherSmoke || bModeSmoke || bM9Smoke;
+    bSmoke = bWorldSmoke || bWeatherSmoke || bModeSmoke || bM9Smoke ||
+        FParse::Param(FCommandLine::Get(), TEXT("BTBStructureBlastSmoke"));
 
     if (bSmoke)
     {
@@ -1303,6 +1306,91 @@ void ABTBWorldGameMode::RunSmoke()
     }
 
     const double Now = GetWorld()->GetTimeSeconds();
+    if (FParse::Param(FCommandLine::Get(), TEXT("BTBStructureBlastSmoke")))
+    {
+        if (Step == 0)
+        {
+            const auto& Settings = Stage->GetSettings();
+            const auto& Templates = Stage->GetBuildingLibrary().GetTemplates();
+            const BTB::World::FWorldBuildingSites Sites(Settings, Templates);
+            // The opening ring can be empty by design. Fly to a site from the production planner.
+            for (int32 Radius = Settings.SpawnClearRadius + 1;
+                !Templates.IsEmpty() && Radius <= Settings.WorldRadiusInChunks; ++Radius)
+            {
+                for (int32 Y = -Radius; Y <= Radius; ++Y)
+                {
+                    for (int32 X = -Radius; X <= Radius; ++X)
+                    {
+                        if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) != Radius)
+                        {
+                            continue;
+                        }
+                        if (const auto Site = Sites.Select(FIntPoint(X, Y)))
+                        {
+                            TeleportPlayer(Site->FootprintCm.GetCenter() + FVector(0, 0, 1500.0));
+                            StepStartedAt = Now;
+                            Step = 1;
+                            return;
+                        }
+                    }
+                }
+            }
+            FinishSmoke(false, TEXT("The packaged world did not plan an authored building site."));
+            return;
+        }
+        if (Step == 2)
+        {
+            return;
+        }
+        if (Step == 3)
+        {
+            if (Now - StepStartedAt >= 0.5)
+            {
+                FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
+                ScreenshotPath.Reset();
+                Step = 1;
+                StepStartedAt = Now;
+            }
+            return;
+        }
+        for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
+        {
+            if (It->GetOwner() == Stage && !It->IsHidden() && It->GetModuleCount() >= 2)
+            {
+                if (!ScreenshotPath.IsEmpty())
+                {
+                    // Frame the live streamed structure and give its HUD marker time to fade in.
+                    const FVector Center = It->GetComponentsBoundingBox(false).GetCenter();
+                    const FVector Eye = Center + FVector(-4500, -4500, 3200);
+                    auto* Camera = GetWorld()->SpawnActor<ACameraActor>(Eye, (Center - Eye).Rotation());
+                    GetWorld()->GetFirstPlayerController()->SetViewTarget(Camera);
+                    TeleportPlayer(Center + FVector(3200, -3200, 1600));
+                    if (FParse::Param(FCommandLine::Get(), TEXT("BTBCaptureStructureStatus")))
+                    {
+                        if (auto* HUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>())
+                        {
+                            HUD->ToggleDiagnostics();
+                            HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 3));
+                            HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 4));
+                            It->ApplyModuleBlast(Center, 450.0, 4.0);
+                        }
+                    }
+                    Step = 3;
+                    StepStartedAt = Now;
+                    return;
+                }
+                Step = 2;
+                BTB::Tests::RunStructureBlastSmoke(**It,
+                    [this](bool bPassed, const FString& Error) { FinishSmoke(bPassed, Error); });
+                return;
+            }
+        }
+        if (Now - StepStartedAt > 30.0)
+        {
+            FinishSmoke(false, TEXT("No authored building streamed into the exploration area."));
+        }
+        return;
+    }
     if (Now - SmokeStartedAt > 120.0)
     {
         FinishSmoke(false, FString::Printf(TEXT("World smoke timed out in step %d."), Step));

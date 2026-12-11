@@ -2,6 +2,7 @@
 #include "Siege/BTBSiegeGameMode.h"
 
 #include "Design/Parts/PartCatalog.h"
+#include "Gameplay/Tests/StructureBlastSmoke.h"
 #include "Siege/BTBSiegeInput.h"
 #include "Siege/BTBSiegePlayerController.h"
 
@@ -26,6 +27,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 
 namespace
 {
@@ -63,7 +65,8 @@ void ABTBSiegeGameMode::StartPlay()
     Super::StartPlay();
     const bool bSiegeSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeSmoke"));
     bSalvageSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBSalvageSmoke"));
-    bSmoke = bSiegeSmoke || bSalvageSmoke;
+    const bool bStructureBlastSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBStructureBlastSmoke"));
+    bSmoke = bSiegeSmoke || bSalvageSmoke || bStructureBlastSmoke;
     bLiveCombatSmoke = bSiegeSmoke && FParse::Param(FCommandLine::Get(), TEXT("BTBSiegeLiveCombat"));
     for (TActorIterator<ABTBSiegeStage> It(GetWorld()); It; ++It)
     {
@@ -122,8 +125,7 @@ void ABTBSiegeGameMode::StartPlay()
     {
         Stage->bAutoAdvanceWaves = false;
         Stage->WaveWeatherChance = 0.0f;
-        Stage->WaveSpawnDelaySeconds = 1.0f;
-        Stage->SpawnIntervalSeconds = 1.0f;
+        Stage->SetWaveTimingForTest(1.0f, 1.0f);
         // The scripted kill fixture must not lose the base before both defenders clear the hangar.
         Stage->BaseWeaponDamage = 0.0f;
         // Keep the scripted economy fixture free of one-coin dock/refit drift.
@@ -162,6 +164,22 @@ void ABTBSiegeGameMode::StartPlay()
     }
     SmokeStartedAt = GetWorld()->GetTimeSeconds();
     StepStartedAt = SmokeStartedAt;
+
+    if (bStructureBlastSmoke)
+    {
+        SetActorTickEnabled(false);
+        for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
+        {
+            if (It->GetOwner() == Stage && It->GetCoreComponent())
+            {
+                BTB::Tests::RunStructureBlastSmoke(**It,
+                    [this](bool bPassed, const FString& Error) { FinishSmoke(bPassed, Error); });
+                return;
+            }
+        }
+        FinishSmoke(false, TEXT("No deployed Siege base was found."));
+        return;
+    }
 
     if (!bSmoke)
     {
@@ -295,6 +313,43 @@ void ABTBSiegeGameMode::RunSmoke()
     {
         if (!ScreenshotPath.IsEmpty() && Stage->GetLaunchedCount() == 2)
         {
+            if (FParse::Param(FCommandLine::Get(), TEXT("BTBCaptureStructureStatus")))
+            {
+                if (StructureScreenshotAt < 0.0)
+                {
+                    if (auto* HUD = GetWorld()->GetFirstPlayerController()->GetHUD<ABTBSiegeHUD>())
+                    {
+                        HUD->ToggleDiagnostics();
+                        HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 4));
+                    }
+                    for (TActorIterator<ABTBStructureActor> It(GetWorld()); It; ++It)
+                    {
+                        if (It->GetOwner() == Stage && It->GetModuleCount() > 0)
+                        {
+                            // Use an exposed module so the terrain cannot mask the readout.
+                            FVector Highest = It->GetActorLocation();
+                            for (int32 Index = 0; Index < It->GetModuleCount(); ++Index)
+                            {
+                                FVector Position;
+                                bool bDamaged;
+                                bool bDisconnected;
+                                if (It->GetLiveModuleCondition(Index, false, Position, bDamaged, bDisconnected) &&
+                                    Position.Z > Highest.Z)
+                                {
+                                    Highest = Position;
+                                }
+                            }
+                            It->ApplyModuleBlast(Highest, 35.0, 4.0);
+                            break;
+                        }
+                    }
+                    StructureScreenshotAt = Now + 0.35;
+                }
+                if (Now < StructureScreenshotAt)
+                {
+                    return;
+                }
+            }
             FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(ScreenshotPath), true, false);
             ScreenshotPath.Reset();
         }

@@ -3,6 +3,7 @@
 
 #include "Assembly/ShipAssembly.h"
 #include "HAL/FileManager.h"
+#include "Misc/Paths.h"
 
 namespace BTB::World
 {
@@ -14,7 +15,8 @@ constexpr double MaximumRadiusCm = 12800.0;
 bool PrepareTemplate(FWorldBuildingTemplate& Entry, const Design::FDesignCatalog& Catalog, FString& Error)
 {
     Assembly::FShipBody Body;
-    if (!Assembly::FShipBody::Build(Entry.Design, Catalog, Body, Error))
+    if (!Design::ValidateNonBaseParts(Entry.Design, Catalog, Error) ||
+        !Assembly::FShipBody::Build(Entry.Design, Catalog, Body, Error))
     {
         return false;
     }
@@ -77,6 +79,42 @@ void FWorldBuildingLibrary::Load(const Build::FBuildLibrary& Workshop, const Des
         else
         {
             Templates.Add(MoveTemp(Entry));
+        }
+    }
+}
+
+void FWorldBuildingLibrary::LoadBundledIfEmpty(const Design::FDesignCatalog& Catalog)
+{
+    if (!Templates.IsEmpty())
+    {
+        return;
+    }
+
+    const FString Directory = Build::FBuildLibrary::GetBundledBuildingDirectory();
+    TArray<FString> Files;
+    IFileManager::Get().FindFiles(Files, *(Directory / TEXT("*.json")), true, false);
+    Files.Sort();
+    if (Files.IsEmpty())
+    {
+        Errors.Add(TEXT("No bundled exploration building designs were found."));
+    }
+    for (const FString& File : Files)
+    {
+        const FString Path = Directory / File;
+        if (IFileManager::Get().FileSize(*Path) > MaximumFileBytes)
+        {
+            Errors.Add(FString::Printf(TEXT("%s: building exceeds 4 MB."), *File));
+            continue;
+        }
+        FWorldBuildingTemplate Entry;
+        FString Error;
+        if (Design::FDesignStore::Load(Path, Catalog, Entry.Design, Error) && PrepareTemplate(Entry, Catalog, Error))
+        {
+            Templates.Add(MoveTemp(Entry));
+        }
+        else
+        {
+            Errors.Add(FString::Printf(TEXT("%s: %s"), *File, *Error));
         }
     }
 }

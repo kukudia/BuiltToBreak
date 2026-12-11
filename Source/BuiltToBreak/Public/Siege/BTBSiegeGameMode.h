@@ -38,6 +38,7 @@ private:
     double SmokeStartedAt = 0.0;
     double LaunchSettledAt = -1.0;
     double CombatScreenshotAt = -1.0;
+    double StructureScreenshotAt = -1.0;
     int64 CoinsAfterDeploy = 0;
     int32 DestroyedAttackers = 0;
     int32 SpawnedBeforeKill = 0;

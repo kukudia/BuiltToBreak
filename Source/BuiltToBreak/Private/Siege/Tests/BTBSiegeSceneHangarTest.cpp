@@ -35,35 +35,24 @@ static bool ClickHangarUndeploy(FAutomationTestBase* Test, ABTBSiegeStage& Stage
     bool bTimedOut)
 {
     const auto* Box = HUD.GetHitBoxWithName(FName(TEXT("SiegeBayUndeploy"), Slot + 1));
-    int32 Width = 0;
-    int32 Height = 0;
-    HUD.GetOwningPlayerController()->GetViewportSize(Width, Height);
-    // Sample the card row so PIE viewport scaling cannot turn this into a click on the overview row.
-    FVector2D Click(-1.0, 207.0);
-    for (int32 X = 0; Box && X < Width; X += 8)
-    {
-        if (Box->Contains(FVector2D(X, Click.Y)))
-        {
-            Click.X = X + 24.0;
-            break;
-        }
-    }
-    if (Click.X < 0.0)
+    if (!Box)
     {
         if (bTimedOut)
         {
-            Test->AddError(FString::Printf(TEXT("Undeploy hitbox missing from Ship Actions (box=%d, viewport=%dx%d, refund=%lld, coins held=%d)."),
-                Box != nullptr, Width, Height, Stage.GetUndeployRefund(Slot).Get(-1), Stage.GetSalvageStoredCoinCount()));
+            Test->AddError(TEXT("Undeploy hitbox missing from Ship Actions."));
         }
         return bTimedOut;
     }
-    const int64 Expected = Stage.GetMatch().GetCoins() + Stage.GetUndeployRefund(Slot).Get(-1);
+        const int64 Expected = Stage.GetMatch().GetCoins() + Stage.GetUndeployRefund(Slot).Get(-1);
     const int32 BeforeShips = Stage.GetDeployedCount();
+    const AActor* const View = HUD.GetOwningPlayerController()->GetViewTarget();
     // AHUD adds the scene-view coordinate offset inside this method; dispatch the
     // named region after checking the visible row to keep the test independent of RHI viewport scale.
     HUD.NotifyHitBoxClick(FName(TEXT("SiegeBayUndeploy"), Slot + 1));
     Test->TestTrue(TEXT("Undeploy removes the docked ship and pays the quoted refund"),
         Stage.GetDeployedCount() == BeforeShips - 1 && Stage.GetMatch().GetCoins() == Expected);
+    Test->TestTrue(TEXT("Undeploy retains the open Ship Actions card and exact camera"),
+        Stage.GetPreviewHangar() == Slot && HUD.GetOwningPlayerController()->GetViewTarget() == View);
     return true;
 }
 
@@ -205,7 +194,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
             SiegeHUD->CloseTools();
         }
         // A HUD dispatch verifies the picker even when the PIE window cannot show the projected marker.
-        const FName Bay(TEXT("SiegeBay"), Slot + 1);
+        const FName Bay(TEXT("SiegeSceneBay"), Slot + 1);
         if (CheckShipPicker(Test, World, Mode, Stage, HUD, Slot, Bay, Stage->GetMatch().GetCoins()))
         {
             SiegeHUD->TogglePropulsion();
@@ -477,12 +466,21 @@ bool FCheckBTBSiegeSceneHangar::Update()
         const int64 Repair = Stage->GetDefenderRepairQuote(Slot);
         Test->TestTrue(TEXT("Refund deducts the ship's repair quote"),
             Repair > 0 && Stage->GetUndeployRefund(Slot).Get(-1) == PurchasePrice - Repair);
+        Test->TestEqual(TEXT("Ship Actions was closed before re-opening the bay"),
+            Stage->GetPreviewHangar(), INDEX_NONE);
+        HUD->NotifyHitBoxClick(MarkerName);
         const FName UndeployBox(TEXT("SiegeBayUndeploy"), Slot + 1);
         HUD->NotifyHitBoxClick(UndeployBox);
+        Test->TestTrue(TEXT("Undeploy keeps the emptied bay open"),
+            Stage->GetPreviewHangar() == Slot && Controller->GetViewTarget() != Overview &&
+            !Stage->HasSelectedHangarPreview());
         Test->TestTrue(TEXT("Undeploy clears the berth and refunds exactly the residual value"),
             Stage->GetDeployedCount() == 0 && !IsValid(Defender) && Stage->GetMatch().GetCoins() == Balance - Repair);
         HUD->NotifyHitBoxClick(UndeployBox);
         Test->TestEqual(TEXT("A repeated command cannot refund twice"), Stage->GetMatch().GetCoins(), Balance - Repair);
+        HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
+        Test->TestTrue(TEXT("Close restores the pre-preview camera after Undeploy"),
+            Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == Overview);
         return true;
     }
     if (bTimedOut)

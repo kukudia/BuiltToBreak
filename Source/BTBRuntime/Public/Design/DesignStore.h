@@ -121,12 +121,17 @@ struct FDesignPartDefinition
     TOptional<FDesignThrustDefinition> Thrust;
     TOptional<FDesignHoverDefinition> Hover;
     bool bHangar = false;
+    bool bBaseCore = false;
     TSoftObjectPtr<UStaticMesh> Mesh;
     TSoftObjectPtr<USkeletalMesh> ArticulatedMesh;
     TSoftObjectPtr<UTexture2D> Icon;
 };
 
 using FDesignCatalog = TArray<FDesignPartDefinition>;
+
+// Dedicated base modules cannot be loaded as vehicle or standalone building parts.
+BTBRUNTIME_API bool ValidateNonBaseParts(const FDesignDocument& Design, const FDesignCatalog& Catalog,
+    FString& OutError);
 
 class BTBRUNTIME_API FDesignStore
 {

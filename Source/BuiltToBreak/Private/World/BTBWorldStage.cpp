@@ -63,6 +63,7 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
     if (BTB::Design::LoadPartCatalog(BuildingCatalog, CatalogError))
     {
         BuildingLibrary.Load(BTB::Build::FBuildLibrary(), BuildingCatalog);
+        BuildingLibrary.LoadBundledIfEmpty(BuildingCatalog);
         for (const auto& Entry : BuildingCatalog)
         {
             BuildingPartIndices.Add(Entry.Id, static_cast<int32>(&Entry - BuildingCatalog.GetData()));
@@ -476,7 +477,7 @@ int32 ABTBWorldStage::EditTerrainAt(const FVector& WorldLocation, int32 RadiusCe
     return Changed;
 }
 
-int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy, bool bDamageBuildings)
+int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy)
 {
     if (!Session)
     {
@@ -484,10 +485,6 @@ int32 ABTBWorldStage::DamageTerrainSphere(const FVector& OriginCm, double Radius
     }
 
     const TArray<FIntVector> Removed = Session->DamageSphere(OriginCm, RadiusCm, Energy);
-    if (bDamageBuildings)
-    {
-        DamageBuildingsSphere(OriginCm, RadiusCm, Energy);
-    }
     TSet<FIntVector> TouchedColumns;
     for (const FIntVector& Cell : Removed)
     {

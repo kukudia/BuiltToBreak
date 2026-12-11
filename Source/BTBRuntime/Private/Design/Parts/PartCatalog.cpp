@@ -136,6 +136,7 @@ bool ResolvePartCatalog(const UDataTable& Table, FDesignCatalog& OutCatalog, FSt
         Definition.bTurret = Part->Role == EBTBPartRole::Turret;
         Definition.bCockpit = Part->Role == EBTBPartRole::Cockpit;
         Definition.bHangar = Part->Role == EBTBPartRole::Hangar;
+        Definition.bBaseCore = Part->Role == EBTBPartRole::BaseCore;
         Definition.MassKg = Row.MassKg;
         Definition.MaxDurability = Row.MaxDurability;
         Definition.GridSizeCells = Row.GridSizeCells;

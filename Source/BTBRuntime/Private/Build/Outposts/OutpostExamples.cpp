@@ -8,11 +8,6 @@ namespace BTB::Build
 {
 namespace
 {
-FString BuildingExampleRoot()
-{
-    return FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/ExplorationBuildings");
-}
-
 struct FOutpostEnemyExample
 {
     const TCHAR* Name;
@@ -31,10 +26,15 @@ FString EnemyExamplePath(const TCHAR* File)
 }
 }
 
+FString FBuildLibrary::GetBundledBuildingDirectory()
+{
+    return FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/ExplorationBuildings");
+}
+
 TArray<FString> FBuildWorkshop::ListOutpostBuildingExamples() const
 {
     TArray<FString> Names;
-    IFileManager::Get().FindFiles(Names, *(BuildingExampleRoot() / TEXT("*.json")), true, false);
+    IFileManager::Get().FindFiles(Names, *(FBuildLibrary::GetBundledBuildingDirectory() / TEXT("*.json")), true, false);
     for (FString& Name : Names)
     {
         Name.RemoveFromEnd(TEXT(".json"));
@@ -66,7 +66,7 @@ bool FBuildWorkshop::CopyOutpostBuildingExample(const FString& Name, FString& Ou
         OutError = TEXT("Select a bundled example in the Building Designs panel.");
         return false;
     }
-    const FString Source = BuildingExampleRoot() / (Name + TEXT(".json"));
+    const FString Source = FBuildLibrary::GetBundledBuildingDirectory() / (Name + TEXT(".json"));
     // Validate the grid and embedded garrison before creating a copy.
     Design::FDesignDocument Sample;
     FBuildSession Candidate(Catalog, GridSizeCm);

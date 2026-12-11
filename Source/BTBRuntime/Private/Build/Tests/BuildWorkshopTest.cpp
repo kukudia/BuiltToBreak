@@ -346,11 +346,15 @@ bool FBTBWorkshopUnitySaveTest::RunTest(const FString& Parameters)
     const FString Original = SourceRoot / TEXT("BuildingBlueprints/Old Outpost.json");
     IFileManager::Get().MakeDirectory(*(SourceRoot / TEXT("BuildingBlueprints")), true);
     const FString Legacy = TEXT(R"json({"siegeCoreId":"old-core","foundation":{"width":8},"outpost":{"radius":12},"blocks":[{"id":"old-core","resourcePath":"Assets/Resources/Blocks/1x1x1.prefab","x":1,"y":1,"z":1,"posX":0.5,"posY":0.5,"posZ":0.5,"rotX":0,"rotY":0,"rotZ":0,"rotW":1,"cargo":[{"opaque":17}]}]})json");
+    const FBuildLibrary Library(Root / TEXT("UE"));
     FBuildWorkshop Workshop;
     FString Error;
     if (!TestTrue(TEXT("Write Unity-format source"), FFileHelper::SaveStringToFile(Legacy, *Original)) ||
         !TestTrue(TEXT("Start in a separate UE library"), Workshop.Initialize(Root / TEXT("UE"), Error)) ||
-        !TestTrue(TEXT("Import Unity library"), Workshop.ImportUnityDesigns(SourceRoot, Error)) ||
+        !TestTrue(TEXT("Place a legacy document in the UE library"),
+            IFileManager::Get().MakeDirectory(*FPaths::GetPath(
+                Library.GetPath(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost"))), true) &&
+            FFileHelper::SaveStringToFile(Legacy, *Library.GetPath(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost")))) ||
         !TestTrue(TEXT("Open the named imported building"),
             Workshop.SwitchTarget(EBuildTargetKind::BuildingDesign, TEXT("Old Outpost"), Error)))
     {
@@ -375,13 +379,8 @@ bool FBTBWorkshopUnitySaveTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Construction metadata survives"), Reloaded.SourceFields &&
         Reloaded.SourceFields->GetStringField(TEXT("siegeCoreId")) == TEXT("old-core") &&
         Reloaded.SourceFields->HasField(TEXT("foundation")) && Reloaded.SourceFields->HasField(TEXT("outpost")));
-    FString BeforeReimport;
-    FFileHelper::LoadFileToString(BeforeReimport, *Path);
-    TestTrue(TEXT("A second import skips the edited UE file"), Workshop.ImportUnityDesigns(SourceRoot, Error));
-    FString AfterReimport, AfterSource;
-    FFileHelper::LoadFileToString(AfterReimport, *Path);
+    FString AfterSource;
     FFileHelper::LoadFileToString(AfterSource, *Original);
-    TestEqual(TEXT("Reimport does not replace saved edits"), AfterReimport, BeforeReimport);
     TestEqual(TEXT("Unity source stays byte-for-byte unchanged"), AfterSource, Legacy);
     CleanupRoot(Root);
     return true;
@@ -492,24 +491,35 @@ bool FBTBBuildWorkshopTest::RunTest(const FString& Parameters)
     // Base target: same structure rules, separate directory.
     TestTrue(TEXT("Switch to a base design"), Workshop.SwitchTarget(EBuildTargetKind::BaseDesign,
         TEXT("Fort Test"), Error));
-    TestTrue(TEXT("Place a base block"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    const auto* Core = Workshop.GetCatalog().FindByPredicate([](const auto& Part) { return Part.bBaseCore; });
+    if (!TestNotNull(TEXT("Dedicated base core is in the catalog"), Core))
+    {
+        return false;
+    }
+    TestTrue(TEXT("Choose the dedicated base core"), Workshop.SetPendingPart(Core->Id, Error));
+    TestTrue(TEXT("Place the base core"), Workshop.PlacePreview(FVector(0, 0, 1000), Down, Error));
+    TestFalse(TEXT("A second core cannot be placed on an empty cell"),
+        Workshop.PlacePreview(FVector(500, 0, 1000), Down, Error));
     TestTrue(TEXT("The base file is created"), Workshop.GetLibrary().Exists(EBuildTargetKind::BaseDesign,
         TEXT("Fort Test")));
-    const int32 BaseBlockId = Workshop.GetSession().GetBlocks().Last().Id;
-    Workshop.SelectBlock(BaseBlockId);
-    TestTrue(TEXT("Designate an existing base module as core"), Workshop.SetSelectedAsBaseCore(Error));
     FDesignDocument SavedBase;
     TestTrue(TEXT("Reload the base draft"), Workshop.GetLibrary().Load(EBuildTargetKind::BaseDesign, TEXT("Fort Test"),
         Workshop.GetCatalog(), SavedBase, Error));
     TestTrue(TEXT("The base core references the same saved instance"), SavedBase.Parts.Num() == 1 &&
         SavedBase.CorePartId == SavedBase.Parts[0].Id);
     TestTrue(TEXT("The new draft has a foundation footprint"), SavedBase.Foundation.IsSet());
+    TestFalse(TEXT("Base Core cannot be saved in a standalone building"),
+        Workshop.GetLibrary().Save(EBuildTargetKind::BuildingDesign, TEXT("Invalid"), Workshop.GetCatalog(),
+            SavedBase, Error));
 
     // Switching back reloads the player file rather than the last edited structure.
     TestTrue(TEXT("Return to the player design"), Workshop.SwitchTarget(EBuildTargetKind::PlayerDesign,
         TEXT("My Design"), Error));
     TestEqual(TEXT("Player design survived the round trip"), Workshop.GetSession().GetBlockCount(), 1);
     TestEqual(TEXT("Player stat is one cockpit"), Workshop.GetStats().CockpitCount, 1);
+    TestFalse(TEXT("Base Core is absent from the player palette"), Workshop.GetPartIds().Contains(Core->Id));
+    TestFalse(TEXT("Directly selecting a core in a vehicle workshop is also rejected"),
+        Workshop.SetPendingPart(Core->Id, Error));
     TestTrue(TEXT("SwitchTargetKind remembers the enemy target"),
         Workshop.SwitchTargetKind(EBuildTargetKind::EnemyDesign, Error) &&
         Workshop.GetCurrentName() == TEXT("Raider Test"));

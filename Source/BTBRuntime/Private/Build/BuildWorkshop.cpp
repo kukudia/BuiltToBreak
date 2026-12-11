@@ -20,7 +20,7 @@ bool IsWithinRangeOf(const FVector& PointCm, const FVector& CameraCm, float Rang
 // Keep the smallest grid rotation from the current pose for a restricted prefab.
 FQuat OrientTowardSurface(const Design::FDesignPartDefinition& Part, const FQuat& Base, const FVector& Normal)
 {
-    if (!Part.Connection.IsSet() || !Part.Connection->bAutoOrient)
+    if (Part.bHangar || !Part.Connection.IsSet() || !Part.Connection->bAutoOrient)
     {
         return Base;
     }
@@ -48,6 +48,17 @@ FString MakeDefaultName(EBuildTargetKind Kind)
     case EBuildTargetKind::EnemyDesign: return TEXT("default_enemy");
     default: return TEXT("Untitled");
     }
+}
+
+double AxisEditStrideCm(const FBuildGeometry& Geometry, const FPlacedBlock& Block,
+    const FVector& Axis, double GridSizeCm, bool bDuplicate)
+{
+    if (!bDuplicate)
+    {
+        return GridSizeCm;
+    }
+    const FVector Size = Geometry.GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions).GetSize();
+    return GridSizeCm * FMath::Max(1, FMath::RoundToInt((Size | Axis.GetAbs()) / GridSizeCm));
 }
 
 // Slab ray/AABB intersection. FBox has no raycast in 5.9, and the build pick must stay exact so a
@@ -143,7 +154,7 @@ TArray<FString> FBuildWorkshop::GetPartIds() const
     Ids.Reserve(Catalog.Num());
     for (const Design::FDesignPartDefinition& Definition : Catalog)
     {
-        if (Definition.bHangar && Target.Kind != EBuildTargetKind::BaseDesign)
+        if ((Definition.bHangar || Definition.bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign)
         {
             continue;
         }
@@ -154,6 +165,10 @@ TArray<FString> FBuildWorkshop::GetPartIds() const
 
 FString FBuildWorkshop::PartDisplayName(const Design::FDesignPartDefinition& Definition)
 {
+    if (Definition.bBaseCore)
+    {
+        return TEXT("Base Core");
+    }
     FString Name = FPaths::GetBaseFilename(Definition.UnityPath);
     return Name.IsEmpty() ? Definition.Id : Name;
 }
@@ -171,7 +186,7 @@ bool FBuildWorkshop::SetPendingMaterial(const FString& Id)
 bool FBuildWorkshop::SetPendingPart(const FString& PartTypeId, FString& OutError)
 {
     const Design::FDesignPartDefinition* Definition = FindPart(PartTypeId);
-    if (!Definition || (Definition->bHangar && Target.Kind != EBuildTargetKind::BaseDesign))
+    if (!Definition || ((Definition->bHangar || Definition->bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign))
     {
         OutError = FString::Printf(TEXT("Unknown part type: %s"), *PartTypeId);
         return false;
@@ -226,54 +241,6 @@ TArray<FString> FBuildWorkshop::ListTargets(EBuildTargetKind Kind) const
     FString Error;
     Library.List(Kind, Names, Error);
     return Names;
-}
-
-bool FBuildWorkshop::ImportUnityDesigns(const FString& UnityDataRoot, FString& OutSummary)
-{
-    const TCHAR* Folders[] = { TEXT("Saves"), TEXT("EnemyBlueprints"), TEXT("BuildingBlueprints"), TEXT("BaseBlueprints") };
-    IFileManager& Files = IFileManager::Get();
-    if (!Files.DirectoryExists(*UnityDataRoot))
-    {
-        OutSummary = TEXT("Unity's save directory was not found.");
-        return false;
-    }
-    int32 Imported = 0;
-    int32 Existing = 0;
-    TArray<FString> Rejected;
-    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Folders); ++Index)
-    {
-        const EBuildTargetKind Kind = static_cast<EBuildTargetKind>(Index);
-        const FString Directory = UnityDataRoot / Folders[Index];
-        TArray<FString> Names;
-        Files.FindFiles(Names, *(Directory / TEXT("*.json")), true, false);
-        for (const FString& FileName : Names)
-        {
-            const FString Name = FPaths::GetBaseFilename(FileName);
-            if (Library.Exists(Kind, Name) || (Kind == Target.Kind && Name.Equals(Target.Name, ESearchCase::IgnoreCase)))
-            {
-                ++Existing;
-                continue;
-            }
-            FString Error;
-            if (Library.ImportUnityDesign(Kind, Directory / FileName, Catalog, Error))
-            {
-                ++Imported;
-            }
-            else
-            {
-                Rejected.Add(FileName + TEXT(": ") + Error);
-                UE_LOG(LogTemp, Warning, TEXT("Workshop import %s/%s: %s"), Folders[Index], *FileName, *Error);
-            }
-        }
-    }
-    OutSummary = FString::Printf(TEXT("Unity designs: %d imported, %d already present, %d rejected."),
-        Imported, Existing, Rejected.Num());
-    if (!Rejected.IsEmpty())
-    {
-        OutSummary += TEXT(" ") + Rejected[0];
-    }
-    OnChanged.Broadcast();
-    return Rejected.IsEmpty() || Imported > 0;
 }
 
 bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError)
@@ -738,6 +705,11 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
         OutPreview.Reason = TEXT("The selected part is no longer in the catalog.");
         return false;
     }
+    if ((Definition->bHangar || Definition->bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign)
+    {
+        OutPreview.Reason = TEXT("This part is only available in Base designs.");
+        return false;
+    }
     if (!Session.IsValid())
     {
         OutPreview.Reason = TEXT("No design is open.");
@@ -925,28 +897,6 @@ bool FBuildWorkshop::DeleteSelected(FString& OutError)
     return true;
 }
 
-bool FBuildWorkshop::SetSelectedAsBaseCore(FString& OutError)
-{
-    const FPlacedBlock* Block = GetSelectedBlock();
-    const auto* Definition = Block ? FindPart(Block->PartTypeId) : nullptr;
-    if (Target.Kind != EBuildTargetKind::BaseDesign || !Definition || Definition->bHangar ||
-        Definition->bCockpit || Definition->MaxDurability <= 0.0f)
-    {
-        OutError = TEXT("Select a destructible module in a base design.");
-        return false;
-    }
-    const FString PreviousCore = Session->GetCorePartId();
-    Session->SetCorePartId(Block->DesignPartId);
-    if (!SaveInternal(OutError))
-    {
-        Session->SetCorePartId(PreviousCore);
-        return false;
-    }
-    Status = FString::Printf(TEXT("Base core: %s"), *Block->DesignPartId);
-    OnChanged.Broadcast();
-    return true;
-}
-
 bool FBuildWorkshop::PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRotate, bool bDuplicate,
     FBuildPreviewResult& Out) const
 {
@@ -966,13 +916,16 @@ bool FBuildWorkshop::PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRot
     }
     else
     {
-        Candidate.CenterCm = Geometry.SnapCenterByMinCorner(Block->CenterCm + Axis * GridSizeCm * Steps,
+        const double Stride = AxisEditStrideCm(Geometry, *Block, Axis, GridSizeCm, bDuplicate);
+        Candidate.CenterCm = Geometry.SnapCenterByMinCorner(Block->CenterCm + Axis * Steps * Stride,
             Block->Rotation, Block->Dimensions);
     }
     Out.bHit = Steps != 0;
     Out.CenterCm = Candidate.CenterCm;
     Out.Rotation = Candidate.Rotation;
     Out.Dimensions = Candidate.Dimensions;
+    Out.PartTypeId = Candidate.PartTypeId;
+    Out.HangarEntrance = Candidate.HangarEntrance;
     if (!Out.bHit)
     {
         return true;
@@ -982,8 +935,8 @@ bool FBuildWorkshop::PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRot
         Out.Reason = TEXT("That edit leaves the build range.");
         return false;
     }
-    Out.bValid = bDuplicate ? Session->ValidatePlacement(Block->PartTypeId, Candidate.CenterCm,
-        Candidate.Rotation, Out.Reason) : Session->ValidatePose(Candidate, Block->Id, Out.Reason);
+    Out.bValid = bDuplicate ? Session->ValidateDuplicate(Candidate, Out.Reason)
+        : Session->ValidatePose(Candidate, Block->Id, Out.Reason);
     return Out.bValid;
 }
 
@@ -996,16 +949,15 @@ bool FBuildWorkshop::DuplicateTowardAxisTarget(const FVector& WorldAxis, const F
     }
 
     const double Distance = (TargetCenterCm - Block->CenterCm) | WorldAxis;
-    const FVector Size = Session->GetGeometry().GetBounds(Block->CenterCm, Block->Rotation, Block->Dimensions).GetSize();
     // Advance by the selected part's rotated footprint so a drag cannot skip a blocked cell.
-    const int32 Stride = FMath::Max(1, FMath::RoundToInt((Size | WorldAxis.GetAbs()) / GridSizeCm));
-    if (FMath::Abs(Distance) + UE_KINDA_SMALL_NUMBER < Stride * GridSizeCm)
+    const double Stride = AxisEditStrideCm(Session->GetGeometry(), *Block, WorldAxis, GridSizeCm, true);
+    if (FMath::Abs(Distance) + UE_KINDA_SMALL_NUMBER < Stride)
     {
         return false;
     }
 
     FString Error;
-    return MoveSelected(WorldAxis, Distance > 0.0 ? Stride : -Stride, true, Error);
+    return MoveSelected(WorldAxis, Distance > 0.0 ? 1 : -1, true, Error);
 }
 
 bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bDuplicate, FString& OutError)
@@ -1022,7 +974,8 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
         return false;
     }
     const FVector Axis = WorldAxis.GetSafeNormal();
-    const FVector Delta = Axis * GridSizeCm * Steps;
+    const double Stride = AxisEditStrideCm(Session->GetGeometry(), *Block, Axis, GridSizeCm, bDuplicate);
+    const FVector Delta = Axis * Steps * Stride;
     const FVector Candidate = Session->GetGeometry().SnapCenterByMinCorner(Block->CenterCm + Delta,
         Block->Rotation, Block->Dimensions);
     if (!IsWithinRangeOf(Candidate, CameraLocationCm, GetBuildRangeCm()))
@@ -1034,8 +987,9 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
     if (bDuplicate)
     {
         const FString PartTypeId = Block->PartTypeId;
-        const FQuat Rotation = Block->Rotation;
-        if (!Session->Place(PartTypeId, Candidate, Rotation, OutError, Block->MaterialId))
+        FPlacedBlock Copy = *Block;
+        Copy.CenterCm = Candidate;
+        if (!Session->Duplicate(Copy, OutError))
         {
             return false;
         }

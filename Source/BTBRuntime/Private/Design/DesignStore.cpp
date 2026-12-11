@@ -494,6 +494,20 @@ bool PublishFile(const FString& Path, const FString& Text)
 }
 }
 
+bool ValidateNonBaseParts(const FDesignDocument& Design, const FDesignCatalog& Catalog, FString& OutError)
+{
+    for (const auto& Definition : Catalog)
+    {
+        if ((Definition.bHangar || Definition.bBaseCore) && Design.Parts.ContainsByPredicate(
+            [&Definition](const FDesignPart& Part) { return Part.TypeId == Definition.Id; }))
+        {
+            OutError = FString::Printf(TEXT("%s is only available in Base designs."), *Definition.Id);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool FDesignStore::Load(const FString& Path, const FDesignCatalog& Catalog, FDesignDocument& InOutDesign,
     FString& OutError, bool bAllowEmpty)
 {
