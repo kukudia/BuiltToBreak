@@ -197,8 +197,8 @@ Summary: <祈使句，一句话说清做了什么>
 
 - 一个提交只做一件事；格式化与功能改动分开。
 - **禁止**提交 `Intermediate/`、`Saved/`、`Binaries/`、`DerivedDataCache/`、`Builds/`。
-- 运行 `git config --local core.hooksPath Tools/GitHooks`，启用提交标题检查。CI 检查 PR 中的新提交，历史标题保留。
-- 使用已安装 CL 60738873 且能运行离屏 DX12 的专用 Windows Runner，标签为 `ue-5.9-cl60738873`，仓库变量 `UE_ENGINE` 指向安装内的 `Engine` 目录。在 GitHub 将 `UE build and tests` 设为 main 的必需检查并要求通过 PR 合入。本地使用相同入口 `./Tools/CI/verify.ps1 -Engine <Engine目录>`；每轮使用独立的用户目录，避免读取玩家保存的构型。
+- 运行 `git config --local core.hooksPath Tools/GitHooks`，启用提交标题检查。本地验证脚本可用 `-CommitRange origin/main..HEAD` 检查 PR 中的新提交，历史标题保留。
+- main 仍通过 PR 合入。UE 编译和自动化测试改为本地验证，使用 `./Tools/CI/verify.ps1 -Engine <Engine目录>`；需要 CL 60738873 和离屏 DX12。每轮使用独立用户目录，避免读取玩家保存的构型。移植行为改动另运行 `node Tools/Migration/parity-check.mjs`。在 PR 中记录实际执行的检查。
 - 玩法任务完成时更新 [ParityMatrix](Migration/ParityMatrix.csv) 的对应 `UEStatus`，记录实际验证范围。该行没有更新时，任务仍未完成。
 
 ### 3.3 二进制资产与 LFS

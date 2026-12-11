@@ -249,7 +249,7 @@ node Tools/Migration/trend-l1.mjs Docs/Migration/Results/2026-12-03-p3-l1/L1-40-
 node Tools/Migration/parity-check.mjs
 ```
 
-校验 22 个数据行字段完整、`UEStatus` 非空，且 9 个 P3 行含 UE 验收证据；输出 `Saved/BTBMigration/parity.json`，缺失/空状态退出码 2。`ue-ci.yml` 已接入。限制：证明覆盖，不替代每行 Unity 运行时数值对照。
+校验各数据行字段完整、`UEStatus` 非空，且 9 个 P3 行含 UE 验收证据；输出 `Saved/BTBMigration/parity.json`，缺失/空状态退出码 2。自托管 UE CI 退役后，按需在本地运行。限制：证明覆盖，不替代每行 Unity 运行时数值对照。
 
 ## P3 M9 世界巡逻
 
