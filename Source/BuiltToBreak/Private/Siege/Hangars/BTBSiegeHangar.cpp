@@ -1,6 +1,7 @@
 // Builds the modular brick shell, its per-brick damage/support state and the two sliding leaves.
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "VFX/BTBDebrisSmoke.h"
+#include "VFX/BTBDebrisDissolve.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -383,19 +384,26 @@ bool ABTBSiegeHangar::SpawnShellDebris(TConstArrayView<int32> Indices)
     }
     Hull->SetSimulatePhysics(true);
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);
-    Fragment->SetLifeSpan(20.0f);
+    UBTBDebrisDissolve::Schedule(*Fragment, 20.0f);
     ShellDebris.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
     ShellDebris.Add(Fragment);
     return true;
 }
 
-void ABTBSiegeHangar::ClearShellDebris()
+void ABTBSiegeHangar::ClearShellDebris(bool bImmediate)
 {
     for (const TWeakObjectPtr<AActor>& Entry : ShellDebris)
     {
         if (AActor* LiveDebris = Entry.Get())
         {
-            LiveDebris->Destroy();
+            if (bImmediate || !HasActorBegunPlay())
+            {
+                LiveDebris->Destroy();
+            }
+            else
+            {
+                UBTBDebrisDissolve::Retire(*LiveDebris);
+            }
         }
     }
     ShellDebris.Reset();
@@ -460,7 +468,7 @@ bool ABTBSiegeHangar::IsShellBrickAnchored(int32 Index) const
 
 void ABTBSiegeHangar::EndPlay(EEndPlayReason::Type EndPlayReason)
 {
-    ClearShellDebris();
+    ClearShellDebris(true);
     Super::EndPlay(EndPlayReason);
 }
 

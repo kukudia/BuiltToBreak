@@ -33,7 +33,7 @@ void UBTBDebrisSmoke::Attach(UPrimitiveComponent& Body, float Intensity)
     Source->Body = &Body;
     Source->LocalAnchor = Body.GetComponentTransform().InverseTransformPosition(Body.GetCenterOfMass());
     Source->Intensity = FMath::Clamp(Intensity, 0.25f, 1.5f);
-    Source->Age = 0.0f;
+    Source->SupportCheckIn = 0.0f;
 }
 
 void UBTBDebrisSmoke::Tick(float DeltaTime)
@@ -60,20 +60,39 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
     {
         auto& Source = Sources[Index];
         auto* Body = Source.Body.Get();
-        Source.Age += DeltaTime;
-        if (!Body || !Body->IsSimulatingPhysics() || Source.Age >= Profile->DebrisSmokeDuration)
+        if (!Body || !Body->IsSimulatingPhysics())
         {
             Sources.RemoveAtSwap(Index);
             continue;
+        }
+        Source.SupportCheckIn -= DeltaTime;
+        if (Source.SupportCheckIn <= 0.0f)
+        {
+            Source.SupportCheckIn = 0.15f;
+            FComponentQueryParams Query(SCENE_QUERY_STAT(BTBDebrisLanding), Body->GetOwner());
+            // Query the actual compound collision, rather than its bounding box: an inclined/irregular
+            // fragment can have a bounding corner below the floor while its real shape is airborne.
+            const FVector Down(0, 0, -8);
+            TArray<FHitResult> Contacts;
+            GetWorld()->ComponentSweepMulti(Contacts, Body, Body->GetComponentLocation(),
+                Body->GetComponentLocation() + Down, Body->GetComponentQuat(), Query);
+            const bool bSupported = Contacts.ContainsByPredicate([](const FHitResult& Contact)
+            {
+                return Contact.bBlockingHit && Contact.ImpactNormal.Z > 0.5f;
+            });
+            // Ascending fragments may spawn touching their launch surface; do not treat that as landing.
+            if (bSupported && Body->GetPhysicsLinearVelocity().Z <= 20.0f)
+            {
+                Sources.RemoveAtSwap(Index);
+                continue;
+            }
         }
         const FVector Anchor = Body->GetComponentTransform().TransformPosition(Source.LocalAnchor);
         const FVector Velocity = Body->GetPhysicsLinearVelocityAtPoint(Anchor);
         const float SpeedRatio = FMath::Clamp((static_cast<float>(Velocity.Size()) - Profile->DebrisSmokeMinimumSpeed) /
             FMath::Max(1.0f, Profile->DebrisSmokeFullSpeed - Profile->DebrisSmokeMinimumSpeed), 0.0f, 1.0f);
-        // HY-Sandbox residual plume keeps slow fragments readable; fade emission, not existing smoke opacity.
-        const float Initial = 0.4f * FMath::Max(0.0f, 1.0f - Source.Age / 1.5f);
-        const float Ratio = FMath::Max(SpeedRatio * Source.Intensity, Initial) *
-            FMath::Max(0.0f, 1.0f - Source.Age / FMath::Max(0.1f, Profile->DebrisSmokeDuration));
+        // An apex is still airborne. Keep a readable minimum plume until actual ground support exists.
+        const float Ratio = FMath::Max(SpeedRatio, 0.35f) * Source.Intensity;
         Source.Remainder += Ratio * Profile->DebrisSmokeRate * DeltaTime;
         const int32 Count = FMath::Min(FMath::FloorToInt(Source.Remainder),
             FMath::Max(0, Profile->DebrisSmokeParticleBudget - Puffs.Num()));

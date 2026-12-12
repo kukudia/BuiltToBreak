@@ -1,5 +1,6 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
+#include "VFX/BTBDebrisDissolve.h"
 #include "Siege/BTBSiegeWaveProfile.h"
 
 #include "Design/Parts/PartCatalog.h"
@@ -1168,7 +1169,7 @@ void ABTBSiegeStage::RemoveDockedDefender(FHangarBay& Bay)
     {
         if (ABTBFragment* Fragment = Entry.Get())
         {
-            Fragment->Destroy();
+            UBTBDebrisDissolve::Retire(*Fragment);
         }
     }
     Defender.Destroy();
@@ -1636,6 +1637,7 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     // A previous wave's snapshot cannot settle cargo picked up or lost in this wave.
     CancelHangarPreview();
     bReturnCargoSaved = false;
+    Salvage->ResumeCollection();
     const double Now = NowSeconds();
     Waves.BeginWave(Now, Match.GetWave());
     Weather.GetMutableSettings().EventChance = WaveWeatherChance;
@@ -2813,7 +2815,7 @@ void ABTBSiegeStage::TickInterwaveSweep(double Now)
         {
             if (ABTBFragment* Fragment = Wreck->Fragment.Get())
             {
-                Fragment->Destroy();
+                UBTBDebrisDissolve::Retire(*Fragment);
             }
             SweepWrecks.Remove(Id);
         }
@@ -2965,9 +2967,20 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         }
         const bool bSalvageGrace = !bEnableSalvage || Now - ReturningStartedAt >= SalvageReturnGraceSeconds;
         TickRecoveryClock(DeltaSeconds);
-        if (bSalvageGrace && UpdateHangarRoutes(DeltaSeconds, true) && AreSalvageBotsIdle() &&
+        // Always advance ship recovery during the salvage grace period. The global deadline also
+        // bounds obstructed collectors; otherwise all ships can dock while settlement waits forever.
+        const bool bAllDocked = UpdateHangarRoutes(DeltaSeconds, true);
+        if (bEnableSalvage && Clock.GetRemainingSeconds() <= 0.0)
+        {
+            Salvage->FinishRecovery();
+        }
+        if (bSalvageGrace && bAllDocked && (!bEnableSalvage || AreSalvageBotsIdle()) &&
             Match.CompleteReturn())
         {
+            if (bEnableSalvage)
+            {
+                Salvage->FinishRecovery();
+            }
             if (auto* Base = DeployedBase.Get())
             {
                 Base->SetRepairActive(false);

@@ -27,6 +27,7 @@ public:
     bool IsDocked() const { return bDocked; }
     int32 GetDeliveries() const { return Deliveries; }
     const BTB::Bots::FCollectionMission& GetMission() const { return Mission; }
+    void RecoverAtDock();
 
 private:
     void ReturnToDock(const AActor& Carrier, const FTransform& Dock);

@@ -44,6 +44,10 @@ public:
     const FString& GetOwnerId() const { return OwnerId; }
     bool IsBotPowered(const FString& BotId) const;
     bool AreBotsIdle() const;
+    // Return deadline recovery preserves stored cargo and releases undelivered loot in the world.
+    void FinishRecovery();
+    void ResumeCollection() { bCollectionActive = true; }
+    bool IsCollectionActive() const { return bCollectionActive; }
     void BuildBotMissionViews(const FString& BotId, TArray<BTB::Bots::FBotLootView>& OutLoot,
         TArray<BTB::Bots::FBotHoldView>& OutHolds) const;
     bool TryClaimLoot(const FString& DropId, const FString& HoldId, const FString& BotId);
@@ -69,6 +73,7 @@ private:
     void DestroyCargoVisuals();
     ABTBLootDrop* FindLootDrop(const FString& DropId) const;
     static int32 FindPowerNode(const ABTBVehicle& Vehicle, int32 PartIndex);
+    bool HasBotPowerSupply(const FString& BotId) const;
 
     struct FHoldBinding
     {
@@ -114,4 +119,5 @@ private:
     BTB::Salvage::FSalvageSettings Settings = BTB::Salvage::FSalvageSettings::FromUnityDefaults();
     FRandomStream Random;
     int32 DropSerial = 0;
+    bool bCollectionActive = true;
 };

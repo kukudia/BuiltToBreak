@@ -1,4 +1,4 @@
-// World-owned debris trails: Attach starts a six-second source; Tick lets emitted puffs fade independently.
+// World-owned trails emit until the physical debris lands; emitted puffs fade independently.
 #pragma once
 
 #include "Subsystems/WorldSubsystem.h"
@@ -19,6 +19,7 @@ public:
     virtual void Deinitialize() override;
     void Attach(UPrimitiveComponent& Body, float Intensity = 1.0f);
     int32 GetParticleCount() const { return Puffs.Num(); }
+    int32 GetSourceCount() const { return Sources.Num(); }
 
 private:
     struct FSource
@@ -26,7 +27,7 @@ private:
         TWeakObjectPtr<UPrimitiveComponent> Body;
         FVector LocalAnchor;
         float Intensity = 1.0f;
-        float Age = 0.0f;
+        float SupportCheckIn = 0.0f;
         float Remainder = 0.0f;
     };
     struct FPuff

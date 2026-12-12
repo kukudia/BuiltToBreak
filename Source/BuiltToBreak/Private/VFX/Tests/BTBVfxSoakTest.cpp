@@ -2,6 +2,7 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 #include "VFX/BTBLaserEffects.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Camera/CameraActor.h"
 #include "HAL/FileManager.h"
@@ -22,6 +23,7 @@
 #include "TimerManager.h"
 #include "UObject/GarbageCollection.h"
 #include "VFX/BTBDebrisSmoke.h"
+#include "VFX/BTBDebrisDissolve.h"
 #include "VFX/BTBVfxProfile.h"
 #include "VFX/BTBWorldVfx.h"
 
@@ -127,6 +129,31 @@ public:
         auto* Effects = World->GetSubsystem<UBTBLaserEffects>();
         const auto* Profile = World->GetSubsystem<UBTBWorldVfx>()->GetProfile();
         const double Elapsed = Now - Started;
+        if (FParse::Param(FCommandLine::Get(), TEXT("BTBVfxCapture")))
+        {
+            if (Elapsed > 2 && DissolveProbeAt < 0)
+            {
+                DissolveProbeAt = Elapsed;
+                auto* Probe = World->SpawnActor<AActor>();
+                auto* Mesh = NewObject<UInstancedStaticMeshComponent>(Probe);
+                Probe->SetRootComponent(Mesh);
+                Probe->AddInstanceComponent(Mesh);
+                Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+                Mesh->RegisterComponent();
+                for (int32 Index = 0; Index < 3; ++Index)
+                {
+                    Mesh->AddInstance(FTransform(FRotator(Index * 15, Index * 25, 0),
+                        FVector(500 + Index * 220, 0, 101650), FVector(1.6f)), true);
+                }
+                UBTBDebrisDissolve::Retire(*Probe);
+            }
+            else if (DissolveProbeAt > 0 && !bDissolveCaptured && Elapsed - DissolveProbeAt > 0.35)
+            {
+                bDissolveCaptured = true;
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() /
+                    TEXT("LocalArtifacts/VFX/DebrisDissolve.png"), false, false);
+            }
+        }
         const bool bDrain = Elapsed >= Duration - FMath::Min(15.0f, Duration * 0.25f);
         if (!bDrain && Now >= NextShot)
         {
@@ -189,7 +216,7 @@ public:
                     Fragment->GetHull()->SetPhysicsLinearVelocity(FVector(600, 0, 0));
                     FTimerHandle Expiry;
                     World->GetTimerManager().SetTimer(Expiry, FTimerDelegate::CreateWeakLambda(Fragment,
-                        [Fragment]() { Fragment->Destroy(); }), 0.5f, false);
+                        [Fragment]() { UBTBDebrisDissolve::Retire(*Fragment); }), 0.5f, false);
                 }
             }
             ++Cycles;
@@ -222,6 +249,8 @@ private:
     double NextCycle = 0;
     double NextShot = 0;
     bool bCaptured = false;
+    bool bDissolveCaptured = false;
+    double DissolveProbeAt = -1.0;
     float Duration = 8;
     int32 Articulation = INDEX_NONE;
     int32 Cycles = 0;

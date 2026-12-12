@@ -66,7 +66,7 @@ private:
     void UpdateShellInstance(int32 Index);
     void CheckShellSupport();
     bool SpawnShellDebris(TConstArrayView<int32> Indices);
-    void ClearShellDebris();
+    void ClearShellDebris(bool bImmediate = false);
 
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TArray<TObjectPtr<UStaticMeshComponent>> Shell;

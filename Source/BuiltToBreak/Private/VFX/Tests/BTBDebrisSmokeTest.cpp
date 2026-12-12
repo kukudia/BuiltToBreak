@@ -48,9 +48,28 @@ bool FBTBDebrisSmokeTest::RunTest(const FString& Parameters)
     const int32 MovingCount = Smoke->GetParticleCount();
     TestTrue(TEXT("Moving debris adds a visible trail"), MovingCount > 2);
     TestTrue(TEXT("Particle count stays inside the shared budget"), MovingCount <= Profile->DebrisSmokeParticleBudget);
+    Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+    for (int32 Frame = 0; Frame < 300; ++Frame)
+    {
+        Smoke->Tick(0.05f);
+    }
+    TestEqual(TEXT("A slow airborne source survives beyond the old ten second cutoff"), Smoke->GetSourceCount(), 1);
+    TestTrue(TEXT("Airborne debris still emits after fifteen seconds"), Smoke->GetParticleCount() > 0);
+    auto* FloorActor = World->SpawnActor<AActor>();
+    auto* Floor = NewObject<UStaticMeshComponent>(FloorActor);
+    FloorActor->SetRootComponent(Floor);
+    FloorActor->AddInstanceComponent(Floor);
+    Floor->SetStaticMesh(Body->GetStaticMesh());
+    Floor->SetCollisionProfileName(TEXT("BlockAll"));
+    Floor->SetWorldLocation(FVector(0, 0, -100));
+    Floor->RegisterComponent();
+    Smoke->Tick(0.2f);
+    TestEqual(TEXT("Actual floor contact stops the emitter"), Smoke->GetSourceCount(), 0);
+    const int32 LandedCount = Smoke->GetParticleCount();
     Actor->Destroy();
     Smoke->Tick(0.1f);
-    TestEqual(TEXT("Source destruction leaves emitted smoke alive"), Smoke->GetParticleCount(), MovingCount);
+    TestTrue(TEXT("Source destruction leaves emitted smoke alive"), Smoke->GetParticleCount() > 0 &&
+        Smoke->GetParticleCount() <= LandedCount);
     for (int32 Frame = 0; Frame < 160; ++Frame)
     {
         Smoke->Tick(0.05f);
