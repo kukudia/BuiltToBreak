@@ -5,11 +5,13 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Combat/DamageModel.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Siege/HangarRules.h"
 #include "Sim/BTBHullBody.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 ABTBSiegeHangar::ABTBSiegeHangar()
@@ -20,16 +22,14 @@ ABTBSiegeHangar::ABTBSiegeHangar()
         TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarShell.M_MeridianHangarShell"));
     ShellMaterial = ShellFinder.Get();
 
-    // Legacy panel components stay on serialized map instances so old data still loads. They are
-    // invisible collision proxies: the modular bricks are the visible shell, while these smooth boxes
-    // keep ship clearance, launch guidance and turret occlusion identical to the pre-shell geometry.
+    // Keep legacy panel identities for serialized maps, but collision belongs to destructible bricks.
     const FName ShellNames[] = {TEXT("Floor"), TEXT("Ceiling"), TEXT("Left"), TEXT("Right"), TEXT("Back")};
     for (const FName Name : ShellNames)
     {
         UStaticMeshComponent* Panel = CreateDefaultSubobject<UStaticMeshComponent>(Name);
         Panel->SetupAttachment(RootComponent);
         Panel->SetStaticMesh(Cube.Object);
-        Panel->SetCollisionProfileName(TEXT("BlockAll"));
+        Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Panel->SetVisibility(false);
         Shell.Add(Panel);
     }
@@ -52,8 +52,9 @@ ABTBSiegeHangar::ABTBSiegeHangar()
     ShellCollision->SetStaticMesh(Cube.Object);
     ShellCollision->SetVisibility(false);
     ShellCollision->SetCollisionProfileName(TEXT("BlockAll"));
-    ShellCollision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    ShellCollision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     ShellCollision->SetGenerateOverlapEvents(false);
+    ShellCollision->SetNotifyRigidBodyCollision(true);
     ShellCollision->SetCanEverAffectNavigation(false);
 
     const FName DoorNames[] = {TEXT("LeftDoor"), TEXT("RightDoor")};
@@ -78,6 +79,14 @@ void ABTBSiegeHangar::OnConstruction(const FTransform& Transform)
 void ABTBSiegeHangar::BeginPlay()
 {
     Super::BeginPlay();
+    // Serialized maps may still contain the old smooth blocking panels and query-only brick batch.
+    for (UStaticMeshComponent* Panel : Shell)
+    {
+        Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    }
+    ShellCollision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    ShellCollision->SetNotifyRigidBodyCollision(true);
+    ShellCollision->OnComponentHit.AddUniqueDynamic(this, &ABTBSiegeHangar::HandleShellCollision);
     ApplyRoofFinish();
 }
 
@@ -129,14 +138,13 @@ void ABTBSiegeHangar::ApplyGeometry()
     const auto Placement = GetPlacement();
     const FVector Size(Placement.Size.ToDesignGrid());
 
-    // Invisible smooth collision proxies. They keep the exact pre-brick shell volume so docking,
-    // guidance and line-of-sight behave as before; the visible brick instances do not collide.
+    // Retain old component transforms for map compatibility, with no indestructible collision skin.
     const auto SetCollisionPanel = [](UStaticMeshComponent& Panel, const FVector& CentreM, const FVector& SizeM)
     {
         Panel.SetRelativeLocation(CentreM * 100.0);
         Panel.SetRelativeScale3D(SizeM);
         Panel.SetVisibility(false);
-        Panel.SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        Panel.SetCollisionEnabled(ECollisionEnabled::NoCollision);
         // Weapon traces must reach the per-brick collision so destroyed bricks open a real hole.
         Panel.SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
     };
@@ -183,6 +191,10 @@ void ABTBSiegeHangar::ResetShellState(const TArray<FTransform>& Tiles)
     ShellAlive.Init(1, Tiles.Num());
     ShellAnchored.Init(0, Tiles.Num());
     ShellNeighbors.SetNum(Tiles.Num());
+    for (auto& Neighbors : ShellNeighbors)
+    {
+        Neighbors.Reset();
+    }
     DetachedShellGroups = 0;
 
     const FVector HalfCm(50.0, 100.0, 100.0);
@@ -240,6 +252,54 @@ void ABTBSiegeHangar::UpdateShellInstance(int32 Index)
     ShellCollision->UpdateInstanceTransform(Index, Collision, false, true, true);
 }
 
+void ABTBSiegeHangar::HandleShellCollision(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+    UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
+{
+    if (!OtherComponent || !OtherComponent->IsSimulatingPhysics() || NormalImpulse.ContainsNaN())
+    {
+        return;
+    }
+    const float Mass = OtherComponent->GetMass();
+    if (Mass <= 0.0f)
+    {
+        return;
+    }
+    // A fixed wall receives the moving body's impulse. Reconstruct the normal speed from J/m;
+    // post-solver velocity may already be zero, so reading it would miss meteor impacts.
+    const float Speed = static_cast<float>(NormalImpulse.Size()) / Mass;
+    const float Damage = BTB::Combat::FImpactMath::DamageEnergyJoules(Mass, Speed, SafeCollisionSpeed) *
+        CollisionDamagePerJoule;
+    if (Damage <= 0.0f || !FMath::IsFinite(Damage))
+    {
+        return;
+    }
+    const FVector LocalPoint = GetActorTransform().InverseTransformPosition(Hit.ImpactPoint);
+    const FBox BrickBox(FVector(-50, -100, -100), FVector(50, 100, 100));
+    double Closest = FMath::Square(20.0);
+    int32 Brick = INDEX_NONE;
+    for (int32 Index = 0; Index < ShellTilePoses.Num(); ++Index)
+    {
+        if (ShellAlive[Index])
+        {
+            const double Distance = BrickBox.ComputeSquaredDistanceToPoint(
+                ShellTilePoses[Index].InverseTransformPosition(LocalPoint));
+            if (Distance <= Closest)
+            {
+                Closest = Distance;
+                Brick = Index;
+            }
+        }
+    }
+    if (Brick != INDEX_NONE)
+    {
+        // Do not rebuild ISM/Chaos bodies while the physics hit array is being dispatched.
+        GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Brick, Damage]()
+        {
+            DamageShellBrick(Brick, Damage);
+        }));
+    }
+}
+
 bool ABTBSiegeHangar::ApplyShellHit(const FHitResult& Hit, float Damage)
 {
     if (Hit.GetComponent() != ShellCollision || !ShellTilePoses.IsValidIndex(Hit.Item))
@@ -266,6 +326,54 @@ bool ABTBSiegeHangar::DamageShellBrick(int32 Index, float Damage)
     UpdateShellInstance(Index);
     CheckShellSupport();
     return true;
+}
+
+void ABTBSiegeHangar::ApplyShellBlast(const FVector& Origin, double Radius, double Damage)
+{
+    if (Origin.ContainsNaN() || !FMath::IsFinite(Radius) || Radius <= 0.0 ||
+        !FMath::IsFinite(Damage) || Damage <= 0.0)
+    {
+        return;
+    }
+    const FVector LocalOrigin = GetActorTransform().InverseTransformPosition(Origin);
+    const double RadiusSquared = FMath::Square(Radius);
+    const FBox BrickBox(FVector(-50, -100, -100), FVector(50, 100, 100));
+    // Batch all health/edge changes before support traversal, so a single blast cannot process
+    // already detached geometry twice. Joint fracture is independent of lethal health damage.
+    for (int32 A = 0; A < ShellTilePoses.Num(); ++A)
+    {
+        if (!ShellAlive[A])
+        {
+            continue;
+        }
+        const FBox Bounds = BrickBox.TransformBy(ShellTilePoses[A]);
+        for (int32 Entry = ShellNeighbors[A].Num() - 1; Entry >= 0; --Entry)
+        {
+            const int32 B = ShellNeighbors[A][Entry];
+            if (B <= A || !ShellAlive[B])
+            {
+                continue;
+            }
+            const FBox Other = BrickBox.TransformBy(ShellTilePoses[B]);
+            const FVector Joint = (Bounds.Min.ComponentMax(Other.Min) + Bounds.Max.ComponentMin(Other.Max)) * 0.5;
+            if (FVector::DistSquared(LocalOrigin, Joint) <= RadiusSquared)
+            {
+                ShellNeighbors[A].RemoveAtSwap(Entry);
+                ShellNeighbors[B].Remove(A);
+            }
+        }
+        const double Distance = FMath::Sqrt(Bounds.ComputeSquaredDistanceToPoint(LocalOrigin));
+        if (Distance < Radius)
+        {
+            ShellHealth[A] = FMath::Max(0.0f, ShellHealth[A] - static_cast<float>(Damage * (1.0 - Distance / Radius)));
+            if (ShellHealth[A] <= 0.0f)
+            {
+                ShellAlive[A] = 0;
+                UpdateShellInstance(A);
+            }
+        }
+    }
+    CheckShellSupport();
 }
 
 void ABTBSiegeHangar::CheckShellSupport()
@@ -432,6 +540,9 @@ int64 ABTBSiegeHangar::GetShellRepairQuote(float CoinsPerHealth, int64 Replaceme
 void ABTBSiegeHangar::RepairShell()
 {
     ClearShellDebris();
+    // Repair restores both durability and the joints severed by explosions.
+    const TArray<FTransform> Tiles = ShellTilePoses;
+    ResetShellState(Tiles);
     for (int32 Index = 0; Index < ShellHealth.Num(); ++Index)
     {
         ShellHealth[Index] = 600.0f;

@@ -143,6 +143,15 @@ bool FCheckRecoveryDeadline::Update()
             return false;
         }
         auto* Session = Stage->FindComponentByClass<UBTBSalvageSession>();
+        // The accelerated deadline tick also advances normal coin attraction. Keep uncollected
+        // coins out of range so this fixture measures preservation, not legitimate new deposits.
+        for (TActorIterator<ABTBLootDrop> It(World); It; ++It)
+        {
+            if (It->GetItem().Kind == BTB::Salvage::ECargoKind::Coins && !It->IsConsumed())
+            {
+                It->SetActorLocation(FVector(0, 0, 1000000));
+            }
+        }
         const int32 Cargo = Session->CountRetainedCargo(BTB::Salvage::ECargoKind::Coins);
         const int64 Expected = Stage->GetMatch().GetCoins() + Stage->GetMatch().GetPendingCoins();
         Stage->Tick(static_cast<float>(Stage->GetPhaseClock().GetRemainingSeconds() + 0.1));

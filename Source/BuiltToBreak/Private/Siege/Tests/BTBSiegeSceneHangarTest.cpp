@@ -290,9 +290,8 @@ bool FCheckBTBSiegeSceneHangar::Update()
                 break;
             }
         }
-        Test->TestTrue(TEXT("The shell keeps smooth physical blocking collision"),
-            CollisionProxy && CollisionProxy->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics &&
-            CollisionProxy->GetCollisionResponseToChannel(ECC_PhysicsBody) == ECR_Block);
+        Test->TestTrue(TEXT("Legacy smooth panels cannot block destroyed brick holes"),
+            CollisionProxy && CollisionProxy->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
 
         const int32 BrickCount = Bay->GetShellBrickCount();
         Test->TestTrue(TEXT("The hangar shell exposes destructible bricks"), BrickCount > 0);
@@ -308,7 +307,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
         }
         Test->TestTrue(TEXT("The shell owns a per-brick visibility collision batch"),
             ShellCollision && ShellCollision->GetInstanceCount() == BrickCount &&
-            ShellCollision->GetCollisionEnabled() == ECollisionEnabled::QueryOnly &&
+            ShellCollision->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics &&
             ShellCollision->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block);
         const int32 WallBrick = BrickCount / 2;
         FTransform BrickPose;

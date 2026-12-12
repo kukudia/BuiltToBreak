@@ -1,4 +1,4 @@
-// World-owned trails emit until the physical debris lands; emitted puffs fade independently.
+// World-owned trails emit by absolute world Z velocity without an emitter timer; individual puffs fade independently.
 #pragma once
 
 #include "Subsystems/WorldSubsystem.h"
@@ -20,6 +20,11 @@ public:
     void Attach(UPrimitiveComponent& Body, float Intensity = 1.0f);
     int32 GetParticleCount() const { return Puffs.Num(); }
     int32 GetSourceCount() const { return Sources.Num(); }
+    uint64 GetEmittedCount(const UPrimitiveComponent& Body) const
+    {
+        const auto* Source = Sources.FindByPredicate([&Body](const FSource& Entry) { return Entry.Body == &Body; });
+        return Source ? Source->Emitted : 0;
+    }
 
 private:
     struct FSource
@@ -27,7 +32,11 @@ private:
         TWeakObjectPtr<UPrimitiveComponent> Body;
         FVector LocalAnchor;
         float Intensity = 1.0f;
-        float SupportCheckIn = 0.0f;
+        FVector PreviousAnchor;
+        FVector Anchor;
+        FVector Velocity;
+        float Rate = 0.0f;
+        uint64 Emitted = 0;
         float Remainder = 0.0f;
     };
     struct FPuff
@@ -39,6 +48,7 @@ private:
     };
     TArray<FSource> Sources;
     TArray<FPuff> Puffs;
+    int32 RecycleSlot = 0;
 
     UPROPERTY(Transient)
     TObjectPtr<UInstancedStaticMeshComponent> Batch;
