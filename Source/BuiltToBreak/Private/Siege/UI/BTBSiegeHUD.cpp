@@ -155,8 +155,18 @@ void ABTBSiegeHUD::DrawHangarMarkers(const ABTBSiegeStage& Stage, float PanelRig
     }
 }
 
+bool ABTBSiegeHUD::UpdateScenePointerBlocked(bool bDown, bool bJustPressed)
+{
+    if (!bDown && !bJustPressed)
+    {
+        bPointerConsumed = false;
+    }
+    return bPointerConsumed;
+}
+
 void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
 {
+    bPointerConsumed = true;
     if (BoxName == TEXT("ExplorationRespawn"))
     {
         if (auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>())

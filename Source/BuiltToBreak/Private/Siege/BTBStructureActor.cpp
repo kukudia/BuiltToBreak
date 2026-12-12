@@ -1,6 +1,8 @@
+// Owns modular building damage/support, detached debris and powered repair presentation.
 #include "Siege/BTBStructureActor.h"
 
 #include "VFX/BTBDebrisSmoke.h"
+#include "VFX/BTBDebrisDissolve.h"
 #include "Bots/BTBRepairBot.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -581,7 +583,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
     }
     Hull->SetSimulatePhysics(true);
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);
-    Fragment->SetLifeSpan(30.0f);
+    UBTBDebrisDissolve::Schedule(*Fragment, 30.0f);
     Debris.Add(Fragment);
     return true;
 }

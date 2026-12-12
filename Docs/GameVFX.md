@@ -15,7 +15,7 @@ UE 5.9 Win64，面向跟随和攻城镜头。光束由两张交叉面片组成�
 
 `VFX_SmgBig`、`VFX_Laser` 和 `T_Energy_trail_04` 来自用户提供的 `Content/WeaponBulletVFX`。`N_ExplosionAir_005` 来自用户提供的 `Content/NiagaraExplosion01`。两套本地原包仍是源资产，作者、获取记录及公开分发许可待确认。工程只使用 `Content/BTB/Art/VFX` 下保存的副本。UE 配置将原包排除在 Cook 外。
 
-`UnrealEditor-Cmd.exe BuiltToBreak.uproject -run=BTBBakeGameVfx -unattended -NullRHI` 用 UE AssetTools 复制入选系统和依赖、重定向引用、保存资产并校验。已存在 DataAsset 时仅补齐未配置的专用激光网格，再执行重载校验；保留已有资产引用与手工参数。默认项目配置已把 `/Game/BTB/Art` 纳入 Cook。项目默认禁用 Fab 编辑器插件，避免本机插件二进制与 UE 构建版本不匹配时阻断编辑器启动。
+`UnrealEditor-Cmd.exe BuiltToBreak.uproject -run=BTBBakeGameVfx -unattended -NullRHI` 用 UE AssetTools 复制入选系统和依赖、重定向引用、保存资产并校验。已存在 DataAsset 时仅补齐未配置的专用激光网格与清场消散材质，再执行重载校验；保留已有资产引用与手工参数。默认项目配置已把 `/Game/BTB/Art` 纳入 Cook。项目默认禁用 Fab 编辑器插件，避免本机插件二进制与 UE 构建版本不匹配时阻断编辑器启动。
 
 ## 源码导航
 
@@ -29,10 +29,13 @@ Source/BuiltToBreak/
     ├── BTBLaserEffects.cpp
     ├── BTBDebrisSmoke.h
     ├── BTBDebrisSmoke.cpp
+    ├── BTBDebrisDissolve.h
+    ├── BTBDebrisDissolve.cpp
     ├── Tests/
     │   ├── BTBLaserEffectsTest.cpp
     │   ├── BTBVfxSoakTest.cpp
-    │   └── BTBDebrisSmokeTest.cpp
+    │   ├── BTBDebrisSmokeTest.cpp
+    │   └── BTBDebrisDissolveTest.cpp
     └── Editor/
         ├── BTBBakeGameVfxCommandlet.h
         ├── BTBBakeGameVfxCommandlet.cpp
@@ -84,3 +87,28 @@ flowchart TD
 [UBTBLaserEffects](../Source/BuiltToBreak/Private/VFX/BTBLaserEffects.cpp) 每世界默认最多 64 组，每组三个组件、三个 MID。相同载具炮口优先复用；普通射线使用空闲组，满额时覆盖即将到期的组。目标和射手仅保存弱引用，组件由反射数组持有，世界卸载显式释放。命中点与法线保存在目标局部空间，法线正确处理非均匀和负缩放；射手仍存活时从实际炮口读取起点。表面销毁、注销或关闭碰撞后保持最后位姿并在 45 ms 内消退。攻城压制等仅提供坐标的反馈保持末端淡出，不凭空构造命中。
 
 `BTB.VFX.LaserEndpoints` 验证命中/未命中、移动旋转与非均匀缩放、关闭表面、池饱和及 GC 后复用。`BTB.VFX.PieGcSoak` 默认运行 8 秒；传 `-BTBVfxSoakSeconds=900` 在真实 PIE 中持续 15 分钟：每 5 秒断裂、让碎片实际运动发烟、销毁、强制 GC、维修，再持续交错发射命中/未命中激光。最后停止发射并排空特效。CSV 写到当前 `UserDir` 下的 `Saved/BTBBench/vfx-pie-mem.csv`；加 `-BTBVfxCapture` 可隐藏诊断视图 UI 并保存 `LocalArtifacts/VFX/LaserEndpoints.png`。
+
+## 残骸落地烟迹与清场消散（2026-12-12）
+
+烟迹由 [BTBDebrisSmoke](../Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 接管，飞行速度只影响发射量，不再决定是否发射；空中最低比例 0.35，直到真实刚体向下 8 cm 的形状扫描命中上向承托面。检测间隔 0.15 秒，向上离开初始接触面的残骸不算落地。销毁或停止物理也会移除源，已经生成的烟团按原有寿命消退。旧 `DebrisSmokeDuration` 保留为隐藏序列化输入，已不限制空中发烟时间；现有 50 团/秒、200 cm、1.8 秒和 2048 团预算保留。
+
+清场使用 [BTBDebrisDissolve](../Source/BuiltToBreak/Private/VFX/BTBDebrisDissolve.cpp)。`Retire` 立即关闭物理、碰撞、投影和导航影响，保留原始网格及实例位姿；`Schedule` 用于建筑/机库壳的自然寿命。0.8 秒内以世界空间 12 cm 单元侵蚀遮罩和青蓝边光消散，然后销毁 Actor。覆盖战间扫描、碎片自然到期和距离回收、载具维修/卸载清场、建筑与机库壳碎片到期、机库壳维修。关卡卸载直接释放，不在结束世界时生成新效果。自然到期仍先广播原有残骸转换事件；主动清场不会额外生成战利品。
+
+材质 `/Game/BTB/Art/VFX/Destruction/Debris/M_DebrisDissolve` 为项目原创程序化 UE Material 图，制作源为 `BTBBakeGameVfxCommandlet.cpp` 中的 `EnsureDebrisAssets`，无外部贴图。规格按 UE 5.9 Win64、跟随/攻城镜头取保守初稿：复用现有三角面与组件，每个正在清理的残骸仅一个 MID；无复制模型、额外灯或透明层，30 ms 材质更新，默认 0.8 秒结束。在 `DA_GameVFX → Debris → Cleanup` 调节材质、持续时间和颜色；Material Editor 可改侵蚀单元、遮罩与边光。Bake 仅补空引用，已有手工配置不覆盖。
+
+以下为源码推导，非运行轨迹：
+
+```mermaid
+flowchart TD
+    Spawn["Fragment / Structure / Hangar SpawnDebris"] --> Smoke["UBTBDebrisSmoke::Attach"]
+    Smoke --> Air["Tick: 空中持续发射 · 共享 2048 团预算"]
+    Air --> Ground["形状短扫检测落地"]
+    Ground --> Stop["移除发射源 · 已发烟自然消退"]
+    Cleanup["TickInterwaveSweep / LifeSpanExpired / 维修与距离回收"] --> Retire["UBTBDebrisDissolve::Retire"]
+    Schedule["建筑/机库壳到期"] --> Retire
+    Retire --> Off["停物理/碰撞 · 停烟源 · 原网格 MID"]
+    Off --> Fade["TickComponent: Progress 0 到 1"]
+    Fade --> Destroy["Actor::Destroy · 世界结束释放"]
+```
+
+专项运行证据与已知完整入口失败见 [验证报告](Migration/Results/2026-12-12-debris-recovery-preview.md)。

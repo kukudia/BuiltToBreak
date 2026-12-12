@@ -1,6 +1,7 @@
 // Creates a detached rigid body and transfers motion from the original hull's center of mass.
 #include "Sim/BTBFragment.h"
 #include "VFX/BTBDebrisSmoke.h"
+#include "VFX/BTBDebrisDissolve.h"
 
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -46,14 +47,14 @@ void ABTBFragment::Tick(float DeltaSeconds)
     const float Step = PrimaryActorTick.TickInterval > 0.0f ? PrimaryActorTick.TickInterval : DeltaSeconds;
     if (AccumulateFarTime(Distance, Step, CullDistanceCm, CullGraceSeconds, FarSeconds))
     {
-        Destroy();
+        UBTBDebrisDissolve::Retire(*this);
     }
 }
 
 void ABTBFragment::LifeSpanExpired()
 {
     OnFragmentExpired.Broadcast(*this);
-    Super::LifeSpanExpired();
+    UBTBDebrisDissolve::Retire(*this);
 }
 
 bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, const FTransform& SourcePose,

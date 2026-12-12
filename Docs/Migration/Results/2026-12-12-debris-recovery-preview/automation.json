@@ -1,0 +1,157 @@
+{
+  "targeted": {
+    "log": "Saved/Logs/DebrisTarget.log",
+    "tests": [
+      {
+        "result": "Success",
+        "name": "CargoSpill",
+        "path": "BTB.Editor.CargoSpill"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeFleetRefit",
+        "path": "BTB.Editor.SiegeFleetRefit"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeInterwaveSweep",
+        "path": "BTB.Editor.SiegeInterwaveSweep"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeRecoveryDeadline",
+        "path": "BTB.Editor.SiegeRecoveryDeadline"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeSceneHangar",
+        "path": "BTB.Editor.SiegeSceneHangar"
+      },
+      {
+        "result": "Success",
+        "name": "DebrisDissolve",
+        "path": "BTB.VFX.DebrisDissolve"
+      },
+      {
+        "result": "Success",
+        "name": "DebrisSmoke",
+        "path": "BTB.VFX.DebrisSmoke"
+      }
+    ]
+  },
+  "expanded": {
+    "log": "Saved/Logs/DebrisFinal.log",
+    "tests": [
+      {
+        "result": "Success",
+        "name": "CargoSpill",
+        "path": "BTB.Editor.CargoSpill"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeFleetRefit",
+        "path": "BTB.Editor.SiegeFleetRefit"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeInterwaveSweep",
+        "path": "BTB.Editor.SiegeInterwaveSweep"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeRecoveryDeadline",
+        "path": "BTB.Editor.SiegeRecoveryDeadline"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeSceneHangar",
+        "path": "BTB.Editor.SiegeSceneHangar"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeShipPicker",
+        "path": "BTB.Editor.SiegeShipPicker"
+      },
+      {
+        "result": "Success",
+        "name": "Fracture",
+        "path": "BTB.Sim.Fracture"
+      },
+      {
+        "result": "Success",
+        "name": "FragmentCleanup",
+        "path": "BTB.Sim.FragmentCleanup"
+      },
+      {
+        "result": "Success",
+        "name": "FragmentGcRefit",
+        "path": "BTB.Sim.FragmentGcRefit"
+      },
+      {
+        "result": "Success",
+        "name": "DebrisDissolve",
+        "path": "BTB.VFX.DebrisDissolve"
+      },
+      {
+        "result": "Success",
+        "name": "DebrisSmoke",
+        "path": "BTB.VFX.DebrisSmoke"
+      },
+      {
+        "result": "Success",
+        "name": "LaserEndpoints",
+        "path": "BTB.VFX.LaserEndpoints"
+      },
+      {
+        "result": "Success",
+        "name": "PieGcSoak",
+        "path": "BTB.VFX.PieGcSoak"
+      }
+    ],
+    "soak": "60.00s, 9 fracture/refit cycles, 410 shots"
+  },
+  "complete_entry": {
+    "log": "Saved/Logs/DebrisFirst.log",
+    "tests": [
+      {
+        "result": "Success",
+        "name": "CollectionMission",
+        "path": "BTB.Bots.CollectionMission"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeShipPicker",
+        "path": "BTB.Editor.SiegeShipPicker"
+      },
+      {
+        "result": "Fail",
+        "name": "WorldEntry",
+        "path": "BTB.Editor.WorldEntry"
+      }
+    ],
+    "errors": [
+      "Expected 'The deployed hold restores exactly the saved coins' to be 42, but it was 44. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(886)]",
+      "Expected 'The carrier stays protected while a docked reserve can be exchanged (can0=1 can2=1 deployed=1)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1217)]",
+      "Expected 'The second observation target is the original reserve ship' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1228)]",
+      "Expected 'A healthy reserve trade-in replaces the actor at equal price' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1244)]",
+      "Expected 'New wreck coins joined the preloaded cargo (stored=0 expected=48 saved=1 wave=2)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1250)]",
+      "Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1005)]",
+      "Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1005)]"
+    ]
+  },
+  "final_recovery": {
+    "log": "Saved/Logs/DebrisRecoveryFinal.log",
+    "tests": [
+      {
+        "result": "Success",
+        "name": "CargoSpill",
+        "path": "BTB.Editor.CargoSpill"
+      },
+      {
+        "result": "Success",
+        "name": "SiegeRecoveryDeadline",
+        "path": "BTB.Editor.SiegeRecoveryDeadline"
+      }
+    ]
+  }
+}

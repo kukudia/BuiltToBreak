@@ -6,6 +6,7 @@
 
 class UNiagaraSystem;
 class UStaticMesh;
+class UMaterialInterface;
 
 USTRUCT()
 struct FBTBVfxBurst
@@ -78,7 +79,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Debris")
     TObjectPtr<UStaticMesh> DebrisSmokeMesh;
 
-    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0.1", Units="s"))
+    // Serialized legacy input; airborne smoke now ends on landing instead of a fixed timeout.
+    UPROPERTY()
     float DebrisSmokeDuration = 6.0f;
 
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", Units="cm/s"))
@@ -98,6 +100,15 @@ public:
 
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", ClampMax="4096"))
     int32 DebrisSmokeParticleBudget = 2048;
+
+    UPROPERTY(EditAnywhere, Category="Debris|Cleanup")
+    TObjectPtr<UMaterialInterface> DebrisDissolveMaterial;
+
+    UPROPERTY(EditAnywhere, Category="Debris|Cleanup", meta=(ClampMin="0.1", ClampMax="3", Units="s"))
+    float DebrisDissolveSeconds = 0.8f;
+
+    UPROPERTY(EditAnywhere, Category="Debris|Cleanup")
+    FLinearColor DebrisDissolveColor = FLinearColor(0.12f, 0.65f, 1.0f);
 
     UPROPERTY(EditAnywhere, Category="Repair", meta=(ClampMin="1", Units="cm"))
     float RepairBeamWidth = 12.0f;

@@ -719,3 +719,29 @@ Meridian 交战中单击出库盟友接管飞行。WASD 平移，Q/E 调高和�
 激光表现、真实资产制作入口、资源上限和源码函数图见 [游戏特效](Docs/GameVFX.md#激光命中端与资源边界2026-12-12)。`BTB.Sim.FragmentGcRefit` 重复 20 次断裂→碎片销毁→强制 GC→维修，覆盖此前 616 秒崩溃堆栈中的 `GetDockRefitQuote`。载具和机库壳的碎片列表保存弱引用，并在新碎片产生时剔除失效项；完整载具存活不会阻止废弃碎片回收。
 
 [BTBMemProbeSubsystem](Source/BuiltToBreak/Private/Diag/BTBMemProbeSubsystem.cpp) 的 `objectCount` 现在是分配槽数减空闲槽数，而非历史槽位高水位；每 30 行追加 CSV 后清空缓冲，不在内存中永久保留采样历史。`BTB.VFX.PieGcSoak -BTBVfxSoakSeconds=900` 提供带真实渲染的 PIE/GC/特效负载；进程内存包含编辑器、资产缓存和渲染资源，应结合暖机后趋势、活动特效排空和 GC 判断，不能只用峰值判定泄漏。
+
+
+### 残骸清场、返航收尾与预览输入（2026-12-12）
+
+新增落地烟迹与可编辑消散材质的规格、目录、生命周期图见 [GameVFX](Docs/GameVFX.md#残骸落地烟迹与清场消散2026-12-12)。专项验收见 [报告](Docs/Migration/Results/2026-12-12-debris-recovery-preview.md)。
+
+- `Private/Salvage/BTBSalvageSession.cpp`：`AreBotsIdle` 只为仍有采集器和容量的特殊战利品等待；停在舱内的失电采集器不会阻塞结算。载具组装在 `BTBVehicle.cpp` 为采集容器设置 `bTrackAvailability`，只查询潜在供电，不制造空闲耗电。`FinishRecovery` 保留入舱货物，释放未交付货物/预留，采集器归舱并暂停扫描；下一波 `ResumeCollection`。
+- `Private/Siege/BTBSiegeStage.cpp`：Returning 每帧推进航线，独立于采集宽限期；全局返航时限同时约束卡住的采集器。`Match.CompleteReturn` 仍是唯一奖励结算入口。
+- `Private/Siege/UI/BTBSiegeHUD.{h,cpp}` 与 `Private/Siege/BTBSiegeInput.h`：HUD 单击设置持续到按键释放的消费标记；Close 改变相机和命中框后，共享场景输入仍拒绝同次按压。
+- 新回归入口 `Private/Siege/Tests/BTBSiegeRecoveryDeadlineTest.cpp` 经正式 Meridian 菜单进入，制造卡住的空中采集器，等舰船归舱，再推进真实返航时钟到截止，检查单次结算、存档及已存货物。
+
+```mermaid
+flowchart TD
+    Returning["Stage::Tick Returning"] --> Routes["TickRecoveryClock + UpdateHangarRoutes"]
+    Routes --> Deadline{"总时限到达?"}
+    Deadline -->|是| Finish["Salvage::FinishRecovery · 释放未交付/保留已存货"]
+    Deadline -->|否| Idle["AreBotsIdle · 活采集器/潜在供电/货舱/战利品"]
+    Finish --> Gate["宽限到期 + 舰船归舱 + 采集结束"]
+    Idle --> Gate
+    Gate --> Reward["Match::CompleteReturn · 仅一次"]
+    Reward --> Save["SaveReturnCargoNow → RepairFleetBetweenWaves"]
+    Save --> Next["BeginWave → ResumeCollection"]
+    HUD["NotifyHitBoxClick Close"] --> Latch["消费左键直到释放"]
+    Latch --> Cancel["CancelHangarPreview 恢复镜头"]
+    Latch --> Input["ReadBTBSiegeActions 跳过同次场景选择"]
+```

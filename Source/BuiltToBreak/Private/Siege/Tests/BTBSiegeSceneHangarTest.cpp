@@ -129,6 +129,16 @@ static bool CheckShipPicker(FAutomationTestBase* Test, UWorld* World, ABTBWorldG
         Controller->GetViewTarget() == HangarView &&
         Stage->GetMatch().GetCoins() == Balance - Stage->GetDefenderOptionPrice(PickedDesign));
     HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
+    if (auto* SiegeHUD = Cast<ABTBSiegeHUD>(HUD))
+    {
+        Test->TestTrue(TEXT("Close consumes its press even after the preview/hitboxes change"),
+            SiegeHUD->UpdateScenePointerBlocked(true, true));
+        Test->TestTrue(TEXT("Holding the consumed press cannot select another hangar"),
+            SiegeHUD->UpdateScenePointerBlocked(true, false));
+        Test->TestFalse(TEXT("Releasing Close restores scene selection"),
+            SiegeHUD->UpdateScenePointerBlocked(false, false));
+        Test->TestFalse(TEXT("A fresh press is accepted"), SiegeHUD->UpdateScenePointerBlocked(true, true));
+    }
     return Test->TestTrue(TEXT("Close restores the view from before opening the hangar"),
         Stage->GetPreviewHangar() == INDEX_NONE && Controller->GetViewTarget() == PreviousView);
 }

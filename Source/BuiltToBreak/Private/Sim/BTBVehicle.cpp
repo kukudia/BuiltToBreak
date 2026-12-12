@@ -15,6 +15,7 @@
 #include "Combat/ProjectileLead.h"
 #include "Engine/GameInstance.h"
 #include "VFX/BTBWorldVfx.h"
+#include "VFX/BTBDebrisDissolve.h"
 #include "Components/PoseableMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Sim/Physics/BTBPhysicsDebugSubsystem.h"
@@ -275,6 +276,12 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
         }
         NodeRemap.Add(OldIndex, PowerNodes.Num());
         PowerNodes.Add(AllNodes[OldIndex]);
+        // Collection readiness must be visible while idle, without requesting power or claiming loot.
+        if (Design.Parts[AllNodes[OldIndex].PartIndex].ResourcePath.EndsWith(
+            TEXT("CollectionBotContainer.prefab"), ESearchCase::IgnoreCase))
+        {
+            PowerNodes.Last().bTrackAvailability = true;
+        }
     }
 
     // The power subsystem compacts nodes after every fracture. Rebind each mount to its new index.
@@ -1228,7 +1235,7 @@ bool ABTBVehicle::RefitAtDock(const FTransform& Dock, FString& OutError)
         {
             if (ABTBFragment* LiveFragment = Fragment.Get())
             {
-                LiveFragment->Destroy();
+                UBTBDebrisDissolve::Retire(*LiveFragment);
             }
         }
         SpawnedFragments.Reset();

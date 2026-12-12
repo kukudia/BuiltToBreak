@@ -15,7 +15,7 @@ Content/BTB/Art/
 └── VFX/
     ├── DA_GameVFX                共用特效参数
     ├── Destruction/              爆炸及依赖
-    │   └── Debris/               烟迹网格与材质
+    │   └── Debris/               烟迹与清场溶解网格/材质
     ├── Weapons/                  枪口、弹迹及依赖
     └── Shared/                   激光/维修共用束网格与材质
 ```
@@ -40,18 +40,18 @@ flowchart TD
     Rate --> Force["ApplyThrusterForce / IUnitBody::ApplyHoverThrust / Hull::AddForce"]
     Rate --> View["GatherThrusterReadings → UpdateThrusterJets"]
     Debris["ABTBFragment::InitializeFragment / ABTBStructureActor 结构断裂"] --> Attach["UBTBDebrisSmoke::Attach"]
-    Attach --> Tick["Tick: 点速度 + 初始烟 + 生命周期 → 发射"]
+    Attach --> Tick["Tick: 点速度 + 空中最低强度 → 发射"]
     Tick --> Batch["共享 ISM: 世界空间烟团、面向相机、自然变大淡出"]
-    End["源刚体销毁 / 停止物理 / 6 秒到期"] --> Stop["移除发射源，已发射烟继续存活"]
+    End["源刚体落地 / 销毁 / 停止物理"] --> Stop["移除发射源，已发射烟继续存活"]
     Stop --> Batch
     Batch --> Cleanup["粒子寿命到期 / Deinitialize → 清理"]
 ```
 
 ## 特效规格与制作
 
-面向 UE 5.9 Win64 跟随及攻城镜头，保守初始预算：一个世界共享最多 2048 烟团，每团 2 三角形；单残骸最多 26 团/秒，发射 6 秒、单团 1.8 秒，不增加碰撞、灯光或每粒子组件。70–800 cm/s 将速度映射到发射量；初始 1.5 秒保留 0.4 强度残烟，参考 HY-Sandbox `DetachedPartSmokeTrail`。静止后不再持续发射，但旧烟不会随残骸回收消失。
+面向 UE 5.9 Win64 跟随及攻城镜头，保守初始预算：一个世界共享最多 2048 烟团，每团 2 三角形；单残骸初始默认最多 26 团/秒、单团 1.8 秒；当前手工配置 50 团/秒，持续发射直到落地，不增加碰撞、灯光或每粒子组件。70–800 cm/s 将速度映射到发射量；在空中始终保留 0.35 最低发射比例，参考 HY-Sandbox `DetachedPartSmokeTrail`。速度为零的空中顶点继续发射；每 0.15 秒用真实碰撞形状向下短扫检测承托面，首次落地后停止发射，旧烟自然消退。
 
-烟团直径初值 110 cm，可在 DA_GameVFX 调整速度门限、寿命、发射率与预算。源文件为 `BTBBakeDebrisSmoke.cpp` 的确定性网格/材质配方，材质是项目原创程序化软烟轮廓，无外部贴图。真实 `SM_DebrisSmoke`、`M_DebrisSmoke` 可在 Editor 编辑；已有资产不覆写。
+烟团直径初值 110 cm（当前手工配置 200 cm），可在 DA_GameVFX 调整速度门限、寿命、发射率与预算。源文件为 `BTBBakeDebrisSmoke.cpp` 的确定性网格/材质配方，材质是项目原创程序化软烟轮廓，无外部贴图。真实 `SM_DebrisSmoke`、`M_DebrisSmoke` 可在 Editor 编辑；已有资产不覆写。
 
 本轮默认增强：驾驶舱爆炸 2→3.5，局部爆炸 0.7→1.4，炮口 1.25→2，激光口 1→1.5；炮弹迹 115×20→300×45 cm，激光宽 27→65 cm，持续 0.16→0.24 秒。伤害、射程与弹速不随视觉尺寸改变。
 

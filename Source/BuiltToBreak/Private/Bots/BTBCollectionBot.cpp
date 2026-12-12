@@ -46,6 +46,17 @@ void ABTBCollectionBot::Initialize(UBTBSalvageSession* InSalvage, AActor* InHome
     bDocked = true;
 }
 
+void ABTBCollectionBot::RecoverAtDock()
+{
+    Mission.Reset();
+    bOnFinalApproach = false;
+    bDocked = true;
+    if (const AActor* Carrier = Home.Get())
+    {
+        Body->HoldAtDock(Carrier->GetActorTransform().TransformPosition(HomeOffsetLocal), Carrier->GetActorQuat());
+    }
+}
+
 void ABTBCollectionBot::ReturnToDock(const AActor& Carrier, const FTransform& Dock)
 {
     if (bDocked)
@@ -82,6 +93,10 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
     if (bDocked)
     {
         Body->HoldAtDock(HomePosition, Dock.GetRotation());
+    }
+    if (!Session->IsCollectionActive())
+    {
+        return;
     }
     const double Now = GetWorld()->GetTimeSeconds();
 

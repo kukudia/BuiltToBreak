@@ -16,6 +16,8 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     FBTBPlayerCamera& Camera, float LookSensitivity)
 {
     auto* SiegeHUD = Controller.GetHUD<ABTBSiegeHUD>();
+    const bool bPointerBlocked = SiegeHUD && SiegeHUD->UpdateScenePointerBlocked(
+        Controller.IsInputKeyDown(EKeys::LeftMouseButton), Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton));
     if (SiegeHUD)
     {
         if (Controller.WasInputKeyJustPressed(EKeys::F1))
@@ -54,7 +56,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         }
         return;
     }
-    if (!bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    if (!bPointerBlocked && !bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
     {
         ABTBVehicle* Ship = nullptr;
         float X = 0.0f;
