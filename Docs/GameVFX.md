@@ -90,7 +90,7 @@ flowchart TD
 
 ## 残骸落地烟迹与清场消散（2026-12-12）
 
-烟迹由 [BTBDebrisSmoke](../Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 接管，飞行速度只影响发射量，不再决定是否发射；空中最低比例 0.35，直到真实刚体向下 8 cm 的形状扫描命中上向承托面。检测间隔 0.15 秒，向上离开初始接触面的残骸不算落地。销毁或停止物理也会移除源，已经生成的烟团按原有寿命消退。旧 `DebrisSmokeDuration` 保留为隐藏序列化输入，已不限制空中发烟时间；现有 50 团/秒、200 cm、1.8 秒和 2048 团预算保留。
+烟迹由 [BTBDebrisSmoke](../Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 接管，按世界 Z 轴点速度绝对值控制 Spawn Rate：70 cm/s 以下为零，800 cm/s 达满率，上升/下落均发射，纯水平移动不发射。移除发射器寿命与首次落地永久停发；静止后重新发生竖直运动可恢复发射。单个烟团仍保留 1.8 秒淡出寿命，避免无限积累。旧 `DebrisSmokeDuration` 仅作隐藏序列化兼容输入。保留现有 50 团/秒、200 cm 与 2048 团资产配置；所有源按总需求比例分配预算，预留 10% 淡出余量，突发满额替换槽位；沿帧内完整移动线段插值生成，避免前面的源占满预算后其他源周期性停发。
 
 清场使用 [BTBDebrisDissolve](../Source/BuiltToBreak/Private/VFX/BTBDebrisDissolve.cpp)。`Retire` 立即关闭物理、碰撞、投影和导航影响，保留原始网格及实例位姿；`Schedule` 用于建筑/机库壳的自然寿命。0.8 秒内以世界空间 12 cm 单元侵蚀遮罩和青蓝边光消散，然后销毁 Actor。覆盖战间扫描、碎片自然到期和距离回收、载具维修/卸载清场、建筑与机库壳碎片到期、机库壳维修。关卡卸载直接释放，不在结束世界时生成新效果。自然到期仍先广播原有残骸转换事件；主动清场不会额外生成战利品。
 
@@ -101,9 +101,10 @@ flowchart TD
 ```mermaid
 flowchart TD
     Spawn["Fragment / Structure / Hangar SpawnDebris"] --> Smoke["UBTBDebrisSmoke::Attach"]
-    Smoke --> Air["Tick: 空中持续发射 · 共享 2048 团预算"]
-    Air --> Ground["形状短扫检测落地"]
-    Ground --> Stop["移除发射源 · 已发烟自然消退"]
+    Smoke --> Air["Tick: abs(点速度.Z) → Spawn Rate · 共享预算按比例分配"]
+    Air --> Ground["静止或纯水平移动: Rate=0；竖直运动恢复发射"]
+    Ground --> Air
+    End["源销毁 / 停止物理"] --> Stop["移除源 · 单团按寿命淡出"]
     Cleanup["TickInterwaveSweep / LifeSpanExpired / 维修与距离回收"] --> Retire["UBTBDebrisDissolve::Retire"]
     Schedule["建筑/机库壳到期"] --> Retire
     Retire --> Off["停物理/碰撞 · 停烟源 · 原网格 MID"]

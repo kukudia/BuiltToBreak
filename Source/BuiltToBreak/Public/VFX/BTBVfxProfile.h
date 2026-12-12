@@ -79,10 +79,11 @@ public:
     UPROPERTY(EditAnywhere, Category="Debris")
     TObjectPtr<UStaticMesh> DebrisSmokeMesh;
 
-    // Serialized legacy input; airborne smoke now ends on landing instead of a fixed timeout.
+    // Serialized legacy input only; emission has no duration cap and follows absolute world Z velocity.
     UPROPERTY()
     float DebrisSmokeDuration = 6.0f;
 
+    // Speed thresholds use absolute world Z velocity; horizontal motion does not emit smoke.
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", Units="cm/s"))
     float DebrisSmokeMinimumSpeed = 70.0f;
 

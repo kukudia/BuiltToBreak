@@ -745,3 +745,24 @@ flowchart TD
     Latch --> Cancel["CancelHangarPreview 恢复镜头"]
     Latch --> Input["ReadBTBSiegeActions 跳过同次场景选择"]
 ```
+
+### Z 轴烟迹与机库物理破坏（2026-12-12）
+
+[烟迹](Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 用世界 Z 轴点速度绝对值映射发射率，不设发射器寿命，不因首次触地永久移除；单团保留淡出寿命并共享有界预算。现有 DataAsset 配置保留。[规格及生命周期图](Docs/GameVFX.md)。
+
+[机库](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 的逐砖 ShellCollision 负责真实物理和射线，旧平滑板保留序列化身份但禁用碰撞。真实 OnComponentHit 按冲量/质量估算法向撞击速度，复用 DamageEnergyJoules；安全速度默认 300 cm/s、伤害系数 0.1/J，可在 Details 调节。物理回调下一 Tick 再更新砖实例，避免修改正在分发的 Chaos 接触数组。爆炸同时降低砖耐久和切断范围内连接，之后只执行一次失撑遍历。维修同时重建耐久及原连接图，重复构造不积累边。
+
+以下为源码推导，非运行轨迹：
+
+```mermaid
+flowchart TD
+    Contact["Chaos: ShellCollision.OnComponentHit"] --> Energy["HandleShellCollision: 冲量/质量 → 伤害能量"]
+    Energy --> Deferred["Timer 下一 Tick → DamageShellBrick"]
+    Blast["ApplyEnvironmentBlast → Stage::DamageBaseSphere"] --> Fracture["各机库 ApplyShellBlast: 耐久 + 切断邻接边"]
+    Deferred --> Support["CheckShellSupport: 地基 BFS"]
+    Fracture --> Support
+    Support --> Debris["SpawnShellDebris → 烟迹 + 到期消散"]
+    Repair["RepairShell"] --> Reset["ResetShellState: 重建连接与耐久"]
+```
+
+回归入口 `BTB.Editor.HangarEnvironmentDamage` 从正式菜单进入 Meridian，覆盖低伤害爆炸断裂、维修恢复连接、无爆炸回调的真实落石、正式陨石命中。[专项记录](Docs/Migration/Results/2026-12-12-smoke-hangar-impact.md)。

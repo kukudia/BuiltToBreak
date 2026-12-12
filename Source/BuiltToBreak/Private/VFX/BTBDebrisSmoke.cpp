@@ -33,7 +33,7 @@ void UBTBDebrisSmoke::Attach(UPrimitiveComponent& Body, float Intensity)
     Source->Body = &Body;
     Source->LocalAnchor = Body.GetComponentTransform().InverseTransformPosition(Body.GetCenterOfMass());
     Source->Intensity = FMath::Clamp(Intensity, 0.25f, 1.5f);
-    Source->SupportCheckIn = 0.0f;
+    Source->PreviousAnchor = Body.GetComponentTransform().TransformPosition(Source->LocalAnchor);
 }
 
 void UBTBDebrisSmoke::Tick(float DeltaTime)
@@ -55,7 +55,18 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
         Batch->RegisterComponent();
     }
     const float Lifetime = FMath::Max(0.1f, Profile->DebrisSmokeParticleLifetime);
+    const int32 Budget = FMath::Max(1, Profile->DebrisSmokeParticleBudget);
+    for (auto& Puff : Puffs)
+    {
+        Puff.Age += DeltaTime;
+        Puff.Position += Puff.Velocity * DeltaTime;
+    }
     Puffs.RemoveAllSwap([Lifetime](const FPuff& Puff) { return Puff.Age >= Lifetime; });
+    if (Puffs.Num() > Budget)
+    {
+        Puffs.SetNum(Budget);
+    }
+    float TotalRate = 0.0f;
     for (int32 Index = Sources.Num() - 1; Index >= 0; --Index)
     {
         auto& Source = Sources[Index];
@@ -65,45 +76,43 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
             Sources.RemoveAtSwap(Index);
             continue;
         }
-        Source.SupportCheckIn -= DeltaTime;
-        if (Source.SupportCheckIn <= 0.0f)
-        {
-            Source.SupportCheckIn = 0.15f;
-            FComponentQueryParams Query(SCENE_QUERY_STAT(BTBDebrisLanding), Body->GetOwner());
-            // Query the actual compound collision, rather than its bounding box: an inclined/irregular
-            // fragment can have a bounding corner below the floor while its real shape is airborne.
-            const FVector Down(0, 0, -8);
-            TArray<FHitResult> Contacts;
-            GetWorld()->ComponentSweepMulti(Contacts, Body, Body->GetComponentLocation(),
-                Body->GetComponentLocation() + Down, Body->GetComponentQuat(), Query);
-            const bool bSupported = Contacts.ContainsByPredicate([](const FHitResult& Contact)
-            {
-                return Contact.bBlockingHit && Contact.ImpactNormal.Z > 0.5f;
-            });
-            // Ascending fragments may spawn touching their launch surface; do not treat that as landing.
-            if (bSupported && Body->GetPhysicsLinearVelocity().Z <= 20.0f)
-            {
-                Sources.RemoveAtSwap(Index);
-                continue;
-            }
-        }
-        const FVector Anchor = Body->GetComponentTransform().TransformPosition(Source.LocalAnchor);
-        const FVector Velocity = Body->GetPhysicsLinearVelocityAtPoint(Anchor);
-        const float SpeedRatio = FMath::Clamp((static_cast<float>(Velocity.Size()) - Profile->DebrisSmokeMinimumSpeed) /
+        Source.Anchor = Body->GetComponentTransform().TransformPosition(Source.LocalAnchor);
+        Source.Velocity = Body->GetPhysicsLinearVelocityAtPoint(Source.Anchor);
+        const float SpeedRatio = FMath::Clamp((static_cast<float>(FMath::Abs(Source.Velocity.Z)) - Profile->DebrisSmokeMinimumSpeed) /
             FMath::Max(1.0f, Profile->DebrisSmokeFullSpeed - Profile->DebrisSmokeMinimumSpeed), 0.0f, 1.0f);
-        // An apex is still airborne. Keep a readable minimum plume until actual ground support exists.
-        const float Ratio = FMath::Max(SpeedRatio, 0.35f) * Source.Intensity;
-        Source.Remainder += Ratio * Profile->DebrisSmokeRate * DeltaTime;
-        const int32 Count = FMath::Min(FMath::FloorToInt(Source.Remainder),
-            FMath::Max(0, Profile->DebrisSmokeParticleBudget - Puffs.Num()));
+        Source.Rate = SpeedRatio * Source.Intensity * FMath::Max(0.0f, Profile->DebrisSmokeRate);
+        TotalRate += Source.Rate;
+    }
+    // All sources share capacity proportionally instead of early sources exhausting the budget.
+    // Leave headroom for fade overlap; a transient spike replaces old slots rather than pausing emission.
+    const float RateScale = TotalRate > 0.0f ? FMath::Min(1.0f, Budget * 0.9f / (Lifetime * TotalRate)) : 1.0f;
+    for (auto& Source : Sources)
+    {
+        const float Before = Source.Remainder;
+        const float Step = Source.Rate * RateScale * FMath::Max(0.0f, DeltaTime);
+        Source.Remainder += Step;
+        const int32 Count = FMath::Min(FMath::FloorToInt(Source.Remainder), Budget);
         Source.Remainder -= FMath::FloorToFloat(Source.Remainder);
         for (int32 PuffIndex = 0; PuffIndex < Count; ++PuffIndex)
         {
-            const FVector Position = Anchor - Velocity * DeltaTime *
-                (static_cast<float>(PuffIndex) / FMath::Max(1, Count));
-            Puffs.Add({Position, FVector(0, 0, 42) + Velocity * 0.04f, 0.0f,
-                FMath::FRandRange(0.65f, 1.15f)});
+            // Interpolate along the entire movement segment at the actual spawn phase, not frame clumps.
+            const float Phase = Step > 0.0f ? FMath::Clamp((PuffIndex + 1.0f - Before) / Step, 0.0f, 1.0f) : 1.0f;
+            const FVector Position = FMath::Lerp(Source.PreviousAnchor, Source.Anchor, Phase);
+            const FPuff Puff{Position, FVector(0, 0, 42) + Source.Velocity * 0.04f, 0.0f,
+                FMath::FRandRange(0.65f, 1.15f)};
+            if (Puffs.Num() < Budget)
+            {
+                Puffs.Add(Puff);
+            }
+            else
+            {
+                RecycleSlot %= Budget;
+                Puffs[RecycleSlot] = Puff;
+                RecycleSlot = (RecycleSlot + 1) % Budget;
+            }
+            ++Source.Emitted;
         }
+        Source.PreviousAnchor = Source.Anchor;
     }
     FVector Eye = FVector::ZeroVector;
     FRotator View;
@@ -115,8 +124,6 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
     Transforms.Reserve(Puffs.Num());
     for (auto& Puff : Puffs)
     {
-        Puff.Age += DeltaTime;
-        Puff.Position += Puff.Velocity * DeltaTime;
         const float Size = Profile->DebrisSmokeDiameter / 100.0f * Puff.Size * (0.45f + Puff.Age / Lifetime);
         Transforms.Emplace((Eye - Puff.Position).Rotation(), Puff.Position, FVector(Size));
     }
@@ -135,6 +142,7 @@ void UBTBDebrisSmoke::Deinitialize()
 {
     Sources.Reset();
     Puffs.Reset();
+    RecycleSlot = 0;
     if (Batch)
     {
         Batch->DestroyComponent();

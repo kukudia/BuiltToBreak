@@ -737,6 +737,13 @@ void ABTBSiegeStage::DamageBaseSphere(const FVector& OriginCm, double RadiusCm, 
     {
         Base->ApplyModuleBlast(OriginCm, RadiusCm, Damage);
     }
+    for (const FHangarBay& Bay : Bays)
+    {
+        if (auto* Hangar = Bay.Hangar.Get())
+        {
+            Hangar->ApplyShellBlast(OriginCm, RadiusCm, Damage);
+        }
+    }
 }
 
 bool ABTBSiegeStage::RepairBase(FString& OutStatus)

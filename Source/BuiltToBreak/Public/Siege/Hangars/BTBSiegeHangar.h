@@ -32,6 +32,8 @@ public:
     bool ApplyShellHit(const FHitResult& Hit, float Damage);
     // Shared damage path, also used by tests to target a known brick.
     bool DamageShellBrick(int32 Index, float Damage);
+    // Radial damage and joint fracture share the same live brick graph and collision state.
+    void ApplyShellBlast(const FVector& Origin, double Radius, double Damage);
     int32 GetShellBrickCount() const { return ShellTilePoses.Num(); }
     bool GetShellBrickTransform(int32 Index, FTransform& OutTransform) const;
     bool IsShellBrickAnchored(int32 Index) const;
@@ -59,7 +61,16 @@ public:
     UPROPERTY(EditAnywhere, Category = "Hangar")
     TObjectPtr<UMaterialInterface> ShellMaterial;
 
+    UPROPERTY(EditAnywhere, Category = "Hangar|Impact", meta = (ClampMin = "0", Units = "cm/s"))
+    float SafeCollisionSpeed = 300.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Hangar|Impact", meta = (ClampMin = "0"))
+    float CollisionDamagePerJoule = 0.1f;
+
 private:
+    UFUNCTION()
+    void HandleShellCollision(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+        UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit);
     void ApplyGeometry();
     void ApplyDoorPose();
     void ResetShellState(const TArray<FTransform>& Tiles);
@@ -75,7 +86,7 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TObjectPtr<UInstancedStaticMeshComponent> ShellBricks;
 
-    // Invisible per-brick visibility collision. Item indices match ShellBricks.
+    // Authoritative per-brick physical and query collision. Item indices match ShellBricks.
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TObjectPtr<UInstancedStaticMeshComponent> ShellCollision;
 

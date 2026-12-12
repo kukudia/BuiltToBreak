@@ -120,6 +120,29 @@ public:
                 World->GetFirstPlayerController()->SetViewTarget(Camera);
                 IFileManager::Get().MakeDirectory(*(FPaths::ProjectDir() / TEXT("LocalArtifacts/VFX")), true);
             }
+            if (FParse::Param(FCommandLine::Get(), TEXT("BTBSmokeCapture")))
+            {
+                UWidgetLayoutLibrary::RemoveAllWidgets(World);
+                auto* Camera = World->SpawnActor<ACameraActor>();
+                const FVector Eye(0, -4500, 103000);
+                Camera->SetActorLocation(Eye);
+                Camera->SetActorRotation((FVector(0, 0, 103000) - Eye).Rotation());
+                World->GetFirstPlayerController()->SetViewTarget(Camera);
+                auto* Probe = World->SpawnActor<AActor>();
+                auto* Mesh = NewObject<UStaticMeshComponent>(Probe);
+                Probe->SetRootComponent(Mesh);
+                Probe->AddInstanceComponent(Mesh);
+                Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+                Mesh->SetWorldLocation(FVector(0, 0, 101000));
+                Mesh->RegisterComponent();
+                Mesh->SetSimulatePhysics(true);
+                Mesh->SetEnableGravity(false);
+                Mesh->SetLinearDamping(0);
+                Mesh->SetPhysicsLinearVelocity(FVector(0, 0, 800));
+                World->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Mesh);
+                SmokeProbe = Probe;
+                IFileManager::Get().MakeDirectory(*(FPaths::ProjectDir() / TEXT("LocalArtifacts/VFX")), true);
+            }
             World->GetSubsystem<UBTBMemProbeSubsystem>()->Start(
                 FPaths::ProjectSavedDir() / TEXT("BTBBench/vfx-pie-mem.csv"), 1);
             NextCycle = Now;
@@ -152,6 +175,18 @@ public:
                 bDissolveCaptured = true;
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() /
                     TEXT("LocalArtifacts/VFX/DebrisDissolve.png"), false, false);
+            }
+        }
+        if (SmokeProbe.IsValid())
+        {
+            if (SmokeCaptures < 3 && Elapsed > 2.0 + SmokeCaptures * 0.5)
+            {
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() /
+                    FString::Printf(TEXT("LocalArtifacts/VFX/VerticalSmoke%d.png"), ++SmokeCaptures), false, false);
+            }
+            if (Elapsed > 4)
+            {
+                SmokeProbe->Destroy();
             }
         }
         const bool bDrain = Elapsed >= Duration - FMath::Min(15.0f, Duration * 0.25f);
@@ -213,7 +248,7 @@ public:
                 if (auto* Fragment = Entry.Get())
                 {
                     Fragment->GetHull()->SetEnableGravity(false);
-                    Fragment->GetHull()->SetPhysicsLinearVelocity(FVector(600, 0, 0));
+                    Fragment->GetHull()->SetPhysicsLinearVelocity(FVector(0, 0, 600));
                     FTimerHandle Expiry;
                     World->GetTimerManager().SetTimer(Expiry, FTimerDelegate::CreateWeakLambda(Fragment,
                         [Fragment]() { UBTBDebrisDissolve::Retire(*Fragment); }), 0.5f, false);
@@ -244,6 +279,8 @@ private:
     FAutomationTestBase& Test;
     TWeakObjectPtr<ABTBVehicle> Vehicle;
     TWeakObjectPtr<UStaticMeshComponent> Surface;
+    TWeakObjectPtr<AActor> SmokeProbe;
+    int32 SmokeCaptures = 0;
     double AwaitStarted = 0;
     double Started = 0;
     double NextCycle = 0;
