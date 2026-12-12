@@ -1,5 +1,6 @@
 // Builds a vehicle from its design and routes commands through the world simulation subsystem.
 #include "Sim/BTBVehicle.h"
+#include "Algo/Count.h"
 
 #include "Design/Parts/PartCatalog.h"
 
@@ -1124,6 +1125,11 @@ bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
     return true;
 }
 
+int32 ABTBVehicle::GetFragmentCount() const
+{
+    return Algo::CountIf(SpawnedFragments, [](const auto& Fragment) { return Fragment.IsValid(); });
+}
+
 int64 ABTBVehicle::GetDockRefitQuote(float CoinsPerHealth, int64 ReplacementValue) const
 {
     if (!bInitialized || IsCockpitDestroyed() || Body.Parts.IsEmpty())
@@ -1133,9 +1139,9 @@ int64 ABTBVehicle::GetDockRefitQuote(float CoinsPerHealth, int64 ReplacementValu
     TBitArray<> Detached(false, Body.Parts.Num());
     for (const auto& Fragment : SpawnedFragments)
     {
-        if (IsValid(Fragment))
+        if (ABTBFragment* LiveFragment = Fragment.Get())
         {
-            for (const int32 Index : Fragment->GetSourcePartIndices())
+            for (const int32 Index : LiveFragment->GetSourcePartIndices())
             {
                 Detached[Index] = true;
             }
@@ -1171,10 +1177,10 @@ bool ABTBVehicle::RefitAtDock(const FTransform& Dock, FString& OutError)
     FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBSiegeFleetRefitSpace), false, this);
     for (const auto& Fragment : SpawnedFragments)
     {
-        if (IsValid(Fragment))
+        if (ABTBFragment* LiveFragment = Fragment.Get())
         {
             // The refit recovers these same parts. They may still be near the dock.
-            Query.AddIgnoredActor(Fragment);
+            Query.AddIgnoredActor(LiveFragment);
         }
     }
     for (const auto& Part : Body.Parts)
@@ -1220,9 +1226,9 @@ bool ABTBVehicle::RefitAtDock(const FTransform& Dock, FString& OutError)
         SpawnRepairBots(&PreviouslyAlive);
         for (auto& Fragment : SpawnedFragments)
         {
-            if (IsValid(Fragment))
+            if (ABTBFragment* LiveFragment = Fragment.Get())
             {
-                Fragment->Destroy();
+                LiveFragment->Destroy();
             }
         }
         SpawnedFragments.Reset();
@@ -1468,6 +1474,7 @@ void ABTBVehicle::SpawnDetachedFragment(TConstArrayView<int32> PartIndices, cons
         return;
     }
     Spawned->SetLifeSpan(FragmentLifeSeconds);
+    SpawnedFragments.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
     SpawnedFragments.Add(Spawned);
     OnFragmentSpawned.Broadcast(*Spawned, PartIndices, Design);
 }

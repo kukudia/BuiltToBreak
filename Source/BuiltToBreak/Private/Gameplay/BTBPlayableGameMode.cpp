@@ -632,7 +632,7 @@ void ABTBPlayableGameMode::FirePlayerShot()
     }
     if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
     {
-        Vfx->PlayLaser(Hit.TraceStart, Hit.ImpactPoint, FLinearColor(0.1f, 0.85f, 1.0f));
+        Vfx->PlayLaser(Hit.TraceStart, Hit.ImpactPoint, FLinearColor(0.1f, 0.85f, 1.0f), &Hit);
     }
     TargetVehicle->ApplyWeaponHit(Hit.ImpactPoint, 220.0f, GetWorld()->GetTimeSeconds());
     if (UBTBAudioSubsystem* Audio = GetAudio())
@@ -676,7 +676,7 @@ void ABTBPlayableGameMode::ApplyReturnFire()
     }
     if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
     {
-        Vfx->PlayLaser(Hit.TraceStart, Hit.ImpactPoint, FLinearColor(1.0f, 0.32f, 0.1f));
+        Vfx->PlayLaser(Hit.TraceStart, Hit.ImpactPoint, FLinearColor(1.0f, 0.32f, 0.1f), &Hit);
     }
     PlayerVehicle->ApplyWeaponHit(Hit.ImpactPoint, 160.0f, GetWorld()->GetTimeSeconds());
     if (UBTBAudioSubsystem* Audio = GetAudio())

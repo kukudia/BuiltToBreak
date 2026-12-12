@@ -12,6 +12,7 @@
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
 #include "Misc/PackageName.h"
 #include "NiagaraEmitterHandle.h"
 #include "NiagaraSystem.h"
@@ -237,9 +238,8 @@ UMaterial* BakeBeamMaterial()
     return SaveVfxAsset(*Material) ? Material : nullptr;
 }
 
-UStaticMesh* BakeBeamMesh(UMaterial& Material)
+UStaticMesh* BakeBeamMesh(UMaterial& Material, const FString& Path = FString(Art) + TEXT("/Shared/SM_VfxBeam"), bool bContact = false)
 {
-    const FString Path = FString(Art) + TEXT("/Shared/SM_VfxBeam");
     if (FPackageName::DoesPackageExist(Path))
     {
         return LoadAsset<UStaticMesh>(Path);
@@ -256,14 +256,15 @@ UStaticMesh* BakeBeamMesh(UMaterial& Material)
     Attributes.GetPolygonGroupMaterialSlotNames()[Group] = Slot;
     const FVector2f UV[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     // Two cards keep a clear beam from an orbiting camera while preserving exact endpoints.
-    for (int32 Card = 0; Card < 2; ++Card)
+    for (int32 Card = 0; Card < (bContact ? 1 : 2); ++Card)
     {
         TArray<FVertexInstanceID, TInlineAllocator<4>> Face;
         for (const FVector2f& Coord : UV)
         {
             const FVertexID Vertex = Data.CreateVertex();
             const float Edge = (Coord.Y - 0.5f) * 100.0f;
-            Positions[Vertex] = {Coord.X * 100.0f, Card == 0 ? Edge : 0.0f, Card == 1 ? Edge : 0.0f};
+            Positions[Vertex] = bContact ? FVector3f(0, (Coord.X - 0.5f) * 100, Edge) :
+                FVector3f(Coord.X * 100.0f, Card == 0 ? Edge : 0.0f, Card == 1 ? Edge : 0.0f);
             const FVertexInstanceID Instance = Data.CreateVertexInstance(Vertex);
             UVs.Set(Instance, 0, Coord);
             Face.Add(Instance);
@@ -281,6 +282,90 @@ UStaticMesh* BakeBeamMesh(UMaterial& Material)
     Mesh->PostEditChange();
     return SaveVfxAsset(*Mesh) ? Mesh : nullptr;
 }
+// Analytic masks keep the beam silhouette readable at gameplay distance without a large translucent quad.
+UMaterial* BakeLaserMaterial(bool bContact)
+{
+    const FString Path = FString(Art) / TEXT("Weapons/Laser") / (bContact ? TEXT("M_LaserContact") : TEXT("M_LaserBeam"));
+    if (FPackageName::DoesPackageExist(Path))
+    {
+        auto* Existing = LoadAsset<UMaterial>(Path);
+        if (Existing && !Existing->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes))
+        {
+            Existing->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+            Existing->PostEditChange();
+            if (!SaveVfxAsset(*Existing))
+            {
+                return nullptr;
+            }
+        }
+        return Existing;
+    }
+    auto* Material = NewAsset<UMaterial>(Path);
+    Material->BlendMode = BLEND_Additive;
+    Material->SetShadingModel(MSM_Unlit);
+    Material->TwoSided = true;
+    Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+    auto& Graph = Material->GetExpressionCollection();
+    auto* UV = NewObject<UMaterialExpressionTextureCoordinate>(Material);
+    auto* Tint = NewObject<UMaterialExpressionVectorParameter>(Material);
+    Tint->ParameterName = TEXT("Tint");
+    Tint->DefaultValue = FLinearColor(1, 0.2f, 0.03f);
+    auto* Intensity = NewObject<UMaterialExpressionScalarParameter>(Material);
+    Intensity->ParameterName = TEXT("Intensity");
+    Intensity->DefaultValue = 1;
+    auto* TipFade = NewObject<UMaterialExpressionScalarParameter>(Material);
+    TipFade->ParameterName = TEXT("TipFade");
+    TipFade->DefaultValue = 1;
+    auto* Shape = NewObject<UMaterialExpressionCustom>(Material);
+    Shape->OutputType = CMOT_Float3;
+    Shape->Description = bContact ? TEXT("Surface spot: white core and colored halo") : TEXT("Tapered core and two halos; 13 percent miss fade");
+    const FName Names[] = {TEXT("UV"), TEXT("Tint"), TEXT("Intensity"), TEXT("TipFade")};
+    UMaterialExpression* Inputs[] = {UV, Tint, Intensity, TipFade};
+    Shape->Inputs.SetNum(4);
+    for (int32 Index = 0; Index < 4; ++Index)
+    {
+        Graph.AddExpression(Inputs[Index]);
+        Inputs[Index]->MaterialExpressionEditorY = Index * 150;
+        Shape->Inputs[Index].InputName = Names[Index];
+        Shape->Inputs[Index].Input.Connect(0, Inputs[Index]);
+    }
+    Shape->Code = bContact ? TEXT(
+        "float r=length(UV*2-1); return Intensity*((Tint.rgb*4)*(1-smoothstep(0.15,1,r)) + 8*(1-smoothstep(0.0,0.32,r)));"
+    ) : TEXT(
+        "float taper=lerp(1,0.55,UV.x); float y=abs(UV.y*2-1)/taper; "
+        "float core=1-smoothstep(0.015,0.10,y); float inner=1-smoothstep(0.04,0.38,y); float outer=1-smoothstep(0.10,1,y); "
+        "float tip=lerp(1,1-smoothstep(0.87,1,UV.x),saturate(TipFade)); "
+        "return Intensity*tip*(7*core + Tint.rgb*(4*inner + outer));"
+    );
+    Graph.AddExpression(Shape);
+    Shape->MaterialExpressionEditorX = 400;
+    Material->GetEditorOnlyData()->EmissiveColor.Connect(0, Shape);
+    Material->PostEditChange();
+    return SaveVfxAsset(*Material) ? Material : nullptr;
+}
+
+bool EnsureLaserAssets(UBTBVfxProfile& Profile)
+{
+    auto* BeamMaterial = BakeLaserMaterial(false);
+    auto* ContactMaterial = BakeLaserMaterial(true);
+    if (!BeamMaterial || !ContactMaterial)
+    {
+        return false;
+    }
+    bool bChanged = false;
+    if (!Profile.LaserBeamMesh)
+    {
+        Profile.LaserBeamMesh = BakeBeamMesh(*BeamMaterial, FString(Art) / TEXT("Weapons/Laser/SM_LaserBeam"));
+        bChanged = true;
+    }
+    if (!Profile.LaserContactMesh)
+    {
+        Profile.LaserContactMesh = BakeBeamMesh(*ContactMaterial, FString(Art) / TEXT("Weapons/Laser/SM_LaserContact"), true);
+        bChanged = true;
+    }
+    return Profile.LaserBeamMesh && Profile.LaserContactMesh && (!bChanged || SaveVfxAsset(Profile));
+}
+
 }
 #endif
 
@@ -291,7 +376,8 @@ int32 UBTBBakeGameVfxCommandlet::Main(const FString& Params)
     auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
     if (FPackageName::DoesPackageExist(ProfilePath))
     {
-        return ValidateArt(Registry) ? 0 : 1;
+        auto* Profile = LoadObject<UBTBVfxProfile>(nullptr, UBTBVfxProfile::ObjectPath);
+        return Profile && EnsureLaserAssets(*Profile) && ValidateArt(Registry) ? 0 : 1;
     }
     Registry.ScanPathsSynchronous({TEXT("/Game/WeaponBulletVFX"), TEXT("/Game/NiagaraExplosion01")}, true);
     if (!CopyArt(Registry))
@@ -314,7 +400,7 @@ int32 UBTBBakeGameVfxCommandlet::Main(const FString& Params)
     Profile->CockpitExplosion = {AirSystem, 3.5f};
     Profile->LocalExplosion = {AirSystem, 1.4f};
     Profile->BeamMesh = Mesh;
-    return SaveVfxAsset(*Profile) && ValidateArt(Registry) ? 0 : 1;
+    return EnsureLaserAssets(*Profile) && SaveVfxAsset(*Profile) && ValidateArt(Registry) ? 0 : 1;
 #else
     return 1;
 #endif

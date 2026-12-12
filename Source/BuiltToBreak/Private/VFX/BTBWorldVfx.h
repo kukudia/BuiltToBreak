@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "BTBWorldVfx.generated.h"
 
+class ABTBVehicle;
 class UBTBVfxProfile;
 class UNiagaraComponent;
 class UStaticMeshComponent;
@@ -19,7 +20,8 @@ public:
     virtual void PostInitialize() override;
 
     UNiagaraComponent* PlayExplosion(const FVector& Center, bool bCockpit) const;
-    void PlayLaser(const FVector& Start, const FVector& End, FLinearColor Color) const;
+    void PlayLaser(const FVector& Start, const FVector& End, FLinearColor Color,
+        const FHitResult* Hit = nullptr, ABTBVehicle* Shooter = nullptr, int32 Mount = INDEX_NONE) const;
     UStaticMeshComponent* StartShell(const FVector& Position, const FVector& Direction, FLinearColor Color) const;
     void MoveShell(UStaticMeshComponent& Tracer, const FVector& Position, const FVector& Direction) const;
     UStaticMeshComponent* StartRepair(AActor& Bot) const;

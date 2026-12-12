@@ -15,7 +15,7 @@ UE 5.9 Win64，面向跟随和攻城镜头。光束由两张交叉面片组成�
 
 `VFX_SmgBig`、`VFX_Laser` 和 `T_Energy_trail_04` 来自用户提供的 `Content/WeaponBulletVFX`。`N_ExplosionAir_005` 来自用户提供的 `Content/NiagaraExplosion01`。两套本地原包仍是源资产，作者、获取记录及公开分发许可待确认。工程只使用 `Content/BTB/Art/VFX` 下保存的副本。UE 配置将原包排除在 Cook 外。
 
-`UnrealEditor-Cmd.exe BuiltToBreak.uproject -run=BTBBakeGameVfx -unattended -NullRHI` 用 UE AssetTools 复制入选系统和依赖、重定向引用、保存资产并校验。已存在 DataAsset 时执行重载校验，保留编辑过的字段。默认项目配置已把 `/Game/BTB/Art` 纳入 Cook。项目默认禁用 Fab 编辑器插件，避免本机插件二进制与 UE 构建版本不匹配时阻断编辑器启动。
+`UnrealEditor-Cmd.exe BuiltToBreak.uproject -run=BTBBakeGameVfx -unattended -NullRHI` 用 UE AssetTools 复制入选系统和依赖、重定向引用、保存资产并校验。已存在 DataAsset 时仅补齐未配置的专用激光网格，再执行重载校验；保留已有资产引用与手工参数。默认项目配置已把 `/Game/BTB/Art` 纳入 Cook。项目默认禁用 Fab 编辑器插件，避免本机插件二进制与 UE 构建版本不匹配时阻断编辑器启动。
 
 ## 源码导航
 
@@ -25,9 +25,21 @@ Source/BuiltToBreak/
 └── Private/VFX/
     ├── BTBWorldVfx.h
     ├── BTBWorldVfx.cpp
+    ├── BTBLaserEffects.h
+    ├── BTBLaserEffects.cpp
+    ├── BTBDebrisSmoke.h
+    ├── BTBDebrisSmoke.cpp
+    ├── Tests/
+    │   ├── BTBLaserEffectsTest.cpp
+    │   ├── BTBVfxSoakTest.cpp
+    │   └── BTBDebrisSmokeTest.cpp
     └── Editor/
         ├── BTBBakeGameVfxCommandlet.h
-        └── BTBBakeGameVfxCommandlet.cpp
+        ├── BTBBakeGameVfxCommandlet.cpp
+        ├── BTBBakeDebrisSmoke.h
+        ├── BTBBakeDebrisSmoke.cpp
+        ├── BTBOrganizeArtCommandlet.h
+        └── BTBOrganizeArtCommandlet.cpp
 ```
 
 以下按源码推导。[配置](../Source/BuiltToBreak/Public/VFX/BTBVfxProfile.h) · [世界表现](../Source/BuiltToBreak/Private/VFX/BTBWorldVfx.cpp) · [炮塔](../Source/BuiltToBreak/Private/Sim/TurretFire.cpp) · [驾驶舱](../Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp) · [区域爆炸](../Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp) · [维修](../Source/BuiltToBreak/Private/Bots/BTBRepairBot.cpp) · [烘焙](../Source/BuiltToBreak/Private/VFX/Editor/BTBBakeGameVfxCommandlet.cpp)
@@ -46,6 +58,13 @@ flowchart TD
     Blast["BTB::Gameplay::ApplyEnvironmentBlast"] --> Explosion
     Explosion --> Pool["UNiagaraFunctionLibrary::SpawnSystemAtLocation"]
     Laser --> Pool
+    Laser --> LaserPool["UBTBLaserEffects::Play · 有上限的组件复用池"]
+    LaserPool --> LaserTick["Tick · 炮口与目标局部坐标跟踪"]
+    LaserTick --> Present["Present · 光束、接触亮斑、8 火花"]
+    LaserTick -->|目标失效| Fade["保持最后位姿 · 45 ms 内消退"]
+    Present -->|到期| Idle["隐藏组件 · 留待复用"]
+    Fade --> Idle
+    End["UBTBLaserEffects::Deinitialize"] -->|世界结束| Clear["销毁组件并清空池"]
     Shell --> Pool
 ```
 
@@ -54,3 +73,14 @@ flowchart TD
 2026-12-11 使用 UE 5.9 CL 60738873 验证。两套原包移出 Content 后，烘焙校验重新加载了 141 个资产包。DX12 飞行试炼录像抽帧确认激光抵达目标，驾驶舱出现爆闪、火星和烟。样帧位于本地 `LocalArtifacts/P2/Demo/P2-20261211-203127/Demo-0010.png`。维修束和陨石近景待专项画面验收，打包与高并发帧时待测。
 
 2026-12-12：运行资产按 `VFX/Weapons`、`VFX/Destruction`、`VFX/Shared` 归类，`DA_GameVFX` 位置保留。新增 Debris 世界空间烟迹与预算，参数、制作源和实际验收见 [功能目录说明](Art-Gameplay-Organization.md)。
+
+
+## 激光命中端与资源边界（2026-12-12）
+
+参考 HY-Sandbox 的 `6aeb8ab77a20ea71203165cd75c2b98df3afad8b`，保持伤害、射程、开火间隔与阵营颜色。现有 `LaserWidth=65 cm` 和 `LaserLifetime=0.24 s` 保留，调整横截面为白亮核心、两层色晕和向末端收窄的轮廓。未命中光束的最后 13% 平滑淡出；命中光束亮到真实表面，亮斑沿法线外移 1.8 cm。默认亮斑直径 52 cm，50 ms 内快速变暗，140 ms 隐藏；八条向外火花在 160 ms 内消退。亮斑按本项目镜头距离取参考尺寸的两倍，仍可在 DataAsset 修改。
+
+`Weapons/Laser` 内的 `M_LaserBeam`、`M_LaserContact`、`SM_LaserBeam`、`SM_LaserContact` 是真实可编辑资产；制作源为 [BTBBakeGameVfxCommandlet.cpp](../Source/BuiltToBreak/Private/VFX/Editor/BTBBakeGameVfxCommandlet.cpp) 中的解析材质图与 MeshDescription。均为项目程序化生成，不含外部纹理。光束四三角形、亮斑两三角形、火花一个八实例批次；无动态灯、阴影或碰撞。原共享光束仍供实弹和维修使用。
+
+[UBTBLaserEffects](../Source/BuiltToBreak/Private/VFX/BTBLaserEffects.cpp) 每世界默认最多 64 组，每组三个组件、三个 MID。相同载具炮口优先复用；普通射线使用空闲组，满额时覆盖即将到期的组。目标和射手仅保存弱引用，组件由反射数组持有，世界卸载显式释放。命中点与法线保存在目标局部空间，法线正确处理非均匀和负缩放；射手仍存活时从实际炮口读取起点。表面销毁、注销或关闭碰撞后保持最后位姿并在 45 ms 内消退。攻城压制等仅提供坐标的反馈保持末端淡出，不凭空构造命中。
+
+`BTB.VFX.LaserEndpoints` 验证命中/未命中、移动旋转与非均匀缩放、关闭表面、池饱和及 GC 后复用。`BTB.VFX.PieGcSoak` 默认运行 8 秒；传 `-BTBVfxSoakSeconds=900` 在真实 PIE 中持续 15 分钟：每 5 秒断裂、让碎片实际运动发烟、销毁、强制 GC、维修，再持续交错发射命中/未命中激光。最后停止发射并排空特效。CSV 写到当前 `UserDir` 下的 `Saved/BTBBench/vfx-pie-mem.csv`；加 `-BTBVfxCapture` 可隐藏诊断视图 UI 并保存 `LocalArtifacts/VFX/LaserEndpoints.png`。

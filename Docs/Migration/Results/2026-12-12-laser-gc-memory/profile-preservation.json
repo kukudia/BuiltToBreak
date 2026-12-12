@@ -1,0 +1,69 @@
+{
+  "preserved": true,
+  "before": {
+    "TracerLength": 300.0,
+    "TracerWidth": 45.0,
+    "LaserWidth": 65.0,
+    "LaserLifetime": 0.23999999463558197,
+    "CockpitExplosionMaxSeconds": 5.0,
+    "LocalExplosionMaxSeconds": 3.0,
+    "DebrisSmokeDuration": 10.0,
+    "DebrisSmokeMinimumSpeed": 70.0,
+    "DebrisSmokeFullSpeed": 800.0,
+    "DebrisSmokeRate": 50.0,
+    "DebrisSmokeParticleLifetime": 1.7999999523162842,
+    "DebrisSmokeDiameter": 200.0,
+    "DebrisSmokeParticleBudget": 2048,
+    "RepairBeamWidth": 12.0,
+    "CannonMuzzle": {
+      "Scale": 2.0,
+      "System": "/Game/BTB/Art/VFX/Weapons/NS/VFX_SmgBig.VFX_SmgBig"
+    },
+    "LaserMuzzle": {
+      "Scale": 1.5,
+      "System": "/Game/BTB/Art/VFX/Weapons/NS/VFX_Laser.VFX_Laser"
+    },
+    "CockpitExplosion": {
+      "Scale": 3.5,
+      "System": "/Game/BTB/Art/VFX/Destruction/Niagaras/Air/N_ExplosionAir_005.N_ExplosionAir_005"
+    },
+    "LocalExplosion": {
+      "Scale": 1.399999976158142,
+      "System": "/Game/BTB/Art/VFX/Destruction/Niagaras/Air/N_ExplosionAir_005.N_ExplosionAir_005"
+    }
+  },
+  "after": {
+    "TracerLength": 300.0,
+    "TracerWidth": 45.0,
+    "LaserWidth": 65.0,
+    "LaserLifetime": 0.23999999463558197,
+    "CockpitExplosionMaxSeconds": 5.0,
+    "LocalExplosionMaxSeconds": 3.0,
+    "DebrisSmokeDuration": 10.0,
+    "DebrisSmokeMinimumSpeed": 70.0,
+    "DebrisSmokeFullSpeed": 800.0,
+    "DebrisSmokeRate": 50.0,
+    "DebrisSmokeParticleLifetime": 1.7999999523162842,
+    "DebrisSmokeDiameter": 200.0,
+    "DebrisSmokeParticleBudget": 2048,
+    "RepairBeamWidth": 12.0,
+    "CannonMuzzle": {
+      "Scale": 2.0,
+      "System": "/Game/BTB/Art/VFX/Weapons/NS/VFX_SmgBig.VFX_SmgBig"
+    },
+    "LaserMuzzle": {
+      "Scale": 1.5,
+      "System": "/Game/BTB/Art/VFX/Weapons/NS/VFX_Laser.VFX_Laser"
+    },
+    "CockpitExplosion": {
+      "Scale": 3.5,
+      "System": "/Game/BTB/Art/VFX/Destruction/Niagaras/Air/N_ExplosionAir_005.N_ExplosionAir_005"
+    },
+    "LocalExplosion": {
+      "Scale": 1.399999976158142,
+      "System": "/Game/BTB/Art/VFX/Destruction/Niagaras/Air/N_ExplosionAir_005.N_ExplosionAir_005"
+    }
+  },
+  "laser_beam_mesh": "/Game/BTB/Art/VFX/Weapons/Laser/SM_LaserBeam.SM_LaserBeam",
+  "laser_contact_mesh": "/Game/BTB/Art/VFX/Weapons/Laser/SM_LaserContact.SM_LaserContact"
+}

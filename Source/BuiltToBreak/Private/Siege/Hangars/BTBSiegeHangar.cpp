@@ -384,17 +384,18 @@ bool ABTBSiegeHangar::SpawnShellDebris(TConstArrayView<int32> Indices)
     Hull->SetSimulatePhysics(true);
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);
     Fragment->SetLifeSpan(20.0f);
+    ShellDebris.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
     ShellDebris.Add(Fragment);
     return true;
 }
 
 void ABTBSiegeHangar::ClearShellDebris()
 {
-    for (const TObjectPtr<AActor>& Entry : ShellDebris)
+    for (const TWeakObjectPtr<AActor>& Entry : ShellDebris)
     {
-        if (IsValid(Entry))
+        if (AActor* LiveDebris = Entry.Get())
         {
-            Entry->Destroy();
+            LiveDebris->Destroy();
         }
     }
     ShellDebris.Reset();

@@ -1164,9 +1164,9 @@ void ABTBSiegeStage::RemoveDockedDefender(FHangarBay& Bay)
         Salvage->UnbindCarrier();
         bSalvageInitialized = false;
     }
-    for (ABTBFragment* Fragment : Defender.GetSpawnedFragments())
+    for (const auto& Entry : Defender.GetSpawnedFragments())
     {
-        if (IsValid(Fragment))
+        if (ABTBFragment* Fragment = Entry.Get())
         {
             Fragment->Destroy();
         }
@@ -1752,9 +1752,9 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
         {
             FinalizeDestroyedShip(*Attackers[Index].Vehicle);
             // Enemy debris stays on the field for the inter-wave salvage sweep to recycle.
-            for (const TObjectPtr<ABTBFragment>& Fragment : Attackers[Index].Vehicle->GetSpawnedFragments())
+            for (const auto& Entry : Attackers[Index].Vehicle->GetSpawnedFragments())
             {
-                if (IsValid(Fragment))
+                if (ABTBFragment* Fragment = Entry.Get())
                 {
                     // The refit that owns the sweep can take a while, so hold the wreck past the shared
                     // fragment timer instead of letting it vanish before the scan sees it.

@@ -712,3 +712,10 @@ Meridian 交战中单击出库盟友接管飞行。WASD 平移，Q/E 调高和�
 攻城的 F2 抽屉启用供电范围、连接线路、方块状态和飞行路线。覆盖盒与线路读取 `UBTBSimulationSubsystem` 的实时节点、分配状态和网络拓扑。受损方块读取舰体耐久，断连读取当前连接图，返航引导线与泊位控制共用目标点。开关可在关闭抽屉后继续显示，同屏可按阵营过滤。P3 DX12 冒烟可加 `-CaptureDiagnostics`。
 
 按功能美术目录、推进器惯性、F1/F2 同层与残骸烟迹见 [美术与推进](Docs/Art-Gameplay-Organization.md)。
+
+
+## 激光端点与长期运行诊断
+
+激光表现、真实资产制作入口、资源上限和源码函数图见 [游戏特效](Docs/GameVFX.md#激光命中端与资源边界2026-12-12)。`BTB.Sim.FragmentGcRefit` 重复 20 次断裂→碎片销毁→强制 GC→维修，覆盖此前 616 秒崩溃堆栈中的 `GetDockRefitQuote`。载具和机库壳的碎片列表保存弱引用，并在新碎片产生时剔除失效项；完整载具存活不会阻止废弃碎片回收。
+
+[BTBMemProbeSubsystem](Source/BuiltToBreak/Private/Diag/BTBMemProbeSubsystem.cpp) 的 `objectCount` 现在是分配槽数减空闲槽数，而非历史槽位高水位；每 30 行追加 CSV 后清空缓冲，不在内存中永久保留采样历史。`BTB.VFX.PieGcSoak -BTBVfxSoakSeconds=900` 提供带真实渲染的 PIE/GC/特效负载；进程内存包含编辑器、资产缓存和渲染资源，应结合暖机后趋势、活动特效排空和 GC 判断，不能只用峰值判定泄漏。

@@ -9,6 +9,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "UObject/GarbageCollection.h"
 #include "Sim/BTBFragment.h"
 #include "Build/PartArt.h"
 #include "Sim/BTBHullBody.h"
@@ -119,9 +120,9 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     }
     TestTrue(TEXT("At least one fragment spawns"), Vehicle->GetFragmentCount() > 0);
     int32 FragmentPartCount = 0;
-    for (const TObjectPtr<ABTBFragment>& Fragment : Vehicle->GetSpawnedFragments())
+    for (const TWeakObjectPtr<ABTBFragment>& Fragment : Vehicle->GetSpawnedFragments())
     {
-        FragmentPartCount += IsValid(Fragment) ? Fragment->GetPartCount() : 0;
+        FragmentPartCount += Fragment.IsValid() ? Fragment->GetPartCount() : 0;
     }
     TestTrue(TEXT("Fragments carry the detached parts"), FragmentPartCount > 0);
     TestEqual(TEXT("The retained hull loses the destroyed and detached parts"),
@@ -133,7 +134,7 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The retained hull still has a body"), Vehicle->GetHull()->IsSimulatingPhysics());
     TestTrue(TEXT("The retained unit is registered"), Vehicle->GetUnit().Slot != INDEX_NONE);
 
-    const ABTBFragment* Fragment = Vehicle->GetSpawnedFragments()[0];
+    const ABTBFragment* Fragment = Vehicle->GetSpawnedFragments()[0].Get();
     if (!TestNotNull(TEXT("The fragment actor exists"), Fragment))
     {
         return false;
@@ -199,9 +200,9 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Hit parts stay present until the next pre-physics tick"), Vehicle->IsPartAlive(NextTargets[0]));
     Vehicle->Tick(1.0f / 60.0f);
     int32 PublishedParts = Vehicle->GetRetainedPartCount();
-    for (const TObjectPtr<ABTBFragment>& PublishedFragment : Vehicle->GetSpawnedFragments())
+    for (const TWeakObjectPtr<ABTBFragment>& PublishedFragment : Vehicle->GetSpawnedFragments())
     {
-        PublishedParts += IsValid(PublishedFragment) ? PublishedFragment->GetPartCount() : 0;
+        PublishedParts += PublishedFragment.IsValid() ? PublishedFragment->GetPartCount() : 0;
     }
     TestEqual(TEXT("Both hits commit without resurrecting earlier debris"), PublishedParts, 92);
     TestFalse(TEXT("No second commit is pending"), Vehicle->FractureDestroyedParts());
@@ -256,6 +257,57 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
         BlastTarget->GetDamageModel().ApplyCollisionEnergy(ProtectedPart, 500.0f, 210.0f, 1.0f, 0.5));
     TestTrue(TEXT("Collision damage resumes after explosion protection expires"),
         BlastTarget->GetDamageModel().ApplyCollisionEnergy(ProtectedPart, 500.0f, 210.0f, 1.0f, 1.1));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBFragmentGcRefitTest, "BTB.Sim.FragmentGcRefit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBFragmentGcRefitTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    World->BeginPlay();
+    World->GetWorldSettings()->NotifyBeginPlay();
+    auto* Vehicle = World->SpawnActor<ABTBVehicle>();
+    Vehicle->DesignFile.FilePath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    FString Error;
+    if (!TestTrue(TEXT("GC probe vehicle initializes"), Vehicle->InitializeVehicle(Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    const int32 Articulation = FindArticulationPart(Vehicle->GetAssembly(), Vehicle->GetGraph());
+    if (!TestTrue(TEXT("GC probe has articulation"), Articulation != INDEX_NONE))
+    {
+        return false;
+    }
+    const FTransform Dock(FVector(0, 0, 100000));
+    for (int32 Cycle = 0; Cycle < 20; ++Cycle)
+    {
+        Vehicle->GetDamageModel().ApplyDamage(Articulation, 100000, Cycle);
+        TestTrue(TEXT("Repeated fracture produces debris"), Vehicle->FractureDestroyedParts());
+        TestTrue(TEXT("Debris is live before expiry"), Vehicle->GetFragmentCount() > 0);
+        for (const auto& Entry : Vehicle->GetSpawnedFragments())
+        {
+            if (auto* Fragment = Entry.Get())
+            {
+                Fragment->Destroy();
+            }
+        }
+        CollectGarbage(RF_NoFlags, true);
+        TestEqual(TEXT("GC removes expired debris without retaining it"), Vehicle->GetFragmentCount(), 0);
+        TestTrue(TEXT("Dock quote survives collected debris"), Vehicle->GetDockRefitQuote(1, 10000) > 0);
+        Vehicle->GetHull()->SetSimulatePhysics(false);
+        TestTrue(TEXT("Dock refit restores after collected debris"), Vehicle->RefitAtDock(Dock, Error));
+        TestEqual(TEXT("Refit restores all authored parts"), Vehicle->GetRetainedPartCount(), 95);
+        TestTrue(TEXT("No debris handle accumulation after refit"), Vehicle->GetSpawnedFragments().IsEmpty());
+    }
     return true;
 }
 #endif

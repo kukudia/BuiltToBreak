@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "engine": "UE 5.9.0 CL 60738873",
+  "test": "BTB.VFX.PieGcSoak",
+  "completed": true,
+  "scheduledSeconds": 900,
+  "sampledSeconds": 899.57,
+  "samples": 891,
+  "steadyWindow": [
+    60,
+    885
+  ],
+  "steadySamples": 817,
+  "physicalMB": {
+    "startMedian": 4412.015,
+    "endMedian": 620.63,
+    "medianGrowth": -3791.385,
+    "peak": 4418.29,
+    "slopePerMinute": -391.672,
+    "startMinimum": 4411.61,
+    "endMinimum": 620.14
+  },
+  "virtualMB": {
+    "startMedian": 6693.23,
+    "endMedian": 6706.29,
+    "medianGrowth": 13.06,
+    "peak": 6706.55,
+    "slopePerMinute": 0.801,
+    "startMinimum": 6692.27,
+    "endMinimum": 6705.99
+  },
+  "vramMB": {
+    "startMedian": 2351.61,
+    "endMedian": 2351.61,
+    "medianGrowth": 0.0,
+    "peak": 2351.61,
+    "slopePerMinute": 0.0,
+    "startMinimum": 2351.61,
+    "endMinimum": 2351.61
+  },
+  "allocatedUObjectSlots": {
+    "startMedian": 96150.0,
+    "endMedian": 96148.0,
+    "medianGrowth": -2.0,
+    "peak": 96150.0,
+    "slopePerMinute": -0.131,
+    "startMinimum": 96150.0,
+    "endMinimum": 96142.0
+  },
+  "finalSample": {
+    "timeSeconds": 899.57,
+    "frame": 49558.0,
+    "physicalUsedMB": 622.75,
+    "physicalPeakMB": 4423.85,
+    "virtualUsedMB": 6706.68,
+    "vramMB": 2351.61,
+    "objectCount": 96148.0
+  },
+  "interpretation": "Trend evidence for this workload only. Allocator/editor caches and pending GC are not proof of leaks."
+}

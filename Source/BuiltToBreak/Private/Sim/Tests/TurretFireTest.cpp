@@ -10,6 +10,8 @@
 #include "Misc/ScopeExit.h"
 #include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
+#include "VFX/BTBLaserEffects.h"
+#include "VFX/BTBWorldVfx.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBTurretFireTest, "BTB.Sim.TurretFire",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -85,7 +87,25 @@ bool FBTBTurretFireTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Laser damage at full power"), LastDamage, 12.0f);
     TestTrue(TEXT("Laser has no impulse"), LastImpulse.IsZero());
     TestFalse(TEXT("A mount cannot fire again during its cooldown"), Fire.Fire(*Shooter, 0, Now + 0.1, Color, Record));
+    auto* LaserEffects = World->GetSubsystem<UBTBLaserEffects>();
+    const auto* Shot = LaserEffects->GetShot(0);
+    if (TestNotNull(TEXT("Production fire presents a tracked shot"), Shot))
+    {
+        const FVector OldStart = Shot->Start;
+        const FVector OldPosition = Shooter->GetActorLocation();
+        Shooter->AddActorWorldOffset(FVector(0, 100, 0), false, nullptr, ETeleportType::TeleportPhysics);
+        LaserEffects->Tick(0.01f);
+        Shooter->TryGetTurretMuzzles(0, Muzzles);
+        TestTrue(TEXT("Laser origin follows the moving live muzzle"),
+            Shot->Start.Equals(Muzzles[0].GetLocation(), 0.01) && !Shot->Start.Equals(OldStart, 1));
+        const int32 PoolSize = LaserEffects->GetPoolSize();
+        World->GetSubsystem<UBTBWorldVfx>()->PlayLaser(Shot->Start, Shot->End, Color, &Hits[0], Shooter, 0);
+        TestEqual(TEXT("Repeated feedback on one mount reuses its pool slot"), LaserEffects->GetPoolSize(), PoolSize);
+        Shooter->SetActorLocation(OldPosition, false, nullptr, ETeleportType::TeleportPhysics);
+    }
     LaserPlate->Destroy();
+    LaserEffects->Tick(0.05f);
+    TestEqual(TEXT("Destroyed production blocker fades its shot"), LaserEffects->GetActiveCount(), 0);
 
     Hits.Reset();
     Shooter->TryGetTurretMuzzles(2, Muzzles);

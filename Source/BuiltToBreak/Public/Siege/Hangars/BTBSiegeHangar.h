@@ -87,7 +87,8 @@ private:
     TArray<uint8> ShellAlive;
     TArray<uint8> ShellAnchored;
     TArray<TArray<int32>> ShellNeighbors;
-    TArray<TObjectPtr<AActor>> ShellDebris;
+    // Shell debris can expire before the next hangar repair or teardown.
+    TArray<TWeakObjectPtr<AActor>> ShellDebris;
     int32 DetachedShellGroups = 0;
     float DoorFraction = 0.0f;
 };

@@ -61,6 +61,19 @@ public:
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="0.01", Units="s"))
     float LaserLifetime = 0.24f;
 
+    // Dedicated assets isolate endpoint shaping from repair beams and cannon tracers.
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser")
+    TObjectPtr<UStaticMesh> LaserBeamMesh;
+
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser")
+    TObjectPtr<UStaticMesh> LaserContactMesh;
+
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", Units="cm"))
+    float LaserContactDiameter = 52.0f;
+
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", ClampMax="256"))
+    int32 LaserPoolBudget = 64;
+
     // World-space, camera-facing puffs. The subsystem owns particles after the source body disappears.
     UPROPERTY(EditAnywhere, Category="Debris")
     TObjectPtr<UStaticMesh> DebrisSmokeMesh;
