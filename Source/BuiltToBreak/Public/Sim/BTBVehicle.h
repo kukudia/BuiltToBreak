@@ -100,8 +100,8 @@ public:
     FBTBFragmentSpawned OnFragmentSpawned;
     bool IsPartAlive(int32 PartIndex) const;
     int32 GetRetainedPartCount() const;
-    int32 GetFragmentCount() const { return SpawnedFragments.Num(); }
-    const TArray<TObjectPtr<ABTBFragment>>& GetSpawnedFragments() const { return SpawnedFragments; }
+    int32 GetFragmentCount() const;
+    const TArray<TWeakObjectPtr<ABTBFragment>>& GetSpawnedFragments() const { return SpawnedFragments; }
     float GetLastImpactEnergyJ() const { return LastImpactEnergyJ; }
     int32 GetHitEventCount() const { return HitEventCount; }
     // Test/debug entry that runs the same part mapping and damage path as a Chaos hit event.
@@ -318,7 +318,8 @@ private:
     BTB::Flight::EPropulsionSteering PropulsionSteering = BTB::Flight::EPropulsionSteering::VelocityCorrection;
     BTB::Sim::FUnitHandle Unit;
     TBitArray<> bPartAlive;
-    TArray<TObjectPtr<ABTBFragment>> SpawnedFragments;
+    // Debris expires independently: unreflected TObjectPtr entries would dangle after GC.
+    TArray<TWeakObjectPtr<ABTBFragment>> SpawnedFragments;
     TArray<TWeakObjectPtr<ABTBRepairBot>> RepairBots;
     bool bOwnedPartsConnected = false;
     float LastImpactEnergyJ = 0.0f;
@@ -364,6 +365,8 @@ private:
     float TurretFireAngle = 8;
     TArray<BTB::Sim::FHoverThrusterBinding> HoverThrusters;
     TArray<int32> HoverThrusterPartIndices;
+    // Used only across a fracture rebind, keyed by stable design part index.
+    TMap<int32, float> RetainedHoverForces;
     // The displayed force is the same force applied by StepPropulsion.
     struct FPropulsionMount
     {
@@ -375,6 +378,7 @@ private:
         FQuat LocalVisualRotation = FQuat::Identity;
         BTB::Flight::EThrusterKind Kind = BTB::Flight::EThrusterKind::Universal;
         float MaxForceKgCmPerSec2 = 0.0f;
+        float MaxForceChangePerSecond = 0.0f;
         float CurrentForceKgCmPerSec2 = 0.0f;
     };
     TArray<FPropulsionMount> PropulsionMounts;

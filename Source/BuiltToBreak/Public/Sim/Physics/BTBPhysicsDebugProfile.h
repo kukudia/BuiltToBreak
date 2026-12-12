@@ -10,8 +10,8 @@ class BUILTTOBREAK_API UBTBPhysicsDebugProfile : public UDataAsset
     GENERATED_BODY()
 
 public:
-    static constexpr const TCHAR* PackagePath = TEXT("/Game/BTB/Physics/DA_PhysicsDebug");
-    static constexpr const TCHAR* ObjectPath = TEXT("/Game/BTB/Physics/DA_PhysicsDebug.DA_PhysicsDebug");
+    static constexpr const TCHAR* PackagePath = TEXT("/Game/BTB/Data/Physics/DA_PhysicsDebug");
+    static constexpr const TCHAR* ObjectPath = TEXT("/Game/BTB/Data/Physics/DA_PhysicsDebug.DA_PhysicsDebug");
 
     UPROPERTY(EditAnywhere, Category = "World Gravity")
     bool bOverrideGravity = false;

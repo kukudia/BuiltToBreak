@@ -148,7 +148,7 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     AdvanceFrame();
     TestEqual(TEXT("Power is available to all four Finch turrets"), CountPoweredTurrets(), 4);
 
-    // Power loss: removing both generators must stop lift and firing without changing requests.
+    // Power loss ends authorization immediately, while stored thrust spools down at the authored rate.
     int32 GeneratorsDisabled = 0;
     for (int32 NodeIndex = 0; NodeIndex < Vehicle->GetPowerNodes().Num(); ++NodeIndex)
     {
@@ -164,16 +164,16 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     AdvanceFrame();
     TestFalse(TEXT("Loss of all generators stops hover"), Vehicle->IsHoverPowered());
     TestEqual(TEXT("A target cannot fire any turret without generation"), CountPoweredTurrets(), 0);
-    TestEqual(TEXT("No thrust is applied after the power loss"), Vehicle->GetHull()->GetThrustApplications(),
-        ApplicationsBeforeLoss);
+    TestTrue(TEXT("Residual hover thrust is still applied after power loss"),
+        Vehicle->GetHull()->GetThrustApplications() > ApplicationsBeforeLoss);
     TArray<FBTBThrusterReading> Thrusters;
     Vehicle->GatherThrusterReadings(Thrusters);
     const auto UnpoweredHover = Thrusters.FilterByPredicate([](const FBTBThrusterReading& Reading)
     {
         return Reading.Kind == BTB::Flight::EThrusterKind::Hover && Reading.MaximumNewtons > 0.0f &&
-            Reading.CurrentNewtons == 0.0f && Reading.PowerFraction == 0.0f;
+            Reading.PowerFraction == 0.0f;
     });
-    TestEqual(TEXT("All Finch hover rows keep their rating and report zero thrust and power"), UnpoweredHover.Num(), 13);
+    TestEqual(TEXT("All Finch hover rows keep their rating and report zero power"), UnpoweredHover.Num(), 13);
     for (int32 NodeIndex = 0; NodeIndex < Vehicle->GetPowerNodes().Num(); ++NodeIndex)
     {
         if (Vehicle->GetPowerNodes()[NodeIndex].Role == BTB::Power::EPowerRole::Generator)
@@ -267,7 +267,7 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         Vehicle->ApplyInputFrame(Frame, 30.0f, BTB::Flight::EPropulsionSteering::InputHeading);
         AdvanceFrame();
     };
-    for (int32 Frame = 0; Frame < 45; ++Frame)
+    for (int32 Frame = 0; Frame < 180; ++Frame)
     {
         Drive(1.0f, 0.0f);
     }
@@ -278,12 +278,15 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         const auto* Rig = NozzleRigs.IsEmpty() ? nullptr : NozzleRigs[0];
         const FQuat Before = Rig ? Rig->BoneSpaceTransforms[1].GetRotation() : FQuat::Identity;
         const FVector PreviousForceAxis = ReadNozzle().LocalForceAxis;
+        const float BeforeSwitch = CurrentThrust();
         Drive(Move.X, Move.Y);
         const FVector Expected = FRotator(0, 30, 0).RotateVector(FVector(Move.X, Move.Y, 0));
         TestTrue(TEXT("The new input owns the thrust direction on the first step"),
             Vehicle->GetPropulsionCommand().Direction.Equals(Expected, 0.001));
-        TestTrue(TEXT("An unaligned nozzle keeps its power request without applying thrust"),
-            HasWorkRequest() && CurrentThrust() == 0.0f);
+        TestTrue(TEXT("An unaligned nozzle retains positive residual thrust and its request"),
+            HasWorkRequest() && CurrentThrust() > 0.0f && CurrentThrust() <= BeforeSwitch);
+        TestTrue(TEXT("Switch output respects the authored N/s bound"),
+            FMath::Abs(CurrentThrust() - BeforeSwitch) <= Universal->Thrust->MaxThrustChangeRateNPerSec / 60.0f + 0.01f);
         TestTrue(TEXT("The physical force axis cannot turn more than 5 degrees per fixed step"),
             FVector::DotProduct(PreviousForceAxis, ReadNozzle().LocalForceAxis) >=
             FMath::Cos(FMath::DegreesToRadians(5.01)));
@@ -369,10 +372,16 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         }
         TestFalse(TEXT("Exhaust preserves the physical nozzle direction between steps"), bPlumeTurned);
     }
+    for (int32 Frame = 0; Frame < 180; ++Frame)
+    {
+        Drive(1.0f, 0.0f);
+    }
+    const float BeforePowerLoss = CurrentThrust();
     TestTrue(TEXT("The universal load can be disabled"), Vehicle->SetPowerNodeEnabled(ThrusterNode, false));
     Drive(1.0f, 0.0f);
     Drive(1.0f, 0.0f);
-    TestEqual(TEXT("Disabling the load stops thrust"), CurrentThrust(), 0.0f);
+    TestTrue(TEXT("Disabling the load ramps down instead of clearing thrust"),
+        CurrentThrust() > 0.0f && CurrentThrust() < BeforePowerLoss);
     Vehicle->SetPowerNodeEnabled(ThrusterNode, true);
     Drive(1.0f, 0.0f);
     Drive(1.0f, 0.0f);
@@ -388,7 +397,7 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         ThrottleBeforeRelease - 2.5f / 60.0f, 0.001f);
     TestTrue(TEXT("Coasting retains the last input heading"),
         Vehicle->GetPropulsionCommand().Direction.Equals(DirectionBeforeRelease));
-    for (int32 Frame = 0; Frame < 26; ++Frame)
+    for (int32 Frame = 0; Frame < 180; ++Frame)
     {
         AdvanceFrame();
     }

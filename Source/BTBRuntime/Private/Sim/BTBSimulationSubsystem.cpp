@@ -67,8 +67,8 @@ TStatId UBTBSimulationSubsystem::GetStatId() const
 FUnitHandle UBTBSimulationSubsystem::RegisterUnit(TArray<FPowerNode> PowerNodes, int32 HoverControllerNode,
     TArray<FHoverThrusterBinding> Thrusters, const FHoverSettings& HoverSettings, IUnitBody* Body)
 {
-    if (!IsInitialized() || (HoverControllerNode == INDEX_NONE ? !Thrusters.IsEmpty()
-        : !IsLoad(PowerNodes, HoverControllerNode) || Thrusters.IsEmpty()))
+    if (!IsInitialized() || (HoverControllerNode != INDEX_NONE &&
+        (!IsLoad(PowerNodes, HoverControllerNode) || Thrusters.IsEmpty())))
     {
         return {};
     }
@@ -113,6 +113,11 @@ FUnitHandle UBTBSimulationSubsystem::RegisterUnit(TArray<FPowerNode> PowerNodes,
         }
     }
     Unit.Output.HoverForces.Init(0.0f, Unit.Thrusters.Num());
+    for (int32 Index = 0; Index < Unit.Thrusters.Num(); ++Index)
+    {
+        Unit.Output.HoverForces[Index] = FMath::Clamp(Unit.Thrusters[Index].InitialForce, 0.0f,
+            Unit.Thrusters[Index].MaxForce);
+    }
     return {Slot, Unit.Serial, FObjectKey(this)};
 }
 
@@ -307,7 +312,8 @@ void UBTBSimulationSubsystem::StepFixed(float DeltaTime, bool bAudit)
             const FUnitInput& Input = Units[Slot].Input;
             ActivationInputs[Slot] = Input.Activation;
             ActivationInputs[Slot].bHasPendingOrders |= Input.bHoverRequested ||
-                Input.bGuidedLiftRequested || Units[Slot].ExternalRequestCount > 0;
+                Input.bGuidedLiftRequested || Units[Slot].ExternalRequestCount > 0 ||
+                Units[Slot].Output.HoverForces.ContainsByPredicate([](float Force) { return Force > 0.0f; });
         }
     }
     Activation.Step(ActivationInputs, DeltaTime);
@@ -337,7 +343,7 @@ void UBTBSimulationSubsystem::StepFixed(float DeltaTime, bool bAudit)
             Unit.bPowerDirty = false;
             ++PowerRebuildCount;
         }
-        if (Unit.HoverControllerNode != INDEX_NONE)
+        if (!Unit.Thrusters.IsEmpty())
         {
             StepHover(Unit, DeltaTime);
         }
@@ -356,7 +362,8 @@ void UBTBSimulationSubsystem::RefreshHoverRequests(FUnit& Unit)
     {
         FPowerNode& Node = Unit.PowerNodes[It.GetIndex()];
         const bool bRequested = Unit.Input.bGuidedLiftRequested
-            ? It.GetIndex() != Unit.HoverControllerNode : Unit.Input.bHoverRequested;
+            ? It.GetIndex() != Unit.HoverControllerNode :
+            Unit.HoverControllerNode != INDEX_NONE && Unit.Input.bHoverRequested;
         if (Node.bWorkRequested != bRequested)
         {
             Node.bWorkRequested = bRequested;
@@ -373,7 +380,23 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
         Controller.bWorking && Input.MassKg > 0.0f;
     if (!bCanHover)
     {
-        ClearHover(Unit);
+        // Controller shutdown removes the target, not the residual force. Do not write angular
+        // stabilization without power, but allow every mounted thruster to spool down physically.
+        Unit.HoverSolver.Reset();
+        Unit.Output.bHoverPowered = false;
+        for (int32 Index = 0; Index < Unit.Thrusters.Num(); ++Index)
+        {
+            const auto& Thruster = Unit.Thrusters[Index];
+            float& Force = Unit.Output.HoverForces[Index];
+            const auto& Supply = Unit.PowerNetwork.GetState(Thruster.PowerNodeIndex);
+            const float Target = Input.bGuidedLiftRequested && Supply.bWorking
+                ? Thruster.MaxForce * Supply.SupplyEfficiency * FMath::Clamp(Input.GuidedLiftFraction, 0.0f, 1.0f) : 0.0f;
+            Force = StepThrustRateLimit(Force, Target, Thruster.MaxForceChangePerSecond, DeltaTime);
+            if (!Input.bGuidedLiftRequested && Unit.Body && Force > 0.0f)
+            {
+                Unit.Body->ApplyHoverThrust(Index, Thruster.LocalPositionCm, Force);
+            }
+        }
         return;
     }
     Unit.Output.bHoverPowered = true;
@@ -411,9 +434,8 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
         const float Target = ScaleThrustByPower(Unit.DesiredForces[Index],
             Supply.bWorking ? Supply.SupplyEfficiency : 0.0f, Thruster.MaxForce);
         float& LastForce = Unit.Output.HoverForces[Index];
-        LastForce = HoverScratch[Index].bActive
-            ? StepThrustRateLimit(LastForce, Target, Thruster.MaxForceChangePerSecond, DeltaTime)
-            : 0.0f;
+        LastForce = StepThrustRateLimit(LastForce, HoverScratch[Index].bActive ? Target : 0.0f,
+            Thruster.MaxForceChangePerSecond, DeltaTime);
     }
 
     FVector Stabilized = Input.WorldAngularVelocityRadPerSec;

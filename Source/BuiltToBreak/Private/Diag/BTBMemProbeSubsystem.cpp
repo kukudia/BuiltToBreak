@@ -1,3 +1,4 @@
+// Samples live UObject slots and process memory; flushes bounded batches to CSV.
 #include "Diag/BTBMemProbeSubsystem.h"
 
 #include "DynamicRHI.h"
@@ -44,6 +45,7 @@ void UBTBMemProbeSubsystem::Deinitialize()
 
 void UBTBMemProbeSubsystem::Start(const FString& InCsvPath, float InIntervalSeconds)
 {
+    Stop();
     CsvPath = InCsvPath.IsEmpty()
         ? FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("BTBTools/mem.csv"))
         : FPaths::ConvertRelativePathToFull(InCsvPath);
@@ -58,6 +60,8 @@ void UBTBMemProbeSubsystem::Start(const FString& InCsvPath, float InIntervalSeco
     NextSampleSeconds = StartSeconds;
     bActive = true;
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(CsvPath), true);
+    FFileHelper::SaveStringToFile(TEXT(""), *CsvPath);
+    WriteCsv();
     UE_LOG(LogBTBMemProbe, Display, TEXT("BTBMemProbe started: %s interval=%.2fs"), *CsvPath, IntervalSeconds);
 }
 
@@ -119,7 +123,7 @@ void UBTBMemProbeSubsystem::Tick(float DeltaTime)
 void UBTBMemProbeSubsystem::Sample()
 {
     const FPlatformMemoryStats Stats = FPlatformMemory::GetStats();
-    const int32 ObjectCount = GUObjectArray.GetObjectArrayNum();
+    const int32 ObjectCount = GUObjectArray.GetObjectArrayNumMinusAvailable();
     const TOptional<uint64> Vram = QueryVramBytes();
     const uint64 VramValue = Vram.IsSet() ? Vram.GetValue() : 0;
     PeakPhysicalBytes = FMath::Max<uint64>(PeakPhysicalBytes, Stats.UsedPhysical);
@@ -144,7 +148,13 @@ void UBTBMemProbeSubsystem::WriteCsv()
     {
         return;
     }
-    FFileHelper::SaveStringArrayToFile(Rows, *CsvPath);
+    if (!FFileHelper::SaveStringArrayToFile(Rows, *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+        &IFileManager::Get(), FILEWRITE_Append))
+    {
+        UE_LOG(LogBTBMemProbe, Error, TEXT("Memory probe cannot append to %s"), *CsvPath);
+        bActive = false;
+    }
+    Rows.Reset();
 }
 
 TStatId UBTBMemProbeSubsystem::GetStatId() const

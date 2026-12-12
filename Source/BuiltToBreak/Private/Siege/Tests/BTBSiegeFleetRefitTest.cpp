@@ -192,6 +192,15 @@ bool FRunBTBSiegeFleetRefit::Update()
         }
         Probe->SettlementBalance = Match.GetCoins() + Match.GetPendingCoins();
         Probe->ContactsBeforeRecovery = Ship->GetHitEventCount();
+        // Real brick contacts may damage the ship during launch. Establish the single-loss fixture
+        // after launch; subsequent return contacts still contribute to the actual dock quotation.
+        for (int32 Part = 0; Part < Damage.GetPartCount(); ++Part)
+        {
+            if (Ship->IsPartAlive(Part))
+            {
+                Damage.RepairPart(Part, Damage.GetMaxDurability(Part));
+            }
+        }
         Damage.ApplyDamage(Probe->LostPart, Damage.GetMaxDurability(Probe->LostPart), World->GetTimeSeconds());
         if (!Test->TestTrue(TEXT("The lost cargo hold fractures before settlement"),
             Ship->FractureDestroyedParts() && !Ship->IsPartAlive(Probe->LostPart)))

@@ -5,6 +5,8 @@
 
 #include "Design/Parts/PartCatalog.h"
 #include "Editor.h"
+#include "EngineUtils.h"
+#include "Bots/BTBCollectionBot.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
@@ -121,6 +123,70 @@ bool FCheckCargoSpill::Update()
     int32 CoinSpecials = -1;
     Test->TestTrue(TEXT("The coin hold has no special markers"),
         Session->TryGetCargoSpecialCount(Design.Parts[CoinHoldIndex].Id, CoinSpecials) && CoinSpecials == 0);
+
+    const int32 CargoIndex = Design.Parts.IndexOfByPredicate([](const auto& Part)
+    {
+        return Part.ResourcePath.EndsWith(TEXT("/CargoHold.prefab"), ESearchCase::IgnoreCase);
+    });
+    ABTBCollectionBot* Collector = nullptr;
+    for (TActorIterator<ABTBCollectionBot> It(World); It; ++It)
+    {
+        if (It->GetOwner() == Owner)
+        {
+            Collector = *It;
+            break;
+        }
+    }
+    if (Test->TestTrue(TEXT("Recovery fixture has a collector and compatible hold"), Collector && CargoIndex != INDEX_NONE))
+    {
+        const int32 StoredBefore = Session->CountRetainedCargo(BTB::Salvage::ECargoKind::SpecialPart);
+        auto* Pending = Session->SpawnDrop(SpecialA, Ship->GetActorLocation() + FVector(300, 0, 0));
+        Test->TestTrue(TEXT("The collector can reserve a pending special part"), Session->TryClaimLoot(
+            Pending->GetDropId(), Design.Parts[CargoIndex].Id, Collector->GetBotId()));
+        Session->CarryLoot(Pending->GetDropId(), Collector);
+        Session->FinishRecovery();
+        Test->TestTrue(TEXT("Deadline recovery makes all collectors idle"), Session->AreBotsIdle() && Collector->IsDocked());
+        Test->TestTrue(TEXT("Undelivered cargo stays available in the field"), Pending->IsAvailable() && !Pending->IsCarried());
+        Test->TestEqual(TEXT("Recovery preserves already stored special cargo"),
+            Session->CountRetainedCargo(BTB::Salvage::ECargoKind::SpecialPart), StoredBefore);
+        Test->TestEqual(TEXT("Recovery preserves already stored coins"),
+            Session->CountRetainedCargo(BTB::Salvage::ECargoKind::Coins), 7);
+        Test->TestFalse(TEXT("Collection pauses during intermission"), Session->IsCollectionActive());
+        Session->ResumeCollection();
+        Test->TestTrue(TEXT("The next wave can collect again"), Session->IsCollectionActive());
+        TArray<int32> Generators;
+        const auto Nodes = Ship->GetPowerNodes();
+        for (int32 Node = 0; Node < Nodes.Num(); ++Node)
+        {
+            if (Nodes[Node].Role == BTB::Power::EPowerRole::Generator && Nodes[Node].bEnabled)
+            {
+                Generators.Add(Node);
+                Ship->SetPowerNodeEnabled(Node, false);
+            }
+        }
+        Session->UpdateCollection(0.01f);
+        Collector->Tick(0.01f);
+        Test->TestTrue(TEXT("The powerless collector stays docked even with a target"),
+            Collector->IsDocked() && Collector->GetMission().HasTarget());
+        Test->TestTrue(TEXT("A powerless docked collector and nearby special loot cannot deadlock return"),
+            Session->AreBotsIdle());
+        Session->FinishRecovery();
+        Test->TestTrue(TEXT("Recovery releases the powerless launch claim"), Pending->IsAvailable());
+        for (const int32 Node : Generators)
+        {
+            Ship->SetPowerNodeEnabled(Node, true);
+        }
+        Session->ResumeCollection();
+        Test->TestTrue(TEXT("A collector can reserve cargo again before it is destroyed"), Session->TryClaimLoot(
+            Pending->GetDropId(), Design.Parts[CargoIndex].Id, Collector->GetBotId()));
+        Collector->Destroy();
+        Session->UpdateCollection(0.01f);
+        Test->TestTrue(TEXT("Nearby special loot without a live collector cannot block settlement"), Session->AreBotsIdle());
+        Session->FinishRecovery();
+        Test->TestTrue(TEXT("Recovery also releases claims orphaned by destroyed collectors"), Pending->IsAvailable());
+        Session->ResumeCollection();
+        Pending->Destroy();
+    }
 
     const int32 DropsBefore = Session->GetDropCount();
     const FTransform HoldPose = Ship->GetPartWorldTransform(CoinHoldIndex);

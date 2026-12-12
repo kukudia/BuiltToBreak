@@ -1,0 +1,17 @@
+{
+  "source": "Saved/Logs/SmokeHangarDeadline.log",
+  "events": [
+    "[2026.12.12-08.40.33:182][675]LogAutomationController: BeginEvents: BTB.Editor.SiegeFleetRefit",
+    "[2026.12.12-08.40.33:182][675]LogAutomationController: Warning: LogMaterial: Material /Game/BTB/Vehicles/FX/M_StatusLamp.M_StatusLamp missing usage flag InstancedStaticMeshes! Default Material will be used in game. [log] ",
+    "[2026.12.12-08.40.33:182][675]LogAutomationController: Warning: LogMaterial:      The material will recompile every editor launch until resaved. [log] ",
+    "[2026.12.12-08.40.33:182][675]LogAutomationController: Refit before return: 5; at dock: 6; new hull contacts: 160",
+    "[2026.12.12-08.40.33:182][675]LogAutomationController: EndEvents: BTB.Editor.SiegeFleetRefit",
+    "[2026.12.12-08.40.51:612][740]LogAutomationController: BeginEvents: BTB.Editor.SiegeRecoveryDeadline",
+    "[2026.12.12-08.40.51:612][740]LogAutomationController: Warning: LogHttp: HTTP request timed out after 3.00 seconds URL=https://www.google.com/generate_204 [log] ",
+    "[2026.12.12-08.40.51:612][740]LogAutomationController: EndEvents: BTB.Editor.SiegeRecoveryDeadline"
+  ],
+  "tests": [
+    "[2026.12.12-08.40.33:182][675]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeFleetRefit} Path={BTB.Editor.SiegeFleetRefit}",
+    "[2026.12.12-08.40.51:612][740]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeRecoveryDeadline} Path={BTB.Editor.SiegeRecoveryDeadline}"
+  ]
+}

@@ -6,6 +6,7 @@
 
 class UNiagaraSystem;
 class UStaticMesh;
+class UMaterialInterface;
 
 USTRUCT()
 struct FBTBVfxBurst
@@ -50,16 +51,65 @@ public:
     TObjectPtr<UStaticMesh> BeamMesh;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
-    float TracerLength = 115.0f;
+    float TracerLength = 300.0f;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
-    float TracerWidth = 20.0f;
+    float TracerWidth = 45.0f;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
-    float LaserWidth = 27.0f;
+    float LaserWidth = 65.0f;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="0.01", Units="s"))
-    float LaserLifetime = 0.16f;
+    float LaserLifetime = 0.24f;
+
+    // Dedicated assets isolate endpoint shaping from repair beams and cannon tracers.
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser")
+    TObjectPtr<UStaticMesh> LaserBeamMesh;
+
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser")
+    TObjectPtr<UStaticMesh> LaserContactMesh;
+
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", Units="cm"))
+    float LaserContactDiameter = 52.0f;
+
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", ClampMax="256"))
+    int32 LaserPoolBudget = 64;
+
+    // World-space, camera-facing puffs. The subsystem owns particles after the source body disappears.
+    UPROPERTY(EditAnywhere, Category="Debris")
+    TObjectPtr<UStaticMesh> DebrisSmokeMesh;
+
+    // Serialized legacy input only; emission has no duration cap and follows absolute world Z velocity.
+    UPROPERTY()
+    float DebrisSmokeDuration = 6.0f;
+
+    // Speed thresholds use absolute world Z velocity; horizontal motion does not emit smoke.
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", Units="cm/s"))
+    float DebrisSmokeMinimumSpeed = 70.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", Units="cm/s"))
+    float DebrisSmokeFullSpeed = 800.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", ClampMax="60"))
+    float DebrisSmokeRate = 26.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0.1", Units="s"))
+    float DebrisSmokeParticleLifetime = 1.8f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", Units="cm"))
+    float DebrisSmokeDiameter = 110.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", ClampMax="4096"))
+    int32 DebrisSmokeParticleBudget = 2048;
+
+    UPROPERTY(EditAnywhere, Category="Debris|Cleanup")
+    TObjectPtr<UMaterialInterface> DebrisDissolveMaterial;
+
+    UPROPERTY(EditAnywhere, Category="Debris|Cleanup", meta=(ClampMin="0.1", ClampMax="3", Units="s"))
+    float DebrisDissolveSeconds = 0.8f;
+
+    UPROPERTY(EditAnywhere, Category="Debris|Cleanup")
+    FLinearColor DebrisDissolveColor = FLinearColor(0.12f, 0.65f, 1.0f);
 
     UPROPERTY(EditAnywhere, Category="Repair", meta=(ClampMin="1", Units="cm"))
     float RepairBeamWidth = 12.0f;

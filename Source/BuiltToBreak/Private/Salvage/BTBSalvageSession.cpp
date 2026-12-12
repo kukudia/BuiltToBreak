@@ -106,6 +106,10 @@ void UBTBSalvageSession::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void UBTBSalvageSession::UnbindCarrier()
 {
+    for (const auto& Entry : BotParts)
+    {
+        ReleaseBotClaims(Entry.Key);
+    }
     for (ABTBCollectionBot* Bot : Bots)
     {
         if (IsValid(Bot))
@@ -134,6 +138,7 @@ bool UBTBSalvageSession::HasStoredCargo() const
 
 void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeCm)
 {
+    bCollectionActive = true;
     Carrier = &Vehicle;
     Vehicle.OnPartDestroyed.AddUObject(this, &UBTBSalvageSession::ReleaseCarrierHold);
     AttractRangeCm = InAttractRangeCm;
@@ -528,6 +533,10 @@ void UBTBSalvageSession::ApplyPower()
 void UBTBSalvageSession::UpdateCollection(float DeltaSeconds)
 {
     ApplyPower();
+    if (!bCollectionActive)
+    {
+        return;
+    }
     ABTBVehicle* Defender = Carrier.Get();
     if (!IsOwnerOperational())
     {
@@ -698,15 +707,35 @@ TArray<BTB::Salvage::FCargoOwnerRecord> UBTBSalvageSession::CaptureReturnRecords
     return Records;
 }
 
+bool UBTBSalvageSession::HasBotPowerSupply(const FString& BotId) const
+{
+    const auto* Vehicle = Carrier.Get();
+    const int32* Part = BotParts.Find(BotId);
+    const auto* Sim = GetWorld()->GetSubsystem<UBTBSimulationSubsystem>();
+    if (!Vehicle || !Part || !Vehicle->IsPartAlive(*Part) || !Sim || !IsOwnerOperational())
+    {
+        return false;
+    }
+    const int32 Node = FindPowerNode(*Vehicle, *Part);
+    const auto States = Sim->GetPowerStates(Vehicle->GetUnit());
+    const auto Nodes = Vehicle->GetPowerNodes();
+    return States.IsValidIndex(Node) && Nodes.IsValidIndex(Node) && Nodes[Node].bEnabled &&
+        States[Node].PotentialPower > 0.0f && States[Node].PotentialPower >= Nodes[Node].MinWorkingPower;
+}
+
 bool UBTBSalvageSession::AreBotsIdle() const
 {
+    if (!bCollectionActive)
+    {
+        return true;
+    }
     for (const ABTBCollectionBot* Bot : Bots)
     {
         if (!IsValid(Bot))
         {
             continue;
         }
-        if (!Bot->IsDocked() || Bot->GetMission().HasTarget())
+        if (!Bot->IsDocked() || (Bot->GetMission().HasTarget() && HasBotPowerSupply(Bot->GetBotId())))
         {
             return false;
         }
@@ -715,14 +744,16 @@ bool UBTBSalvageSession::AreBotsIdle() const
     // Do not settle the return while a reachable special part still waits for a collector; otherwise the
     // settlement can beat the next scan interval and silently lose loot.
     const ABTBVehicle* Defender = Carrier.Get();
-    if (!Defender)
+    if (!Defender || !IsOwnerOperational() || !Bots.ContainsByPredicate([this](const ABTBCollectionBot* Bot)
+        { return IsValid(Bot) && HasBotPowerSupply(Bot->GetBotId()); }))
     {
         return true;
     }
     bool bHasCapacity = false;
     for (const FHoldBinding& Binding : Holds)
     {
-        if (Binding.Hold->GetKind() == BTB::Salvage::ECargoKind::SpecialPart && Binding.Hold->GetFree() > 0)
+        if (Defender->IsPartAlive(Binding.PartIndex) &&
+            Binding.Hold->GetKind() == BTB::Salvage::ECargoKind::SpecialPart && Binding.Hold->GetFree() > 0)
         {
             bHasCapacity = true;
             break;
@@ -747,6 +778,30 @@ bool UBTBSalvageSession::AreBotsIdle() const
         }
     }
     return true;
+}
+
+void UBTBSalvageSession::FinishRecovery()
+{
+    bCollectionActive = false;
+    for (ABTBCollectionBot* Bot : Bots)
+    {
+        if (IsValid(Bot))
+        {
+            Bot->RecoverAtDock();
+        }
+    }
+    // Include orphaned claims whose collector was destroyed before return finished.
+    for (ABTBLootDrop* Drop : Drops)
+    {
+        if (IsValid(Drop))
+        {
+            Drop->ReleaseClaim();
+            for (auto& Binding : Holds)
+            {
+                Binding.Hold->ReleaseReservation(Drop->GetDropId());
+            }
+        }
+    }
 }
 
 void UBTBSalvageSession::BuildBotMissionViews(const FString& BotId, TArray<BTB::Bots::FBotLootView>& OutLoot,

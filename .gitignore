@@ -22,5 +22,14 @@ Saved/
 !/Content/BTB/Art/Parts/SM_CoinHold.uasset
 !/Content/BTB/Art/Parts/SM_TechnologyHold.uasset
 /Content/BTB/Art/Workshop
+# Commercial derivatives and rendered workshop icons remain local after feature migration.
+/Content/BTB/Art/Shared/SpaceKit/
+/Content/BTB/Art/*/Icons/
+/Content/BTB/Art/Propulsion/SM_*
+/Content/BTB/Art/Weapons/SM_*
+/Content/BTB/Art/FlightControl/SM_*
+/Content/BTB/Art/Power/SM_*
+/Content/BTB/Art/Bots/SM_*
+/Content/BTB/Art/Structure/SM_*
 /Content/WeaponBulletVFX
 /Content/NiagaraExplosion01

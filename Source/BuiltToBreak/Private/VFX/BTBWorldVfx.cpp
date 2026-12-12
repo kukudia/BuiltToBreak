@@ -10,6 +10,7 @@
 #include "NiagaraSystem.h"
 #include "TimerManager.h"
 #include "VFX/BTBVfxProfile.h"
+#include "VFX/BTBLaserEffects.h"
 
 namespace
 {
@@ -91,17 +92,13 @@ void UBTBWorldVfx::PositionBeam(UStaticMeshComponent& Beam, const FVector& Start
         FVector(FMath::Max(1.0, Delta.Size()) / 100.0, Width / 100.0, Width / 100.0)));
 }
 
-void UBTBWorldVfx::PlayLaser(const FVector& Start, const FVector& End, FLinearColor Color) const
+void UBTBWorldVfx::PlayLaser(const FVector& Start, const FVector& End, FLinearColor Color,
+    const FHitResult* Hit, ABTBVehicle* Shooter, int32 Mount) const
 {
-    if (!Profile)
+    if (Profile)
     {
-        return;
-    }
-    SpawnBurst(Profile->LaserMuzzle, Start, (End - Start).Rotation(), &Color);
-    if (auto* Beam = CreateBeam(*GetWorld()->GetWorldSettings(), Color))
-    {
-        PositionBeam(*Beam, Start, End, Profile->LaserWidth);
-        DestroyAfter(*Beam, FMath::Max(0.01f, Profile->LaserLifetime));
+        SpawnBurst(Profile->LaserMuzzle, Start, (End - Start).Rotation(), &Color);
+        GetWorld()->GetSubsystem<UBTBLaserEffects>()->Play(Start, End, Color, Hit, Shooter, Mount);
     }
 }
 

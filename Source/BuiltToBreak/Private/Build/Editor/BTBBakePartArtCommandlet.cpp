@@ -40,7 +40,7 @@ using BTB::PartArt::UniversalThrusterRigPath;
 
 FString CopiedPackPackage(const FString& RelativePath)
 {
-    return FString(BTB::PartArt::ArtRoot) / TEXT("PolygonSciFiSpace") / RelativePath;
+    return BTB::PartArt::CopiedPackPackage(RelativePath);
 }
 struct FPartSource
 {
@@ -166,8 +166,7 @@ public:
             UE_LOG(LogTemp, Error, TEXT("Cannot load pack asset %s"), *Package);
             return nullptr;
         }
-        const FString Destination = FString(BTB::PartArt::ArtRoot) / TEXT("PolygonSciFiSpace") /
-            Package.RightChop(FCString::Strlen(SourceRoot));
+        const FString Destination = BTB::PartArt::CopiedPackPackage(Package.RightChop(FCString::Strlen(SourceRoot)));
         if (FPackageName::DoesPackageExist(Destination))
         {
             UObject* Existing = LoadObject<UObject>(nullptr, *ObjectPath(Destination));
@@ -441,6 +440,11 @@ int32 UBTBBakePartArtCommandlet::Main(const FString& Params)
         }
         for (const auto& Definition : Catalog)
         {
+            // UE-only entries such as Base Core have no imported icon contract.
+            if (Definition.Icon.IsNull())
+            {
+                continue;
+            }
             const FString Prefab = FPaths::GetBaseFilename(Definition.UnityPath);
             const auto* Match = Algo::FindByPredicate(Sources,
                 [&Prefab](const auto& Entry) { return Prefab == Entry.Prefab; });

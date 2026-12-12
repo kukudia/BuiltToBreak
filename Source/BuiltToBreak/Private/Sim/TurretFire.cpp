@@ -69,7 +69,7 @@ bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearCol
     const bool bHit = World.LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query);
     if (Vfx)
     {
-        Vfx->PlayLaser(Start, bHit ? Hit.ImpactPoint : End, Color);
+        Vfx->PlayLaser(Start, bHit ? Hit.ImpactPoint : End, Color, bHit ? &Hit : nullptr, &Shooter, Mount);
     }
     if (bHit)
     {

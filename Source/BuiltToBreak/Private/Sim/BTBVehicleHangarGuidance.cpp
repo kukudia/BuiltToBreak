@@ -2,6 +2,7 @@
 #include "Sim/BTBVehicle.h"
 
 #include "Engine/World.h"
+#include "Flight/HoverThrust.h"
 #include "Sim/BTBHullBody.h"
 
 void ABTBVehicle::SetHangarGuidance(const FVector& TargetCm, const FQuat& TargetRotation,
@@ -40,15 +41,24 @@ void ABTBVehicle::StepHangarGuidance(UBTBSimulationSubsystem& Sim, float Elapsed
         return States.IsValidIndex(Node) && States[Node].bWorking ? States[Node].SupplyEfficiency : 0.0f;
     };
     double DriveForce = 0.0;
+    double ResponseSeconds = 0.1;
     for (FPropulsionMount& Mount : PropulsionMounts)
     {
         Sim.SetLoadRequested(Unit, Mount.PowerNodeIndex, true);
         DriveForce += Mount.MaxForceKgCmPerSec2 * GetEfficiency(Mount.PowerNodeIndex);
+        if (Mount.MaxForceChangePerSecond > 0.0f)
+        {
+            ResponseSeconds = FMath::Max(ResponseSeconds, 0.15 * Mount.MaxForceKgCmPerSec2 / Mount.MaxForceChangePerSecond);
+        }
     }
     double LiftForce = 0.0;
     for (const auto& Mount : HoverThrusters)
     {
         LiftForce += Mount.MaxForce * GetEfficiency(Mount.PowerNodeIndex);
+        if (Mount.MaxForceChangePerSecond > 0.0f)
+        {
+            ResponseSeconds = FMath::Max(ResponseSeconds, 0.15 * Mount.MaxForce / Mount.MaxForceChangePerSecond);
+        }
     }
 
     const double Mass = FMath::Max(0.01, static_cast<double>(GetHullMassKg()));
@@ -57,12 +67,14 @@ void ABTBVehicle::StepHangarGuidance(UBTBSimulationSubsystem& Sim, float Elapsed
     const double LiftAcceleration = LiftForce / Mass;
     bHangarGuidancePowered = DriveAcceleration > 0.0 && LiftAcceleration >= Gravity;
 
+    // A velocity servo designed for instantaneous force oscillates once thrust has inertia.
+    // Match its approach/braking horizon to the slowest installed actuator.
     const FVector Offset = HangarTargetCm - Hull->GetComponentLocation();
     const double Distance = Offset.Size();
-    const double Speed = FMath::Min3(MaximumSpeed, FMath::Sqrt(2.0 * DriveAcceleration * Distance), Distance * 1.8);
+    const double Speed = FMath::Min3(MaximumSpeed, FMath::Sqrt(2.0 * DriveAcceleration * Distance), Distance / (2.0 * ResponseSeconds));
     const FVector Velocity = Hull->GetPhysicsLinearVelocity();
     const FVector Requested = (Offset.GetSafeNormal() * Speed - Velocity) /
-        FMath::Max(0.1, static_cast<double>(ElapsedSimSeconds)) + Velocity * Hull->GetLinearDamping();
+        ResponseSeconds + Velocity * Hull->GetLinearDamping();
     const FVector Drive = (Gravity > 0.0 ? FVector(Requested.X, Requested.Y, 0.0) : Requested)
         .GetClampedToMaxSize(DriveAcceleration);
     const double Lift = Gravity > 0.0 ? FMath::Clamp(Requested.Z + Gravity, 0.0, LiftAcceleration) : 0.0;
@@ -75,13 +87,24 @@ void ABTBVehicle::StepHangarGuidance(UBTBSimulationSubsystem& Sim, float Elapsed
     {
         const bool bMain = Mount.Kind == BTB::Flight::EThrusterKind::Main;
         const bool bAligned = bMain || StepUniversalNozzle(Mount, LocalDrive, LocalWorldUp, ElapsedSimSeconds);
-        Mount.CurrentForceKgCmPerSec2 = bAligned
+        const float TargetForce = bAligned
             ? Mount.MaxForceKgCmPerSec2 * GetEfficiency(Mount.PowerNodeIndex) * DriveFraction : 0.0f;
+        Mount.CurrentForceKgCmPerSec2 = BTB::Flight::StepThrustRateLimit(Mount.CurrentForceKgCmPerSec2,
+            TargetForce, Mount.MaxForceChangePerSecond, ElapsedSimSeconds);
         // Guidance applies a central force to avoid disturbing the docking attitude with mount torques.
         WorldDriveForce += (bMain ? Drive.GetSafeNormal() : HullRotation.RotateVector(Mount.LocalForceAxis))
             * Mount.CurrentForceKgCmPerSec2;
     }
-    Hull->AddForce(WorldDriveForce + FVector::UpVector * Lift * Mass);
+    // The fixed-step hover path owns lift inertia in both guided and manual flight.
+    double ActualLift = 0.0;
+    if (const auto* Output = Sim.FindOutput(Unit))
+    {
+        for (const float Force : Output->HoverForces)
+        {
+            ActualLift += Force;
+        }
+    }
+    Hull->AddForce(WorldDriveForce + FVector::UpVector * ActualLift);
     HangarLiftFraction = LiftAcceleration > 0.0 ? static_cast<float>(Lift / LiftAcceleration) : 0.0f;
 
     if (DriveAcceleration > 0.0)

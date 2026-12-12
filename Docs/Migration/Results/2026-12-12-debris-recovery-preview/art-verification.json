@@ -1,0 +1,43 @@
+{
+  "art_packages_loaded": 240,
+  "vfx": {
+    "TracerLength": 300.0,
+    "TracerWidth": 45.0,
+    "LaserWidth": 65.0,
+    "LaserLifetime": 0.23999999463558197,
+    "smoke_mesh": "<Object '/Game/BTB/Art/VFX/Destruction/Debris/SM_DebrisSmoke.SM_DebrisSmoke' (0x000001319C79C800) Class 'StaticMesh'>"
+  },
+  "thrusters": [
+    {
+      "asset": "/Game/BTB/Data/Parts/Definitions/DA_Part_HoverThruster",
+      "max_n": 200.0,
+      "rate_n_per_s": 75.0
+    },
+    {
+      "asset": "/Game/BTB/Data/Parts/Definitions/DA_Part_HoverThrusterBig",
+      "max_n": 1600.0,
+      "rate_n_per_s": 600.0
+    },
+    {
+      "asset": "/Game/BTB/Data/Parts/Definitions/DA_Part_MainThruster",
+      "max_n": 500.0,
+      "rate_n_per_s": 200.0
+    },
+    {
+      "asset": "/Game/BTB/Data/Parts/Definitions/DA_Part_MainThrusterBig",
+      "max_n": 4000.0,
+      "rate_n_per_s": 1600.0
+    },
+    {
+      "asset": "/Game/BTB/Data/Parts/Definitions/DA_Part_UniversalThruster",
+      "max_n": 200.0,
+      "rate_n_per_s": 75.0
+    },
+    {
+      "asset": "/Game/BTB/Data/Parts/Definitions/DA_Part_UniversalThrusterBig",
+      "max_n": 1600.0,
+      "rate_n_per_s": 600.0
+    }
+  ],
+  "problems": []
+}

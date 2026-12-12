@@ -37,7 +37,7 @@ int32 UBTBAddBaseCoreCommandlet::Main(const FString&)
     {
         return 1;
     }
-    auto* Package = CreatePackage(TEXT("/Game/BTB/Parts/Definitions/DA_Part_BaseCore"));
+    auto* Package = CreatePackage(TEXT("/Game/BTB/Data/Parts/Definitions/DA_Part_BaseCore"));
     auto* Core = NewObject<UBTBPartAsset>(Package, TEXT("DA_Part_BaseCore"), RF_Public | RF_Standalone);
     Core->PartId = TEXT("btb.base-core");
     Core->Role = EBTBPartRole::BaseCore;

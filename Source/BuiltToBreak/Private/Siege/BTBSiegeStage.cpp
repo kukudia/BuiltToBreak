@@ -1,5 +1,6 @@
 // Runs the match against the selected level’s authored base and hangars.
 #include "Siege/BTBSiegeStage.h"
+#include "VFX/BTBDebrisDissolve.h"
 #include "Siege/BTBSiegeWaveProfile.h"
 
 #include "Design/Parts/PartCatalog.h"
@@ -605,7 +606,7 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
 
     CoreHealth = BaseMaxHealth;
     const bool bBaseReady = BaseDesignFile.FilePath.IsEmpty()
-        ? ReadBaseLayout(OutError) : DeployBaseDesign(Catalog, OutError);
+        ? ReadBaseLayout(Catalog, OutError) : DeployBaseDesign(Catalog, OutError);
     if (!bBaseReady)
     {
         Status = OutError;
@@ -648,32 +649,7 @@ int64 ABTBSiegeStage::GetBaseRepairQuote() const
     const ABTBStructureActor* Base = DeployedBase.Get();
     const int64 BaseQuote = Base && IsBaseAlive()
         ? Base->GetRepairQuote(BaseRepairCoinsPerHealth, BaseReplacementValue, BaseReferenceModuleCount) : 0;
-    return BaseQuote + GetHangarShellRepairQuote();
-}
-
-int64 ABTBSiegeStage::GetHangarShellRepairQuote() const
-{
-    int64 Quote = 0;
-    for (const FHangarBay& Bay : Bays)
-    {
-        if (const ABTBSiegeHangar* Hangar = Bay.Hangar.Get())
-        {
-            Quote += Hangar->GetShellRepairQuote(BaseRepairCoinsPerHealth,
-                static_cast<int64>(DeploymentCoinsPerBlock));
-        }
-    }
-    return Quote;
-}
-
-void ABTBSiegeStage::RepairHangarShells()
-{
-    for (const FHangarBay& Bay : Bays)
-    {
-        if (ABTBSiegeHangar* Hangar = Bay.Hangar.Get())
-        {
-            Hangar->RepairShell();
-        }
-    }
+    return BaseQuote;
 }
 
 bool ABTBSiegeStage::ApplySiegeImpact(const FHitResult& Hit, float Damage, const FVector& Impulse)
@@ -684,10 +660,6 @@ bool ABTBSiegeStage::ApplySiegeImpact(const FHitResult& Hit, float Damage, const
         {
             Ship->ApplyTurretImpact(Hit.ImpactPoint, Damage, NowSeconds(), Impulse);
             return true;
-        }
-        if (auto* Hangar = Cast<ABTBSiegeHangar>(HitActor))
-        {
-            return Hangar->ApplyShellHit(Hit, Damage);
         }
         if (auto* Base = Cast<ABTBStructureActor>(HitActor))
         {
@@ -730,11 +702,21 @@ int32 ABTBSiegeStage::DamageTerrainSphere(const FVector& OriginCm, double Radius
     return 0;
 }
 
-void ABTBSiegeStage::DamageBaseSphere(const FVector& OriginCm, double RadiusCm, double Damage)
+void ABTBSiegeStage::DamageBaseSphere(const FVector& OriginCm, double RadiusCm, double Damage,
+    const FDesignExplosionDefinition* Explosion)
 {
     if (auto* Base = DeployedBase.Get())
     {
-        Base->ApplyModuleBlast(OriginCm, RadiusCm, Damage);
+        Base->ApplyModuleBlast(OriginCm, RadiusCm, Damage, Explosion);
+        if (Island.IsValid())
+        {
+            // Complete topology changes before the source applies its post-blast impulse.
+            Base->RefreshSupport(*Island);
+        }
+        else
+        {
+            Base->RefreshSupport([](const FVector&) { return true; });
+        }
     }
 }
 
@@ -769,7 +751,6 @@ bool ABTBSiegeStage::RepairBase(FString& OutStatus)
     if (Price > 0)
     {
         Base->RestoreModules();
-        RepairHangarShells();
     }
     if (auto* Ground = Island.Get(); Ground && Ground->NeedsGroundRepair())
     {
@@ -838,7 +819,6 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     // The legacy JSON stores the lower corner relative to the Unity grid's (-2, -2) origin.
     const FBox Footprint = Foundation.GetLocalBoundsCm().TransformBy(BasePose);
     int64 ReplacementValue = 0;
-    int32 ReferenceModuleCount = 0;
     for (const BTB::Design::FDesignPart& Part : Design.Parts)
     {
         const auto* Placement = Hangars.FindByPredicate([&Part](const auto& Hangar)
@@ -851,7 +831,6 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
             const auto Properties = BTB::Design::ResolveStructuralProperties(*Definition, Part.MaterialId,
                 Part.LocalTransform.GetScale3D(), BaseCoinsPerCell(Part));
             ReplacementValue += Properties.Coins;
-            ++ReferenceModuleCount;
             const bool bCore = Part.Id.Equals(Design.CorePartId, ESearchCase::CaseSensitive);
             UMaterialInterface* Finish = bCore ? CoreMaterial : ModuleMaterial;
             const FTransform WorldPose = Part.LocalTransform * BasePose;
@@ -877,7 +856,6 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
             continue;
         }
         ReplacementValue += BTB::Siege::HangarShellCost(*Placement);
-        ReferenceModuleCount += 1 + BTB::Siege::HangarTileCount(Placement->Size, Placement->Entrance);
         const FTransform Pose = FTransform(Part.LocalTransform.GetRotation(), Part.LocalTransform.GetLocation()) * BasePose;
         Params.bDeferConstruction = true;
         auto* Hangar = GetWorld()->SpawnActor<ABTBSiegeHangar>(ABTBSiegeHangar::StaticClass(), Pose, Params);
@@ -902,6 +880,16 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
             Panel->SetMaterial(0, Panel->GetName().EndsWith(TEXT("Door")) ? DoorMaterial : ShellMaterial);
         }
         Hangar->ApplyRoofFinish();
+        if (!Hangar->AppendShellModules(*Base, StructureDesign, Catalog, OutError))
+        {
+            Hangar->Destroy();
+            for (const auto& Previous : NewBays)
+            {
+                Previous.Hangar->Destroy();
+            }
+            Base->Destroy();
+            return false;
+        }
         FHangarBay& Bay = NewBays.AddDefaulted_GetRef();
         Bay.Placement = Hangar->GetPlacement();
         Bay.Hangar = Hangar;
@@ -931,6 +919,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         }
         return false;
     }
+    Base->BuildModuleVisualBatches();
     Island = Ground;
 
     // Retain the editable previews in the level and replace collision only after deployment succeeds.
@@ -968,13 +957,13 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     }
     BaseDisplayName = MoveTemp(DesignName);
     BaseReplacementValue = ReplacementValue;
-    BaseReferenceModuleCount = ReferenceModuleCount;
+    BaseReferenceModuleCount = Base->GetModuleCount();
     Bays = MoveTemp(NewBays);
     MarkMilestone(FString::Printf(TEXT("Deployed base %s with %d modules"), *Design.Id, Base->GetModuleCount()));
     return true;
 }
 
-bool ABTBSiegeStage::ReadBaseLayout(FString& OutError)
+bool ABTBSiegeStage::ReadBaseLayout(const BTB::Design::FDesignCatalog& Catalog, FString& OutError)
 {
     TArray<ABTBSiegeHangar*> Hangars;
     for (TActorIterator<ABTBSiegeHangar> It(GetWorld()); It; ++It)
@@ -1027,12 +1016,58 @@ bool ABTBSiegeStage::ReadBaseLayout(FString& OutError)
         return false;
     }
 
+    // Legacy authored arenas also expand into the same Base graph, rather than reviving shell damage state.
+    const auto* CoreType = Catalog.FindByPredicate([](const auto& Entry) { return Entry.bBaseCore; });
+    auto* CoreMesh = CoreActor->FindComponentByClass<UStaticMeshComponent>();
+    if (!CoreType || !CoreMesh || !CoreMesh->GetStaticMesh())
+    {
+        OutError = TEXT("Legacy arena needs a mesh core or a BaseDesignFile.");
+        return false;
+    }
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.OverrideLevel = GetLevel();
+    auto* Base = GetWorld()->SpawnActor<ABTBStructureActor>(GetActorLocation(), GetActorRotation(), Params);
+    if (!Base)
+    {
+        OutError = TEXT("Could not create the authored arena's Base module owner.");
+        return false;
+    }
+    BTB::Design::FDesignDocument Modules;
+    auto& CorePart = Modules.Parts.AddDefaulted_GetRef();
+    CorePart.Id = TEXT("authored-core");
+    CorePart.TypeId = CoreType->Id;
+    CorePart.ResourcePath = CoreType->UnityPath;
+    CorePart.LocalTransform = CoreMesh->GetComponentTransform().GetRelativeTransform(Base->GetActorTransform());
+    Base->AddModule(CorePart.LocalTransform, BaseMaxHealth, true, *CoreMesh->GetStaticMesh(), CoreMesh->GetMaterial(0));
     for (int32 Index = 0; Index < Hangars.Num(); ++Index)
     {
+        if (!Hangars[Index]->AppendShellModules(*Base, Modules, Catalog, OutError))
+        {
+            Base->Destroy();
+            return false;
+        }
         FHangarBay& Bay = Bays.AddDefaulted_GetRef();
         Bay.Placement = MoveTemp(Placements[Index]);
         Bay.Hangar = Hangars[Index];
     }
+    const FCollisionQueryParams GroundQuery(SCENE_QUERY_STAT(LegacyBaseFoundation), false, Base);
+    if (!Base->ConfigureSupport(Modules, Catalog, [this, &GroundQuery](const FVector& Point)
+        {
+            FHitResult Hit;
+            return GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0, 0, 5),
+                Point - FVector(0, 0, 25), ECC_Visibility, GroundQuery) && Hit.ImpactNormal.Z > 0.75;
+        }, OutError))
+    {
+        Base->Destroy();
+        return false;
+    }
+    Base->BuildModuleVisualBatches();
+    CoreActor->SetActorHiddenInGame(true);
+    CoreActor->SetActorEnableCollision(false);
+    DeployedBase = Base;
+    BaseReferenceModuleCount = Base->GetModuleCount();
+    BaseReplacementValue = BaseReferenceModuleCount * DeploymentCoinsPerBlock;
     return true;
 }
 
@@ -1164,11 +1199,11 @@ void ABTBSiegeStage::RemoveDockedDefender(FHangarBay& Bay)
         Salvage->UnbindCarrier();
         bSalvageInitialized = false;
     }
-    for (ABTBFragment* Fragment : Defender.GetSpawnedFragments())
+    for (const auto& Entry : Defender.GetSpawnedFragments())
     {
-        if (IsValid(Fragment))
+        if (ABTBFragment* Fragment = Entry.Get())
         {
-            Fragment->Destroy();
+            UBTBDebrisDissolve::Retire(*Fragment);
         }
     }
     Defender.Destroy();
@@ -1636,6 +1671,7 @@ bool ABTBSiegeStage::BeginWave(FString& OutError)
     // A previous wave's snapshot cannot settle cargo picked up or lost in this wave.
     CancelHangarPreview();
     bReturnCargoSaved = false;
+    Salvage->ResumeCollection();
     const double Now = NowSeconds();
     Waves.BeginWave(Now, Match.GetWave());
     Weather.GetMutableSettings().EventChance = WaveWeatherChance;
@@ -1752,9 +1788,9 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
         {
             FinalizeDestroyedShip(*Attackers[Index].Vehicle);
             // Enemy debris stays on the field for the inter-wave salvage sweep to recycle.
-            for (const TObjectPtr<ABTBFragment>& Fragment : Attackers[Index].Vehicle->GetSpawnedFragments())
+            for (const auto& Entry : Attackers[Index].Vehicle->GetSpawnedFragments())
             {
-                if (IsValid(Fragment))
+                if (ABTBFragment* Fragment = Entry.Get())
                 {
                     // The refit that owns the sweep can take a while, so hold the wreck past the shared
                     // fragment timer instead of letting it vanish before the scan sees it.
@@ -2813,7 +2849,7 @@ void ABTBSiegeStage::TickInterwaveSweep(double Now)
         {
             if (ABTBFragment* Fragment = Wreck->Fragment.Get())
             {
-                Fragment->Destroy();
+                UBTBDebrisDissolve::Retire(*Fragment);
             }
             SweepWrecks.Remove(Id);
         }
@@ -2830,6 +2866,10 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     if (auto* Base = DeployedBase.Get(); Base && Island.IsValid())
     {
         Base->RefreshSupport(*Island);
+    }
+    else if (Base)
+    {
+        Base->RefreshSupport([](const FVector&) { return true; });
     }
 
     if (!IsBaseAlive() && Match.GetPhase() != BTB::Siege::EPhase::Defeat)
@@ -2965,9 +3005,20 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         }
         const bool bSalvageGrace = !bEnableSalvage || Now - ReturningStartedAt >= SalvageReturnGraceSeconds;
         TickRecoveryClock(DeltaSeconds);
-        if (bSalvageGrace && UpdateHangarRoutes(DeltaSeconds, true) && AreSalvageBotsIdle() &&
+        // Always advance ship recovery during the salvage grace period. The global deadline also
+        // bounds obstructed collectors; otherwise all ships can dock while settlement waits forever.
+        const bool bAllDocked = UpdateHangarRoutes(DeltaSeconds, true);
+        if (bEnableSalvage && Clock.GetRemainingSeconds() <= 0.0)
+        {
+            Salvage->FinishRecovery();
+        }
+        if (bSalvageGrace && bAllDocked && (!bEnableSalvage || AreSalvageBotsIdle()) &&
             Match.CompleteReturn())
         {
+            if (bEnableSalvage)
+            {
+                Salvage->FinishRecovery();
+            }
             if (auto* Base = DeployedBase.Get())
             {
                 Base->SetRepairActive(false);

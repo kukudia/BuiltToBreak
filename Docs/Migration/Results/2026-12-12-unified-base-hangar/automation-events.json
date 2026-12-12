@@ -1,0 +1,318 @@
+[
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.19.42:824][609]LogAutomationController: Display: Test Completed. Result={Success} Name={Collision} Path={BTB.Combat.Collision}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.19.42:824][609]LogAutomationController: BeginEvents: BTB.Combat.Collision"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.19.42:824][609]LogAutomationController: EndEvents: BTB.Combat.Collision"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.19.46:671][732]LogAutomationController: Display: Test Completed. Result={Success} Name={HangarEnvironmentDamage} Path={BTB.Editor.HangarEnvironmentDamage}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.19.46:671][732]LogAutomationController: BeginEvents: BTB.Editor.HangarEnvironmentDamage"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.19.46:671][732]LogAutomationController: EndEvents: BTB.Editor.HangarEnvironmentDamage"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.08:700][  2]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeFleetRefit} Path={BTB.Editor.SiegeFleetRefit}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.08:700][  2]LogAutomationController: BeginEvents: BTB.Editor.SiegeFleetRefit"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.08:700][  2]LogAutomationController: EndEvents: BTB.Editor.SiegeFleetRefit"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.14:533][303]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeIslandBoundary} Path={BTB.Editor.SiegeIslandBoundary}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.14:533][303]LogAutomationController: BeginEvents: BTB.Editor.SiegeIslandBoundary"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.14:533][303]LogAutomationController: EndEvents: BTB.Editor.SiegeIslandBoundary"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.32:208][311]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeRecoveryDeadline} Path={BTB.Editor.SiegeRecoveryDeadline}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.32:208][311]LogAutomationController: BeginEvents: BTB.Editor.SiegeRecoveryDeadline"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.32:208][311]LogAutomationController: EndEvents: BTB.Editor.SiegeRecoveryDeadline"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.33:254][328]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeSceneHangar} Path={BTB.Editor.SiegeSceneHangar}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.33:254][328]LogAutomationController: BeginEvents: BTB.Editor.SiegeSceneHangar"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.33:254][328]LogAutomationController: EndEvents: BTB.Editor.SiegeSceneHangar"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:293][344]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeShipPicker} Path={BTB.Editor.SiegeShipPicker}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:293][344]LogAutomationController: BeginEvents: BTB.Editor.SiegeShipPicker"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:293][344]LogAutomationController: EndEvents: BTB.Editor.SiegeShipPicker"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:364][346]LogAutomationController: Display: Test Completed. Result={Success} Name={StructureBudget} Path={BTB.Editor.StructureBudget}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:365][346]LogAutomationController: BeginEvents: BTB.Editor.StructureBudget"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:365][346]LogAutomationController: EndEvents: BTB.Editor.StructureBudget"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:396][348]LogAutomationController: Display: Test Completed. Result={Success} Name={UnifiedStructure} Path={BTB.Editor.UnifiedStructure}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:396][348]LogAutomationController: BeginEvents: BTB.Editor.UnifiedStructure"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:396][348]LogAutomationController: EndEvents: BTB.Editor.UnifiedStructure"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:453][350]LogAutomationController: Display: Test Completed. Result={Success} Name={Fracture} Path={BTB.Sim.Fracture}"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:453][350]LogAutomationController: BeginEvents: BTB.Sim.Fracture"
+  },
+  {
+    "run": "UnifiedStructureFinal",
+    "line": "[2026.12.12-09.20.34:453][350]LogAutomationController: EndEvents: BTB.Sim.Fracture"
+  },
+  {
+    "run": "UnifiedCaptureFinal",
+    "line": "[2026.12.12-09.24.47:483][732]LogAutomationController: Display: Test Completed. Result={Success} Name={HangarEnvironmentDamage} Path={BTB.Editor.HangarEnvironmentDamage}"
+  },
+  {
+    "run": "UnifiedCaptureFinal",
+    "line": "[2026.12.12-09.24.47:483][732]LogAutomationController: BeginEvents: BTB.Editor.HangarEnvironmentDamage"
+  },
+  {
+    "run": "UnifiedCaptureFinal",
+    "line": "[2026.12.12-09.24.47:483][732]LogAutomationController: EndEvents: BTB.Editor.HangarEnvironmentDamage"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:637][612]LogAutomationController: Error: Test Completed. Result={Fail} Name={WorldEntry} Path={BTB.Editor.WorldEntry}"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:637][612]LogAutomationController: BeginEvents: BTB.Editor.WorldEntry"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: LogTemp: BTBSiegeStage: Recovery stalled in heavy-bay--1 [log] "
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: LogTemp: BTBSiegeStage: Base repaired for 500 coins. [log] "
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: Error: Expected 'Repair restores the missing roof and debits exactly the quote' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1201)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: Error: Expected 'The ground can be restored separately after a debris column leaves' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(819)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: Error: Expected 'The carrier stays protected while a docked reserve can be exchanged (can0=1 can2=1 deployed=1)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1230)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: Error: Expected 'The second observation target is the original reserve ship' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1241)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: Error: Expected 'A healthy reserve trade-in replaces the actor at equal price' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1257)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:638][612]LogAutomationController: Error: Expected 'New wreck coins joined the preloaded cargo (stored=0 expected=46 saved=1 wave=2)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1263)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:639][612]LogAutomationController: Error: Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1018)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:639][612]LogAutomationController: Error: Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1018)]"
+  },
+  {
+    "run": "UnifiedWorldEntry",
+    "line": "[2026.12.12-09.27.14:640][612]LogAutomationController: EndEvents: BTB.Editor.WorldEntry"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:639][900]LogAutomationController: Error: Test Completed. Result={Fail} Name={WorldEntry} Path={BTB.Editor.WorldEntry}"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:639][900]LogAutomationController: BeginEvents: BTB.Editor.WorldEntry"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: LogTemp: BTBSiegeStage: Recovery stalled in heavy-bay--1 [log] "
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: LogTemp: BTBSiegeStage: Base repaired for 544 coins. [log] "
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: Error: Expected 'The ground can be restored separately after a debris column leaves: Clear ships or wreckage from the damaged modules before repair.' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(820)]"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: Error: Expected 'The carrier stays protected while a docked reserve can be exchanged (can0=1 can2=1 deployed=1)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1231)]"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: Error: Expected 'The second observation target is the original reserve ship' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1242)]"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: Error: Expected 'A healthy reserve trade-in replaces the actor at equal price' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1258)]"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: Error: Expected 'New wreck coins joined the preloaded cargo (stored=0 expected=46 saved=1 wave=2)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1264)]"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: Error: Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1019)]"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:640][900]LogAutomationController: Error: Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1019)]"
+  },
+  {
+    "run": "UnifiedWorldEntryFinal",
+    "line": "[2026.12.12-09.31.01:641][900]LogAutomationController: EndEvents: BTB.Editor.WorldEntry"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.47:666][551]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeFleetRefit} Path={BTB.Editor.SiegeFleetRefit}"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.47:666][551]LogAutomationController: BeginEvents: BTB.Editor.SiegeFleetRefit"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.47:666][551]LogAutomationController: EndEvents: BTB.Editor.SiegeFleetRefit"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.48:719][567]LogAutomationController: Display: Test Completed. Result={Success} Name={SiegeShipPicker} Path={BTB.Editor.SiegeShipPicker}"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.48:719][567]LogAutomationController: BeginEvents: BTB.Editor.SiegeShipPicker"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.48:719][567]LogAutomationController: EndEvents: BTB.Editor.SiegeShipPicker"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.48:805][570]LogAutomationController: Display: Test Completed. Result={Success} Name={UnifiedStructure} Path={BTB.Editor.UnifiedStructure}"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.48:805][570]LogAutomationController: BeginEvents: BTB.Editor.UnifiedStructure"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.32.48:805][570]LogAutomationController: EndEvents: BTB.Editor.UnifiedStructure"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:863][371]LogAutomationController: Error: Test Completed. Result={Fail} Name={WorldEntry} Path={BTB.Editor.WorldEntry}"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:863][371]LogAutomationController: BeginEvents: BTB.Editor.WorldEntry"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: LogTemp: BTBSiegeStage: Recovery stalled in heavy-bay--1 [log] "
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: LogTemp: BTBSiegeStage: Base repaired for 492 coins. [log] "
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: LogTemp: BTBSiegeStage: Base repaired for 2700 coins. [log] "
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: Error: Expected 'The carrier stays protected while a docked reserve can be exchanged (can0=1 can2=1 deployed=1)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1231)]"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: Error: Expected 'The second observation target is the original reserve ship' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1242)]"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: Error: Expected 'A healthy reserve trade-in replaces the actor at equal price' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1258)]"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: Error: Expected 'New wreck coins joined the preloaded cargo (stored=0 expected=46 saved=1 wave=2)' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1264)]"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: Error: Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1019)]"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:864][371]LogAutomationController: Error: Expected 'The original hold ID records exactly the acquired and preloaded coins' to be true. [D:\\git_projects\\UE\\BuiltToBreak\\Source\\BuiltToBreak\\Private\\Gameplay\\BTBWorldEntryTest.cpp(1019)]"
+  },
+  {
+    "run": "UnifiedRepairFinal",
+    "line": "[2026.12.12-09.34.28:865][371]LogAutomationController: EndEvents: BTB.Editor.WorldEntry"
+  }
+]

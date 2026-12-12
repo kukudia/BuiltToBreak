@@ -9,7 +9,7 @@
 #include "World/BTBWorldStage.h"
 
 void BTB::Gameplay::ApplyEnvironmentBlast(AActor& Source, const FVector& Origin, double Radius, double Damage,
-    bool bPlayEffect)
+    bool bPlayEffect, const FDesignExplosionDefinition* Explosion)
 {
     const UWorld* World = Source.GetWorld();
     if (auto* Vfx = World->GetSubsystem<UBTBWorldVfx>(); Vfx && bPlayEffect)
@@ -26,11 +26,11 @@ void BTB::Gameplay::ApplyEnvironmentBlast(AActor& Source, const FVector& Origin,
     if (IsValid(Siege))
     {
         Siege->DamageTerrainSphere(Origin, Radius, Damage);
-        Siege->DamageBaseSphere(Origin, Radius, Damage);
+        Siege->DamageBaseSphere(Origin, Radius, Damage, Explosion);
     }
     else if (auto* Stage = WorldMode ? WorldMode->GetStage() : nullptr; IsValid(Stage))
     {
         Stage->DamageTerrainSphere(Origin, Radius, Damage);
-        Stage->DamageBuildingsSphere(Origin, Radius, Damage);
+        Stage->DamageBuildingsSphere(Origin, Radius, Damage, Explosion);
     }
 }

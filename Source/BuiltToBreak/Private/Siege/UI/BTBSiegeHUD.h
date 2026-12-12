@@ -16,6 +16,8 @@ class ABTBSiegeHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
+    // A consumed HUD press stays consumed through view/hitbox changes, until its release.
+    bool UpdateScenePointerBlocked(bool bDown, bool bJustPressed);
     bool IsPropulsionOpen() const { return bPropulsionOpen; }
     bool IsDiagnosticsOpen() const { return bDiagnosticsOpen; }
     bool AreToolsOpen() const { return bPropulsionOpen || bDiagnosticsOpen; }
@@ -25,6 +27,7 @@ public:
     void ToggleExplorationStatus() { ToggleDiagnostics(); }
 
 private:
+    bool bPointerConsumed = false;
     struct FNameplate
     {
         TWeakObjectPtr<const AActor> Actor;

@@ -17,13 +17,13 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
-在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
+在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Data/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
 
 在 Content Browser 打开 [DA_GameVFX](Content/BTB/Art/VFX/DA_GameVFX.uasset) 调整枪口火光、激光、弹迹、维修束及爆炸。资产来源、烘焙和验证见 [游戏特效](Docs/GameVFX.md)。
 
 ## 建造工坊（BuildManager / SaveManager）
 
-部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
+部件数值在 Content/BTB/Data/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
 
 主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。
 
@@ -147,7 +147,7 @@ flowchart LR
 
 ## P3 Meridian 攻城
 
-波次参数位于 Content Browser 的 `/Game/BTB/Siege/DA_SiegeWaves`。可以编辑敌舰构型、波次规模、奖励、并发、间隔和种子。左上只保留数值，开始波次按钮位于底部中央，部署卡始终显示可选构型。
+波次参数位于 Content Browser 的 `/Game/BTB/Data/Siege/DA_SiegeWaves`。可以编辑敌舰构型、波次规模、奖励、并发、间隔和种子。左上只保留数值，开始波次按钮位于底部中央，部署卡始终显示可选构型。
 
 ```mermaid
 flowchart LR
@@ -262,7 +262,7 @@ flowchart TD
 
 P0 专用灰盒台架已退役。持续性能测试使用 [舰队交火台架](Source/BuiltToBreak/Private/Bench/BTBFleetEngagementGameMode.cpp) 和 [RHI 采样器](Source/BuiltToBreak/Private/Bench/BenchGpu.cpp)，复用正式舰船装配与仿真。
 
-P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Parts/DT_PartStats.uasset)。编辑器校验与运行时构型读写共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
+P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Data/Parts/DT_PartStats.uasset)。编辑器校验与运行时构型读写共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
 
 ```text
 Source/
@@ -710,3 +710,66 @@ Meridian 交战中单击出库盟友接管飞行。WASD 平移，Q/E 调高和�
 探索和攻城共用 [F1 推进器面板](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp)，页签依次为 Hover、Main、Universal。探索读取当前玩家舰，攻城跟随焦点舰。面板以 0.1 秒间隔从 `GatherThrusterReadings` 取实际推力与供电比例。探索打开面板即释放指针，按 F1 或 Esc 关闭。松键后主推和通用推进沿最后输入方向按共享 2.5/s 油门率衰减。玩家非制动方向由相机相对输入决定，AI 仍用速度误差导引。`StepPropulsion` 更新实际施力和供电；[通用喷口的表现更新](Source/BuiltToBreak/Private/Sim/Presentation/BTBUniversalThrusterVisual.cpp)每帧转向，底座固定，双喷焰跟随喷口骨骼并使用实际推力决定长度；两种悬浮部件的 [共用网格与朝向](Source/BuiltToBreak/Private/Build/PartArt.cpp)也用于工坊预览。
 
 攻城的 F2 抽屉启用供电范围、连接线路、方块状态和飞行路线。覆盖盒与线路读取 `UBTBSimulationSubsystem` 的实时节点、分配状态和网络拓扑。受损方块读取舰体耐久，断连读取当前连接图，返航引导线与泊位控制共用目标点。开关可在关闭抽屉后继续显示，同屏可按阵营过滤。P3 DX12 冒烟可加 `-CaptureDiagnostics`。
+
+按功能美术目录、推进器惯性、F1/F2 同层与残骸烟迹见 [美术与推进](Docs/Art-Gameplay-Organization.md)。
+
+
+## 激光端点与长期运行诊断
+
+激光表现、真实资产制作入口、资源上限和源码函数图见 [游戏特效](Docs/GameVFX.md#激光命中端与资源边界2026-12-12)。`BTB.Sim.FragmentGcRefit` 重复 20 次断裂→碎片销毁→强制 GC→维修，覆盖此前 616 秒崩溃堆栈中的 `GetDockRefitQuote`。载具和机库壳的碎片列表保存弱引用，并在新碎片产生时剔除失效项；完整载具存活不会阻止废弃碎片回收。
+
+[BTBMemProbeSubsystem](Source/BuiltToBreak/Private/Diag/BTBMemProbeSubsystem.cpp) 的 `objectCount` 现在是分配槽数减空闲槽数，而非历史槽位高水位；每 30 行追加 CSV 后清空缓冲，不在内存中永久保留采样历史。`BTB.VFX.PieGcSoak -BTBVfxSoakSeconds=900` 提供带真实渲染的 PIE/GC/特效负载；进程内存包含编辑器、资产缓存和渲染资源，应结合暖机后趋势、活动特效排空和 GC 判断，不能只用峰值判定泄漏。
+
+
+### 残骸清场、返航收尾与预览输入（2026-12-12）
+
+新增落地烟迹与可编辑消散材质的规格、目录、生命周期图见 [GameVFX](Docs/GameVFX.md#残骸落地烟迹与清场消散2026-12-12)。专项验收见 [报告](Docs/Migration/Results/2026-12-12-debris-recovery-preview.md)。
+
+- `Private/Salvage/BTBSalvageSession.cpp`：`AreBotsIdle` 只为仍有采集器和容量的特殊战利品等待；停在舱内的失电采集器不会阻塞结算。载具组装在 `BTBVehicle.cpp` 为采集容器设置 `bTrackAvailability`，只查询潜在供电，不制造空闲耗电。`FinishRecovery` 保留入舱货物，释放未交付货物/预留，采集器归舱并暂停扫描；下一波 `ResumeCollection`。
+- `Private/Siege/BTBSiegeStage.cpp`：Returning 每帧推进航线，独立于采集宽限期；全局返航时限同时约束卡住的采集器。`Match.CompleteReturn` 仍是唯一奖励结算入口。
+- `Private/Siege/UI/BTBSiegeHUD.{h,cpp}` 与 `Private/Siege/BTBSiegeInput.h`：HUD 单击设置持续到按键释放的消费标记；Close 改变相机和命中框后，共享场景输入仍拒绝同次按压。
+- 新回归入口 `Private/Siege/Tests/BTBSiegeRecoveryDeadlineTest.cpp` 经正式 Meridian 菜单进入，制造卡住的空中采集器，等舰船归舱，再推进真实返航时钟到截止，检查单次结算、存档及已存货物。
+
+```mermaid
+flowchart TD
+    Returning["Stage::Tick Returning"] --> Routes["TickRecoveryClock + UpdateHangarRoutes"]
+    Routes --> Deadline{"总时限到达?"}
+    Deadline -->|是| Finish["Salvage::FinishRecovery · 释放未交付/保留已存货"]
+    Deadline -->|否| Idle["AreBotsIdle · 活采集器/潜在供电/货舱/战利品"]
+    Finish --> Gate["宽限到期 + 舰船归舱 + 采集结束"]
+    Idle --> Gate
+    Gate --> Reward["Match::CompleteReturn · 仅一次"]
+    Reward --> Save["SaveReturnCargoNow → RepairFleetBetweenWaves"]
+    Save --> Next["BeginWave → ResumeCollection"]
+    HUD["NotifyHitBoxClick Close"] --> Latch["消费左键直到释放"]
+    Latch --> Cancel["CancelHangarPreview 恢复镜头"]
+    Latch --> Input["ReadBTBSiegeActions 跳过同次场景选择"]
+```
+
+### Z 轴烟迹与机库物理破坏（2026-12-12）
+
+[烟迹](Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 用世界 Z 轴点速度绝对值映射发射率，不设发射器寿命，不因首次触地永久移除；单团保留淡出寿命并共享有界预算。现有 DataAsset 配置保留。[规格及生命周期图](Docs/GameVFX.md)。
+
+[机库](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 只负责布局、编辑预览和门。部署时 AppendShellModules 把砖块展开为普通 Base 模块，再由同一个 ABTBStructureActor 建立连接图；关卡旧预览组件保留序列化身份，但不再参与运行时碰撞、耐久或支撑计算。基地与机库共用金属材料属性、逐模块物理碰撞、维修报价、碎片及 F2 状态查询。
+
+[共享结构体](Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp) 在 Chaos 回调后下一 Tick 扣耐久，安全速度默认 200 cm/s、伤害系数 0.1/J，可在 Details 调节。Vehicle、Building、Base 的爆炸断裂均调用 ShouldSeparatePart：使用爆炸源半径和 DisconnectProbability，按模块中心逐块采样，命中后切断该块所有连接。普通区域伤害不隐含强制断裂。建筑/基地保留地基支撑分组；载具仍使用驾驶舱/主组策略。
+
+以下为源码推导，非运行轨迹：
+
+```mermaid
+flowchart TD
+    Deploy["Stage::DeployBaseDesign / ReadBaseLayout"] --> Expand["Hangar::AppendShellModules → Base::AddModule"]
+    Expand --> Graph["Base::ConfigureSupport · 同一个连接图"]
+    Contact["Chaos: Module.OnComponentHit"] -.-> Deferred["HandleModuleCollision → 下一 Tick ApplyModuleDamage"]
+    Blast["Vehicle/Structure 爆炸源"] --> Dispatch["ApplyEnvironmentBlast · 传递源 Explosion"]
+    Dispatch --> Fracture["Base/Building::ApplyModuleBlast → ShouldSeparatePart"]
+    Deferred --> Support["Structure::RefreshSupport · 地基支撑"]
+    Fracture --> Support
+    Support --> Debris["SpawnDebris → 烟迹 / 消散"]
+    State["Structure::GetLiveModuleCondition"] --> HUD["共享 F2 图标"]
+    Repair["Stage::RepairBase"] --> Restore["Structure::RestoreModules · 耐久/连接/碎片"]
+```
+
+源码入口：[环境爆炸分发](Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp)、[探索建筑](Source/BuiltToBreak/Private/World/BTBWorldBuildings.cpp)、[共同断裂规则](Source/BTBRuntime/Public/Combat/ExplosionSeparation.h)、[载具爆炸](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)。
+
+回归入口 BTB.Editor.UnifiedStructure 验证普通 Base 砖支撑整座机库、跨边界拆除和修复，并以 Building 消费者验证同一规则；BTB.Editor.HangarEnvironmentDamage 经正式 Meridian 入口验证状态图标、概率断裂、真实落石和正式陨石。[专项记录](Docs/Migration/Results/2026-12-12-unified-base-hangar.md)。

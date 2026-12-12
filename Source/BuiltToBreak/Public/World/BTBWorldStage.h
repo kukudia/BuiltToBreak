@@ -82,7 +82,8 @@ public:
 
     // Blasts affect terrain and buildings. Direct terrain impacts leave buildings to the support system.
     int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
-    void DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage);
+    void DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage,
+        const FDesignExplosionDefinition* Explosion = nullptr);
     // Adds or removes one surface layer in a square around the location. Returns the number of changed cells.
     int32 EditTerrainAt(const FVector& WorldLocation, int32 RadiusCells, int32 Delta);
     uint8 GetCellAt(const FVector& WorldLocation) const;
