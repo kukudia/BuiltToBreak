@@ -25,7 +25,8 @@ public:
     void AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
         UMaterialInterface* Material, const FString& MaterialId = FString());
     bool ApplyModuleDamage(UPrimitiveComponent& Component, float Damage);
-    void ApplyModuleBlast(const FVector& Center, double Radius, double Damage);
+    void ApplyModuleBlast(const FVector& Center, double Radius, double Damage,
+        const FDesignExplosionDefinition* Explosion = nullptr);
     FBTBStructureModuleDestroyed OnModuleDestroyed;
     void CaptureModuleHealth(TArray<float>& OutHealth) const;
     void RestoreModuleHealth(TConstArrayView<float> Health);
@@ -40,6 +41,12 @@ public:
     int32 GetVisualBatchCount() const { return VisualBatches.Num(); }
     int32 GetVisualInstanceCount() const;
     bool IsModuleAlive(int32 Index) const;
+    UStaticMeshComponent* GetModuleComponent(int32 Index) const;
+    int32 GetDetachedGroupCount() const { return DetachedGroupCount; }
+    UPROPERTY(EditAnywhere, Category="Structure|Impact", meta=(ClampMin="0", Units="cm/s"))
+    float SafeCollisionSpeed = 200.0f;
+    UPROPERTY(EditAnywhere, Category="Structure|Impact", meta=(ClampMin="0"))
+    float CollisionDamagePerJoule = 0.1f;
     bool IsModuleRepairable(int32 Index) const;
     FTransform GetModuleWorldTransform(int32 Index) const;
     bool GetLiveModuleCondition(int32 Index, bool bCheckConnections, FVector& OutPosition,
@@ -64,6 +71,10 @@ public:
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 
 private:
+    UFUNCTION()
+    void HandleModuleCollision(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+        UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit);
+    int32 DetachedGroupCount = 0;
     struct FModuleHealth
     {
         float Current = 0.0f;

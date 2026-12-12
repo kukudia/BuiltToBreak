@@ -48,7 +48,8 @@ void ABTBWorldStage::ReleaseBuildingCargo(FIntPoint Column, int32 ModuleIndex, c
     }
 }
 
-void ABTBWorldStage::DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage)
+void ABTBWorldStage::DamageBuildingsSphere(const FVector& OriginCm, double RadiusCm, double Damage,
+    const FDesignExplosionDefinition* Explosion)
 {
     if (!FMath::IsFinite(RadiusCm) || RadiusCm <= 0.0 || OriginCm.ContainsNaN())
     {
@@ -60,7 +61,11 @@ void ABTBWorldStage::DamageBuildingsSphere(const FVector& OriginCm, double Radiu
         if (auto* Actor = Entry.Actor.Get(); Entry.bReady && Actor &&
             Actor->GetComponentsBoundingBox().ComputeSquaredDistanceToPoint(OriginCm) <= FMath::Square(RadiusCm))
         {
-            Actor->ApplyModuleBlast(OriginCm, RadiusCm, Damage);
+            Actor->ApplyModuleBlast(OriginCm, RadiusCm, Damage, Explosion);
+            Actor->RefreshSupport([this](const FVector& Point)
+            {
+                return GetCellAt(Point - FVector(0, 0, 5)) != 0;
+            });
         }
     }
 }

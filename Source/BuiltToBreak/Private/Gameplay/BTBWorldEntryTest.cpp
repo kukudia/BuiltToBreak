@@ -44,6 +44,7 @@
 #include "Siege/BTBSiegeStage.h"
 #include "Siege/BTBSiegeIsland.h"
 #include "Siege/BTBStructureActor.h"
+#include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 #include "Sim/BTBHullBody.h"
@@ -783,7 +784,11 @@ void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
         {
             for (const auto& Contact : Contacts)
             {
-                Column->ApplyModuleBlast(Column->GetActorTransform().TransformPosition(Contact.PositionCm), 1.0, 0.0);
+                FDesignExplosionDefinition Explosion;
+                Explosion.bEnabled = true;
+                Explosion.RadiusCm = 200;
+                Explosion.DisconnectProbability = 1;
+                Column->ApplyModuleBlast(Column->GetActorTransform().TransformPosition(Contact.PositionCm), 200, 0, &Explosion);
             }
             Test.TestTrue(TEXT("Severing joints alone does not reduce module health"),
                 Column->IsModuleAlive(0) && Column->IsModuleAlive(1));
@@ -811,8 +816,9 @@ void CheckDetachedStructure(FAutomationTestBase& Test, ABTBSiegeStage& Stage)
         }
     }
     FString Status;
-    Test.TestTrue(TEXT("The ground can be restored separately after a debris column leaves"),
-        Stage.RepairBase(Status) && !Stage.NeedsGroundRepair());
+    const bool bRepaired = Stage.RepairBase(Status);
+    Test.TestTrue(FString::Printf(TEXT("The ground can be restored separately after a debris column leaves: %s"), *Status),
+        bRepaired && !Stage.NeedsGroundRepair());
 }
 }
 
@@ -834,8 +840,16 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
         Test->TestEqual(TEXT("The Meridian match uses the source starting balance"), Stage->GetMatch().GetCoins(), 6000LL);
         const TActorIterator<ABTBStructureActor> Base(World);
+        int32 ExpectedBaseModules = bPlayWaves ? 608 : 73;
+        for (TActorIterator<ABTBSiegeHangar> Hangar(World); Hangar; ++Hangar)
+        {
+            if (Base && Hangar->GetShellStructure() == *Base)
+            {
+                ExpectedBaseModules += Hangar->GetShellBrickCount();
+            }
+        }
         if (Test->TestTrue(TEXT("The streamed base matches the selected design"),
-            Base && Base->GetLevel() == Stage->GetLevel() && Base->GetModuleCount() == (bPlayWaves ? 608 : 73) &&
+            Base && Base->GetLevel() == Stage->GetLevel() && Base->GetModuleCount() == ExpectedBaseModules &&
             Stage->GetHangarCount() == (bPlayWaves ? 4 : 2) && Base->GetCoreHealth() > 0.0f) && bPlayWaves)
         {
             const FVector Core = Base->GetCoreComponent()->GetComponentLocation();
@@ -1183,7 +1197,7 @@ bool FSettleBTBSiegeWave::Update()
                 FString RepairStatus;
                 Stage->RepairBase(RepairStatus);
                 Test->TestTrue(TEXT("Repair restores the missing roof and debits exactly the quote"),
-                    Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && (*MissingRoof)->IsVisible() &&
+                    Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && Base->GetVisualInstanceCount() > 0 &&
                     (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
                 FHitResult Restored;
                 Test->TestTrue(TEXT("Repair restores the foundation surface and collision with the same charge"),

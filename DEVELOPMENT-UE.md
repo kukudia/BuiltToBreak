@@ -750,19 +750,26 @@ flowchart TD
 
 [烟迹](Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 用世界 Z 轴点速度绝对值映射发射率，不设发射器寿命，不因首次触地永久移除；单团保留淡出寿命并共享有界预算。现有 DataAsset 配置保留。[规格及生命周期图](Docs/GameVFX.md)。
 
-[机库](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 的逐砖 ShellCollision 负责真实物理和射线，旧平滑板保留序列化身份但禁用碰撞。真实 OnComponentHit 按冲量/质量估算法向撞击速度，复用 DamageEnergyJoules；安全速度默认 300 cm/s、伤害系数 0.1/J，可在 Details 调节。物理回调下一 Tick 再更新砖实例，避免修改正在分发的 Chaos 接触数组。爆炸同时降低砖耐久和切断范围内连接，之后只执行一次失撑遍历。维修同时重建耐久及原连接图，重复构造不积累边。
+[机库](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 只负责布局、编辑预览和门。部署时 AppendShellModules 把砖块展开为普通 Base 模块，再由同一个 ABTBStructureActor 建立连接图；关卡旧预览组件保留序列化身份，但不再参与运行时碰撞、耐久或支撑计算。基地与机库共用金属材料属性、逐模块物理碰撞、维修报价、碎片及 F2 状态查询。
+
+[共享结构体](Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp) 在 Chaos 回调后下一 Tick 扣耐久，安全速度默认 200 cm/s、伤害系数 0.1/J，可在 Details 调节。Vehicle、Building、Base 的爆炸断裂均调用 ShouldSeparatePart：使用爆炸源半径和 DisconnectProbability，按模块中心逐块采样，命中后切断该块所有连接。普通区域伤害不隐含强制断裂。建筑/基地保留地基支撑分组；载具仍使用驾驶舱/主组策略。
 
 以下为源码推导，非运行轨迹：
 
 ```mermaid
 flowchart TD
-    Contact["Chaos: ShellCollision.OnComponentHit"] --> Energy["HandleShellCollision: 冲量/质量 → 伤害能量"]
-    Energy --> Deferred["Timer 下一 Tick → DamageShellBrick"]
-    Blast["ApplyEnvironmentBlast → Stage::DamageBaseSphere"] --> Fracture["各机库 ApplyShellBlast: 耐久 + 切断邻接边"]
-    Deferred --> Support["CheckShellSupport: 地基 BFS"]
+    Deploy["Stage::DeployBaseDesign / ReadBaseLayout"] --> Expand["Hangar::AppendShellModules → Base::AddModule"]
+    Expand --> Graph["Base::ConfigureSupport · 同一个连接图"]
+    Contact["Chaos: Module.OnComponentHit"] -.-> Deferred["HandleModuleCollision → 下一 Tick ApplyModuleDamage"]
+    Blast["Vehicle/Structure 爆炸源"] --> Dispatch["ApplyEnvironmentBlast · 传递源 Explosion"]
+    Dispatch --> Fracture["Base/Building::ApplyModuleBlast → ShouldSeparatePart"]
+    Deferred --> Support["Structure::RefreshSupport · 地基支撑"]
     Fracture --> Support
-    Support --> Debris["SpawnShellDebris → 烟迹 + 到期消散"]
-    Repair["RepairShell"] --> Reset["ResetShellState: 重建连接与耐久"]
+    Support --> Debris["SpawnDebris → 烟迹 / 消散"]
+    State["Structure::GetLiveModuleCondition"] --> HUD["共享 F2 图标"]
+    Repair["Stage::RepairBase"] --> Restore["Structure::RestoreModules · 耐久/连接/碎片"]
 ```
 
-回归入口 `BTB.Editor.HangarEnvironmentDamage` 从正式菜单进入 Meridian，覆盖低伤害爆炸断裂、维修恢复连接、无爆炸回调的真实落石、正式陨石命中。[专项记录](Docs/Migration/Results/2026-12-12-smoke-hangar-impact.md)。
+源码入口：[环境爆炸分发](Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp)、[探索建筑](Source/BuiltToBreak/Private/World/BTBWorldBuildings.cpp)、[共同断裂规则](Source/BTBRuntime/Public/Combat/ExplosionSeparation.h)、[载具爆炸](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)。
+
+回归入口 BTB.Editor.UnifiedStructure 验证普通 Base 砖支撑整座机库、跨边界拆除和修复，并以 Building 消费者验证同一规则；BTB.Editor.HangarEnvironmentDamage 经正式 Meridian 入口验证状态图标、概率断裂、真实落石和正式陨石。[专项记录](Docs/Migration/Results/2026-12-12-unified-base-hangar.md)。

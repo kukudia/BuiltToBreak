@@ -1,6 +1,13 @@
 // Real Chaos impacts and production blast routing must damage the visible hangar brick graph.
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 #include "Components/Button.h"
+#include "Camera/CameraActor.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
+#include "Siege/UI/BTBSiegeHUD.h"
 #include "Components/ComboBoxString.h"
 #include "Components/StaticMeshComponent.h"
 #include "Editor.h"
@@ -11,6 +18,7 @@
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Misc/AutomationTest.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 #include "Siege/Hangars/BTBSiegeHangar.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
@@ -28,6 +36,7 @@ struct FHangarDamageProbe
     FVector Roof;
     double Started = 0;
     int32 BrickCount = 0;
+    bool bCaptured = false;
 };
 }
 
@@ -68,6 +77,25 @@ bool FCheckHangarEnvironmentDamage::Update()
     {
         return false;
     }
+    if (Probe->Step == 10)
+    {
+        if (FPlatformTime::Seconds() - Probe->Started < 0.8)
+        {
+            return false;
+        }
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("LocalArtifacts/UnifiedStructure/DamagedIcon.png"), false, false);
+        Probe->Started = FPlatformTime::Seconds();
+        Probe->Step = 11;
+        return false;
+    }
+    if (Probe->Step == 11)
+    {
+        if (FPlatformTime::Seconds() - Probe->Started < 0.3)
+        {
+            return false;
+        }
+        Probe->Step = 1;
+    }
     if (Probe->Step == 1)
     {
         for (TActorIterator<ABTBSiegeHangar> It(World); It; ++It)
@@ -98,22 +126,63 @@ bool FCheckHangarEnvironmentDamage::Update()
                 Probe->Roof = Position;
             }
         }
+        auto* Base = Hangar->GetShellStructure();
+        TArray<int32> Before, After;
+        Base->CaptureBrokenContacts(Before);
         BTB::Gameplay::ApplyEnvironmentBlast(*Stage, Probe->Roof, 340.0, 1.0, false);
-        Test->TestTrue(TEXT("A nonlethal production blast detaches bricks by severing joints"),
-            Hangar->GetDetachedShellGroupCount() > 0 && Hangar->GetAliveShellBrickCount() < Probe->BrickCount);
-        Hangar->RepairShell();
-        Test->TestEqual(TEXT("Repair restores blast-damaged brick count"), Hangar->GetAliveShellBrickCount(), Probe->BrickCount);
-        // Directly remove the anchored plate after repair: broken joints must not persist or duplicate.
+        Base->CaptureBrokenContacts(After);
+        Test->TestEqual(TEXT("Raw environment damage cannot arbitrarily sever every nearby joint"), After.Num(), Before.Num());
+        int32 RoofModule = INDEX_NONE;
         for (int32 Brick = 0; Brick < Hangar->GetShellBrickCount(); ++Brick)
         {
-            if (Hangar->IsShellBrickAnchored(Brick))
+            const int32 Index = Hangar->GetShellModuleIndex(Brick);
+            if (Base->GetModuleWorldTransform(Index).GetLocation().Equals(Probe->Roof, 0.1))
             {
-                Hangar->DamageShellBrick(Brick, 600);
+                RoofModule = Index;
+                break;
             }
         }
-        Test->TestTrue(TEXT("Restored support graph still detaches the shell after losing its floor"),
-            Hangar->GetDetachedShellGroupCount() > 0);
-        Hangar->RepairShell();
+        FVector StatusPosition;
+        bool bDamaged = false, bDisconnected = false;
+        Test->TestTrue(TEXT("F2 reads the damaged hangar brick through the ordinary Base condition query"),
+            RoofModule != INDEX_NONE && Base->GetLiveModuleCondition(RoofModule, true, StatusPosition,
+                bDamaged, bDisconnected) && bDamaged);
+        if (FParse::Param(FCommandLine::Get(), TEXT("BTBStructureCapture")) && !Probe->bCaptured)
+        {
+            auto* PC = World->GetFirstPlayerController();
+            if (!Stage->IsFreeSpectator())
+            {
+                Stage->ToggleFreeSpectator(*PC);
+            }
+            auto* Camera = CastChecked<ACameraActor>(PC->GetViewTarget());
+            const FVector Eye = Probe->Roof + FVector(1200, -1800, 1000);
+            Camera->SetActorLocation(Eye);
+            Camera->SetActorRotation((Probe->Roof - Eye).Rotation());
+            PC->SetViewTarget(Camera);
+            if (auto* HUD = PC->GetHUD<ABTBSiegeHUD>())
+            {
+                HUD->ToggleDiagnostics();
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnosticFlag"), 4));
+            }
+            IFileManager::Get().MakeDirectory(*(FPaths::ProjectDir() / TEXT("LocalArtifacts/UnifiedStructure")), true);
+            Probe->bCaptured = true;
+            Probe->Started = FPlatformTime::Seconds();
+            Probe->Step = 10;
+            return false;
+        }
+        Base->RestoreModules();
+        Test->TestTrue(TEXT("Base repair clears the same hangar damage icon state"),
+            Base->GetLiveModuleCondition(RoofModule, true, StatusPosition, bDamaged, bDisconnected) && !bDamaged);
+        FDesignExplosionDefinition Explosion;
+        Explosion.bEnabled = true;
+        Explosion.RadiusCm = 340;
+        Explosion.DisconnectProbability = 1;
+        BTB::Gameplay::ApplyEnvironmentBlast(*Stage, Probe->Roof, 340, 0, false, &Explosion);
+        Test->TestTrue(TEXT("Authored probability-one blast detaches Base-owned hangar bricks"),
+            Base->GetDetachedGroupCount() > 0 && Hangar->GetAliveShellBrickCount() < Probe->BrickCount);
+        Base->RestoreModules();
+        Test->TestEqual(TEXT("One Base repair restores blast-damaged hangar bricks"),
+            Hangar->GetAliveShellBrickCount(), Probe->BrickCount);
         // A plain falling rigid body has no explosion callback; only the shell contact path can damage it.
         auto* Rock = World->SpawnActor<AActor>();
         auto* Body = NewObject<UStaticMeshComponent>(Rock);
@@ -151,7 +220,7 @@ bool FCheckHangarEnvironmentDamage::Update()
         {
             Probe->Rock->Destroy();
         }
-        Hangar->RepairShell();
+        Hangar->GetShellStructure()->RestoreModules();
         FActorSpawnParameters Params;
         Params.Owner = Stage;
         auto* Meteor = World->SpawnActor<ABTBMeteor>(Probe->Roof + FVector(0, 0, 1200), FRotator::ZeroRotator, Params);
@@ -176,11 +245,41 @@ bool FCheckHangarEnvironmentDamage::Update()
             Probe->Meteor.IsValid() && Probe->Meteor->HasImpacted());
         Test->TestTrue(TEXT("The production meteor collision and blast remove real shell bricks"),
             Hangar->GetAliveShellBrickCount() < Probe->BrickCount);
+        if (FParse::Param(FCommandLine::Get(), TEXT("BTBStructureCapture")))
+        {
+            Probe->Started = FPlatformTime::Seconds();
+            Probe->Step = 12;
+            return false;
+        }
         if (Probe->Meteor.IsValid())
         {
             Probe->Meteor->Destroy();
         }
-        Hangar->RepairShell();
+        Hangar->GetShellStructure()->RestoreModules();
+        return true;
+    }
+    if (Probe->Step == 12)
+    {
+        if (FPlatformTime::Seconds() - Probe->Started < 0.3)
+        {
+            return false;
+        }
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("LocalArtifacts/UnifiedStructure/MeteorDamage.png"), false, false);
+        Probe->Started = FPlatformTime::Seconds();
+        Probe->Step = 13;
+        return false;
+    }
+    if (Probe->Step == 13)
+    {
+        if (FPlatformTime::Seconds() - Probe->Started < 0.3)
+        {
+            return false;
+        }
+        if (Probe->Meteor.IsValid())
+        {
+            Probe->Meteor->Destroy();
+        }
+        Hangar->GetShellStructure()->RestoreModules();
         return true;
     }
     return false;
