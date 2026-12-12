@@ -1,7 +1,9 @@
 
 # BuiltToBreak UE 开发说明
 
-Unity → UE 移植阶段已结项。打开 BuiltToBreak.uproject，从正式主菜单进入工坊、探索或 Meridian 攻城。使用 UE 5.9.0 CL 60738873；在项目根目录运行 ./Tools/CI/verify.ps1 -Engine <Engine目录>，构建 Editor 并用独立用户目录执行 BTB 自动化。移植结项后已停用 GitHub Actions 的自托管 UE 检查；按需在本地运行 [性能回归脚本](Docs/Migration/Tools.md)。历史对照及待验范围见 [移植结项](Docs/Migration/README.md)。
+当前输入、工坊 Debug、两种模式的击杀列表及回合间基地修理入口见 [输入与 HUD](Docs/Gameplay/Input-Hud-Workshop.md)。默认所有场景 Q 向上、E 向下；工坊镜头移动必须按住右键。正式版引擎为 UE 5.9.0 CL 61469031。
+
+Unity → UE 移植阶段已结项。打开 BuiltToBreak.uproject，从正式主菜单进入工坊、探索或 Meridian 攻城。使用 UE 5.9.0 正式版 CL 61469031；在项目根目录运行 ./Tools/CI/verify.ps1 -Engine <Engine目录>，构建 Editor 并用独立用户目录执行 BTB 自动化。移植结项后已停用 GitHub Actions 的自托管 UE 检查；按需在本地运行 [性能回归脚本](Docs/Migration/Tools.md)。历史对照及待验范围见 [移植结项](Docs/Migration/README.md)。
 
 Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Siege/BTBSiegeRecovery.cpp) 设置目标，车辆在固定仿真步上按电力分配施力和对准。源码函数图、Unity 场景实配、PIE 结果和缺口见 [受供电返航](Docs/Migration/Results/2026-12-06-powered-recovery.md)。
 
@@ -84,7 +86,7 @@ flowchart TD
     Y -->|LMB release| P["MoveSelected / RotateSelected"]
     V -->|Shift 拖动移动轴| CP["DuplicateTowardAxisTarget → MoveSelected → SaveInternal"]
     V -->|Esc / navigation / UI takeover| W["CancelAxisDrag"]
-    G -->|W/A/S/D Q/E| P
+    G -->|W/A/S/D Q升/E降，编辑选中部件| P
     P --> M
     F --> Q["DrawDebugScene: 网格/范围/连接点"]
     F --> X["DrawAxisHandles: 移动箭头 / 旋转环"]
@@ -235,7 +237,7 @@ flowchart TD
 
 这只是 P2 的玩法闭环探针，不代表 P2 出口完成：当前 HUD 仍为临时 Canvas 绘制，操作尚未走统一量化输入帧，回击是定时模拟而非敌舰 AI；炮塔、碰撞伤害接线、真实断裂碎片、UMG ViewModel/路由/样式、音频和 20 舰打包性能验收仍未完成。验证以 UE 编译、自动化、编辑器载图和 PIE 为准，不能用空场景自动化替代实际试玩。
 
-用 UE 5.9 CL 60738873 重现代码自动化与玩法 smoke：
+用 UE 5.9 正式版 CL 61469031 重现代码自动化与玩法 smoke：
 
 ```powershell
 ./Tools/CI/verify.ps1 -Engine 'D:/Epic Installs/UE_5.9/Engine'

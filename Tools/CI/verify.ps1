@@ -1,14 +1,15 @@
 # Builds the pinned Editor target and runs the project automation suite.
 param(
     [Parameter(Mandatory)][string] $Engine,
-    [string] $CommitRange
+    [string] $CommitRange,
+    [ValidateRange(60, 7200)][int] $AutomationTimeoutSeconds = 1200
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $engineRoot = (Resolve-Path -LiteralPath $Engine).Path
 $version = Get-Content (Join-Path $engineRoot 'Build/Build.version') -Raw | ConvertFrom-Json
-if ($version.Changelist -ne 60738873) { throw "Expected UE CL 60738873, got $($version.Changelist)" }
+if ($version.Changelist -ne 61469031) { throw "Expected UE CL 61469031, got $($version.Changelist)" }
 if ($CommitRange) {
     $subjects = git -C $root log --format=%s $CommitRange
     if ($LASTEXITCODE -ne 0) { throw "Could not inspect $CommitRange" }
@@ -35,7 +36,8 @@ $process = Start-Process -FilePath $editor -ArgumentList @(
     '-ExecCmds="Automation RunTests BTB"', '-TestExit="Automation Test Queue Empty"',
     ('-abslog="{0}"' -f $log)
 ) -WindowStyle Hidden -PassThru
-if (!$process.WaitForExit(600000)) {
+# A fresh release install may need several minutes to build its first shader cache before PIE starts.
+if (!$process.WaitForExit($AutomationTimeoutSeconds * 1000)) {
     Stop-Process -Id $process.Id
     throw "Editor automation timed out. See $log"
 }

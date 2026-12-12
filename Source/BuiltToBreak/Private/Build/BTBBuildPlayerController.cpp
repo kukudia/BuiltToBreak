@@ -1,6 +1,7 @@
 // Translates the workshop's keys and cursor into build-core calls. UI intents and world input share the
 // same target/selection state, so a toolbar click and a keyboard shortcut cannot diverge.
 #include "Build/BTBBuildPlayerController.h"
+#include "Gameplay/Input/BTBInputProfile.h"
 
 #include "Build/BTBBuildGameMode.h"
 #include "Build/BTBBuildStage.h"
@@ -25,6 +26,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogBTBBuildInput, Log, All);
 void ABTBBuildPlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    UBTBInputProfile::Install(*this);
     if (const auto* Settings = UBTBGameSettings::LoadOrCreate())
     {
         MouseSensitivity = Settings->MouseSensitivity;
@@ -244,6 +246,12 @@ void ABTBBuildPlayerController::UpdateNavigation(float DeltaSeconds)
 
 bool ABTBBuildPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (Params.Key == EKeys::F2 && Params.Event == IE_Pressed && BuildWidget &&
+        !bNavigating && !BuildWidget->IsTextInputFocused())
+    {
+        BuildWidget->ToggleDiagnosticPanel();
+        return true;
+    }
     if (Params.Key == EKeys::RightMouseButton)
     {
         if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
@@ -268,13 +276,17 @@ void ABTBBuildPlayerController::UpdateCamera(float DeltaSeconds)
     const FRotator Rotation(CameraPitch, CameraYaw, 0.0f);
     SetControlRotation(Rotation);
 
-    const auto Held = [this](const FKey& Key) { return IsInputKeyDown(Key); };
-    const float Forward = (Held(EKeys::W) || Held(EKeys::Up)) - (Held(EKeys::S) || Held(EKeys::Down));
-    const float Right = (Held(EKeys::D) || Held(EKeys::Right)) - (Held(EKeys::A) || Held(EKeys::Left));
-    const float Up = Held(EKeys::E) - Held(EKeys::Q);
+    if (!ControlledPawn || !bNavigating)
+    {
+        return;
+    }
+    const FVector Input = UBTBInputProfile::ReadMovement(*this);
     const FRotationMatrix Axes(Rotation);
-    const FVector Move = Axes.TransformVector(FVector(Forward, Right, Up));
-    const float Speed = FreeFlySpeedCmPerSecond * (Held(EKeys::LeftShift) ? SprintMultiplier : 1.0f);
+    // Lift is world-up even when looking steeply down.
+    const FVector Move = Axes.GetUnitAxis(EAxis::X) * Input.X +
+        Axes.GetUnitAxis(EAxis::Y) * Input.Y + FVector::UpVector * Input.Z;
+    const float Speed = FreeFlySpeedCmPerSecond *
+        (UBTBInputProfile::Read(*this, TEXT("IA_Brake")) > 0 ? SprintMultiplier : 1.0f);
     ControlledPawn->AddActorWorldOffset(Move * Speed * DeltaSeconds);
 }
 
@@ -297,8 +309,8 @@ void ABTBBuildPlayerController::ManipulateSelection()
         (WasInputKeyJustPressed(EKeys::S) ? 1 : 0);
     const int32 RightStep = (WasInputKeyJustPressed(EKeys::D) ? 1 : 0) -
         (WasInputKeyJustPressed(EKeys::A) ? 1 : 0);
-    const int32 UpStep = (WasInputKeyJustPressed(EKeys::E) ? 1 : 0) -
-        (WasInputKeyJustPressed(EKeys::Q) ? 1 : 0);
+    const int32 UpStep = (WasInputKeyJustPressed(EKeys::Q) ? 1 : 0) -
+        (WasInputKeyJustPressed(EKeys::E) ? 1 : 0);
     if (ForwardStep == 0 && RightStep == 0 && UpStep == 0)
     {
         return;

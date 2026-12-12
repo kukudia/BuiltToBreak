@@ -6,7 +6,7 @@
 
 ## 通用约定
 
-- 引擎固定 UE 5.9.0 / CL 60738873；构建入口 `Tools/CI/verify.ps1`。
+- 当前引擎为 UE 5.9.0 正式版 / CL 61469031；构建入口 `Tools/CI/verify.ps1`。历史记录保留原 CL。
 - 运行时输出默认在 `Saved/BTBTools/` 或 `Saved/BTBBench/`；日志在 `Saved/Logs/`。
 - Windows 路径含空格时用引号；benchmark 报告用绝对路径，避免相对路径落在引擎 `Binaries/Win64/Saved`。
 - 性能数字只在同一台机器、同一 RHI、同一分辨率下比较；本机为 RTX 3070 621.01、32 GB、1280×720 DX12。

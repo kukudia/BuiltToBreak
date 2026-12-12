@@ -32,6 +32,7 @@ public:
     void SetStage(ABTBBuildStage* InStage);
     void Refresh();
     void RefreshStats();
+    void ToggleDiagnosticPanel();
     void SetHint(const FString& InHint);
     void SetToast(const FString& InToast, bool bError);
     void ClearToast();
@@ -222,6 +223,12 @@ private:
 
     UPROPERTY()
     TObjectPtr<UCheckBox> DebugCheck;
+
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> DebugPanel;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UBTBBuildEntryButton>> DiagnosticButtons;
 
     UPROPERTY()
     TArray<TObjectPtr<UBTBBuildEntryButton>> ToolButtons;

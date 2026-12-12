@@ -369,6 +369,11 @@ void ABTBWorldStage::ApplyPlayerWeaponHit(ABTBVehicle& Target, const FVector& Hi
     {
         PlayerKillNotices.Publish(GetHostileName(Target), TEXT("DESTROYED"));
         PlayerKillNotices.Advance(GetWorld()->GetRealTimeSeconds());
+        CombatNotices.Insert({GetHostileName(Target), TEXT("PLAYER"), -1, GetWorld()->GetRealTimeSeconds()}, 0);
+        if (CombatNotices.Num() > 5)
+        {
+            CombatNotices.Pop(EAllowShrinking::No);
+        }
     }
 }
 

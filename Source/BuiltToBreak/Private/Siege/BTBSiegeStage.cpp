@@ -2764,7 +2764,8 @@ void ABTBSiegeStage::ResolveDefeat(const TCHAR* Reason)
 void ABTBSiegeStage::PublishCombatNotice(const BTB::Siege::FAttackerResolution& Resolution)
 {
     // Only accepted resolutions reach this path, so notice counts and pending rewards describe the same kills.
-    CombatNotices.Insert({Resolution.Id, Resolution.Killer, Resolution.Reward, GetWorld()->GetRealTimeSeconds()}, 0);
+    CombatNotices.Insert({Resolution.DisplayName.IsEmpty() ? Resolution.Id : Resolution.DisplayName,
+        Resolution.Killer, Resolution.Reward, GetWorld()->GetRealTimeSeconds()}, 0);
     if (CombatNotices.Num() > 5)
     {
         CombatNotices.Pop(EAllowShrinking::No);

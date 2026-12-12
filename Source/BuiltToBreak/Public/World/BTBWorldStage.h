@@ -63,6 +63,7 @@ public:
     void GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const;
     void GatherStructureNameplateTargets(TArray<FBTBStructureNameplateTarget>& OutTargets) const;
     const FBTBPlayerKillNotices& GetPlayerKillNotices() const { return PlayerKillNotices; }
+    TConstArrayView<FBTBCombatNotice> GetCombatNotices() const { return CombatNotices; }
     void ApplyPlayerWeaponHit(ABTBVehicle& Target, const FVector& HitPoint, float Damage, double Now,
         const FVector& Impulse = FVector::ZeroVector);
     void FireExplorationTurrets(ABTBVehicle& Player, const FVector& ViewOrigin, const FVector& ViewDirection,
@@ -206,5 +207,6 @@ private:
     double StartedAt = 0.0;
     BTB::Combat::FTurretFire TurretFire;
     FBTBPlayerKillNotices PlayerKillNotices;
+    TArray<FBTBCombatNotice> CombatNotices;
     bool bReady = false;
 };

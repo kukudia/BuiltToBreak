@@ -201,7 +201,8 @@ void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeC
         Params.Owner = GetOwner();
         Params.OverrideLevel = GetOwner()->GetLevel();
         Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        const FVector HomeOffset = Part.LocalTransform.GetLocation() + FVector(0.0f, 0.0f, 200.0f);
+        // Match the repair bay's dock height in the container frame, including rotated mounts.
+        const FVector HomeOffset = Part.LocalTransform.TransformPositionNoScale(FVector(0.0f, 0.0f, 10.0f));
         const FVector Home = Vehicle.GetActorTransform().TransformPosition(HomeOffset);
         ABTBCollectionBot* Bot = GetWorld()->SpawnActor<ABTBCollectionBot>(ABTBCollectionBot::StaticClass(), Home,
             Vehicle.GetActorRotation(), Params);

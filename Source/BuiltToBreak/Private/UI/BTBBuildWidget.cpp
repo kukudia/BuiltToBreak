@@ -30,6 +30,10 @@
 
 namespace
 {
+const TCHAR* const DiagnosticLabels[] = {TEXT("POWER COVERAGE"), TEXT("POWER CONNECTIONS"),
+    TEXT("CONNECTION STATUS"), TEXT("DURABILITY"), TEXT("POWER STATUS")};
+static_assert(UE_ARRAY_COUNT(DiagnosticLabels) == static_cast<int32>(EBTBWorkshopDiagnostic::Count));
+
 const TCHAR* const PartCategories[] = {
     TEXT("ALL"), TEXT("STRUCTURE"), TEXT("FLIGHT"), TEXT("POWER"), TEXT("COMBAT"), TEXT("SALVAGE")
 };
@@ -249,7 +253,9 @@ void UBTBBuildWidget::BuildLayout()
     PalettePanel = RightPanel;
     UVerticalBox* RightColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(),
         TEXT("BuildPaletteColumn"));
-    RightPanel->SetContent(RightColumn);
+    auto* PaletteScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildPaletteScroll"));
+    PaletteScroll->AddChild(RightColumn);
+    RightPanel->SetContent(PaletteScroll);
     UTextBlock* PartHeader = MakeBuildText(WidgetTree, TEXT("PaletteHeader"), 16, Style.AccentColor);
     PartHeader->SetText(FText::FromString(TEXT("PART PALETTE")));
     AddBuildColumnRow(RightColumn, PartHeader, 6.0f);
@@ -360,6 +366,27 @@ void UBTBBuildWidget::BuildLayout()
     DebugLabel->SetAutoWrapText(false);
     AddBuildRow(DebugRow, DebugLabel, 0.0f);
     AddBuildColumnRow(RightColumn, DebugRow, 10.0f);
+
+    auto* DebugToggle = MakeEntry(TEXT("ToggleDebugPanel"), TEXT("ToggleDebugPanel"), TEXT("DEBUG OPTIONS  [F2]"),
+        FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 12);
+    DebugToggle->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildColumnRow(RightColumn, DebugToggle, 4.0f);
+    DebugPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("BuildDiagnostics"));
+    auto* DiagnosticHint = MakeBuildText(WidgetTree, TEXT("BuildDiagnosticHint"), 11, Style.MutedColor);
+    DiagnosticHint->SetText(NSLOCTEXT("BTB", "WorkshopDiagnosticHint", "Design preview / all loads requested"));
+    AddBuildColumnRow(DebugPanel, DiagnosticHint, 3.0f);
+    DiagnosticButtons.Reset();
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(DiagnosticLabels); ++Index)
+    {
+        const FString Payload = FString::Printf(TEXT("Diagnostic%d"), Index);
+        auto* Button = MakeEntry(Payload, Payload, FString(TEXT("[ ]  ")) + DiagnosticLabels[Index],
+            FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+        Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+        DiagnosticButtons.Add(Button);
+        AddBuildColumnRow(DebugPanel, Button, 2.0f);
+    }
+    DebugPanel->SetVisibility(ESlateVisibility::Collapsed);
+    AddBuildColumnRow(RightColumn, DebugPanel, 2.0f);
 
     StatsText = MakeBuildText(WidgetTree, TEXT("BuildStats"), 13, Style.TextColor);
     AddBuildColumnRow(RightColumn, StatsText, 4.0f);
@@ -836,6 +863,11 @@ void UBTBBuildWidget::Refresh()
         bUpdatingDebugCheck = true;
         DebugCheck->SetIsChecked(Stage->IsDebugDrawEnabled());
         bUpdatingDebugCheck = false;
+        for (int32 Index = 0; Index < DiagnosticButtons.Num(); ++Index)
+        {
+            DiagnosticButtons[Index]->SetLabel(FString::Printf(TEXT("[%s]  %s"),
+                Stage->IsDiagnosticEnabled(Index) ? TEXT("x") : TEXT(" "), DiagnosticLabels[Index]));
+        }
     }
     const auto* SelectedBlock = Workshop->GetSelectedBlock();
     const auto* SelectedPart = SelectedBlock ? Workshop->FindPart(SelectedBlock->PartTypeId) : nullptr;
@@ -959,8 +991,30 @@ void UBTBBuildWidget::HandleToolEntryClicked(FString Payload)
     EmitIntent(TEXT("Tool"), FString(), FCString::Atoi(*Payload));
 }
 
+void UBTBBuildWidget::ToggleDiagnosticPanel()
+{
+    if (DebugPanel)
+    {
+        DebugPanel->SetVisibility(DebugPanel->GetVisibility() == ESlateVisibility::Collapsed
+            ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+        Refresh();
+    }
+}
+
 void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
 {
+    if (Payload == TEXT("ToggleDebugPanel"))
+    {
+        ToggleDiagnosticPanel();
+        return;
+    }
+    if (Payload.RemoveFromStart(TEXT("Diagnostic")) && Stage.IsValid())
+    {
+        const int32 Index = FCString::Atoi(*Payload);
+        Stage->SetDiagnosticEnabled(Index, !Stage->IsDiagnosticEnabled(Index));
+        Refresh();
+        return;
+    }
     if (Payload.RemoveFromStart(TEXT("HangarResize")))
     {
         EmitIntent(TEXT("HangarResize"), FString(), FCString::Atoi(*Payload));

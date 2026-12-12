@@ -106,12 +106,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     }
     if (Stage.IsFreeSpectator())
     {
-        const auto Axis = [&Controller](const FKey& Positive, const FKey& Negative)
-        {
-            return static_cast<float>(Controller.IsInputKeyDown(Positive)) - Controller.IsInputKeyDown(Negative);
-        };
-        Stage.MoveFreeSpectator(FVector(Axis(EKeys::W, EKeys::S), Axis(EKeys::D, EKeys::A),
-            Axis(EKeys::E, EKeys::Q)), Look,
+        Stage.MoveFreeSpectator(UBTBInputProfile::ReadMovement(Controller), Look,
             Controller.GetWorld()->GetDeltaSeconds());
     }
 }

@@ -1,5 +1,6 @@
 // World input: routes each mode and translates exploration controls into camera and vehicle commands.
 #include "Gameplay/BTBWorldPlayerController.h"
+#include "Gameplay/Input/BTBInputProfile.h"
 
 
 #include "Blueprint/UserWidget.h"
@@ -25,6 +26,7 @@ ABTBWorldPlayerController::ABTBWorldPlayerController()
 void ABTBWorldPlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    UBTBInputProfile::Install(*this);
     if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
     {
         MouseSensitivity = Settings->MouseSensitivity;

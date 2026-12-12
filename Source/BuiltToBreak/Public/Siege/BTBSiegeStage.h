@@ -29,14 +29,6 @@ class ABTBDesignPreview;
 class ABTBSiegeIsland;
 class ABTBFragment;
 
-struct FBTBSiegeCombatNotice
-{
-    FString Victim;
-    FString Killer;
-    int32 Reward = 0;
-    double ShownAt = 0.0;
-};
-
 UCLASS(NotBlueprintable)
 class BUILTTOBREAK_API ABTBSiegeStage : public AActor
 {
@@ -117,7 +109,7 @@ public:
     void GatherNameplateTargets(TArray<FBTBNameplateTarget>& OutTargets) const;
     void GatherStructureNameplateTargets(TArray<FBTBStructureNameplateTarget>& OutTargets) const;
     bool TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& OutLocation) const;
-    TConstArrayView<FBTBSiegeCombatNotice> GetCombatNotices() const { return CombatNotices; }
+    TConstArrayView<FBTBCombatNotice> GetCombatNotices() const { return CombatNotices; }
     int32 GetPlayerKillCount() const { return PlayerKillNotices.GetCount(); }
     const FBTBPlayerKillNotices& GetPlayerKillNotices() const { return PlayerKillNotices; }
     const TCHAR* GetSpectatorControlLabel() const;
@@ -340,7 +332,7 @@ private:
         TArray<TWeakObjectPtr<ABTBVehicle>> TurretTargets;
         TArray<BTB::Combat::FTurretTargetSelector> TurretSelectors;
     };
-    TArray<FBTBSiegeCombatNotice> CombatNotices;
+    TArray<FBTBCombatNotice> CombatNotices;
     void PublishCombatNotice(const BTB::Siege::FAttackerResolution& Resolution);
     FBTBPlayerKillNotices PlayerKillNotices;
 

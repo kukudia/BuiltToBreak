@@ -298,8 +298,16 @@ bool FCheckBTBSiegeSceneHangar::Update()
             bTraced && Base->ApplyModuleDamage(*Module, 600) && !Base->IsModuleAlive(ModuleIndex));
         Test->TestEqual(TEXT("One brick leaves the shell"), Bay->GetAliveShellBrickCount(), BrickCount - 1);
         Test->TestTrue(TEXT("Base repair quote includes shell damage exactly once"), Stage->GetBaseRepairQuote() > 0);
-        FString RepairStatus;
-        Test->TestTrue(TEXT("Base repair restores its hangar brick"), Stage->RepairBase(RepairStatus));
+        const int64 RepairQuote = Stage->GetBaseRepairQuote();
+        const int64 BalanceBeforeRepair = Stage->GetMatch().GetCoins();
+        HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+        Test->TestTrue(TEXT("The HUD repair command restores its hangar brick and charges the quote"),
+            Base->IsModuleAlive(ModuleIndex) &&
+            Stage->GetMatch().GetCoins() == BalanceBeforeRepair - RepairQuote);
+        HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
+        Test->TestTrue(TEXT("Repeated HUD repair on an intact base does not spend coins"),
+            Stage->GetBaseRepairQuote() == 0 &&
+            Stage->GetMatch().GetCoins() == BalanceBeforeRepair - RepairQuote);
         Test->TestEqual(TEXT("Restored Base includes the entire shell"), Bay->GetAliveShellBrickCount(), BrickCount);
         if (Bay->bRoofEntrance)
         {

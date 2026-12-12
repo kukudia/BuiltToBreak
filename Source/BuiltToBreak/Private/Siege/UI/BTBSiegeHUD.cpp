@@ -17,6 +17,7 @@
 namespace
 {
 const FName StartWaveBox(TEXT("SiegeStartWave"));
+const FName RepairBaseBox(TEXT("SiegeRepairBase"));
 const FName ConfirmPreviewBox(TEXT("SiegeConfirmPreview"));
 const FName CancelPreviewBox(TEXT("SiegeCancelPreview"));
 const FName PropulsionBox(TEXT("SiegePropulsion"));
@@ -270,6 +271,10 @@ void ABTBSiegeHUD::NotifyHitBoxClick(FName BoxName)
     {
         Stage->BeginWave(Status);
     }
+    else if (BoxName == RepairBaseBox)
+    {
+        Stage->RepairBase(Status);
+    }
     else if (BoxName == ConfirmPreviewBox)
     {
         Stage->ConfirmHangarPreview(Status);
@@ -451,19 +456,18 @@ void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Dro
     }
 }
 
-FBox2D ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
+FBox2D ABTBSiegeHUD::DrawCombatFeed(TConstArrayView<FBTBCombatNotice> Notices, float Top)
 {
-    const float Top = 264.0f;
     constexpr float Width = 284.0f;
     constexpr float Pitch = 46.0f;
     const float Left = Canvas->SizeX - Width - 24;
-    if (Canvas->SizeX <= 880 || Left < 548.0f)
+    if (Canvas->SizeX < Width + 48.0f)
     {
         return FBox2D(ForceInit);
     }
     const double Now = GetWorld()->GetRealTimeSeconds();
     int32 Row = 0;
-    for (const auto& Notice : Stage.GetCombatNotices())
+    for (const auto& Notice : Notices)
     {
         const double Age = Now - Notice.ShownAt;
         if (Age >= 5.0)
@@ -482,7 +486,8 @@ FBox2D ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
             : Notice.Killer.Left(16) + TEXT("  >  ") + Notice.Victim.Left(22);
         DrawText(Title, FLinearColor(0.85f, 0.93f, 1.0f, Opacity),
             Left + 10, Y + 5, GEngine->GetSmallFont());
-        DrawText(FString::Printf(TEXT("ENEMY DOWN  /  +%d PENDING"), Notice.Reward),
+        DrawText(Notice.Reward >= 0 ? FString::Printf(TEXT("ENEMY DOWN  /  +%d PENDING"), Notice.Reward)
+            : TEXT("DESTROYED"),
             FLinearColor(0.48f, 0.86f, 1.0f, Opacity), Left + 10, Y + 23, GEngine->GetSmallFont());
         ++Row;
     }
@@ -632,7 +637,9 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
     const float ViewWidth = Canvas->SizeX;
     const FBox2D Commands(FVector2D(24, 24), FVector2D(PanelRight, PanelBottom));
     const FVector2D ObserverOrigin = ViewWidth > 880 ? FVector2D(ViewWidth - 308, 24) : FVector2D(24, 340);
-    const FBox2D Feed = Siege ? DrawCombatFeed(*Siege) : FBox2D(ForceInit);
+    const FBox2D Feed = Siege ? DrawCombatFeed(Siege->GetCombatNotices(), ViewWidth > 880 ? 264.0f : 588.0f) :
+        Exploration ? DrawCombatFeed(Exploration->GetCombatNotices(),
+            ViewWidth - 308 < PanelRight + 16 ? PanelBottom + 12 : 76.0f) : FBox2D(ForceInit);
     const FBox2D Observer = Siege
         ? FBox2D(ObserverOrigin, FVector2D(ObserverOrigin.X + 284, ObserverOrigin.Y + 238)) : FBox2D(ForceInit);
     TArray<FBox2D, TInlineAllocator<24>> Placed;
@@ -1339,6 +1346,13 @@ void ABTBSiegeHUD::DrawHUD()
         constexpr float ButtonWidth = 216.0f;
         DrawCommandButton(StartWaveBox, TEXT("START NEXT WAVE"),
             FVector2D((Canvas->SizeX - ButtonWidth) * 0.5f, Canvas->SizeY - 66.0f), ButtonWidth, true);
+        const int64 Quote = Stage->GetBaseRepairQuote();
+        if (Stage->IsBaseAlive() && (Quote > 0 || Stage->NeedsGroundRepair()))
+        {
+            DrawCommandButton(RepairBaseBox, FString::Printf(TEXT("REPAIR BASE  /  %lld"), Quote),
+                FVector2D((Canvas->SizeX - ButtonWidth) * 0.5f, Canvas->SizeY - 106.0f),
+                ButtonWidth, Match.CanAfford(Quote));
+        }
         const FString& Status = Mode ? Mode->GetCommandStatus() : WorldMode->GetCommandStatus();
         const FString& Feedback = Stage->GetReturnCargoFailure().IsEmpty() ? Status : Stage->GetReturnCargoFailure();
         if (!Feedback.IsEmpty())

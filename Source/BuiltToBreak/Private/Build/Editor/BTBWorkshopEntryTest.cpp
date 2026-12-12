@@ -13,6 +13,9 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
+#include "Gameplay/BTBFlightInput.h"
+#include "Gameplay/Input/BTBInputProfile.h"
+#include "Build/BTBWorkshopPawn.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
@@ -259,11 +262,121 @@ bool FCheckWorkshopOutpost::Update()
     return true;
 }
 
+struct FWorkshopInputProbe
+{
+    int32 Step = 0;
+    double NextAt = 0;
+    FVector Position = FVector::ZeroVector;
+    FVector2D Cursor = FVector2D::ZeroVector;
+};
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckWorkshopInput, FAutomationTestBase*, Test,
+    TSharedRef<FWorkshopInputProbe>, Probe);
+bool FCheckWorkshopInput::Update()
+{
+    UWorld* World = WorkshopTestWorld();
+    auto* Controller = World ? Cast<ABTBBuildPlayerController>(World->GetFirstPlayerController()) : nullptr;
+    APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+    if (!Controller || !Pawn)
+    {
+        Test->AddError(TEXT("Workshop input probe lost its player"));
+        return true;
+    }
+    const double Now = FPlatformTime::Seconds();
+    if (Now < Probe->NextAt)
+    {
+        return false;
+    }
+    const auto Key = [Controller](FKey Key, bool bDown)
+    {
+        Controller->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, Key,
+            bDown ? IE_Pressed : IE_Released, bDown ? 1.0f : 0.0f, false, 0));
+    };
+    switch (Probe->Step++)
+    {
+    case 0:
+    {
+        auto* Mode = World->GetAuthGameMode<ABTBBuildGameMode>();
+        Mode->GetStage()->FinishDesignReveal();
+        Test->TestNotNull(TEXT("Workshop uses its own camera pawn"), Cast<ABTBWorkshopPawn>(Pawn));
+        auto* Viewport = World->GetGameViewport()->GetGameViewport();
+        const FGeometry Geometry = Viewport->GetCachedGeometry();
+        Probe->Cursor = FSlateApplication::Get().GetCursorPos();
+        FSlateApplication::Get().SetCursorPos(Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5));
+        auto* Widget = Controller->GetBuildWidget();
+        auto* Toggle = FindEntry(*Widget, TEXT("ToggleDebugPanel"));
+        Test->TestNotNull(TEXT("Workshop exposes Debug options"), Toggle);
+        if (Toggle)
+        {
+            Toggle->OnEntryClicked.Broadcast(TEXT("ToggleDebugPanel"));
+        }
+        for (int32 Index = 0; Index < static_cast<int32>(EBTBWorkshopDiagnostic::Count); ++Index)
+        {
+            const FString Payload = FString::Printf(TEXT("Diagnostic%d"), Index);
+            auto* Button = FindEntry(*Widget, Payload);
+            if (Test->TestNotNull(TEXT("Each non-flight diagnostic has a real button"), Button))
+            {
+                Button->OnEntryClicked.Broadcast(Payload);
+                Test->TestTrue(TEXT("Diagnostic UI enables the stage overlay"), Mode->GetStage()->IsDiagnosticEnabled(Index));
+            }
+        }
+        Mode->GetStage()->Tick(0.01f);
+        Test->TestTrue(TEXT("Production graph and power rules resolve the workshop preview"),
+            Mode->GetStage()->GetDiagnosticError().IsEmpty());
+        Probe->Position = Pawn->GetActorLocation();
+        Key(EKeys::W, true);
+        break;
+    }
+    case 1:
+        Test->TestTrue(TEXT("W without RMB never moves the camera"), Pawn->GetActorLocation().Equals(Probe->Position, 0.1));
+        Key(EKeys::W, false);
+        Key(EKeys::RightMouseButton, true);
+        Test->TestTrue(TEXT("RMB enters navigation"), Controller->IsNavigating());
+        Key(EKeys::Q, true);
+        Probe->Position = Pawn->GetActorLocation();
+        break;
+    case 2:
+        Test->TestTrue(TEXT("Q raises the camera in world space"), Pawn->GetActorLocation().Z > Probe->Position.Z + 1);
+        Test->TestTrue(TEXT("The same action raises a gameplay ship"), ReadBTBFlightInput(*Controller).HasButton(BTB::Input::EInputButton::LiftUp));
+        Key(EKeys::E, true);
+        break;
+    case 3:
+        Test->TestTrue(TEXT("Opposite lift keys cancel"), FMath::IsNearlyZero(UBTBInputProfile::ReadMovement(*Controller).Z));
+        Key(EKeys::Q, false);
+        Probe->Position = Pawn->GetActorLocation();
+        break;
+    case 4:
+        Test->TestTrue(TEXT("E lowers the camera in world space"), Pawn->GetActorLocation().Z < Probe->Position.Z - 1);
+        Key(EKeys::RightMouseButton, false);
+        Probe->Position = Pawn->GetActorLocation();
+        break;
+    case 5:
+        Test->TestTrue(TEXT("Releasing RMB stops translation while E remains held"), Pawn->GetActorLocation().Equals(Probe->Position, 0.1));
+        Key(EKeys::E, false);
+        Key(EKeys::Up, true);
+        break;
+    case 6:
+        Test->TestTrue(TEXT("Arrow keys without RMB cannot move the camera"), Pawn->GetActorLocation().Equals(Probe->Position, 0.1));
+        Key(EKeys::RightMouseButton, true);
+        break;
+    default:
+        Test->TestTrue(TEXT("Arrow keys navigate with RMB held"), !Pawn->GetActorLocation().Equals(Probe->Position, 1));
+        Key(EKeys::Up, false);
+        Key(EKeys::RightMouseButton, false);
+        Controller->FlushPressedKeys();
+        FSlateApplication::Get().SetCursorPos(Probe->Cursor);
+        return true;
+    }
+    Probe->NextAt = Now + 0.2;
+    return false;
+}
+
 bool FBTBWorkshopEntryTest::RunTest(const FString& Parameters)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_BuildWorkshop")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopWorld(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopInput(this, MakeShared<FWorkshopInputProbe>()));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));

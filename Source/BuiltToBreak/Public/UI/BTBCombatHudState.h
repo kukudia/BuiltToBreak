@@ -6,6 +6,15 @@
 class ABTBStructureActor;
 class ABTBVehicle;
 
+// Recent destruction feed, newest first. Negative Reward denotes a kill without siege settlement.
+struct FBTBCombatNotice
+{
+    FString Victim;
+    FString Killer;
+    int32 Reward = -1;
+    double ShownAt = 0.0;
+};
+
 struct FBTBNameplateTarget
 {
     const ABTBVehicle* Ship = nullptr;

@@ -139,6 +139,17 @@ bool FCheckCargoSpill::Update()
     }
     if (Test->TestTrue(TEXT("Recovery fixture has a collector and compatible hold"), Collector && CargoIndex != INDEX_NONE))
     {
+        const auto* Bay = Design.Parts.FindByPredicate([](const auto& Part)
+        {
+            return Part.ResourcePath.EndsWith(TEXT("/CollectionBotContainer.prefab"), ESearchCase::IgnoreCase);
+        });
+        if (Test->TestNotNull(TEXT("Collector retains its authored container"), Bay))
+        {
+            const FVector Dock = Ship->GetActorTransform().TransformPosition(
+                Bay->LocalTransform.TransformPositionNoScale(FVector(0, 0, 10)));
+            Test->TestTrue(TEXT("Collector docks at its container instead of hovering two metres above it"),
+                Collector->IsDocked() && Collector->GetActorLocation().Equals(Dock, 1.0));
+        }
         const int32 StoredBefore = Session->CountRetainedCargo(BTB::Salvage::ECargoKind::SpecialPart);
         auto* Pending = Session->SpawnDrop(SpecialA, Ship->GetActorLocation() + FVector(300, 0, 0));
         Test->TestTrue(TEXT("The collector can reserve a pending special part"), Session->TryClaimLoot(

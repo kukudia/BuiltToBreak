@@ -255,6 +255,7 @@ void ABTBBuildStage::ApplyTargetPalette()
 
 void ABTBBuildStage::InitializeStage(BTB::Build::FBuildWorkshop* InWorkshop)
 {
+    bDiagnosticsDirty = true;
     if (Workshop)
     {
         Workshop->OnChanged.RemoveAll(this);
@@ -275,6 +276,7 @@ void ABTBBuildStage::InitializeStage(BTB::Build::FBuildWorkshop* InWorkshop)
 
 void ABTBBuildStage::HandleWorkshopChanged()
 {
+    bDiagnosticsDirty = true;
     ApplyTargetPalette();
     RefreshBlocks();
     UpdateSelection();
@@ -647,6 +649,7 @@ void ABTBBuildStage::Tick(float DeltaSeconds)
     if (Workshop && !DesignReveal)
     {
         DrawAxisHandles();
+        DrawDiagnostics();
         if (bDrawDebug)
         {
             DrawDebugScene();

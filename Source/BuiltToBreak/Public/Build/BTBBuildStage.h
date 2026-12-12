@@ -7,6 +7,8 @@
 #include "Build/BuildWorkshop.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Power/PowerNetwork.h"
+#include "Design/DesignTopology.h"
 #include "BTBBuildStage.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -14,6 +16,16 @@ class ULineBatchComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMeshComponent;
+
+enum class EBTBWorkshopDiagnostic : uint8
+{
+    PowerCoverage,
+    PowerConnections,
+    ConnectionStatus,
+    Durability,
+    PowerStatus,
+    Count
+};
 
 UCLASS()
 class BUILTTOBREAK_API ABTBBuildStage : public AActor
@@ -49,6 +61,9 @@ public:
     void SetDebugDrawEnabled(bool bEnabled);
     bool IsDebugDrawEnabled() const { return bDrawDebug; }
     void ToggleDebugDraw();
+    bool IsDiagnosticEnabled(int32 Index) const;
+    void SetDiagnosticEnabled(int32 Index, bool bEnabled);
+    const FString& GetDiagnosticError() const { return DiagnosticError; }
 
     // Action presentation is intentionally separate from the core so audio/VFX never gate an edit.
     void PlayBuildFeedback(BTB::Build::EBuildAction Action, int32 BlockId);
@@ -79,6 +94,17 @@ private:
     void ApplyTargetPalette();
     void DrawAxisHandles();
     void DrawDebugScene();
+    void DrawDiagnostics();
+    void RebuildDiagnostics();
+    bool DiagnosticFlags[static_cast<int32>(EBTBWorkshopDiagnostic::Count)] = {};
+    bool bDiagnosticsDirty = true;
+    BTB::Design::FDesignDocument DiagnosticDesign;
+    BTB::Design::FBlockGraph DiagnosticGraph;
+    TArray<BTB::Power::FPowerNode> DiagnosticNodes;
+    TMap<int32, int32> DiagnosticLoadByPart;
+    BTB::Power::FPowerNetwork DiagnosticPower;
+    TArray<FIntPoint> DiagnosticLinks;
+    FString DiagnosticError;
     void PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& LocationCm);
     void ResetBlockVisuals();
     void AppendBlockVisuals(int32 EndIndex);

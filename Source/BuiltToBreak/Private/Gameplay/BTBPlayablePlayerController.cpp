@@ -1,5 +1,7 @@
 // Maps held keys to a quantized input frame and owns the UMG HUD/menu presentation.
 #include "Gameplay/BTBPlayablePlayerController.h"
+#include "Gameplay/Input/BTBInputProfile.h"
+#include "Gameplay/BTBFlightInput.h"
 #include "Gameplay/BTBMouseLook.h"
 
 #include "BTBAudioSubsystem.h"
@@ -21,6 +23,7 @@
 void ABTBPlayablePlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    UBTBInputProfile::Install(*this);
     if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
     {
         MouseSensitivity = Settings->MouseSensitivity;
@@ -193,17 +196,7 @@ void ABTBPlayablePlayerController::PlayerTick(float DeltaSeconds)
     Vehicle->SetCameraYaw(CameraYaw, CameraPitch);
 
     // Every gameplay action enters the vehicle through this one frame. Hover is an edge, not a held flag.
-    BTB::Input::FInputFrame Frame;
-    Frame.MoveX = BTB::Input::FInputFrame::Quantize(
-        static_cast<float>(IsInputKeyDown(EKeys::W)) - static_cast<float>(IsInputKeyDown(EKeys::S)));
-    Frame.MoveY = BTB::Input::FInputFrame::Quantize(
-        static_cast<float>(IsInputKeyDown(EKeys::D)) - static_cast<float>(IsInputKeyDown(EKeys::A)));
-    Frame.Throttle = 255;
-    Frame.Mode = static_cast<uint8>(BTB::Input::EInputMode::Gameplay);
-    Frame.SetButton(BTB::Input::EInputButton::Hover, IsInputKeyDown(EKeys::SpaceBar));
-    Frame.SetButton(BTB::Input::EInputButton::LiftUp, IsInputKeyDown(EKeys::Q));
-    Frame.SetButton(BTB::Input::EInputButton::LiftDown, IsInputKeyDown(EKeys::E));
-    Frame.SetButton(BTB::Input::EInputButton::Brake, IsInputKeyDown(EKeys::LeftShift));
+    BTB::Input::FInputFrame Frame = ReadBTBFlightInput(*this);
     Frame.SetButton(BTB::Input::EInputButton::Fire, IsInputKeyDown(EKeys::LeftMouseButton));
     Vehicle->ApplyInputFrame(Frame, CameraYaw, BTB::Flight::EPropulsionSteering::InputHeading);
 

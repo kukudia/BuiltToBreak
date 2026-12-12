@@ -3,6 +3,7 @@
 
 #include "Build/BTBBuildPlayerController.h"
 #include "Build/BTBBuildStage.h"
+#include "Build/BTBWorkshopPawn.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -42,7 +43,7 @@ const BTB::Design::FDesignPartDefinition* FindWorkshopPart(const BTB::Build::FBu
 
 ABTBBuildGameMode::ABTBBuildGameMode()
 {
-    DefaultPawnClass = ASpectatorPawn::StaticClass();
+    DefaultPawnClass = ABTBWorkshopPawn::StaticClass();
     PlayerControllerClass = ABTBBuildPlayerController::StaticClass();
     HUDClass = AHUD::StaticClass();
     PrimaryActorTick.bCanEverTick = true;
@@ -508,6 +509,15 @@ void ABTBBuildGameMode::TickSmoke()
             bDebugToggled ? TEXT("ok") : TEXT("failed")));
         if (!SmokeScreenshotPath.IsEmpty())
         {
+            if (FParse::Param(FCommandLine::Get(), TEXT("BTBBuildCaptureDiagnostics")))
+            {
+                Widget->ToggleDiagnosticPanel();
+                for (int32 Index = 0; Index < static_cast<int32>(EBTBWorkshopDiagnostic::Count); ++Index)
+                {
+                    Stage->SetDiagnosticEnabled(Index, true);
+                }
+                Widget->Refresh();
+            }
             IFileManager::Get().MakeDirectory(*FPaths::GetPath(SmokeScreenshotPath), true);
             FScreenshotRequest::RequestScreenshot(SmokeScreenshotPath, true, false);
             bAwaitingScreenshot = true;

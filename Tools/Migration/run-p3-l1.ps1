@@ -18,7 +18,7 @@ $fixtureOptions = @()
 if ($isEditor) {
     $engineRoot = (Resolve-Path -LiteralPath $Engine).Path
     $version = Get-Content (Join-Path $engineRoot 'Build/Build.version') -Raw | ConvertFrom-Json
-    if ($version.Changelist -ne 60738873) { throw "Expected UE CL 60738873, got $($version.Changelist)" }
+    if ($version.Changelist -ne 61469031) { throw "Expected UE CL 61469031, got $($version.Changelist)" }
     $project = Join-Path $root 'BuiltToBreak.uproject'
     & (Join-Path $engineRoot 'Build/BatchFiles/Build.bat') BuiltToBreakEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
     if ($LASTEXITCODE -ne 0) { throw "Editor build failed ($LASTEXITCODE)" }
@@ -88,7 +88,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     $expectedTurrets = $ShipsPerTeam * 8
     $valid = $json.ships -eq $expectedShips -and $json.turrets -eq $expectedTurrets -and
         $json.requestedSeconds -eq $Duration -and $json.frameIntervalMs.samples -gt 0 -and
-        $json.engine -match '^5\.9\.0-60738873\+' -and $json.rhi -eq 'D3D12'
+        $json.engine -match '^5\.9\.0-61469031\+' -and $json.rhi -eq 'D3D12'
     if ($isEditor) {
         $valid = $valid -and $json.gcPauseLimitSeconds -eq 0 -and $json.gcPausedAtFinish -eq $true
     }

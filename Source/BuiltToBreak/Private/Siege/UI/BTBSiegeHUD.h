@@ -50,7 +50,7 @@ private:
         float PanelRight, float PanelBottom);
     void DrawThreatMarkers(const class ABTBSiegeStage& Stage, TConstArrayView<const ABTBVehicle*> VisibleNameplates,
         TConstArrayView<FBox2D> Reserved);
-    FBox2D DrawCombatFeed(const class ABTBSiegeStage& Stage);
+    FBox2D DrawCombatFeed(TConstArrayView<FBTBCombatNotice> Notices, float Top);
     void DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerLabel, const FVector2D& Origin);
     bool HandlePropulsionClick(FName BoxName);
     bool HandleDiagnosticsClick(FName BoxName);

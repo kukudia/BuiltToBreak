@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $engineRoot = (Resolve-Path -LiteralPath $Engine).Path
 $version = Get-Content (Join-Path $engineRoot 'Build/Build.version') -Raw | ConvertFrom-Json
-if ($version.Changelist -ne 60738873) { throw "Expected UE CL 60738873, got $($version.Changelist)" }
+if ($version.Changelist -ne 61469031) { throw "Expected UE CL 61469031, got $($version.Changelist)" }
 
 $projectPath = (Resolve-Path -LiteralPath $Project).Path
 if (!$SkipBuild) {

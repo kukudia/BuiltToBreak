@@ -452,6 +452,11 @@ bool FCheckBTBExplorationBuildings::Update()
                             ReturnedGuard->IsCockpitDestroyed() && KillNotices.GetCount() == 1 &&
                             KillNotices.GetCurrent().Title == ReturnedGuard->GetDesign().Id &&
                             KillNotices.GetCurrent().Detail == TEXT("DESTROYED"));
+                        Test->TestTrue(TEXT("Exploration kill feed uses the name once and has no siege reward"),
+                            Stage->GetCombatNotices().Num() == 1 &&
+                            Stage->GetCombatNotices()[0].Victim == ReturnedGuard->GetDesign().Id &&
+                            Stage->GetCombatNotices()[0].Killer == TEXT("PLAYER") &&
+                            Stage->GetCombatNotices()[0].Reward < 0);
                         Targets.Reset();
                         Stage->GatherNameplateTargets(Targets);
                         Test->TestFalse(TEXT("The destroyed guard is no longer sampled by the HUD"),
@@ -1194,8 +1199,7 @@ bool FSettleBTBSiegeWave::Update()
             {
                 const int64 Price = Stage->GetBaseRepairQuote();
                 const int64 Before = Stage->GetMatch().GetCoins();
-                FString RepairStatus;
-                Stage->RepairBase(RepairStatus);
+                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
                 Test->TestTrue(TEXT("Repair restores the missing roof and debits exactly the quote"),
                     Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && Base->GetVisualInstanceCount() > 0 &&
                     (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
@@ -1203,7 +1207,7 @@ bool FSettleBTBSiegeWave::Update()
                 Test->TestTrue(TEXT("Repair restores the foundation surface and collision with the same charge"),
                     !Stage->NeedsGroundRepair() && TraceSiegeGround(*Stage, Restored) &&
                     FMath::IsNearlyEqual(Restored.ImpactPoint.Z, Stage->GetActorLocation().Z, 1.0));
-                Stage->RepairBase(RepairStatus);
+                HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
                 Test->TestTrue(TEXT("A second repair on an intact base does not spend coins"),
                     Stage->GetBaseRepairQuote() == 0 && Stage->GetMatch().GetCoins() == Before - Price);
                 CheckDetachedStructure(*Test, *Stage);

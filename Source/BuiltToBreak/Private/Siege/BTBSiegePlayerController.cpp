@@ -1,5 +1,6 @@
 // Starts relative mouse input before the standalone Siege viewport processes capture.
 #include "Siege/BTBSiegePlayerController.h"
+#include "Gameplay/Input/BTBInputProfile.h"
 
 #include "Gameplay/BTBGameSettings.h"
 #include "InputCoreTypes.h"
@@ -9,6 +10,7 @@
 void ABTBSiegePlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    UBTBInputProfile::Install(*this);
     if (const auto* Settings = UBTBGameSettings::LoadOrCreate())
     {
         MouseSensitivity = Settings->MouseSensitivity;
