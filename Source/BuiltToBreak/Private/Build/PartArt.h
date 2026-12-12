@@ -19,6 +19,8 @@ inline constexpr TCHAR SpaceKitMaterialName[] = TEXT("MAT_PolygonSciFiSpace_01_A
 // Maps the pack's +Y horizontal reference to the game's +X reference.
 FQuat SpaceKitToGameFrame();
 FQuat StaticMeshArtRotation(const UStaticMesh& Mesh);
+FString FeatureFolder(const FString& Name);
+FString CopiedPackPackage(const FString& RelativePath);
 FString MeshPackage(const FString& UnityPath);
 FString IconPackage(const FString& UnityPath);
 UMaterialInterface* LoadStructuralSurface(const FString& MaterialId);

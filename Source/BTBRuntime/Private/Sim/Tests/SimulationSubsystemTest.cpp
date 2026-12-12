@@ -157,4 +157,84 @@ bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
     TestNull(TEXT("An old handle cannot read the reused slot"), Sim->FindOutput(Unit));
     return true;
 }
+// A deliberately slow physical fixture distinguishes loss of authorization from residual momentum.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBHoverInertiaTest, "BTB.Sim.HoverInertia",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBHoverInertiaTest::RunTest(const FString& Parameters)
+{
+    using namespace BTB::Sim;
+    using namespace BTB::Power;
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    auto* Sim = World->GetSubsystem<UBTBSimulationSubsystem>();
+    FPowerNode Generator;
+    Generator.Role = EPowerRole::Generator;
+    Generator.OutputPower = 200.0f;
+    Generator.bEnabled = true;
+    FPowerNode Relay;
+    Relay.Role = EPowerRole::Relay;
+    Relay.bEnabled = true;
+    FPowerNode Load;
+    Load.Role = EPowerRole::Load;
+    Load.bEnabled = true;
+    Load.MinWorkingPower = 50.0f;
+    Load.StandardWorkingPower = 50.0f;
+    FHoverSettings Settings;
+    Settings.HeightP = 10.0f;
+    Settings.GravityCompensation = 0.0f;
+    FMockUnitBody Body;
+    const auto Unit = Sim->RegisterUnit({Generator, Relay, Load, Load}, 2,
+        {{3, FVector::ZeroVector, 500.0f, 60.0f}}, Settings, &Body);
+    World->BeginPlay();
+    World->GetWorldSettings()->NotifyBeginPlay();
+    FUnitInput Input;
+    Input.bHoverRequested = true;
+    Input.MassKg = 10;
+    Input.HeightErrorCm = 10;
+    Sim->SubmitInput(Unit, Input);
+    const auto Step = [&]() { World->Tick(LEVELTICK_All, 1.0f / 60.0f); };
+    for (int32 Index = 0; Index < 20; ++Index)
+    {
+        Step();
+    }
+    const float Before = Sim->FindOutput(Unit)->HoverForces[0];
+    TestEqual(TEXT("Rated force rise is bounded to one unit per step"), Before, 20.0f, 0.001f);
+    Sim->SetPowerNodeEnabled(Unit, 0, false);
+    Step();
+    TestFalse(TEXT("Authorization ends immediately"), Sim->FindOutput(Unit)->bHoverPowered);
+    TestEqual(TEXT("Controller power loss ramps instead of resetting"), Sim->FindOutput(Unit)->HoverForces[0],
+        Before - 1.0f, 0.001f);
+    TestEqual(TEXT("Residual force reaches the real body adapter"), Body.LastForceKgCmPerSec2, Before - 1.0f, 0.001f);
+    for (int32 Index = 0; Index < 20; ++Index)
+    {
+        Step();
+    }
+    TestEqual(TEXT("Power loss eventually reaches zero"), Sim->FindOutput(Unit)->HoverForces[0], 0.0f);
+    Sim->SetPowerNodeEnabled(Unit, 0, true);
+    Step();
+    TestEqual(TEXT("Power restoration obeys the same rate"), Sim->FindOutput(Unit)->HoverForces[0], 1.0f, 0.001f);
+    Input.bHoverRequested = false;
+    Sim->SubmitInput(Unit, Input);
+    Step();
+    TestEqual(TEXT("Request release obeys the same rate"), Sim->FindOutput(Unit)->HoverForces[0], 0.0f);
+    Sim->ReleaseUnit(Unit);
+    const auto Rebound = Sim->RegisterUnit({Generator, Relay, Load}, INDEX_NONE,
+        {{2, FVector::ZeroVector, 500.0f, 60.0f, 20.0f}}, Settings, &Body);
+    if (!TestTrue(TEXT("A surviving thruster can rebind after its controller is destroyed"), Rebound.Slot != INDEX_NONE))
+    {
+        return false;
+    }
+    Sim->SubmitInput(Rebound, Input);
+    Step();
+    TestEqual(TEXT("Rebinding preserves and decays the inherited force"),
+        Sim->FindOutput(Rebound)->HoverForces[0], 19.0f, 0.001f);
+    TestEqual(TEXT("Controller-less residual force still reaches the hull"), Body.LastForceKgCmPerSec2, 19.0f, 0.001f);
+    return true;
+}
 #endif

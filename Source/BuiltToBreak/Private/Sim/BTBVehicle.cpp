@@ -375,10 +375,11 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
             continue;
         }
         const FVector MountCm = Design.Parts[PartIndex].LocalTransform.GetLocation();
-        if (Thrust.Kind == BTB::Flight::EThrusterKind::Hover && bHasHoverController)
+        if (Thrust.Kind == BTB::Flight::EThrusterKind::Hover)
         {
             HoverThrusters.Add({*Remapped, MountCm, Thrust.MaxThrustN * ForceUnitsPerNewton,
-                Thrust.MaxThrustChangeRateNPerSec * ForceUnitsPerNewton});
+                Thrust.MaxThrustChangeRateNPerSec * ForceUnitsPerNewton,
+                RetainedHoverForces.FindRef(PartIndex)});
             HoverThrusterPartIndices.Add(PartIndex);
         }
         else if (Thrust.Kind == BTB::Flight::EThrusterKind::Universal ||
@@ -399,6 +400,8 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
             Mount.LocalForceAxis = Mount.Kind == BTB::Flight::EThrusterKind::Universal
                 ? Mount.LocalVisualRotation.GetForwardVector() : Mount.LocalForward;
             Mount.MaxForceKgCmPerSec2 = Thrust.MaxThrustN * ForceUnitsPerNewton;
+            Mount.MaxForceChangePerSecond = Thrust.MaxThrustChangeRateNPerSec * ForceUnitsPerNewton;
+            Mount.CurrentForceKgCmPerSec2 = Previous ? Previous->CurrentForceKgCmPerSec2 : 0.0f;
             if (Mount.Kind == BTB::Flight::EThrusterKind::Universal)
             {
                 UpdateUniversalThrusterVisual(PartIndex, Mount.LocalVisualRotation);
@@ -427,6 +430,7 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
         return false;
     }
     LastSimulationStep = Sim->GetStepCount();
+    RetainedHoverForces.Reset();
     return true;
 }
 
@@ -499,10 +503,7 @@ void ABTBVehicle::GatherThrusterReadings(TArray<FBTBThrusterReading>& OutReading
     for (int32 Index = 0; Index < HoverThrusters.Num(); ++Index)
     {
         const auto& Mount = HoverThrusters[Index];
-        const float Force = bHangarGuidance
-            ? (States.IsValidIndex(Mount.PowerNodeIndex) && States[Mount.PowerNodeIndex].bWorking
-                ? Mount.MaxForce * States[Mount.PowerNodeIndex].SupplyEfficiency * HangarLiftFraction : 0.0f)
-            : (Output && Output->HoverForces.IsValidIndex(Index) ? Output->HoverForces[Index] : 0.0f);
+        const float Force = Output && Output->HoverForces.IsValidIndex(Index) ? Output->HoverForces[Index] : 0.0f;
         Add(HoverThrusterPartIndices[Index], Mount.PowerNodeIndex, BTB::Flight::EThrusterKind::Hover, Force,
             Mount.MaxForce, Mount.LocalPositionCm, FVector::UpVector);
     }
@@ -1100,6 +1101,16 @@ bool ABTBVehicle::ApplyRetainedParts(TConstArrayView<int32> PartIndices)
     {
         if (Unit.Slot != INDEX_NONE)
         {
+            if (const auto* Output = Sim->FindOutput(Unit))
+            {
+                for (int32 Index = 0; Index < HoverThrusterPartIndices.Num(); ++Index)
+                {
+                    if (Output->HoverForces.IsValidIndex(Index))
+                    {
+                        RetainedHoverForces.Add(HoverThrusterPartIndices[Index], Output->HoverForces[Index]);
+                    }
+                }
+            }
             Sim->ReleaseUnit(Unit);
             Unit = {};
         }
@@ -1521,6 +1532,7 @@ void ABTBVehicle::SubmitSimulationInput()
     Input.bHoverRequested = bHoverRequested && !HoverThrusters.IsEmpty() &&
         !bHangarGuidance && Hull->IsSimulatingPhysics();
     Input.bGuidedLiftRequested = bHangarGuidance && Hull->IsGravityEnabled();
+    Input.GuidedLiftFraction = HangarLiftFraction;
     Input.HeightErrorCm = TargetHeightCm - static_cast<float>(Location.Z);
     Input.MassKg = GetHullMassKg();
     Input.GravityMagnitudeCmPerSecSquared = FMath::Abs(GetWorld()->GetGravityZ());
@@ -1556,7 +1568,6 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
     Sources.Reserve(PropulsionMounts.Num());
     for (FPropulsionMount& Mount : PropulsionMounts)
     {
-        Mount.CurrentForceKgCmPerSec2 = 0.0f;
         BTB::Flight::FThrustSource& Source = Sources.AddDefaulted_GetRef();
         Source.Kind = Mount.Kind;
         Source.ThrustAxis = HullRotation.RotateVector(Mount.LocalForward);
@@ -1590,14 +1601,14 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
         const float RequestedForce = !LocalTarget.IsNearlyZero() ?
             PropulsionCommand.Throttle * Alignment * Source.MaxThrust : 0.0f;
         const bool bRequested = RequestedForce > 0.0f;
-        // Idle loads report full potential supply. Only a working allocation authorizes actual force.
-        if (!Sim.SetLoadRequested(Unit, Mount.PowerNodeIndex, bRequested) || !bRequested || !bAligned ||
-            !States.IsValidIndex(Mount.PowerNodeIndex) || !States[Mount.PowerNodeIndex].bWorking)
-        {
-            continue;
-        }
-        Mount.CurrentForceKgCmPerSec2 = BTB::Flight::ScaleThrustByPower(RequestedForce,
-            Source.PowerSupplyEfficiency, Source.MaxThrust);
+        // Supply/alignment gate only the target. Residual force keeps acting along the turning nozzle,
+        // including after release or power loss; never reset the committed force during ordinary control.
+        const bool bPowered = Sim.SetLoadRequested(Unit, Mount.PowerNodeIndex, bRequested) &&
+            States.IsValidIndex(Mount.PowerNodeIndex) && States[Mount.PowerNodeIndex].bWorking;
+        const float TargetForce = bPowered && bAligned ? BTB::Flight::ScaleThrustByPower(RequestedForce,
+            Source.PowerSupplyEfficiency, Source.MaxThrust) : 0.0f;
+        Mount.CurrentForceKgCmPerSec2 = BTB::Flight::StepThrustRateLimit(Mount.CurrentForceKgCmPerSec2,
+            TargetForce, Mount.MaxForceChangePerSecond, ElapsedSimSeconds);
         ApplyThrusterForce(HullRotation.RotateVector(Mount.LocalForceAxis) * Mount.CurrentForceKgCmPerSec2,
             Mount.LocalPositionCm);
     }

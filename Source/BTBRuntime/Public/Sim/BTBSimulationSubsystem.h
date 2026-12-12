@@ -26,6 +26,8 @@ struct FHoverThrusterBinding
     FVector LocalPositionCm = FVector::ZeroVector;
     float MaxForce = 0.0f;
     float MaxForceChangePerSecond = 0.0f;
+    // Seed only when rebuilding a surviving mount; new thrusters start at zero.
+    float InitialForce = 0.0f;
 };
 
 // Force and force rate use UE units (kg·cm/s² and kg·cm/s³). Convert source tilt gains at import.
@@ -48,8 +50,9 @@ struct FUnitInput
 {
     FActivationInput Activation;
     bool bHoverRequested = false;
-    // Guided flight uses the same lift loads, but applies its own force and attitude commands.
+    // Guided flight shares the hover rate state; the owner applies its central lift and attitude commands.
     bool bGuidedLiftRequested = false;
+    float GuidedLiftFraction = 0.0f;
     float HeightErrorCm = 0.0f;
     float MassKg = 0.0f;
     float GravityMagnitudeCmPerSecSquared = 980.0f;
@@ -80,7 +83,8 @@ public:
     virtual TStatId GetStatId() const override;
 
     // Game-thread API. Power-node order and hover bindings are fixed for this registration.
-    // INDEX_NONE creates a power-only unit. Invalid bindings or a full pool return an invalid handle.
+    // INDEX_NONE omits hover control; mounted thrusters may still carry residual force after fracture.
+    // Invalid bindings or a full pool return an invalid handle.
     // Body receives hover forces inside the fixed step; null keeps the output data-only.
     BTB::Sim::FUnitHandle RegisterUnit(TArray<BTB::Power::FPowerNode> PowerNodes,
         int32 HoverControllerNode = INDEX_NONE, TArray<BTB::Sim::FHoverThrusterBinding> Thrusters = {},

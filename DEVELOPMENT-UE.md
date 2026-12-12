@@ -17,13 +17,13 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 2026-12-03 开始 P0 移植。在空白 UE 场景使用 Finch 构型驱动原生实例化、确定性查询和 Chaos 刚体探针。用 UE 内置立方体代表部件，正式资源、连接图和供电随玩法迁移进入。入口、参数、结果与未验收项见 [P0 运行说明](Docs/Migration/P0-Runbook.md)。
 
-在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
+在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Data/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
 
 在 Content Browser 打开 [DA_GameVFX](Content/BTB/Art/VFX/DA_GameVFX.uasset) 调整枪口火光、激光、弹迹、维修束及爆炸。资产来源、烘焙和验证见 [游戏特效](Docs/GameVFX.md)。
 
 ## 建造工坊（BuildManager / SaveManager）
 
-部件数值在 Content/BTB/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
+部件数值在 Content/BTB/Data/Parts/DT_PartStats 批量维护，模型、图标、连接点及功能参数在每种部件对应的 Data Asset 编辑。制作入口、可编辑字段、数据流与验证见 [部件表制作](Docs/Migration/PartCatalogAuthoring.md)。
 
 主菜单 **BUILD WORKSHOP** 打开 `/Game/BTB/Maps/L_BuildWorkshop`。工坊以 Select 工具开始，按住右键立即进入自由飞行，松开恢复编辑。选部件后可用 Shift+1–8 绑定热栏，用 1–8 取用。构型库按需打开，编辑和撤销、重做自动写盘。Esc 关闭库或切换暂停菜单，选 Back to Menu 返回。
 
@@ -147,7 +147,7 @@ flowchart LR
 
 ## P3 Meridian 攻城
 
-波次参数位于 Content Browser 的 `/Game/BTB/Siege/DA_SiegeWaves`。可以编辑敌舰构型、波次规模、奖励、并发、间隔和种子。左上只保留数值，开始波次按钮位于底部中央，部署卡始终显示可选构型。
+波次参数位于 Content Browser 的 `/Game/BTB/Data/Siege/DA_SiegeWaves`。可以编辑敌舰构型、波次规模、奖励、并发、间隔和种子。左上只保留数值，开始波次按钮位于底部中央，部署卡始终显示可选构型。
 
 ```mermaid
 flowchart LR
@@ -262,7 +262,7 @@ flowchart TD
 
 P0 专用灰盒台架已退役。持续性能测试使用 [舰队交火台架](Source/BuiltToBreak/Private/Bench/BTBFleetEngagementGameMode.cpp) 和 [RHI 采样器](Source/BuiltToBreak/Private/Bench/BenchGpu.cpp)，复用正式舰船装配与仿真。
 
-P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Parts/DT_PartStats.uasset)。编辑器校验与运行时构型读写共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
+P1 的 B02 构型数据层由 `BTBRuntime` 提供，默认目录位于 [DT_PartStats](Content/BTB/Data/Parts/DT_PartStats.uasset)。编辑器校验与运行时构型读写共用交换格式的结构校验与坐标转换。用法和验证见 [构型格式](Docs/Migration/DesignFormat.md#ue-使用与验收)。
 
 ```text
 Source/
@@ -710,3 +710,5 @@ Meridian 交战中单击出库盟友接管飞行。WASD 平移，Q/E 调高和�
 探索和攻城共用 [F1 推进器面板](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp)，页签依次为 Hover、Main、Universal。探索读取当前玩家舰，攻城跟随焦点舰。面板以 0.1 秒间隔从 `GatherThrusterReadings` 取实际推力与供电比例。探索打开面板即释放指针，按 F1 或 Esc 关闭。松键后主推和通用推进沿最后输入方向按共享 2.5/s 油门率衰减。玩家非制动方向由相机相对输入决定，AI 仍用速度误差导引。`StepPropulsion` 更新实际施力和供电；[通用喷口的表现更新](Source/BuiltToBreak/Private/Sim/Presentation/BTBUniversalThrusterVisual.cpp)每帧转向，底座固定，双喷焰跟随喷口骨骼并使用实际推力决定长度；两种悬浮部件的 [共用网格与朝向](Source/BuiltToBreak/Private/Build/PartArt.cpp)也用于工坊预览。
 
 攻城的 F2 抽屉启用供电范围、连接线路、方块状态和飞行路线。覆盖盒与线路读取 `UBTBSimulationSubsystem` 的实时节点、分配状态和网络拓扑。受损方块读取舰体耐久，断连读取当前连接图，返航引导线与泊位控制共用目标点。开关可在关闭抽屉后继续显示，同屏可按阵营过滤。P3 DX12 冒烟可加 `-CaptureDiagnostics`。
+
+按功能美术目录、推进器惯性、F1/F2 同层与残骸烟迹见 [美术与推进](Docs/Art-Gameplay-Organization.md)。

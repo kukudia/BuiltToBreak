@@ -31,7 +31,6 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
             SiegeHUD->CloseTools();
         }
     }
-    const bool bToolsOpen = SiegeHUD && SiegeHUD->AreToolsOpen();
     const bool bRightMouseHeld = Camera.IsLooking();
     const FVector2D Look = Camera.ReadLook(Controller, LookSensitivity);
     const bool bPiloting = Stage.GetPilotedShip() != nullptr;
@@ -41,21 +40,21 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         Stage.ToggleFreeSpectator(Controller);
     }
-    if (!bToolsOpen && !bPreview && Controller.WasInputKeyJustPressed(EKeys::Tab))
+    if (!bPreview && Controller.WasInputKeyJustPressed(EKeys::Tab))
     {
         Stage.CycleSpectatorTarget(Controller);
         return;
     }
     if (bPreview)
     {
-        if (!bToolsOpen && Stage.IsReplacementPreview() && Stage.HasSelectedHangarPreview() &&
+        if (Stage.IsReplacementPreview() && Stage.HasSelectedHangarPreview() &&
             Controller.WasInputKeyJustPressed(EKeys::Enter))
         {
             Stage.ConfirmHangarPreview(Status);
         }
         return;
     }
-    if (!bToolsOpen && !bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    if (!bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
     {
         ABTBVehicle* Ship = nullptr;
         float X = 0.0f;
@@ -82,18 +81,14 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     if (auto* Ship = Stage.GetPilotedShip())
     {
         const float Yaw = Camera.UpdateOrbit(*Ship, Look);
-        Ship->ApplyInputFrame(bToolsOpen ? BTB::Input::FInputFrame{} : ReadBTBFlightInput(Controller),
+        Ship->ApplyInputFrame(ReadBTBFlightInput(Controller),
             Yaw, BTB::Flight::EPropulsionSteering::InputHeading);
-        return;
-    }
-    if (bToolsOpen && !bRightMouseHeld)
-    {
         return;
     }
     const FKey SlotKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
     for (int32 Slot = 0; Slot < Stage.GetHangarCount() && Slot < UE_ARRAY_COUNT(SlotKeys); ++Slot)
     {
-        if (!bToolsOpen && Controller.WasInputKeyJustPressed(SlotKeys[Slot]))
+        if (Controller.WasInputKeyJustPressed(SlotKeys[Slot]))
         {
             Stage.PreviewHangarDesign(Slot, Status);
             return;
@@ -103,7 +98,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         Stage.DeployDefender(INDEX_NONE, Status);
     }
-    else if (!bToolsOpen && Controller.WasInputKeyJustPressed(EKeys::SpaceBar))
+    else if (Controller.WasInputKeyJustPressed(EKeys::SpaceBar))
     {
         Stage.BeginWave(Status);
     }

@@ -50,16 +50,41 @@ public:
     TObjectPtr<UStaticMesh> BeamMesh;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
-    float TracerLength = 115.0f;
+    float TracerLength = 300.0f;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
-    float TracerWidth = 20.0f;
+    float TracerWidth = 45.0f;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", Units="cm"))
-    float LaserWidth = 27.0f;
+    float LaserWidth = 65.0f;
 
     UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="0.01", Units="s"))
-    float LaserLifetime = 0.16f;
+    float LaserLifetime = 0.24f;
+
+    // World-space, camera-facing puffs. The subsystem owns particles after the source body disappears.
+    UPROPERTY(EditAnywhere, Category="Debris")
+    TObjectPtr<UStaticMesh> DebrisSmokeMesh;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0.1", Units="s"))
+    float DebrisSmokeDuration = 6.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", Units="cm/s"))
+    float DebrisSmokeMinimumSpeed = 70.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", Units="cm/s"))
+    float DebrisSmokeFullSpeed = 800.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", ClampMax="60"))
+    float DebrisSmokeRate = 26.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0.1", Units="s"))
+    float DebrisSmokeParticleLifetime = 1.8f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", Units="cm"))
+    float DebrisSmokeDiameter = 110.0f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", ClampMax="4096"))
+    int32 DebrisSmokeParticleBudget = 2048;
 
     UPROPERTY(EditAnywhere, Category="Repair", meta=(ClampMin="1", Units="cm"))
     float RepairBeamWidth = 12.0f;

@@ -34,7 +34,11 @@ bool IsSourcePack(const FString& Path)
 
 FString ArtPath(const FString& Source)
 {
-    return FString(Art) + Source.RightChop(5); // Retain the vendor hierarchy beneath Art/VFX.
+    if (Source.StartsWith(TEXT("/Game/NiagaraExplosion01/")))
+    {
+        return FString(Art) / TEXT("Destruction") / Source.RightChop(FCString::Strlen(TEXT("/Game/NiagaraExplosion01/")));
+    }
+    return FString(Art) / TEXT("Weapons") / Source.RightChop(FCString::Strlen(TEXT("/Game/WeaponBulletVFX/")));
 }
 
 template<class T>
@@ -186,7 +190,7 @@ UNiagaraSystem* PrepareMuzzle(const TCHAR* Source)
 
 UMaterial* BakeBeamMaterial()
 {
-    const FString Path = FString(Art) + TEXT("/M_VfxBeam");
+    const FString Path = FString(Art) + TEXT("/Shared/M_VfxBeam");
     if (FPackageName::DoesPackageExist(Path))
     {
         return LoadAsset<UMaterial>(Path);
@@ -235,7 +239,7 @@ UMaterial* BakeBeamMaterial()
 
 UStaticMesh* BakeBeamMesh(UMaterial& Material)
 {
-    const FString Path = FString(Art) + TEXT("/SM_VfxBeam");
+    const FString Path = FString(Art) + TEXT("/Shared/SM_VfxBeam");
     if (FPackageName::DoesPackageExist(Path))
     {
         return LoadAsset<UStaticMesh>(Path);
@@ -305,10 +309,10 @@ int32 UBTBBakeGameVfxCommandlet::Main(const FString& Params)
         return 1;
     }
     auto* Profile = NewAsset<UBTBVfxProfile>(ProfilePath);
-    Profile->CannonMuzzle = {CannonSystem, 1.25f};
-    Profile->LaserMuzzle = {LaserSystem, 1.0f};
-    Profile->CockpitExplosion = {AirSystem, 2.0f};
-    Profile->LocalExplosion = {AirSystem, 0.7f};
+    Profile->CannonMuzzle = {CannonSystem, 2.0f};
+    Profile->LaserMuzzle = {LaserSystem, 1.5f};
+    Profile->CockpitExplosion = {AirSystem, 3.5f};
+    Profile->LocalExplosion = {AirSystem, 1.4f};
     Profile->BeamMesh = Mesh;
     return SaveVfxAsset(*Profile) && ValidateArt(Registry) ? 0 : 1;
 #else

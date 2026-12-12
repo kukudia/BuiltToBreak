@@ -105,7 +105,7 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
 void ABTBSiegeHUD::DrawHangarMarkers(const ABTBSiegeStage& Stage, float PanelRight, float PanelBottom)
 {
     if (!Stage.GetMatch().CanRefit() || Stage.GetPreviewHangar() != INDEX_NONE ||
-        !PlayerOwner || !PlayerOwner->bShowMouseCursor || AreToolsOpen())
+        !PlayerOwner || !PlayerOwner->bShowMouseCursor)
     {
         return;
     }
@@ -443,11 +443,10 @@ void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Dro
 
 FBox2D ABTBSiegeHUD::DrawCombatFeed(const ABTBSiegeStage& Stage)
 {
-    const bool bTools = AreToolsOpen();
-    const float Top = bTools ? 232.0f : 264.0f;
+    const float Top = 264.0f;
     constexpr float Width = 284.0f;
     constexpr float Pitch = 46.0f;
-    const float Left = Canvas->SizeX - Width - 24 - (bTools ? Width + 8 : 0);
+    const float Left = Canvas->SizeX - Width - 24;
     if (Canvas->SizeX <= 880 || Left < 548.0f)
     {
         return FBox2D(ForceInit);
@@ -626,9 +625,6 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
     const FBox2D Feed = Siege ? DrawCombatFeed(*Siege) : FBox2D(ForceInit);
     const FBox2D Observer = Siege
         ? FBox2D(ObserverOrigin, FVector2D(ObserverOrigin.X + 284, ObserverOrigin.Y + 238)) : FBox2D(ForceInit);
-    const FBox2D Drawer = AreToolsOpen() ? FBox2D(
-        FVector2D(FMath::Max(0.0f, Canvas->SizeX - 308.0f), Canvas->SizeX > 880 ? 232.0f : 24.0f),
-        FVector2D(FMath::Max(0.0f, Canvas->SizeX - 308.0f) + 284.0f, Canvas->SizeY)) : FBox2D(ForceInit);
     TArray<FBox2D, TInlineAllocator<24>> Placed;
     TArray<const ABTBVehicle*, TInlineAllocator<24>> VisibleShipNameplates;
     for (auto& Plate : Nameplates)
@@ -671,7 +667,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
         const FBox2D Bounds(FVector2D(X, Y), FVector2D(X + Width, Y + Height));
         if (X < 4 || Y < 4 || Bounds.Max.X > ViewWidth - 4 || Bounds.Max.Y > Canvas->SizeY - 4 ||
             Bounds.Intersect(Commands) || (Observer.bIsValid && Bounds.Intersect(Observer)) ||
-            (Feed.bIsValid && Bounds.Intersect(Feed)) || (Drawer.bIsValid && Bounds.Intersect(Drawer)) ||
+            (Feed.bIsValid && Bounds.Intersect(Feed)) ||
             Placed.ContainsByPredicate([&Bounds](const auto& Other) { return Bounds.Intersect(Other); }))
         {
             continue;
@@ -739,7 +735,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
     }
     if (Siege)
     {
-        Placed.Append({Commands, Observer, Feed, Drawer});
+        Placed.Append({Commands, Observer, Feed});
         DrawThreatMarkers(*Siege, VisibleShipNameplates, Placed);
     }
     DrawStructurePartStatus(Siege, Exploration, Eye);
@@ -1139,7 +1135,7 @@ void ABTBSiegeHUD::DrawPlayerKillNotice(const FBTBPlayerKillNotices& Notices)
     }
     const float Alpha = FMath::Clamp(FMath::Min((Age + 0.02) * 8.0, Left * 4.0), 0.0, 1.0);
     constexpr float Width = 280.0f;
-    const float CenterX = Canvas->SizeX * 0.5f - (AreToolsOpen() && Canvas->SizeX > 880 ? 110.0f : 0.0f);
+    const float CenterX = Canvas->SizeX * 0.5f;
     const float X = CenterX - Width * 0.5f;
     const float Y = Canvas->SizeY * 0.53f;
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, Alpha * 0.90f), X, Y, Width, 56);
@@ -1364,8 +1360,9 @@ void ABTBSiegeHUD::DrawHUD()
             DrawHangarMarkers(*Stage, PanelRight, PanelBottom);
         }
         DrawSpectatorPanel(*Stage);
-        DrawToolButtons(*Stage);
     }
+    // Tools share the ordinary HUD layer; opening them never hides or reflows other panels.
+    DrawToolButtons(*Stage);
     DrawWaveClear(*Stage);
     DrawPlayerKillNotice(Stage->GetPlayerKillNotices());
 }

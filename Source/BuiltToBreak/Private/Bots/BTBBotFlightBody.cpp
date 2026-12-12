@@ -29,11 +29,11 @@ UBTBBotFlightBody::UBTBBotFlightBody()
 void UBTBBotFlightBody::ConfigureVisual(UStaticMeshComponent& Mesh)
 {
     // Authored locally from the same licensed SpaceKit mesh as the Unity Bot prefab.
-    constexpr auto Path = TEXT("/Game/BTB/Art/PolygonSciFiSpace/Meshes/Vehicles/SM_Veh_Drone_Repair_01");
+    constexpr auto Path = TEXT("/Game/BTB/Art/Bots/SM_Veh_Drone_Repair_01");
     if (FPackageName::DoesPackageExist(Path))
     {
         if (auto* Drone = LoadObject<UStaticMesh>(nullptr,
-            TEXT("/Game/BTB/Art/PolygonSciFiSpace/Meshes/Vehicles/SM_Veh_Drone_Repair_01.SM_Veh_Drone_Repair_01")))
+            TEXT("/Game/BTB/Art/Bots/SM_Veh_Drone_Repair_01.SM_Veh_Drone_Repair_01")))
         {
             Mesh.SetStaticMesh(Drone);
             Mesh.SetRelativeScale3D(FVector(0.4));

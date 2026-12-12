@@ -27,15 +27,54 @@ T* LoadOptional(const FString& Package)
 }
 }
 
+FString FeatureFolder(const FString& Name)
+{
+    if (Name.Contains(TEXT("Thruster")) || Name.Contains(TEXT("HoverFlight")))
+    {
+        return TEXT("Propulsion");
+    }
+    if (Name.Contains(TEXT("Turret")))
+    {
+        return TEXT("Weapons");
+    }
+    if (Name.Contains(TEXT("Hold")))
+    {
+        return TEXT("Cargo");
+    }
+    if (Name.Contains(TEXT("Bot")))
+    {
+        return TEXT("Bots");
+    }
+    if (Name.Contains(TEXT("Power")))
+    {
+        return TEXT("Power");
+    }
+    if (Name.Contains(TEXT("Cockpit")))
+    {
+        return TEXT("FlightControl");
+    }
+    return TEXT("Structure");
+}
+
+FString CopiedPackPackage(const FString& RelativePath)
+{
+    if (RelativePath.Contains(TEXT("SM_Veh_Drone_Repair_01")))
+    {
+        return FString(ArtRoot) / TEXT("Bots/SM_Veh_Drone_Repair_01");
+    }
+    return FString(ArtRoot) / TEXT("Shared/SpaceKit") / RelativePath;
+}
+
 FString MeshPackage(const FString& UnityPath)
 {
     const FString Name = FPaths::GetBaseFilename(UnityPath);
-    return FString(ArtRoot) / TEXT("Parts/SM_") + (Name == TEXT("HoverThruster") ? TEXT("HoverThrusterBig") : Name);
+    return FString(ArtRoot) / FeatureFolder(Name) / TEXT("SM_") + (Name == TEXT("HoverThruster") ? TEXT("HoverThrusterBig") : Name);
 }
 
 FString IconPackage(const FString& UnityPath)
 {
-    return FString(ArtRoot) / TEXT("Workshop/T_Part_") + FPaths::GetBaseFilename(UnityPath);
+    const FString Name = FPaths::GetBaseFilename(UnityPath);
+    return FString(ArtRoot) / FeatureFolder(Name) / TEXT("Icons/T_Part_") + Name;
 }
 
 UMaterialInterface* LoadStructuralSurface(const FString& MaterialId)
@@ -122,7 +161,7 @@ UStaticMesh* LoadMesh(const FString& UnityPath)
 
 USkeletalMesh* LoadUniversalThrusterRig()
 {
-    return LoadOptional<USkeletalMesh>(FString(ArtRoot) / TEXT("PolygonSciFiSpace") / UniversalThrusterRigPath);
+    return LoadOptional<USkeletalMesh>(CopiedPackPackage(UniversalThrusterRigPath));
 }
 
 UTexture2D* LoadPartIcon(const FString& UnityPath)

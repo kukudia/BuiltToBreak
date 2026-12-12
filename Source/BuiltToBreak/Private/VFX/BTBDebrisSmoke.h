@@ -1,0 +1,44 @@
+// World-owned debris trails: Attach starts a six-second source; Tick lets emitted puffs fade independently.
+#pragma once
+
+#include "Subsystems/WorldSubsystem.h"
+#include "BTBDebrisSmoke.generated.h"
+
+class UPrimitiveComponent;
+class UInstancedStaticMeshComponent;
+
+UCLASS()
+class UBTBDebrisSmoke : public UTickableWorldSubsystem
+{
+    GENERATED_BODY()
+
+public:
+    virtual bool DoesSupportWorldType(EWorldType::Type Type) const override;
+    virtual void Tick(float DeltaTime) override;
+    virtual TStatId GetStatId() const override;
+    virtual void Deinitialize() override;
+    void Attach(UPrimitiveComponent& Body, float Intensity = 1.0f);
+    int32 GetParticleCount() const { return Puffs.Num(); }
+
+private:
+    struct FSource
+    {
+        TWeakObjectPtr<UPrimitiveComponent> Body;
+        FVector LocalAnchor;
+        float Intensity = 1.0f;
+        float Age = 0.0f;
+        float Remainder = 0.0f;
+    };
+    struct FPuff
+    {
+        FVector Position;
+        FVector Velocity;
+        float Age = 0.0f;
+        float Size = 1.0f;
+    };
+    TArray<FSource> Sources;
+    TArray<FPuff> Puffs;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInstancedStaticMeshComponent> Batch;
+};

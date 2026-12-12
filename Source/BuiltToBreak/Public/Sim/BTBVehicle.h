@@ -364,6 +364,8 @@ private:
     float TurretFireAngle = 8;
     TArray<BTB::Sim::FHoverThrusterBinding> HoverThrusters;
     TArray<int32> HoverThrusterPartIndices;
+    // Used only across a fracture rebind, keyed by stable design part index.
+    TMap<int32, float> RetainedHoverForces;
     // The displayed force is the same force applied by StepPropulsion.
     struct FPropulsionMount
     {
@@ -375,6 +377,7 @@ private:
         FQuat LocalVisualRotation = FQuat::Identity;
         BTB::Flight::EThrusterKind Kind = BTB::Flight::EThrusterKind::Universal;
         float MaxForceKgCmPerSec2 = 0.0f;
+        float MaxForceChangePerSecond = 0.0f;
         float CurrentForceKgCmPerSec2 = 0.0f;
     };
     TArray<FPropulsionMount> PropulsionMounts;

@@ -1,5 +1,6 @@
 #include "Siege/BTBStructureActor.h"
 
+#include "VFX/BTBDebrisSmoke.h"
 #include "Bots/BTBRepairBot.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -579,6 +580,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
         SetModulePresent(*Original, Index, false);
     }
     Hull->SetSimulatePhysics(true);
+    GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);
     Fragment->SetLifeSpan(30.0f);
     Debris.Add(Fragment);
     return true;

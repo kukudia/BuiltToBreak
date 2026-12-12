@@ -1910,16 +1910,15 @@ bool FCheckBTBExplorationThrusters::Update()
         {
             if (Row.Kind == BTB::Flight::EThrusterKind::Universal && Row.CurrentNewtons > 0.0f)
             {
-                // Chaos can advance the hull pose after propulsion samples it. Allow that pose
-                // change while still rejecting force along the old heading after a 90-degree turn.
+                // Residual force now follows the turning nozzle. Wait for a powered nozzle to
+                // finish turning; bounded slew and nonzero switch output are checked by BTB.Sim.Vehicle.
                 const bool bAligned = FVector::DotProduct(Row.LocalForceAxis, LocalHeading) > 0.98;
-                Test->TestTrue(TEXT("Applied universal thrust points along the new heading"), bAligned);
                 bHasAlignedThrust |= bAligned;
             }
         }
         if (!bHasAlignedThrust)
         {
-            // The command changes immediately, while the physical nozzle turns before applying force.
+            // The command changes immediately; residual force persists while the nozzle turns.
             break;
         }
         SendKey(DriveKeys[Index], IE_Released);

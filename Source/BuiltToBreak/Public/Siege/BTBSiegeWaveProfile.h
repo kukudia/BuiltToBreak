@@ -9,7 +9,7 @@ class BUILTTOBREAK_API UBTBSiegeWaveProfile : public UDataAsset
     GENERATED_BODY()
 
 public:
-    static constexpr const TCHAR* ObjectPath = TEXT("/Game/BTB/Siege/DA_SiegeWaves.DA_SiegeWaves");
+    static constexpr const TCHAR* ObjectPath = TEXT("/Game/BTB/Data/Siege/DA_SiegeWaves.DA_SiegeWaves");
 
     // Project-relative JSON paths for enemy designs. Normal waves draw from this roster;
     // elite waves use the design with the most modules.

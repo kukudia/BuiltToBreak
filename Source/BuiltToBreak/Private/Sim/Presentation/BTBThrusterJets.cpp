@@ -34,7 +34,7 @@ void ABTBVehicle::UpdateThrusterJets(float DeltaSeconds, bool bHasUniversal)
     TArray<FTransform> Plumes;
     for (const auto& Reading : Readings)
     {
-        if (Reading.CurrentNewtons <= 0.0f || Reading.MaximumNewtons <= 0.0f || Reading.PowerFraction <= 0.0f ||
+        if (Reading.CurrentNewtons <= 0.0f || Reading.MaximumNewtons <= 0.0f ||
             !IsPartAlive(Reading.PartIndex))
         {
             continue;
