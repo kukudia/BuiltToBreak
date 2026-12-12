@@ -1352,7 +1352,7 @@ bool ABTBVehicle::FractureDestroyedParts()
         {
             BTB::Gameplay::ApplyEnvironmentBlast(*this,
                 SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation()),
-                Explosion.RadiusCm, Explosion.TerrainEnergy, SourceIndex != Body.CockpitPartIndex);
+                Explosion.RadiusCm, Explosion.TerrainEnergy, SourceIndex != Body.CockpitPartIndex, &Explosion);
         }
     }
 

@@ -4,6 +4,8 @@
 #include "VFX/BTBDebrisSmoke.h"
 #include "VFX/BTBDebrisDissolve.h"
 #include "Bots/BTBRepairBot.h"
+#include "Combat/DamageModel.h"
+#include "Combat/ExplosionSeparation.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -30,6 +32,8 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     Component->SetStaticMesh(&Mesh);
     Component->SetMaterial(0, Material);
     Component->SetCollisionProfileName(TEXT("BlockAll"));
+    Component->SetNotifyRigidBodyCollision(true);
+    Component->OnComponentHit.AddUniqueDynamic(this, &ABTBStructureActor::HandleModuleCollision);
     Component->RegisterComponent();
     ModuleHealth.Add(Component, {MaxHealth, MaxHealth, OrderedModules.Num(), MaterialId});
     if (MaterialId == TEXT("glass"))
@@ -41,6 +45,43 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     {
         Core = Component;
     }
+}
+
+UStaticMeshComponent* ABTBStructureActor::GetModuleComponent(int32 Index) const
+{
+    return OrderedModules.IsValidIndex(Index) ? OrderedModules[Index] : nullptr;
+}
+
+void ABTBStructureActor::HandleModuleCollision(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+    UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
+{
+    if (!OtherComponent || !OtherComponent->IsSimulatingPhysics() || NormalImpulse.ContainsNaN())
+    {
+        return;
+    }
+    const float Mass = OtherComponent->GetMass();
+    if (!FMath::IsFinite(Mass) || Mass <= 0.0f)
+    {
+        return;
+    }
+    // Solver impulses survive the velocity change at impact; post-solver velocity can already be zero.
+    const float Speed = static_cast<float>(NormalImpulse.Size()) / Mass;
+    const float Damage = BTB::Combat::FImpactMath::DamageEnergyJoules(Mass, Speed, SafeCollisionSpeed) *
+        CollisionDamagePerJoule;
+    auto* Module = Cast<UStaticMeshComponent>(HitComponent);
+    if (!ModuleHealth.Contains(Module) || !FMath::IsFinite(Damage) || Damage <= 0.0f)
+    {
+        return;
+    }
+    const TWeakObjectPtr<UStaticMeshComponent> Target(Module);
+    // Physics callbacks must finish before collision components and support ownership change.
+    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Target, Damage]()
+    {
+        if (auto* Live = Target.Get())
+        {
+            ApplyModuleDamage(*Live, Damage);
+        }
+    }));
 }
 
 bool ABTBStructureActor::IsModuleAlive(int32 Index) const
@@ -234,7 +275,7 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
                 GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
                     [this, Origin, Explosion]()
                     {
-                        BTB::Gameplay::ApplyEnvironmentBlast(*this, Origin, Explosion.RadiusCm, Explosion.TerrainEnergy);
+                        BTB::Gameplay::ApplyEnvironmentBlast(*this, Origin, Explosion.RadiusCm, Explosion.TerrainEnergy, true, &Explosion);
                     }));
             }
         }
@@ -340,24 +381,30 @@ bool ABTBStructureActor::GetLiveModuleCondition(int32 Index, bool bCheckConnecti
     return true;
 }
 
-void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage)
+void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage,
+    const FDesignExplosionDefinition* Explosion)
 {
     if (!FMath::IsFinite(Radius) || Radius <= 0.0 || Center.ContainsNaN())
     {
         return;
     }
-    // A joint is tested at the contact point, independently of damage to either module.
-    const double RadiusSquared = FMath::Square(Radius);
-    for (TConstDualSetBitIterator<> Unused(BrokenContacts, BrokenContacts); false; ++Unused)
+    // Match Vehicle and HY-Sandbox: sample once per eligible block, then disconnect all its connectors.
+    // Meteor/environment damage carries no authored disconnection probability and cannot erase every joint.
+    if (Explosion)
     {
-    }
-    for (int32 Index = 0; Index < SupportContacts.Num(); ++Index)
-    {
-        const auto& Contact = SupportContacts[Index];
-        if (!BrokenContacts[Index] && IsModuleAlive(Contact.PartA) && IsModuleAlive(Contact.PartB) &&
-            FVector::DistSquared(Center, GetActorTransform().TransformPosition(Contact.PositionCm)) <= RadiusSquared)
+        for (int32 Module = 0; Module < OrderedModules.Num(); ++Module)
         {
-            BrokenContacts[Index] = true;
+            if (!IsModuleAlive(Module) || !ModuleContacts.IsValidIndex(Module) || ModuleContacts[Module].IsEmpty() ||
+                !BTB::Combat::ShouldSeparatePart(*Explosion,
+                    FVector::DistSquared(Center, OrderedModules[Module]->GetComponentLocation()),
+                    [] { return FMath::FRand(); }))
+            {
+                continue;
+            }
+            for (const int32 Contact : ModuleContacts[Module])
+            {
+                BrokenContacts[Contact] = true;
+            }
             InvalidateSupport();
         }
     }
@@ -438,6 +485,7 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
     }
 
     BrokenContacts.Init(false, SupportContacts.Num());
+    ModuleContacts.Empty();
     ModuleContacts.SetNum(OrderedModules.Num());
     for (int32 Index = 0; Index < SupportContacts.Num(); ++Index)
     {
@@ -445,6 +493,7 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
         ModuleContacts[Contact.PartA].Add(Index);
         ModuleContacts[Contact.PartB].Add(Index);
     }
+    GroundAnchors.Empty();
     GroundAnchors.SetNum(OrderedModules.Num());
     for (int32 Index = 0; Index < Modules.Parts.Num(); ++Index)
     {
@@ -585,6 +634,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);
     UBTBDebrisDissolve::Schedule(*Fragment, 30.0f);
     Debris.Add(Fragment);
+    ++DetachedGroupCount;
     return true;
 }
 
@@ -646,7 +696,16 @@ bool ABTBStructureActor::HasSpaceToRepair() const
     MobileObjects.AddObjectTypesToQuery(ECC_PhysicsBody);
     MobileObjects.AddObjectTypesToQuery(ECC_Pawn);
     MobileObjects.AddObjectTypesToQuery(ECC_WorldDynamic);
-    const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBBaseRepairSpace), false, this);
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBBaseRepairSpace), false, this);
+    // RestoreModules retires this structure's fragments in the same repair operation.
+    // They cannot block their own replacement; foreign wrecks and ships still must be cleared.
+    for (const auto& Entry : Debris)
+    {
+        if (const auto* Fragment = Entry.Get())
+        {
+            Query.AddIgnoredActor(Fragment);
+        }
+    }
     for (const auto& Entry : ModuleHealth)
     {
         const FModuleHealth& Health = Entry.Value;
@@ -670,6 +729,15 @@ bool ABTBStructureActor::HasSpaceToRepair() const
 
 void ABTBStructureActor::RestoreModules()
 {
+    for (const auto& Entry : Debris)
+    {
+        if (auto* Fragment = Entry.Get())
+        {
+            UBTBDebrisDissolve::Retire(*Fragment);
+        }
+    }
+    Debris.Reset();
+    DetachedGroupCount = 0;
     RestoreBrokenContacts(TConstArrayView<int32>());
     for (auto& Entry : ModuleHealth)
     {

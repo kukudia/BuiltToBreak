@@ -66,10 +66,10 @@ public:
     bool CanChangeHangarDesign(int32 Slot) const;
     bool BeginWave(FString& OutError);
     int64 GetBaseRepairQuote() const;
-    int64 GetHangarShellRepairQuote() const;
     bool NeedsGroundRepair() const;
     int32 DamageTerrainSphere(const FVector& OriginCm, double RadiusCm, double Energy);
-    void DamageBaseSphere(const FVector& OriginCm, double RadiusCm, double Damage);
+    void DamageBaseSphere(const FVector& OriginCm, double RadiusCm, double Damage,
+        const FDesignExplosionDefinition* Explosion = nullptr);
     bool RepairBase(FString& OutStatus);
     int64 GetDefenderRepairQuote(int32 Slot) const;
     bool RepairDefender(int32 Slot, FString& OutStatus);
@@ -357,7 +357,7 @@ private:
     void LoadDefenderOptions(const BTB::Design::FDesignCatalog& Catalog);
     bool LoadAttackerOptions(const class UBTBSiegeWaveProfile& Profile,
         const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
-    bool ReadBaseLayout(FString& OutError);
+    bool ReadBaseLayout(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     bool DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
     FVector GetBaseFocus() const;
     void InitializeSalvage(ABTBVehicle* Defender);
@@ -401,7 +401,6 @@ private:
     // Feeds enemy debris into the inter-wave sweep and retires whatever it reports.
     void TickInterwaveSweep(double Now);
     void ClearWeather();
-    void RepairHangarShells();
     bool ApplySiegeImpact(const FHitResult& Hit, float Damage, const FVector& Impulse);
     void MarkMilestone(const FString& Text);
     double NowSeconds() const;

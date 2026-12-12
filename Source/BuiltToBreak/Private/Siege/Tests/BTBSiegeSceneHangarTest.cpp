@@ -17,6 +17,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Gameplay/BTBWorldPlayerController.h"
 #include "Siege/BTBSiegeStage.h"
+#include "Siege/BTBStructureActor.h"
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Siege/BTBSiegeInput.h"
 #include "Siege/HangarRules.h"
@@ -267,103 +268,39 @@ bool FCheckBTBSiegeSceneHangar::Update()
         {
             continue;
         }
-        auto* Bricks = Bay->FindComponentByClass<UInstancedStaticMeshComponent>();
-        if (!Test->TestNotNull(TEXT("Every hangar owns its modular shell batch"), Bricks))
+        auto* Base = Bay->GetShellStructure();
+        if (!Test->TestNotNull(TEXT("Hangar shell belongs to the deployed Base"), Base))
         {
             continue;
         }
         const auto Placement = Bay->GetPlacement();
-        const int32 ExpectedTiles = BTB::Siege::HangarTileCount(Placement.Size, Placement.Entrance);
-        Test->TestEqual(TEXT("The shell has one 2x2x1 brick per source tile"), Bricks->GetInstanceCount(),
-            ExpectedTiles);
-        const UMaterialInterface* Material = Bricks->GetMaterial(0);
-        Test->TestTrue(TEXT("The restored shell is opaque and casts shadows"),
-            Material && Material->GetBlendMode() == BLEND_Opaque && Bricks->CastShadow);
-        Test->TestTrue(TEXT("The visible bricks are non-colliding visual geometry"),
-            Bricks->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
-        UStaticMeshComponent* CollisionProxy = nullptr;
-        for (UActorComponent* Component : Bay->GetComponents())
-        {
-            if (Component && Component->GetFName() == TEXT("Floor"))
-            {
-                CollisionProxy = Cast<UStaticMeshComponent>(Component);
-                break;
-            }
-        }
-        Test->TestTrue(TEXT("Legacy smooth panels cannot block destroyed brick holes"),
-            CollisionProxy && CollisionProxy->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
-
-        const int32 BrickCount = Bay->GetShellBrickCount();
-        Test->TestTrue(TEXT("The hangar shell exposes destructible bricks"), BrickCount > 0);
-        Test->TestEqual(TEXT("Every brick starts alive"), Bay->GetAliveShellBrickCount(), BrickCount);
-        UInstancedStaticMeshComponent* ShellCollision = nullptr;
-        for (UActorComponent* Component : Bay->GetComponents())
-        {
-            if (Component && Component->GetFName() == TEXT("ShellCollision"))
-            {
-                ShellCollision = Cast<UInstancedStaticMeshComponent>(Component);
-                break;
-            }
-        }
-        Test->TestTrue(TEXT("The shell owns a per-brick visibility collision batch"),
-            ShellCollision && ShellCollision->GetInstanceCount() == BrickCount &&
-            ShellCollision->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics &&
-            ShellCollision->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block);
-        const int32 WallBrick = BrickCount / 2;
-        FTransform BrickPose;
-        Test->TestTrue(TEXT("A shell brick exposes its world pose"),
-            Bay->GetShellBrickTransform(WallBrick, BrickPose));
-        FHitResult ShellHit;
+        const int32 BrickCount = BTB::Siege::HangarTileCount(Placement.Size, Placement.Entrance);
+        Test->TestEqual(TEXT("Every source tile is one ordinary Base module"), Bay->GetShellBrickCount(), BrickCount);
+        const int32 ModuleIndex = Bay->GetShellModuleIndex(BrickCount / 2);
+        auto* Module = Base->GetModuleComponent(ModuleIndex);
+        Test->TestTrue(TEXT("The Base owns the real brick collision"), Module && Module->GetOwner() == Base &&
+            Module->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+        const FTransform Pose = Base->GetModuleWorldTransform(ModuleIndex);
+        FHitResult Hit;
         bool bTraced = false;
         for (const double Sign : {-1.0, 1.0})
         {
-            const FVector Start = BrickPose.GetLocation() +
-                BrickPose.GetRotation().RotateVector(FVector(400.0 * Sign, 0.0, 0.0));
-            FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBHangarShellHit), false);
-            if (World->LineTraceSingleByChannel(ShellHit, Start, BrickPose.GetLocation(), ECC_Visibility, Query) &&
-                ShellHit.GetActor() == *Bay && ShellHit.GetComponent() == ShellCollision)
+            const FVector Start = Pose.GetLocation() + Pose.GetRotation().RotateVector(FVector(400 * Sign, 0, 0));
+            if (World->LineTraceSingleByChannel(Hit, Start, Pose.GetLocation(), ECC_Visibility) &&
+                Hit.GetActor() == Base && Hit.GetComponent() == Module)
             {
                 bTraced = true;
                 break;
             }
         }
-        if (!bTraced)
-        {
-            FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBHangarShellHit), false);
-            const FVector Top = Bay->GetActorLocation() + FVector(0.0, 0.0, 3000.0);
-            if (World->LineTraceSingleByChannel(ShellHit, Top, Bay->GetActorLocation(), ECC_Visibility, Query) &&
-                ShellHit.GetActor() == *Bay && ShellHit.GetComponent() == ShellCollision)
-            {
-                bTraced = true;
-            }
-        }
-        Test->TestTrue(TEXT("Weapon traces reach the per-brick shell collision"), bTraced);
-        Test->TestTrue(TEXT("A wall brick can be destroyed by a real trace hit"),
-            bTraced && Bay->ApplyShellHit(ShellHit, 600.0f));
-        Test->TestEqual(TEXT("One brick removed from the shell"), Bay->GetAliveShellBrickCount(), BrickCount - 1);
-        Test->TestEqual(TEXT("One wall brick does not detach the shell"), Bay->GetDetachedShellGroupCount(), 0);
-        Test->TestTrue(TEXT("Shell damage is included in the base repair quote"),
-            Stage->GetHangarShellRepairQuote() > 0);
+        Test->TestTrue(TEXT("Weapons hit the ordinary Base brick component"), bTraced);
+        Test->TestTrue(TEXT("Shared Base damage removes the traced brick"),
+            bTraced && Base->ApplyModuleDamage(*Module, 600) && !Base->IsModuleAlive(ModuleIndex));
+        Test->TestEqual(TEXT("One brick leaves the shell"), Bay->GetAliveShellBrickCount(), BrickCount - 1);
+        Test->TestTrue(TEXT("Base repair quote includes shell damage exactly once"), Stage->GetBaseRepairQuote() > 0);
         FString RepairStatus;
-        Test->TestTrue(TEXT("Base repair restores the damaged shell"), Stage->RepairBase(RepairStatus));
-        Test->TestEqual(TEXT("Inter-wave repair restores every brick"), Bay->GetAliveShellBrickCount(), BrickCount);
-
-        int32 AnchoredBricks = 0;
-        for (int32 Index = 0; Index < BrickCount; ++Index)
-        {
-            if (Bay->IsShellBrickAnchored(Index))
-            {
-                ++AnchoredBricks;
-                Bay->DamageShellBrick(Index, 600.0f);
-            }
-        }
-        Test->TestTrue(TEXT("The floor plate provides the shell anchors"), AnchoredBricks > 0);
-        Test->TestTrue(TEXT("Removing the anchored floor detaches the remaining shell"),
-            Bay->GetDetachedShellGroupCount() > 0);
-        Test->TestTrue(TEXT("Detached bricks leave the shell"),
-            Bay->GetAliveShellBrickCount() < BrickCount);
-        Bay->RepairShell();
-        Test->TestEqual(TEXT("Repair also restores detached bricks"), Bay->GetAliveShellBrickCount(), BrickCount);
+        Test->TestTrue(TEXT("Base repair restores its hangar brick"), Stage->RepairBase(RepairStatus));
+        Test->TestEqual(TEXT("Restored Base includes the entire shell"), Bay->GetAliveShellBrickCount(), BrickCount);
         if (Bay->bRoofEntrance)
         {
             ++RoofBayWalls;

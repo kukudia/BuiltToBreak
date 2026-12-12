@@ -7,6 +7,7 @@
 #include "Siege/HangarRules.h"
 #include "BTBSiegeHangar.generated.h"
 
+class ABTBStructureActor;
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
 struct FHitResult;
@@ -20,7 +21,6 @@ public:
     ABTBSiegeHangar();
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
-    virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
     void ApplyRoofFinish();
 
     BTB::Siege::FHangarPlacement GetPlacement() const;
@@ -28,19 +28,14 @@ public:
     void AdvanceDoor(float DeltaSeconds, bool bOpen);
     bool IsDoorOpen() const { return DoorFraction >= 1.0f; }
 
-    // Applies a weapon hit to one visible brick. The collision instance item is the brick index.
-    bool ApplyShellHit(const FHitResult& Hit, float Damage);
-    // Shared damage path, also used by tests to target a known brick.
-    bool DamageShellBrick(int32 Index, float Damage);
-    // Radial damage and joint fracture share the same live brick graph and collision state.
-    void ApplyShellBlast(const FVector& Origin, double Radius, double Damage);
-    int32 GetShellBrickCount() const { return ShellTilePoses.Num(); }
+    // Expands editable shell tiles into ordinary modules of the owning base, once at deployment.
+    bool AppendShellModules(ABTBStructureActor& Base, BTB::Design::FDesignDocument& Design,
+        const BTB::Design::FDesignCatalog& Catalog, FString& OutError);
+    ABTBStructureActor* GetShellStructure() const;
+    int32 GetShellModuleIndex(int32 Brick) const;
+    int32 GetShellBrickCount() const { return ShellModuleCount; }
     bool GetShellBrickTransform(int32 Index, FTransform& OutTransform) const;
-    bool IsShellBrickAnchored(int32 Index) const;
     int32 GetAliveShellBrickCount() const;
-    int32 GetDetachedShellGroupCount() const { return DetachedShellGroups; }
-    int64 GetShellRepairQuote(float CoinsPerHealth, int64 ReplacementCoins) const;
-    void RepairShell();
 
     UPROPERTY(EditAnywhere, Category = "Hangar")
     FString BayId;
@@ -61,23 +56,9 @@ public:
     UPROPERTY(EditAnywhere, Category = "Hangar")
     TObjectPtr<UMaterialInterface> ShellMaterial;
 
-    UPROPERTY(EditAnywhere, Category = "Hangar|Impact", meta = (ClampMin = "0", Units = "cm/s"))
-    float SafeCollisionSpeed = 300.0f;
-
-    UPROPERTY(EditAnywhere, Category = "Hangar|Impact", meta = (ClampMin = "0"))
-    float CollisionDamagePerJoule = 0.1f;
-
 private:
-    UFUNCTION()
-    void HandleShellCollision(UPrimitiveComponent* HitComponent, AActor* OtherActor,
-        UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit);
     void ApplyGeometry();
     void ApplyDoorPose();
-    void ResetShellState(const TArray<FTransform>& Tiles);
-    void UpdateShellInstance(int32 Index);
-    void CheckShellSupport();
-    bool SpawnShellDebris(TConstArrayView<int32> Indices);
-    void ClearShellDebris(bool bImmediate = false);
 
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TArray<TObjectPtr<UStaticMeshComponent>> Shell;
@@ -86,20 +67,16 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TObjectPtr<UInstancedStaticMeshComponent> ShellBricks;
 
-    // Authoritative per-brick physical and query collision. Item indices match ShellBricks.
+    // Legacy preview identity, never used for deployed damage or collision.
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TObjectPtr<UInstancedStaticMeshComponent> ShellCollision;
 
     UPROPERTY(VisibleAnywhere, Category = "Hangar")
     TArray<TObjectPtr<UStaticMeshComponent>> Doors;
 
-    TArray<FTransform> ShellTilePoses;
-    TArray<float> ShellHealth;
-    TArray<uint8> ShellAlive;
-    TArray<uint8> ShellAnchored;
-    TArray<TArray<int32>> ShellNeighbors;
-    // Shell debris can expire before the next hangar repair or teardown.
-    TArray<TWeakObjectPtr<AActor>> ShellDebris;
-    int32 DetachedShellGroups = 0;
+    // Only placement-to-module identity lives here. Health, graph, debris and icons belong to Base.
+    TWeakObjectPtr<ABTBStructureActor> ShellStructure;
+    int32 FirstShellModule = INDEX_NONE;
+    int32 ShellModuleCount = 0;
     float DoorFraction = 0.0f;
 };

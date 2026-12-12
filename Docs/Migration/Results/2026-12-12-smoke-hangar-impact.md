@@ -2,6 +2,8 @@
 
 烟迹已改为按世界 Z 轴点速度绝对值控制发射率；机库逐砖碰撞和区域爆炸现在进入同一耐久/支撑图。构建基线 ea3fee9，分支 codex/smoke-rate-hangar-impact；UE 5.9.0 / CL 60738873，Win64 Development Editor、DX12 RenderOffscreen，未打包或人工键鼠验收。
 
+> 本报告的独立机库壳体破坏实现已被[Base 统一模块方案](2026-12-12-unified-base-hangar.md)取代；烟迹记录仍有效。
+
 ## 实现与不变量
 
 | 路径 | 调整 | 保留 |
