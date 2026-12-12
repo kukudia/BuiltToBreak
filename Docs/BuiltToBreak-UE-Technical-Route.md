@@ -3,7 +3,7 @@
 **版本**：1.1
 **日期**：2026-12-03
 **配套**：[`BuiltToBreak-UE-Migration-Charter.md`](BuiltToBreak-UE-Migration-Charter.md)（纲领、预算、门禁、权限）
-**定位**：本文只回答"具体怎么搭"，不重复纲领里的决策与预算理由。
+**定位**：本文保留移植阶段的架构方案与工具规划，模块表、CI 和共享子模块不代表当前已实现能力，也不是必须补建的架构。当前源码与验证入口见 [UE 开发说明](../DEVELOPMENT-UE.md)，日常要求以 [协作手册](BuiltToBreak-Collaboration-Standards.md) 为准。
 
 ---
 

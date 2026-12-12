@@ -4,7 +4,7 @@
 **日期**：2026-12-03
 **状态**：11 项待确认**全部已定**；各档位帧时间 P95 规格，40 舰有独立稳态门槛；满编交火验收；GPU 驱动；双引擎并行；**默认全 AI 辅助**
 **命名**：产品名 **Built to Break /《生而为碎》**；工程代号与代码前缀 **`BTB`**（见 §0.3）
-**适用性**：本文记录移植阶段制定的设计和验收约定。当前项目状态与维护入口见 [移植结项](Migration/README.md)。
+**适用性**：本文保留移植阶段的原始决策、预算和验收约定。双引擎同步、Preview 隔离、阶段审批、CI 门禁及交付清单不再自动约束 UE 日常任务；引擎升级时按实际版本与兼容性评估，不因旧记录一律按 Preview 处理。当前开发流程以 [协作手册](BuiltToBreak-Collaboration-Standards.md) 和 [UE 开发说明](../DEVELOPMENT-UE.md) 为准，具体行为是否继续适用需核对源码及当前用户目标。见 [移植结项](Migration/README.md)。
 
 **配套文档**：
 - [`BuiltToBreak-UE-Technical-Route.md`](BuiltToBreak-UE-Technical-Route.md) —— 模块依赖、相位、类清单、LOD、加载、确定性、工具链、音频、输入
@@ -583,7 +583,7 @@ draw call ≤400（目标 40–80）、三角面 ≤8M、overdraw ≤2×、显�
 
 `ue-fleet-spike-plan.md` → **`archive/ue-fleet-spike-plan-5.8.md`**。原为 UE 5.8.4 的 10 日 Spike 计划，与 5.9 Preview 决策冲突。按 A+C 处理：主体归档（加归档说明），同时作为 5.9 出问题时的回退预案保留。
 
-V0/V1 已纳入技术路线 §12。旧计划见 [5.8.4 Spike 归档](archive/ue-fleet-spike-plan-5.8.md)，复现与回退状态见 [P0 运行说明](Migration/P0-Runbook.md)。
+V0/V1 已纳入技术路线 §12。旧计划原路径为 `archive/ue-fleet-spike-plan-5.8.md`（当前仓库未保留该附件），复现与回退状态见 [P0 运行说明](Migration/P0-Runbook.md)。
 
 ---
 
