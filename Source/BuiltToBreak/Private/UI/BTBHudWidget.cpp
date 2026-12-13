@@ -1,3 +1,4 @@
+// Displays trial telemetry and target state from the HUD view model.
 #include "UI/BTBHudWidget.h"
 
 #include "Blueprint/WidgetTree.h"
@@ -89,6 +90,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
 
         // Status card: title, hull bar, counters and hover state.
         StatusPanel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("StatusPanel"));
+        UBTBUISettings::StylePanel(StatusPanel);
         StatusPanel->SetBrushColor(Style.PanelColor);
         StatusPanel->SetPadding(FMargin(18.0f, 14.0f));
         UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("StatusColumn"));
@@ -98,7 +100,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
         Title->SetText(FText::FromString(TEXT("BUILT TO BREAK")));
         AddRow(Column, Title, 2.0f);
         UTextBlock* Subtitle = MakeText(WidgetTree, TEXT("Subtitle"), Style.HintFontSize, Style.MutedColor);
-        Subtitle->SetText(FText::FromString(TEXT("FINCH COMBAT TRIAL  //  P2 SLICE")));
+        Subtitle->SetText(FText::FromString(TEXT("FLIGHT TRIAL")));
         AddRow(Column, Subtitle, 10.0f);
 
         HullText = MakeText(WidgetTree, TEXT("HullText"), Style.BodyFontSize, Style.TextColor);

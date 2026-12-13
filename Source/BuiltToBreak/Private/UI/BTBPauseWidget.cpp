@@ -1,6 +1,10 @@
+// In-session controls retain keyboard focus and update the active player immediately.
 #include "UI/BTBPauseWidget.h"
 
 #include "InputCoreTypes.h"
+#include "UI/BTBUIStyle.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
@@ -59,7 +63,8 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
     const auto MakeButton = [](const FText& Label, TFunction<void()> Action)
     {
         return SNew(SButton)
-            .ContentPadding(FMargin(28.0, 10.0))
+            .ButtonStyle(&UBTBUISettings::ButtonStyle())
+            .ContentPadding(FMargin(28, 14))
             .OnClicked_Lambda([Action = MoveTemp(Action)]()
             {
                 if (Action)
@@ -80,16 +85,19 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
         .HAlign(HAlign_Center)
         .VAlign(VAlign_Center)
         .Padding(FMargin(40.0))
-        .BorderBackgroundColor(FLinearColor(0.02f, 0.04f, 0.07f, 0.92f))
+        .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+        .BorderBackgroundColor(UBTBUISettings::Get().PanelColor)
         [
-            SNew(SVerticalBox)
+            SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+            [SNew(SBox).WidthOverride(440)
+            [SNew(SVerticalBox)
             + SVerticalBox::Slot()
             .AutoHeight()
-            .HAlign(HAlign_Center)
             .Padding(0.0, 0.0, 0.0, 20.0)
             [
                 SNew(STextBlock)
-                .Text(FText::FromString(TEXT("PAUSED")))
+                .ColorAndOpacity(UBTBUISettings::Get().AccentColor)
+                .Text(NSLOCTEXT("BTBPause", "Paused", "Paused"))
                 .Font(FCoreStyle::GetDefaultFontStyle("Bold", 28))
             ]
             + SVerticalBox::Slot()
@@ -129,7 +137,6 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             ]
             + SVerticalBox::Slot()
             .AutoHeight()
-            .HAlign(HAlign_Center)
             .Padding(0.0, 18.0, 0.0, 4.0)
             [
                 SAssignNew(SettingsText, STextBlock)
@@ -138,12 +145,11 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             ]
             + SVerticalBox::Slot()
             .AutoHeight()
-            .HAlign(HAlign_Center)
             .Padding(0.0, 4.0)
             [
                 SNew(SHorizontalBox)
                 + SHorizontalBox::Slot()
-                .AutoWidth()
+                .FillWidth(0.34f)
                 .Padding(4.0)
                 [
                     SNew(STextBlock)
@@ -168,16 +174,15 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             ]
             + SVerticalBox::Slot()
             .AutoHeight()
-            .HAlign(HAlign_Center)
             .Padding(0.0, 4.0)
             [
                 SNew(SHorizontalBox)
                 + SHorizontalBox::Slot()
-                .AutoWidth()
+                .FillWidth(0.34f)
                 .Padding(4.0)
                 [
                     SNew(STextBlock)
-                    .Text(FText::FromString(TEXT("LOOK")))
+                    .Text(FText::FromString(TEXT("SENSITIVITY")))
                     .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
                 ]
                 + SHorizontalBox::Slot()
@@ -196,5 +201,6 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                     })
                 ]
             ]
+            ]]
         ];
 }

@@ -1,5 +1,6 @@
 // Draws the production exploration HUD and the siege deployment and wave feedback.
 #include "Siege/UI/BTBSiegeHUD.h"
+#include "UI/BTBUIStyle.h"
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -88,9 +89,18 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
     bool bEnabled, const FString& Detail, FLinearColor Fill, int32 Priority)
 {
     const float Height = Detail.IsEmpty() ? 26.0f : 41.0f;
-    DrawRect(bEnabled ? Fill : FLinearColor(0.04f, 0.08f, 0.11f, 0.94f),
-        Position.X, Position.Y, Width, Height);
-    DrawText(Label, bEnabled ? FLinearColor::White : FLinearColor(0.55f, 0.66f, 0.72f),
+    float MouseX = -1.0f;
+    float MouseY = -1.0f;
+    const bool bHovered = PlayerOwner && PlayerOwner->bShowMouseCursor &&
+        PlayerOwner->GetMousePosition(MouseX, MouseY) &&
+        FBox2D(Position, Position + FVector2D(Width, Height)).IsInside(FVector2D(MouseX, MouseY));
+    const auto& Theme = UBTBUISettings::Get();
+    const FLinearColor Surface = bEnabled && bHovered
+        ? FLinearColor(0.06f, 0.17f, 0.15f, 0.98f) : Theme.PanelColor;
+    DrawRect(Surface, Position.X, Position.Y, Width, Height);
+    DrawRect(bEnabled && bHovered ? Theme.AccentColor : FLinearColor(0.14f, 0.17f, 0.17f),
+        Position.X, Position.Y + Height - 1.0f, Width, 1.0f);
+    DrawText(Label, bEnabled ? Theme.TextColor : Theme.MutedColor * 0.6f,
         Position.X + 8.0f, Position.Y + 5.0f, GEngine->GetSmallFont(), 1.1f);
     if (!Detail.IsEmpty())
     {
@@ -787,8 +797,8 @@ void ABTBSiegeHUD::DrawDiagnostics(const FVector2D& Origin, float Width)
         TEXT("Module durability"), TEXT("Power status"), TEXT("Flight trajectories + routes")};
     const TCHAR* Teams[] = {TEXT("ALL TEAMS"), TEXT("FRIENDLY"), TEXT("HOSTILE")};
     static_assert(UE_ARRAY_COUNT(Labels) == static_cast<int32>(EDiagnostic::Count));
-    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.94f), Origin.X, Origin.Y, Width, 262);
-    DrawText(TEXT("DIAGNOSTICS"), FLinearColor(0.48f, 0.86f, 1.0f), Origin.X + 10, Origin.Y + 9,
+    DrawRect(UBTBUISettings::Get().PanelColor, Origin.X, Origin.Y, Width, 262);
+    DrawText(TEXT("DIAGNOSTICS"), UBTBUISettings::Get().AccentColor, Origin.X + 10, Origin.Y + 9,
         GEngine->GetSmallFont());
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(Labels); ++Index)
     {
@@ -829,7 +839,7 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerL
     {
         return;
     }
-    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.94f), X, Top, 284, Remaining);
+    DrawRect(UBTBUISettings::Get().PanelColor, X, Top, 284, Remaining);
     DrawText(Ship ? OwnerLabel.Left(34) : FString(TEXT("NO SHIP IN FOCUS")),
         FLinearColor::White, X + 10, Top + 8, GEngine->GetSmallFont());
     if (!Ship)
@@ -862,13 +872,13 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerL
     {
         const auto& Row = *Rows[Index + PropulsionPage * PerPage];
         const float LineY = Top + HeaderHeight + Index * RowHeight;
-        DrawText(Row.Name, FLinearColor(0.48f, 0.86f, 1.0f), X + 10, LineY, GEngine->GetSmallFont());
+        DrawText(Row.Name, UBTBUISettings::Get().AccentColor, X + 10, LineY, GEngine->GetSmallFont());
         DrawText(FString::Printf(TEXT("%.0f / %.0f N  /  PWR %.0f%%"), Row.CurrentNewtons, Row.MaximumNewtons,
             Row.PowerFraction * 100), FLinearColor::White, X + 10, LineY + 13, GEngine->GetSmallFont());
         DrawRect(FLinearColor(0.10f, 0.23f, 0.30f), X + 10, LineY + 28, 264, 3);
         if (Row.MaximumNewtons > 0)
         {
-            DrawRect(FLinearColor(0.48f, 0.86f, 1.0f), X + 10, LineY + 28,
+            DrawRect(UBTBUISettings::Get().AccentColor, X + 10, LineY + 28,
                 264 * FMath::Clamp(Row.CurrentNewtons / Row.MaximumNewtons, 0.0f, 1.0f), 3);
         }
     }
@@ -887,7 +897,7 @@ void ABTBSiegeHUD::DrawBattleBar(const ABTBSiegeStage& Stage)
     constexpr float Height = 78.0f;
     const float X = FMath::Max(0.0f, (Canvas->SizeX - Width) * 0.5f);
     const float Y = 16.0f;
-    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), X, Y, Width, Height);
+    DrawRect(UBTBUISettings::Get().PanelColor, X, Y, Width, Height);
 
     const bool bRecovering = Match.GetPhase() == BTB::Siege::EPhase::Returning;
     const bool bTimed = Clock.IsActive() && Clock.GetObservedPhase() == Match.GetPhase();
@@ -898,7 +908,7 @@ void ABTBSiegeHUD::DrawBattleBar(const ABTBSiegeStage& Stage)
     const TCHAR* Phase = bRecovering ? TEXT("RECOVERY") : bPreparing ? TEXT("PREPARING") : TEXT("BATTLE");
     const FLinearColor TimeColor = bTimed && !bPreparing && Remaining <= 15
         ? FLinearColor(1.0f, 0.52f, 0.46f) : FLinearColor(0.62f, 0.91f, 1.0f);
-    DrawText(FString::Printf(TEXT("WAVE %d"), Match.GetWave()), FLinearColor(0.48f, 0.86f, 1.0f),
+    DrawText(FString::Printf(TEXT("WAVE %d"), Match.GetWave()), UBTBUISettings::Get().AccentColor,
         X + 14.0f, Y + 8.0f, GEngine->GetMediumFont(), 1.15f);
     if (bTimed)
     {
@@ -961,7 +971,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     DrawRect(FLinearColor(0.29f, 0.65f, 0.76f), X, Y, Width, 2.0f);
     DrawText(bReplacing ? FString::Printf(TEXT("REPLACE / HANGAR %d"), Slot + 1)
         : FString::Printf(TEXT("HANGAR %d"), Slot + 1),
-        FLinearColor(0.48f, 0.86f, 1.0f), X + 14.0f, Y + 10.0f, GEngine->GetMediumFont(), 1.1f);
+        UBTBUISettings::Get().AccentColor, X + 14.0f, Y + 10.0f, GEngine->GetMediumFont(), 1.1f);
 
     FVector Marker;
     bool bOccupied = false;
@@ -1015,7 +1025,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const float ListHeight = 6.0f * 27.0f + 34.0f + (Pages > 1 ? 30.0f : 0.0f);
     DrawRect(FLinearColor(0.012f, 0.025f, 0.040f, 0.99f), X + 8.0f, ListTop, Width - 16.0f, ListHeight);
     DrawText(FString::Printf(TEXT("SELECT SHIP BLUEPRINT   %d / %d"), PreviewDesignPage + 1, Pages),
-        FLinearColor(0.48f, 0.86f, 1.0f), X + 18.0f, ListTop + 6.0f, GEngine->GetSmallFont(), 0.95f);
+        UBTBUISettings::Get().AccentColor, X + 18.0f, ListTop + 6.0f, GEngine->GetSmallFont(), 0.95f);
     for (int32 Row = 0; Row < DeployDesignsPerPage; ++Row)
     {
         const int32 Index = PreviewDesignPage * DeployDesignsPerPage + Row;
@@ -1047,8 +1057,8 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
     const float Y = Canvas->SizeX > 880 ? 24.0f : 340.0f;
     const auto& Match = Stage.GetMatch();
     const auto& Clock = Stage.GetPhaseClock();
-    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), X, Y, Width, 202.0f);
-    DrawText(Stage.GetSpectatorShipName(), FLinearColor(0.48f, 0.86f, 1.0f), X + 14, Y + 10, GEngine->GetSmallFont(), 1.25f);
+    DrawRect(UBTBUISettings::Get().PanelColor, X, Y, Width, 202.0f);
+    DrawText(Stage.GetSpectatorShipName(), UBTBUISettings::Get().AccentColor, X + 14, Y + 10, GEngine->GetSmallFont(), 1.25f);
     const auto* Ship = Stage.IsFreeSpectator() ? nullptr : Stage.GetSpectatorShip();
     if (IsValid(Ship))
     {
@@ -1171,7 +1181,7 @@ void ABTBSiegeHUD::DrawDurabilityRow(const TCHAR* Label, float Current, float Ma
     DrawRect(FLinearColor(0.10f, 0.16f, 0.20f), 245, Top + 6.0f, BarWidth, 6);
     if (Fraction > 0.0f)
     {
-        DrawRect(Fraction > 0.35f ? FLinearColor(0.48f, 0.86f, 1.0f) : FLinearColor(1.0f, 0.39f, 0.32f),
+        DrawRect(Fraction > 0.35f ? UBTBUISettings::Get().AccentColor : FLinearColor(1.0f, 0.39f, 0.32f),
             245, Top + 6.0f, BarWidth * Fraction, 6);
     }
 }
@@ -1228,8 +1238,8 @@ void ABTBSiegeHUD::DrawHUD()
         {
             DrawLootBeacons(WorldStage->GetSalvage().GetDrops(), 704.0f, 24.0f + PanelHeight);
         }
-        DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, 680, PanelHeight);
-        DrawText(bExploring ? TEXT("EXPLORATION") : TEXT("PLAY MODE"), FLinearColor(0.48f, 0.86f, 1.0f),
+        DrawRect(UBTBUISettings::Get().PanelColor, 24, 24, 680, PanelHeight);
+        DrawText(bExploring ? TEXT("EXPLORATION") : TEXT("PLAY MODE"), UBTBUISettings::Get().AccentColor,
             42, 36, GEngine->GetMediumFont());
         DrawText(bExploring ? TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    P / Esc  Workshop    M  Siege")
             : TEXT("Esc  Main menu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
@@ -1335,7 +1345,7 @@ void ABTBSiegeHUD::DrawHUD()
     const bool bCanRefit = Match.CanRefit();
     constexpr float PanelRight = 380.0f;
     constexpr float PanelBottom = 60.0f;
-    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.92f), 24, 24, PanelRight - 24, PanelBottom - 24);
+    DrawRect(UBTBUISettings::Get().PanelColor, 24, 24, PanelRight - 24, PanelBottom - 24);
     DrawText(FString::Printf(TEXT("WAVE %d    COINS %lld    CORE %.0f%%    SHIPS %d"),
         Match.GetWave(), Match.GetCoins(),
         100.0 * Stage->GetBaseHealth() / FMath::Max(1.0f, Stage->GetBaseMaxHealth()), Stage->GetDeployedCount()),

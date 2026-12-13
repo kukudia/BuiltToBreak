@@ -98,15 +98,32 @@ flowchart TD
 
 主要文件位于 [输入控制器](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)、[工坊 HUD](Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)、[构型会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) 和 [构型库](Source/BTBRuntime/Private/Build/BuildLibrary.cpp)。验证范围与 Unity 对照见 [验收记录](Docs/Migration/Results/2026-12-04-build-workshop/acceptance.md)。
 
-库内点选只读档并预览，按 **OPEN SELECTED** 才交给控制器切换构型。Esc 可直接取消这次浏览。绘制复用[主菜单轮廓组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
+构型库悬停预览，单击直接打开。只有切换成功后才收起库；读取失败可继续浏览，Esc 取消浏览。绘制复用[主菜单轮廓组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
 
 ```mermaid
 flowchart LR
-    A["工坊 HUD · SelectLibraryDesign"] --> B["FBuildLibrary::Load"]
+    A["悬停 · SelectLibraryDesign"] --> B["FBuildLibrary::Load"]
     B -->|可读| C["SetDesign · 绘制轮廓"]
-    B -->|失败| D["清除轮廓并禁用打开"]
-    C -.->|点击 OPEN SELECTED| E["控制器 · LoadDesign"]
-    E --> F["FBuildWorkshop::SwitchTarget"]
+    B -->|失败| D["清除轮廓并说明原因"]
+    E["单击 · HandleDesignEntryClicked"] --> F["控制器 · LoadDesign"]
+    F --> G["FBuildWorkshop::SwitchTarget"]
+    G -->|成功| H["CloseLibrary"]
+```
+
+## 菜单和显示设置
+
+[主菜单](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp)与工坊使用原生 UMG，[设置页](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp)和暂停页使用 Slate。主题色在 Project Settings → Game → BTB UI，按钮及下拉框的共用状态见 [BTBUIStyle](Source/BuiltToBreak/Private/UI/BTBUIStyle.cpp)。用独立用户目录运行游戏并指定 `-BTBShot=Menu` 或 `-BTBShot=Settings` 可将截图写入项目的 LocalArtifacts/P2/Screenshots。
+
+全屏、无边框和窗口化由 UE GameUserSettings 应用，无边框以桌面尺寸显示。画质、音量、灵敏度及语言偏好在确认后保存。语言仅记录 en / zh-Hans，不切换界面文本。[玩家偏好](Source/BuiltToBreak/Private/Gameplay/BTBGameSettings.cpp)兼容缺少语言字段的旧存档。
+
+```mermaid
+flowchart LR
+    A["HandleSettingsClicked"] --> B["Open · 读取当前值"]
+    B --> C["ApplyChanges"]
+    C -->|显示未变| D["SavePreferences"]
+    C -->|显示变更| E["ApplyResolutionSettings · 预览"]
+    E -->|15 秒内确认| F["ConfirmChanges"] --> D
+    E -->|超时、Esc、撤回或销毁| G["RevertVideo"]
 ```
 
 ## 操控、战斗与伤害迁移

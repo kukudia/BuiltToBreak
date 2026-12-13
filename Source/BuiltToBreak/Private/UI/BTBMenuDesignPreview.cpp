@@ -1,5 +1,6 @@
 // Projects the selected design's persisted part poses into a fitted orthographic wireframe.
 #include "UI/BTBMenuDesignPreview.h"
+#include "UI/BTBUIStyle.h"
 
 #include "Design/Parts/PartCatalog.h"
 
@@ -75,7 +76,7 @@ int32 UBTBMenuDesignPreview::NativePaint(const FPaintArgs& Args, const FGeometry
             Line.Add(Offset + Outline.Corners[Corner] * Fit);
         }
         FSlateDrawElement::MakeLines(Elements, Layer, Paint, Line, ESlateDrawEffect::None,
-            Outline.bTurret ? FLinearColor(1.f, .68f, .26f, .9f) : FLinearColor(.30f, .82f, 1.f, .62f),
+            Outline.bTurret ? FLinearColor(1.f, .68f, .26f, .9f) : UBTBUISettings::Get().AccentColor.CopyWithNewOpacity(0.62f),
             true, 1.0f);
     }
     return Layer;

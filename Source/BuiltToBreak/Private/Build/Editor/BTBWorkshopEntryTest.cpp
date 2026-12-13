@@ -443,14 +443,14 @@ bool FCheckWorkshopLoadOrbit::Update()
     }
     LibraryToggle->OnEntryClicked.Broadcast(TEXT("Library"));
     auto* Row = FindEntry(*Widget, TEXT("DesignEntry"));
-    auto* Open = FindEntry(*Widget, TEXT("OpenLibraryDesign"));
-    if (!Test->TestTrue(TEXT("The actual library offers a row and an Open button"), Row && Open))
+
+    if (!Test->TestTrue(TEXT("The actual library offers a directly openable row"), Row != nullptr))
     {
         return true;
     }
+    Row->OnEntryHovered.Broadcast(Name);
+    Test->TestFalse(TEXT("Hover only previews without opening"), Stage->IsRevealingDesign());
     Row->OnEntryClicked.Broadcast(Name);
-    Test->TestFalse(TEXT("Selecting the row is only a preview"), Stage->IsRevealingDesign());
-    Open->OnEntryClicked.Broadcast(TEXT("OpenLibraryDesign"));
     Test->TestTrue(TEXT("Opening the validated construct starts with one rendered part"),
         Stage->IsRevealingDesign() && Stage->GetRenderedBlockCount() == 1 &&
         Workshop.GetSession().GetBlockCount() == 95);

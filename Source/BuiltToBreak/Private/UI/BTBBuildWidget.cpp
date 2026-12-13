@@ -75,6 +75,7 @@ UTextBlock* MakeBuildText(UWidgetTree* Tree, const TCHAR* Name, int32 Size, cons
 UBorder* MakeBuildPanel(UWidgetTree* Tree, const TCHAR* Name, const FLinearColor& Color, float Padding)
 {
     UBorder* Panel = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), FName(Name));
+    UBTBUISettings::StylePanel(Panel);
     Panel->SetBrushColor(Color);
     Panel->SetPadding(FMargin(Padding));
     return Panel;
@@ -152,7 +153,7 @@ void UBTBBuildWidget::BuildLayout()
     WidgetTree->RootWidget = RootCanvas;
 
     // Top command bar: title, four target kinds and the current target.
-    UBorder* TopBar = MakeBuildPanel(WidgetTree, TEXT("BuildTopBar"), FLinearColor(0.01f, 0.03f, 0.05f, 0.92f),
+    UBorder* TopBar = MakeBuildPanel(WidgetTree, TEXT("BuildTopBar"), Style.PanelColor,
         10.0f);
     UHorizontalBox* TopRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         TEXT("BuildTopRow"));
@@ -206,7 +207,10 @@ void UBTBBuildWidget::BuildLayout()
     NameInput = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(),
         TEXT("BuildNameInput"));
     NameInput->SetHintText(FText::FromString(TEXT("design name")));
-    NameInput->SetForegroundColor(FLinearColor(0.04f, 0.07f, 0.1f, 1.0f));
+    NameInput->SetForegroundColor(Style.TextColor);
+    auto NameStyle = NameInput->GetWidgetStyle();
+    NameStyle.SetPadding(FMargin(10, 8));
+    NameInput->SetWidgetStyle(NameStyle);
     AddBuildColumnRow(LeftColumn, NameInput, 8.0f);
 
     UHorizontalBox* FileRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
@@ -232,21 +236,14 @@ void UBTBBuildWidget::BuildLayout()
     LibraryPreviewStatus = MakeBuildText(WidgetTree, TEXT("BuildLibraryPreviewStatus"), 12, Style.MutedColor);
     LibraryPreviewStatus->SetAutoWrapText(true);
     AddBuildColumnRow(LeftColumn, LibraryPreviewStatus, 4.0f);
-    OpenDesignButton = WidgetTree->ConstructWidget<UBTBBuildEntryButton>(UBTBBuildEntryButton::StaticClass(),
-        TEXT("OpenLibraryDesign"));
-    OpenDesignButton->Configure(TEXT("OpenLibraryDesign"), TEXT("OPEN SELECTED"), Style.PanelColor, 12);
-    OpenDesignButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
-    OpenDesignButton->SetIsEnabled(false);
-    AddBuildColumnRow(LeftColumn, OpenDesignButton);
-
     UTextBlock* ListLabel = MakeBuildText(WidgetTree, TEXT("LibraryListLabel"), 13, Style.MutedColor);
-    ListLabel->SetText(FText::FromString(TEXT("SAVED TARGETS")));
+    ListLabel->SetText(FText::FromString(TEXT("SAVED DESIGNS  /  CLICK TO OPEN")));
     AddBuildColumnRow(LeftColumn, ListLabel, 4.0f);
 
     DesignList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildDesignList"));
     UVerticalBoxSlot* DesignListSlot = AddBuildColumnRow(LeftColumn, DesignList, 0.0f);
     DesignListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    PlacePanel(RootCanvas, LeftPanel, FAnchors(0.0f, 0.0f, 0.0f, 1.0f), FMargin(16.0f, 92.0f, 340.0f, -96.0f));
+    PlacePanel(RootCanvas, LeftPanel, FAnchors(0.0f, 0.0f, 0.0f, 1.0f), FMargin(16.0f, 92.0f, 340.0f, 136.0f));
 
     // Right palette / tools / statistics panel.
     UBorder* RightPanel = MakeBuildPanel(WidgetTree, TEXT("BuildPalettePanel"), Style.PanelColor, 12.0f);
@@ -274,7 +271,7 @@ void UBTBBuildWidget::BuildLayout()
         AddBuildColumnRow(RightColumn, Row, 4.0f);
     }
 
-    auto* Surface = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("StructuralMaterial"));
+    auto* Surface = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("StructuralMaterial"));
     for (const auto& Material : BTB::Design::StructuralMaterials())
     {
         // The source overlay labels each option with its price per cubic metre.
@@ -391,19 +388,19 @@ void UBTBBuildWidget::BuildLayout()
     StatsText = MakeBuildText(WidgetTree, TEXT("BuildStats"), 13, Style.TextColor);
     AddBuildColumnRow(RightColumn, StatsText, 4.0f);
     CountsText = MakeBuildText(WidgetTree, TEXT("BuildCounts"), 12, Style.MutedColor);
-    AddBuildColumnRow(RightColumn, CountsText, 4.0f);
+    AddBuildColumnRow(DebugPanel, CountsText, 4.0f);
     HintText = MakeBuildText(WidgetTree, TEXT("BuildHint"), 12, Style.AccentColor);
-    AddBuildColumnRow(RightColumn, HintText, 0.0f);
-    PlacePanel(RootCanvas, RightPanel, FAnchors(1.0f, 0.0f, 1.0f, 1.0f), FMargin(-356.0f, 92.0f, 340.0f, -96.0f));
+    PlacePanel(RootCanvas, RightPanel, FAnchors(1.0f, 0.0f, 1.0f, 1.0f), FMargin(-356.0f, 92.0f, 340.0f, 136.0f));
 
     // Bottom status strip.
     UBorder* BottomBar = MakeBuildPanel(WidgetTree, TEXT("BuildBottomBar"),
-        FLinearColor(0.01f, 0.03f, 0.05f, 0.9f), 8.0f);
+        Style.PanelColor, 8.0f);
     UHorizontalBox* BottomRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         TEXT("BuildBottomRow"));
     BottomBar->SetContent(BottomRow);
     StatusText = MakeBuildText(WidgetTree, TEXT("BuildStatus"), 13, Style.MutedColor);
-    AddBuildRow(BottomRow, StatusText, 0.0f, true);
+    AddBuildRow(BottomRow, StatusText, 16.0f, true);
+    AddBuildRow(BottomRow, HintText, 0.0f, true);
     PlacePanel(RootCanvas, BottomBar, FAnchors(0.0f, 1.0f, 1.0f, 1.0f), FMargin(16.0f, -76.0f, 16.0f, 60.0f));
 
     UHorizontalBox* Hotbar = WidgetTree->ConstructWidget<UHorizontalBox>(
@@ -440,7 +437,7 @@ void UBTBBuildWidget::BuildLayout()
         Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
         AddBuildColumnRow(PauseActions, Button);
     }
-    PlacePanel(RootCanvas, PausePanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 220, 100), FVector2D(0.5f, 0.5f));
+    PlacePanel(RootCanvas, PausePanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 280, 128), FVector2D(0.5f, 0.5f));
     PausePanel->SetVisibility(ESlateVisibility::Collapsed);
     BuildOutpostPanel();
 
@@ -472,7 +469,7 @@ void UBTBBuildWidget::BuildOutpostPanel()
     OutpostStatus = MakeBuildText(WidgetTree, TEXT("OutpostStatus"), 16, Style.TextColor);
     AddBuildColumnRow(Column, OutpostStatus);
     auto* Examples = WidgetTree->ConstructWidget<UHorizontalBox>();
-    OutpostBuildingExample = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(),
+    OutpostBuildingExample = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(),
         TEXT("OutpostBuildingExample"));
     AddBuildRow(Examples, OutpostBuildingExample, 8, true);
     auto* CopyExample = MakeEntry(TEXT("CopyOutpostExample"), TEXT("CopyOutpostExample"), TEXT("COPY EXAMPLE"),
@@ -480,10 +477,10 @@ void UBTBBuildWidget::BuildOutpostPanel()
     CopyExample->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildRow(Examples, CopyExample);
     AddBuildColumnRow(Column, Examples);
-    OutpostDefender = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("OutpostDefender"));
+    OutpostDefender = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("OutpostDefender"));
     OutpostDefender->OnSelectionChanged.AddDynamic(this, &UBTBBuildWidget::HandleOutpostSelection);
     AddBuildColumnRow(Column, OutpostDefender);
-    OutpostEnemy = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("OutpostEnemy"));
+    OutpostEnemy = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("OutpostEnemy"));
     auto* EnemyActions = WidgetTree->ConstructWidget<UHorizontalBox>();
     AddBuildRow(EnemyActions, OutpostEnemy, 8, true);
     OutpostGenerate = MakeEntry(TEXT("GenerateOutpost"), TEXT("GenerateOutpost"), TEXT("BUILD MATCHING BASE"),
@@ -683,8 +680,7 @@ void UBTBBuildWidget::RebuildPartPalette()
     const auto& Style = UBTBUISettings::Get();
     for (int32 Index = 0; Index < CategoryButtons.Num(); ++Index)
     {
-        CategoryButtons[Index]->SetBackgroundColor(Index == PartCategory
-            ? Style.AccentColor * 0.5f + Style.PanelColor * 0.5f : Style.PanelColor);
+        CategoryButtons[Index]->SetSelected(Index == PartCategory);
     }
     for (const FString& PartId : Workshop->GetPartIds())
     {
@@ -748,6 +744,8 @@ void UBTBBuildWidget::RebuildDesignList()
                                           : FLinearColor(0.05f, 0.1f, 0.14f, 0.95f);
         UBTBBuildEntryButton* Entry = MakeEntry(TEXT("DesignEntry"), Name, Label, Tint, 13);
         Entry->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleDesignEntryClicked);
+        Entry->OnEntryHovered.AddDynamic(this, &UBTBBuildWidget::SelectLibraryDesign);
+        Entry->SetSelected(Name == Workshop->GetCurrentName());
         DesignList->AddChild(Entry);
     }
 }
@@ -763,8 +761,7 @@ void UBTBBuildWidget::RefreshToolButtons()
         if (ToolButtons[Index])
         {
             const bool bActive = static_cast<int32>(Workshop->GetTool()) == Index;
-            ToolButtons[Index]->SetBackgroundColor(bActive ? FLinearColor(0.08f, 0.38f, 0.5f, 0.98f)
-                                                           : FLinearColor(0.08f, 0.14f, 0.2f, 0.95f));
+            ToolButtons[Index]->SetSelected(bActive);
         }
     }
     if (StructuralMaterialSelector)
@@ -936,11 +933,11 @@ void UBTBBuildWidget::EmitIntent(FName Intent, const FString& Value, int32 Index
 void UBTBBuildWidget::HandleDesignEntryClicked(FString Payload)
 {
     PendingDeleteName.Reset();
-    SelectLibraryDesign(Payload);
-    RebuildDesignList();
+    // The controller validates before replacing the current session, so broken files remain recoverable.
+    EmitIntent(TEXT("LoadDesign"), Payload);
 }
 
-void UBTBBuildWidget::SelectLibraryDesign(const FString& Name)
+void UBTBBuildWidget::SelectLibraryDesign(FString Name)
 {
     PreviewedDesign = Name;
     PreviewedKind = Workshop->GetTargetKind();
@@ -948,7 +945,7 @@ void UBTBBuildWidget::SelectLibraryDesign(const FString& Name)
     FString Error;
     const bool bReadable = !Name.IsEmpty() && Workshop->GetLibrary().Load(PreviewedKind.GetValue(),
         Name, Workshop->GetCatalog(), Design, Error);
-    OpenDesignButton->SetIsEnabled(bReadable);
+
     if (bReadable)
     {
         LibraryPreview->SetDesign(Design);
@@ -1056,16 +1053,6 @@ void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
         }
         return;
     }
-    if (Payload == TEXT("OpenLibraryDesign"))
-    {
-        if (OpenDesignButton->GetIsEnabled() && Workshop && PreviewedKind.IsSet() &&
-            PreviewedKind.GetValue() == Workshop->GetTargetKind())
-        {
-            // Opening still uses the controller's validated load and error path.
-            EmitIntent(TEXT("LoadDesign"), PreviewedDesign);
-        }
-        return;
-    }
     if (Payload == TEXT("Library"))
     {
         SetLibraryOpen(!LibraryPanel->IsVisible());
@@ -1136,6 +1123,7 @@ void UBTBBuildWidget::SetLibraryOpen(bool bOpen)
     LibraryPanel->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     if (bOpen)
     {
+        LibraryEntranceTime = 0.0f;
         RebuildDesignList();
     }
     else
@@ -1264,7 +1252,7 @@ void UBTBBuildWidget::RefreshHotbar()
             : FString::Printf(TEXT("%d  %s · %s"), Index + 1, *PartName, *Material.ToUpper()));
         const bool bActive = Part && Workshop->GetTool() == BTB::Build::EBuildTool::Build &&
             Workshop->GetPendingPartId() == Id && (!bStructural || Material == Workshop->GetPendingMaterialId());
-        HotbarButtons[Index]->SetBackgroundColor(bActive ? FLinearColor(0.08f, 0.38f, 0.5f) : UBTBUISettings::Get().PanelColor);
+        HotbarButtons[Index]->SetSelected(bActive);
     }
 }
 
@@ -1336,4 +1324,17 @@ void UBTBBuildWidget::NativeDestruct()
     }
     Workshop = nullptr;
     Super::NativeDestruct();
+}
+
+void UBTBBuildWidget::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
+{
+    Super::NativeTick(Geometry, DeltaSeconds);
+    if (LibraryPanel && LibraryPanel->IsVisible() && LibraryEntranceTime < 0.22f)
+    {
+        LibraryEntranceTime += DeltaSeconds;
+        const float T = FMath::Clamp(LibraryEntranceTime / 0.22f, 0.0f, 1.0f);
+        const float Ease = 1.0f - FMath::Pow(1.0f - T, 3.0f);
+        LibraryPanel->SetRenderOpacity(Ease);
+        LibraryPanel->SetRenderTranslation(FVector2D(-12.0f * (1.0f - Ease), 0));
+    }
 }

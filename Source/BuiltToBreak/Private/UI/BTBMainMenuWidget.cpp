@@ -17,6 +17,11 @@
 #include "UI/BTBMenuDesignPreview.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScrollBox.h"
+#include "UI/Settings/BTBSettingsWidget.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -25,6 +30,7 @@
 #include "Siege/BaseDesign.h"
 #include "Styling/CoreStyle.h"
 #include "UI/BTBUIStyle.h"
+#include "Components/ButtonSlot.h"
 
 namespace
 {
@@ -52,11 +58,12 @@ UButton* MakeMenuButton(UWidgetTree* Tree, const TCHAR* Name, const TCHAR* Label
     UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(),
         FName(*(FString(Name) + TEXT("Label"))));
     Text->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", FontSize));
-    Text->SetColorAndOpacity(FSlateColor(FLinearColor(0.03f, 0.05f, 0.08f, 1.0f)));
     Text->SetText(FText::FromString(Label));
     Text->SetJustification(ETextJustify::Center);
     Button->SetContent(Text);
-    Button->SetBackgroundColor(Color);
+    UBTBUISettings::StyleButton(Button);
+    CastChecked<UButtonSlot>(Text->Slot)->SetHorizontalAlignment(HAlign_Left);
+    Text->SetColorAndOpacity(Color);
     return Button;
 }
 
@@ -208,8 +215,8 @@ void UBTBMainMenuWidget::SetPaused(bool bInPaused)
     if (ModeText)
     {
         ModeText->SetText(FText::FromString(bPaused
-            ? TEXT("MISSION PAUSED  //  RESUME OR LAUNCH A NEW FLIGHT")
-            : TEXT("SELECT A DESIGN AND GRAPHICS PRESET, THEN LAUNCH")));
+            ? TEXT("MISSION PAUSED")
+            : TEXT("BUILD. EXPLORE. DEFEND.")));
     }
 }
 
@@ -238,20 +245,6 @@ void UBTBMainMenuWidget::RefreshDesignOptions()
     const int32 Index = FMath::Max(0, DesignPaths.IndexOfByKey(SelectedDesignPath));
     DesignCombo->SetSelectedIndex(Index);
     HandleDesignChanged(DesignLabels[Index], ESelectInfo::Direct);
-}
-
-void UBTBMainMenuWidget::ApplyQuality(int32 Level)
-{
-    if (UGameUserSettings* Settings = GEngine->GetGameUserSettings())
-    {
-        Settings->SetOverallScalabilityLevel(FMath::Clamp(Level, 0, 3));
-        Settings->ApplySettings(false);
-        Settings->SaveSettings();
-    }
-    if (StatusText)
-    {
-        StatusText->SetText(FText::FromString(FString::Printf(TEXT("Graphics preset %d applied and saved"), Level)));
-    }
 }
 
 void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
@@ -288,27 +281,6 @@ void UBTBMainMenuWidget::HandleBaseChanged(FString SelectedItem, ESelectInfo::Ty
     }
 }
 
-void UBTBMainMenuWidget::HandleQualityChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
-{
-    PlayUiClick(this);
-    if (SelectedItem == TEXT("Low"))
-    {
-        ApplyQuality(0);
-    }
-    else if (SelectedItem == TEXT("Medium"))
-    {
-        ApplyQuality(1);
-    }
-    else if (SelectedItem == TEXT("High"))
-    {
-        ApplyQuality(2);
-    }
-    else
-    {
-        ApplyQuality(3);
-    }
-}
-
 void UBTBMainMenuWidget::HandleLaunchClicked()
 {
     PlayUiClick(this);
@@ -342,117 +314,156 @@ void UBTBMainMenuWidget::HandleWorkshopClicked()
     OnWorkshopRequested.Broadcast();
 }
 
+void UBTBMainMenuWidget::HandleSettingsClicked()
+{
+    PlayUiClick(this);
+    if (SettingsPage)
+    {
+        SettingsPage->RemoveFromParent();
+    }
+    SettingsPage = CreateWidget<UBTBSettingsWidget>(GetOwningPlayer());
+    SettingsPage->Open();
+    SettingsPage->OnClose = [this]()
+    {
+        SettingsPage->RemoveFromParent();
+        SetKeyboardFocus();
+    };
+    SettingsPage->AddToViewport(100);
+    SettingsPage->SetKeyboardFocus();
+}
+
+void UBTBMainMenuWidget::NativeConstruct()
+{
+    Super::NativeConstruct();
+    EntranceTime = 0.0f;
+}
+
+void UBTBMainMenuWidget::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
+{
+    Super::NativeTick(Geometry, DeltaSeconds);
+    if (MenuContent && EntranceTime < 0.45f)
+    {
+        EntranceTime += DeltaSeconds;
+        const float T = FMath::Clamp(EntranceTime / 0.45f, 0.0f, 1.0f);
+        const float Ease = 1.0f - FMath::Pow(1.0f - T, 3.0f);
+        MenuContent->SetRenderOpacity(Ease);
+        MenuContent->SetRenderTranslation(FVector2D(0, 18.0f * (1.0f - Ease)));
+    }
+}
+
+void UBTBMainMenuWidget::NativeDestruct()
+{
+    if (SettingsPage)
+    {
+        SettingsPage->RemoveFromParent();
+    }
+    Super::NativeDestruct();
+}
+
 TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
 {
     if (!WidgetTree->RootWidget)
     {
         const UBTBUISettings& Style = UBTBUISettings::Get();
+        SetIsFocusable(true);
         RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("MenuRoot"));
         WidgetTree->RootWidget = RootCanvas;
+        auto* Backdrop = WidgetTree->ConstructWidget<UBorder>();
+        Backdrop->SetBrushColor(FLinearColor(0.008f, 0.011f, 0.014f, 1.0f));
+        auto* BackgroundSlot = RootCanvas->AddChildToCanvas(Backdrop);
+        BackgroundSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+        BackgroundSlot->SetOffsets(FMargin(0));
 
-        UBorder* Backdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Backdrop"));
-        Backdrop->SetBrushColor(FLinearColor(0.008f, 0.015f, 0.025f, 0.94f));
-        UCanvasPanelSlot* BackdropSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(Backdrop));
-        BackdropSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-        BackdropSlot->SetOffsets(FMargin(0.0f));
+        // One reference composition scales down for 720p and leaves deliberate space on ultrawide.
+        auto* Scale = WidgetTree->ConstructWidget<UScaleBox>();
+        Scale->SetStretch(EStretch::ScaleToFit);
+        auto* ScaleSlot = RootCanvas->AddChildToCanvas(Scale);
+        ScaleSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+        ScaleSlot->SetOffsets(FMargin(48));
+        auto* Frame = WidgetTree->ConstructWidget<USizeBox>();
+        Frame->SetWidthOverride(1180);
+        Frame->SetHeightOverride(690);
+        Scale->SetContent(Frame);
+        auto* Layout = WidgetTree->ConstructWidget<UVerticalBox>();
+        Frame->SetContent(Layout);
+        MenuContent = Frame;
 
-        UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("MenuPanel"));
-        Panel->SetBrushColor(Style.PanelColor);
-        Panel->SetPadding(FMargin(34.0f, 28.0f));
-        UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("MenuColumn"));
-        Panel->SetContent(Column);
-
-        UTextBlock* Title = MakeMenuText(WidgetTree, TEXT("MenuTitle"), Style.TitleFontSize + 10, Style.TextColor,
-            ETextJustify::Center);
-        Title->SetText(FText::FromString(TEXT("BUILT TO BREAK")));
-        AddMenuRow(Column, Title, 2.0f);
-        UTextBlock* Subtitle = MakeMenuText(WidgetTree, TEXT("MenuSubtitle"), Style.BodyFontSize, Style.AccentColor,
-            ETextJustify::Center);
-        Subtitle->SetText(FText::FromString(TEXT("《生而为碎》  //  UE MIGRATION VERTICAL SLICE")));
-        AddMenuRow(Column, Subtitle, 16.0f);
-
-        ModeText = MakeMenuText(WidgetTree, TEXT("ModeText"), Style.HintFontSize, Style.MutedColor,
-            ETextJustify::Center);
-        ModeText->SetText(FText::FromString(TEXT("SELECT A DESIGN AND GRAPHICS PRESET, THEN LAUNCH")));
-        AddMenuRow(Column, ModeText, 18.0f);
-
-        UTextBlock* DesignLabel = MakeMenuText(WidgetTree, TEXT("DesignLabel"), Style.BodyFontSize, Style.TextColor);
-        DesignLabel->SetText(FText::FromString(TEXT("DESIGN LIBRARY")));
-        AddMenuRow(Column, DesignLabel, 6.0f);
-        DesignCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("DesignCombo"));
-        DesignCombo->SetMaxListHeight(320.0f);
-        DesignCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleDesignChanged);
-        AddMenuRow(Column, DesignCombo, 6.0f);
-        USizeBox* PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("DesignPreviewBox"));
-        PreviewBox->SetHeightOverride(104.0f);
-        DesignPreview = WidgetTree->ConstructWidget<UBTBMenuDesignPreview>(
-            UBTBMenuDesignPreview::StaticClass(), TEXT("SelectedDesignPreview"));
-        DesignPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
-        PreviewBox->SetContent(DesignPreview);
-        AddMenuRow(Column, PreviewBox, 10.0f);
-
-        UTextBlock* QualityLabel = MakeMenuText(WidgetTree, TEXT("QualityLabel"), Style.BodyFontSize, Style.TextColor);
-        QualityLabel->SetText(FText::FromString(TEXT("GRAPHICS PRESET")));
-        AddMenuRow(Column, QualityLabel, 6.0f);
-        QualityCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("QualityCombo"));
-        QualityCombo->AddOption(TEXT("Low"));
-        QualityCombo->AddOption(TEXT("Medium"));
-        QualityCombo->AddOption(TEXT("High"));
-        QualityCombo->AddOption(TEXT("Epic"));
-        if (const UGameUserSettings* Settings = GEngine->GetGameUserSettings())
+        auto* Brand = MakeMenuText(WidgetTree, TEXT("MenuBrand"), 12, Style.AccentColor);
+        Brand->SetText(NSLOCTEXT("BTBMenu", "Brand", "BTB  /  CONSTRUCTION & COMBAT"));
+        AddMenuRow(Layout, Brand, 20);
+        auto* Body = WidgetTree->ConstructWidget<UHorizontalBox>();
+        AddMenuRow(Layout, Body)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        auto* ModeColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+        Body->AddChildToHorizontalBox(ModeColumn)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        auto* Title = MakeMenuText(WidgetTree, TEXT("MenuTitle"), 56, Style.TextColor);
+        Title->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 56));
+        Title->SetText(NSLOCTEXT("BTBMenu", "Title", "BUILT TO\nBREAK"));
+        AddMenuRow(ModeColumn, Title, 10);
+        ModeText = MakeMenuText(WidgetTree, TEXT("ModeText"), 13, Style.MutedColor);
+        AddMenuRow(ModeColumn, ModeText, 30);
+        auto AddAction = [&](const TCHAR* Name, const TCHAR* Label, const TCHAR* Hint)
         {
-            QualityCombo->SetSelectedIndex(FMath::Clamp(Settings->GetOverallScalabilityLevel(), 0, 3));
-        }
-        else
-        {
-            QualityCombo->SetSelectedIndex(2);
-        }
-        QualityCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleQualityChanged);
-        AddMenuRow(Column, QualityCombo, 18.0f);
-
-        LaunchButton = MakeMenuButton(WidgetTree, TEXT("LaunchButton"), TEXT("ENTER EXPLORATION"), Style.AccentColor,
-            Style.BodyFontSize);
+            auto* Button = MakeMenuButton(WidgetTree, Name, Label, Style.TextColor, 18);
+            auto* Size = WidgetTree->ConstructWidget<USizeBox>();
+            Size->SetHeightOverride(54);
+            Size->SetContent(Button);
+            AddMenuRow(ModeColumn, Size, 7);
+            auto* Description = MakeMenuText(WidgetTree, *FString::Printf(TEXT("%sHint"), Name), 12, Style.MutedColor);
+            Description->SetText(FText::FromString(Hint));
+            AddMenuRow(ModeColumn, Description, 18);
+            return Button;
+        };
+        auto* Workshop = AddAction(TEXT("WorkshopButton"), TEXT("01   BUILD WORKSHOP"), TEXT("Shape an idea. Make it fly."));
+        Workshop->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleWorkshopClicked);
+        LaunchButton = AddAction(TEXT("LaunchButton"), TEXT("02   EXPLORATION"), TEXT("Explore the frontier. Bring something back."));
         LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
-        AddMenuRow(Column, LaunchButton, 10.0f);
-
-        UTextBlock* BaseLabel = MakeMenuText(WidgetTree, TEXT("BaseLabel"), Style.BodyFontSize, Style.TextColor);
-        BaseLabel->SetText(FText::FromString(TEXT("SIEGE BASE")));
-        AddMenuRow(Column, BaseLabel, 6.0f);
-        BaseCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("BaseCombo"));
-        BaseCombo->SetMaxListHeight(280.0f);
-        BaseCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleBaseChanged);
-        AddMenuRow(Column, BaseCombo, 6.0f);
-        SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), TEXT("ENTER SIEGE"),
-            Style.AccentColor, Style.BodyFontSize);
+        SiegeButton = AddAction(TEXT("SiegeButton"), TEXT("03   SIEGE"), TEXT("Build your fleet. Hold the line."));
         SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
-        AddMenuRow(Column, SiegeButton, 10.0f);
-
-        TrialButton = MakeMenuButton(WidgetTree, TEXT("TrialButton"), TEXT("FLIGHT TRIAL"),
-            Style.MutedColor, Style.BodyFontSize);
+        auto* Utilities = WidgetTree->ConstructWidget<UHorizontalBox>();
+        AddMenuRow(ModeColumn, Utilities);
+        TrialButton = MakeMenuButton(WidgetTree, TEXT("TrialButton"), TEXT("FLIGHT TRIAL"), Style.MutedColor, 12);
         TrialButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleTrialClicked);
-        AddMenuRow(Column, TrialButton, 10.0f);
-
-        ResumeButton = MakeMenuButton(WidgetTree, TEXT("ResumeButton"), TEXT("RESUME MISSION"), Style.MutedColor,
-            Style.BodyFontSize);
+        Utilities->AddChildToHorizontalBox(TrialButton)->SetPadding(FMargin(0, 0, 8, 0));
+        auto* SettingsButton = MakeMenuButton(WidgetTree, TEXT("SettingsButton"), TEXT("SETTINGS"), Style.AccentColor, 12);
+        SettingsButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSettingsClicked);
+        Utilities->AddChildToHorizontalBox(SettingsButton);
+        ResumeButton = MakeMenuButton(WidgetTree, TEXT("ResumeButton"), TEXT("RESUME MISSION"), Style.AccentColor, 14);
         ResumeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleResumeClicked);
         ResumeButton->SetVisibility(ESlateVisibility::Collapsed);
-        AddMenuRow(Column, ResumeButton, 10.0f);
+        AddMenuRow(ModeColumn, ResumeButton);
 
-        UButton* WorkshopButton = MakeMenuButton(WidgetTree, TEXT("WorkshopButton"), TEXT("BUILD WORKSHOP"),
-            FLinearColor(0.08f, 0.38f, 0.48f, 1.0f), Style.BodyFontSize);
-        WorkshopButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleWorkshopClicked);
-        AddMenuRow(Column, WorkshopButton, 10.0f);
-
-        StatusText = MakeMenuText(WidgetTree, TEXT("MenuStatus"), Style.HintFontSize, Style.MutedColor,
-            ETextJustify::Center);
-        StatusText->SetText(FText::FromString(TEXT("Your selected design is used for exploration and siege defenders.")));
-        AddMenuRow(Column, StatusText, 0.0f);
-
-        UCanvasPanelSlot* PanelSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(Panel));
-        PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f, 0.5f, 0.5f));
-        PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-        PanelSlot->SetAutoSize(true);
-
+        auto* Panel = WidgetTree->ConstructWidget<UBorder>();
+        UBTBUISettings::StylePanel(Panel);
+        Panel->SetBrushColor(Style.PanelColor);
+        Panel->SetPadding(FMargin(32));
+        auto* PanelSlot = Body->AddChildToHorizontalBox(Panel);
+        PanelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        PanelSlot->SetPadding(FMargin(64, 0, 0, 0));
+        auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+        Panel->SetContent(Column);
+        auto* DesignLabel = MakeMenuText(WidgetTree, TEXT("DesignLabel"), 12, Style.AccentColor);
+        DesignLabel->SetText(NSLOCTEXT("BTBMenu", "Design", "YOUR NEXT MACHINE"));
+        AddMenuRow(Column, DesignLabel, 20);
+        DesignCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("DesignCombo"));
+        DesignCombo->SetMaxListHeight(320);
+        DesignCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleDesignChanged);
+        AddMenuRow(Column, DesignCombo, 14);
+        DesignPreview = WidgetTree->ConstructWidget<UBTBMenuDesignPreview>(UBTBMenuDesignPreview::StaticClass(), TEXT("SelectedDesignPreview"));
+        DesignPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+        AddMenuRow(Column, DesignPreview, 18)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        StatusText = MakeMenuText(WidgetTree, TEXT("MenuStatus"), 13, Style.MutedColor);
+        StatusText->SetAutoWrapText(true);
+        AddMenuRow(Column, StatusText, 26);
+        auto* BaseLabel = MakeMenuText(WidgetTree, TEXT("BaseLabel"), 12, Style.AccentColor);
+        BaseLabel->SetText(NSLOCTEXT("BTBMenu", "Base", "SIEGE  /  HOME BASE"));
+        AddMenuRow(Column, BaseLabel, 10);
+        BaseCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("BaseCombo"));
+        BaseCombo->SetMaxListHeight(280);
+        BaseCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleBaseChanged);
+        AddMenuRow(Column, BaseCombo, 14);
+        auto* Footer = MakeMenuText(WidgetTree, TEXT("MenuFooter"), 12, Style.MutedColor);
+        Footer->SetText(NSLOCTEXT("BTBMenu", "Footer", "Every machine starts with an idea."));
+        AddMenuRow(Layout, Footer, 0);
         SetDesignLibrary(DesignPaths);
         SetPaused(bPaused);
     }

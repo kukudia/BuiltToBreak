@@ -7,6 +7,7 @@
 #include "Design/DesignStore.h"
 #include "BTBMainMenuWidget.generated.h"
 
+class UBTBSettingsWidget;
 class UButton;
 class UCanvasPanel;
 class UComboBoxString;
@@ -44,6 +45,9 @@ public:
 
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
+    virtual void NativeConstruct() override;
+    virtual void NativeDestruct() override;
+    virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
 
 private:
     UFUNCTION()
@@ -66,11 +70,15 @@ private:
     void HandleBaseChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
 
     UFUNCTION()
-    void HandleQualityChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
+    void HandleSettingsClicked();
 
     void RefreshDesignOptions();
     void RefreshBaseOptions(const BTB::Design::FDesignCatalog& Catalog);
-    void ApplyQuality(int32 Level);
+    float EntranceTime = 0.0f;
+    UPROPERTY()
+    TObjectPtr<UWidget> MenuContent;
+    UPROPERTY()
+    TObjectPtr<UBTBSettingsWidget> SettingsPage;
 
     UPROPERTY()
     TObjectPtr<UCanvasPanel> RootCanvas;
@@ -81,8 +89,6 @@ private:
     UPROPERTY()
     TObjectPtr<UComboBoxString> BaseCombo;
 
-    UPROPERTY()
-    TObjectPtr<UComboBoxString> QualityCombo;
 
     UPROPERTY()
     TObjectPtr<UButton> LaunchButton;

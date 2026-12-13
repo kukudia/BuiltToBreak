@@ -219,16 +219,16 @@ bool FEditBTBWorkshopDesign::Update()
     const auto* DesignList = Cast<UScrollBox>(Widget->GetWidgetFromName(TEXT("BuildDesignList")));
     const int32 RowIndex = Workshop->ListTargets(Kind).IndexOfByKey(Name);
     auto* Row = DesignList && RowIndex >= 0 ? Cast<UBTBBuildEntryButton>(DesignList->GetChildAt(RowIndex)) : nullptr;
-    auto* Open = Cast<UBTBBuildEntryButton>(Widget->GetWidgetFromName(TEXT("OpenLibraryDesign")));
-    if (Test->TestTrue(TEXT("The library exposes the isolated row and explicit Open button"), Row && Open))
+
+    if (Test->TestTrue(TEXT("The library exposes the isolated row"), Row != nullptr))
     {
-        Row->OnEntryClicked.Broadcast(Name);
+        Row->OnEntryHovered.Broadcast(Name);
         const auto* Preview = Cast<UBTBMenuDesignPreview>(Widget->GetWidgetFromName(TEXT("BuildLibraryPreview")));
-        Test->TestTrue(TEXT("Selecting a saved design shows its 95 parts and enables opening"),
-            Preview && Preview->GetPartCount() == 95 && Open->GetIsEnabled());
+        Test->TestTrue(TEXT("Hovering a saved design shows its 95 parts"),
+            Preview && Preview->GetPartCount() == 95);
         Test->TestEqual(TEXT("Previewing leaves the current Workshop target unchanged"),
             Workshop->GetCurrentName(), PreviousName);
-        Open->OnEntryClicked.Broadcast(TEXT("OpenLibraryDesign"));
+        Row->OnEntryClicked.Broadcast(Name);
     }
     if (Test->TestEqual(TEXT("Open selects the previewed Workshop design"), Workshop->GetCurrentName(), Name))
     {

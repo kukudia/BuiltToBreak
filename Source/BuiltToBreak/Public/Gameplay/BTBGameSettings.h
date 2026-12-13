@@ -1,4 +1,4 @@
-// Persisted player settings for the production pause overlay.
+// Persisted player settings shared by the main menu and pause overlay.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -11,6 +11,10 @@ class BUILTTOBREAK_API UBTBGameSettings : public USaveGame
     GENERATED_BODY()
 
 public:
+    // Reserved preference only. UI translations are intentionally not populated yet.
+    UPROPERTY(BlueprintReadWrite, Category = "Settings")
+    FString Language = TEXT("en");
+
     // 1.0 is the authored mix; the audio device accepts a transient primary volume.
     UPROPERTY(BlueprintReadWrite, Category = "Settings")
     float MasterVolume = 1.0f;

@@ -22,6 +22,10 @@ public:
         int32 FontSize = 14);
     void SetLabel(const FString& InLabel);
     void SetIcon(UTexture2D* Texture);
+    void SetSelected(bool bSelected);
+
+    UPROPERTY(BlueprintAssignable)
+    FBTBBuildEntryClicked OnEntryHovered;
 
     UPROPERTY(BlueprintAssignable)
     FBTBBuildEntryClicked OnEntryClicked;
@@ -32,6 +36,8 @@ protected:
 private:
     UFUNCTION()
     void HandleClicked();
+    UFUNCTION()
+    void HandleHovered();
 
     UPROPERTY()
     FString Payload;

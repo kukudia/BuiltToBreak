@@ -26,6 +26,8 @@
 #include "Sim/BTBVehicle.h"
 #include "Sim/BTBFragment.h"
 #include "Tests/TrialSmoke.h"
+#include "UI/BTBMainMenuWidget.h"
+#include "Components/Button.h"
 #include "UnrealClient.h"
 
 ABTBPlayableGameMode::ABTBPlayableGameMode()
@@ -68,7 +70,13 @@ void ABTBPlayableGameMode::StartPlay()
     FString ShotMode;
     if (FParse::Value(FCommandLine::Get(), TEXT("BTBShot="), ShotMode))
     {
-        if (ShotMode.Equals(TEXT("Menu"), ESearchCase::IgnoreCase))
+        if (ShotMode.Equals(TEXT("Settings"), ESearchCase::IgnoreCase))
+        {
+            OpenMenu();
+            auto* Controller = CastChecked<ABTBPlayablePlayerController>(GetWorld()->GetFirstPlayerController());
+            CastChecked<UButton>(Controller->GetMenuWidget()->GetWidgetFromName(TEXT("SettingsButton")))->OnClicked.Broadcast();
+        }
+        else if (ShotMode.Equals(TEXT("Menu"), ESearchCase::IgnoreCase))
         {
             OpenMenu();
         }

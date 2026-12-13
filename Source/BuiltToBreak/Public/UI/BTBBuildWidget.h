@@ -33,6 +33,8 @@ public:
     void Refresh();
     void RefreshStats();
     void ToggleDiagnosticPanel();
+    void CloseLibrary() { SetLibraryOpen(false); }
+    virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
     void SetHint(const FString& InHint);
     void SetToast(const FString& InToast, bool bError);
     void ClearToast();
@@ -59,9 +61,11 @@ protected:
     virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
+    float LibraryEntranceTime = 1.0f;
     void BuildLayout();
     void RebuildDesignList();
-    void SelectLibraryDesign(const FString& Name);
+    UFUNCTION()
+    void SelectLibraryDesign(FString Name);
     void RebuildPartPalette();
     void RefreshToolButtons();
     // Saves one slot as "part|material" (the source stores both in its preference blob).
@@ -210,8 +214,6 @@ private:
     UPROPERTY()
     TObjectPtr<UTextBlock> LibraryPreviewStatus;
 
-    UPROPERTY()
-    TObjectPtr<UBTBBuildEntryButton> OpenDesignButton;
 
     UPROPERTY()
     TObjectPtr<UScrollBox> PartList;
