@@ -85,7 +85,8 @@ void UBTBBuildEntryButton::SetSelected(bool bSelected)
     FButtonStyle Style = UBTBUISettings::ButtonStyle();
     if (bSelected)
     {
-        Style.SetNormal(FSlateRoundedBoxBrush(UBTBUISettings::Get().AccentColor.CopyWithNewOpacity(0.17f), 3.f));
+        Style.SetNormal(FSlateRoundedBoxBrush(UBTBUISettings::Get().AccentColor.CopyWithNewOpacity(0.17f), 4.f,
+            UBTBUISettings::Get().AccentColor, 1.f));
     }
     if (LabelText)
     {

@@ -2,7 +2,6 @@
 #include "Gameplay/BTBPlayableGameMode.h"
 
 #include "VFX/BTBWorldVfx.h"
-
 #include "BTBAudioSubsystem.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -173,6 +172,10 @@ void ABTBPlayableGameMode::SpawnMissionActors()
         return;
     }
 
+    if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
+    {
+        Vfx->WarmExplosions();
+    }
     PlayerVehicle = SpawnVehicle(FVector(-4500.0, 0.0, 1800.0), MissionDesignPath);
     if (!PlayerVehicle)
     {

@@ -68,6 +68,79 @@ UWorld* EntryTestWorld()
     return Context ? Context->World() : nullptr;
 }
 
+namespace
+{
+struct FBurstLifetime
+{
+    TWeakObjectPtr<UNiagaraComponent> First;
+    double Deadline = 0;
+};
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckBTBBurstLifetime, FAutomationTestBase*, Test,
+    TSharedPtr<FBurstLifetime>, State);
+
+bool FCheckBTBBurstLifetime::Update()
+{
+    UWorld* World = EntryTestWorld();
+    auto* Vfx = World ? World->GetSubsystem<UBTBWorldVfx>() : nullptr;
+    if ((!World || !World->HasBegunPlay()) && FPlatformTime::Seconds() - StartTime < 8.0)
+    {
+        return false;
+    }
+    if (!Vfx || !Vfx->GetProfile())
+    {
+        Test->AddError(TEXT("No PIE world with a VFX profile"));
+        return true;
+    }
+    const auto* Profile = Vfx->GetProfile();
+    if (!State->Deadline)
+    {
+        Vfx->WarmExplosions();
+        for (TObjectIterator<UNiagaraComponent> Effect; Effect; ++Effect)
+        {
+            if (Effect->GetWorld() == World && Effect->GetAsset() == Profile->LocalExplosion.System)
+            {
+                Test->TestFalse(TEXT("Warmup leaves no active explosion"), Effect->IsActive());
+            }
+        }
+        State->First = Vfx->PlayExplosion(FVector::ZeroVector, false);
+        Test->TestTrue(TEXT("Local burst starts"), State->First.IsValid() && State->First->IsActive());
+        State->Deadline = World->GetTimeSeconds() + Profile->LocalExplosionMaxSeconds + 0.25;
+        return false;
+    }
+    if (World->GetTimeSeconds() < State->Deadline)
+    {
+        if (FPlatformTime::Seconds() - StartTime < 15.0)
+        {
+            return false;
+        }
+        Test->AddError(TEXT("Timed out waiting for game time to advance"));
+        return true;
+    }
+    Test->TestTrue(TEXT("Local burst returned to the pool or was destroyed"),
+        !State->First.IsValid() || (!State->First->IsActive() &&
+            State->First->PoolingMethod == ENCPoolMethod::FreeInPool));
+    const FVector Location(100, 200, 300);
+    auto* Next = Vfx->PlayExplosion(Location, true);
+    Test->TestTrue(TEXT("Next burst activates at its own location and scale"),
+        Next && Next->IsActive() && Next->GetComponentLocation().Equals(Location) &&
+        Next->GetComponentScale().Equals(FVector(Profile->CockpitExplosion.Scale)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBurstLifetimeTest, "BTB.Editor.BurstLifetime",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBBurstLifetimeTest::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBBurstLifetime(this, MakeShared<FBurstLifetime>()));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
 // Place a real catalog cockpit so the weapon hit exercises the production fracture dispatch.
 bool BurstProbe(FAutomationTestBase& Test, AActor& Context, AActor* Owner,
     TFunctionRef<FVector(double)> Locate)
@@ -201,20 +274,9 @@ bool FEditBTBWorkshopDesign::Update()
         Mode->ReturnToWorkshopEntry();
         return true;
     }
-    UBTBBuildEntryButton* LibraryButton = nullptr;
-    Widget->WidgetTree->ForEachWidget([&LibraryButton](UWidget* Child)
-    {
-        if (Child->GetName().StartsWith(TEXT("TopSave")))
-        {
-            LibraryButton = Cast<UBTBBuildEntryButton>(Child);
-        }
-    });
-    if (!Test->TestNotNull(TEXT("The Workshop exposes its library button"), LibraryButton))
-    {
-        Mode->ReturnToWorkshopEntry();
-        return true;
-    }
-    LibraryButton->OnEntryClicked.Broadcast(TEXT("Library"));
+    const UWidget* Panel = Widget->GetWidgetFromName(TEXT("BuildLibraryPanel"));
+    Test->TestTrue(TEXT("Library is available without a toggle"), Panel && Panel->IsVisible());
+    Widget->RefreshLibrary();
     const FString PreviousName = Workshop->GetCurrentName();
     const auto* DesignList = Cast<UScrollBox>(Widget->GetWidgetFromName(TEXT("BuildDesignList")));
     const int32 RowIndex = Workshop->ListTargets(Kind).IndexOfByKey(Name);

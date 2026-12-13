@@ -1339,10 +1339,12 @@ bool ABTBVehicle::FractureDestroyedParts()
             SourcePose.TransformPosition(Part.LocalTransform.GetLocation()));
     }
 
-    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureSpawnFragments);
-    for (const BTB::Assembly::FFragmentPlan& Fragment : Plan.Fragments)
     {
-        SpawnDetachedFragment(Fragment.PartIndices, SourcePose, LinearVelocity, AngularVelocity, WorldCenterOfMass);
+        TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureSpawnFragments);
+        for (const BTB::Assembly::FFragmentPlan& Fragment : Plan.Fragments)
+        {
+            SpawnDetachedFragment(Fragment.PartIndices, SourcePose, LinearVelocity, AngularVelocity, WorldCenterOfMass);
+        }
     }
 
     for (const int32 SourceIndex : Destroyed)

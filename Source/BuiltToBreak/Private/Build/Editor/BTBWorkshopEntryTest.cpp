@@ -143,7 +143,7 @@ bool FCheckWorkshopWorld::Update()
     {
         Test->TestTrue(TEXT("Workshop HUD is shown"), Widget->IsInViewport());
         const UWidget* Library = Widget->GetWidgetFromName(TEXT("BuildLibraryPanel"));
-        Test->TestTrue(TEXT("Library is closed during editing"), Library && !Library->IsVisible());
+        Test->TestTrue(TEXT("Library stays visible during editing"), Library && Library->IsVisible());
     }
     return true;
 }
@@ -436,12 +436,8 @@ bool FCheckWorkshopLoadOrbit::Update()
         Test->TestEqual(TEXT("All restores the full palette"), PartList->GetChildrenCount(), AllCount);
     }
 
-    auto* LibraryToggle = FindEntry(*Widget, TEXT("TopSave"));
-    if (!Test->TestNotNull(TEXT("The Workshop offers a Library button"), LibraryToggle))
-    {
-        return true;
-    }
-    LibraryToggle->OnEntryClicked.Broadcast(TEXT("Library"));
+    Test->TestNull(TEXT("No Library toggle"), FindEntry(*Widget, TEXT("TopSave")));
+    Widget->RefreshLibrary(); // Fixture was written directly, outside the workshop session.
     auto* Row = FindEntry(*Widget, TEXT("DesignEntry"));
 
     if (!Test->TestTrue(TEXT("The actual library offers a directly openable row"), Row != nullptr))
@@ -451,6 +447,8 @@ bool FCheckWorkshopLoadOrbit::Update()
     Row->OnEntryHovered.Broadcast(Name);
     Test->TestFalse(TEXT("Hover only previews without opening"), Stage->IsRevealingDesign());
     Row->OnEntryClicked.Broadcast(Name);
+    const UWidget* Panel = Widget->GetWidgetFromName(TEXT("BuildLibraryPanel"));
+    Test->TestTrue(TEXT("Library remains visible after opening"), Panel && Panel->IsVisible());
     Test->TestTrue(TEXT("Opening the validated construct starts with one rendered part"),
         Stage->IsRevealingDesign() && Stage->GetRenderedBlockCount() == 1 &&
         Workshop.GetSession().GetBlockCount() == 95);

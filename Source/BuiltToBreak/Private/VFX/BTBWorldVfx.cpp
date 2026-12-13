@@ -2,6 +2,9 @@
 #include "VFX/BTBWorldVfx.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Gameplay/BTBWorldGameMode.h"
+#include "Siege/BTBSiegeGameMode.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -14,11 +17,18 @@
 
 namespace
 {
-void DestroyAfter(UActorComponent& Component, float Seconds)
+// Keep exclusive ownership until expiry, even if the system completes early.
+void FinishBurst(UNiagaraComponent& Effect)
 {
-    FTimerHandle Expiry;
-    Component.GetWorld()->GetTimerManager().SetTimer(Expiry, FTimerDelegate::CreateWeakLambda(
-        &Component, [Effect = &Component]() { Effect->DestroyComponent(); }), Seconds, false);
+    if (Effect.PoolingMethod == ENCPoolMethod::ManualRelease)
+    {
+        Effect.DeactivateImmediate();
+        Effect.ReleaseToPool();
+    }
+    else if (Effect.PoolingMethod == ENCPoolMethod::None)
+    {
+        Effect.DestroyComponent();
+    }
 }
 }
 
@@ -33,6 +43,44 @@ void UBTBWorldVfx::PostInitialize()
     Profile = LoadObject<UBTBVfxProfile>(nullptr, UBTBVfxProfile::ObjectPath);
 }
 
+void UBTBWorldVfx::OnWorldBeginPlay(UWorld& InWorld)
+{
+    Super::OnWorldBeginPlay(InWorld);
+    if (InWorld.GetAuthGameMode<ABTBWorldGameMode>() || InWorld.GetAuthGameMode<ABTBSiegeGameMode>())
+    {
+        WarmExplosions();
+    }
+}
+
+void UBTBWorldVfx::WarmExplosions()
+{
+    if (bWarmedExplosions || !Profile || !FApp::CanEverRender() || GetWorld()->IsNetMode(NM_DedicatedServer))
+    {
+        return;
+    }
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_WarmExplosions);
+    bWarmedExplosions = true;
+    // Resolve first activation during loading. Stop before the first simulation/render tick.
+    const auto Prime = [this](UNiagaraSystem* System)
+    {
+        if (System)
+        {
+            if (auto* Component = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), System,
+                FVector::ZeroVector, FRotator::ZeroRotator, FVector::OneVector, false, false,
+                ENCPoolMethod::ManualRelease, false))
+            {
+                Component->Activate();
+                FinishBurst(*Component);
+            }
+        }
+    };
+    Prime(Profile->CockpitExplosion.System);
+    if (Profile->LocalExplosion.System != Profile->CockpitExplosion.System)
+    {
+        Prime(Profile->LocalExplosion.System);
+    }
+}
+
 UNiagaraComponent* UBTBWorldVfx::SpawnBurst(const FBTBVfxBurst& Effect, const FVector& Position,
     const FRotator& Rotation, const FLinearColor* Color, float MaxSeconds) const
 {
@@ -40,9 +88,10 @@ UNiagaraComponent* UBTBWorldVfx::SpawnBurst(const FBTBVfxBurst& Effect, const FV
     {
         return nullptr;
     }
-    // Capped effects own their component so the timer cannot destroy a recycled instance.
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SpawnBurst);
+    const bool bCapped = MaxSeconds > 0.f;
     auto* Component = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), Effect.System, Position, Rotation,
-        FVector(Effect.Scale), true, false, MaxSeconds > 0.0f ? ENCPoolMethod::None : ENCPoolMethod::AutoRelease);
+        FVector(Effect.Scale), !bCapped, false, bCapped ? ENCPoolMethod::ManualRelease : ENCPoolMethod::AutoRelease);
     if (Component)
     {
         if (Color)
@@ -51,9 +100,11 @@ UNiagaraComponent* UBTBWorldVfx::SpawnBurst(const FBTBVfxBurst& Effect, const FV
             Component->SetVariableLinearColor(TEXT("User.Color02"), *Color);
         }
         Component->Activate();
-        if (MaxSeconds > 0.0f)
+        if (bCapped)
         {
-            DestroyAfter(*Component, MaxSeconds);
+            FTimerHandle Expiry;
+            GetWorld()->GetTimerManager().SetTimer(Expiry, FTimerDelegate::CreateWeakLambda(
+                Component, [Component]() { FinishBurst(*Component); }), MaxSeconds, false);
         }
     }
     return Component;

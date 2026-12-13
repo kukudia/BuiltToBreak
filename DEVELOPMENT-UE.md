@@ -98,7 +98,7 @@ flowchart TD
 
 主要文件位于 [输入控制器](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)、[工坊 HUD](Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)、[构型会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) 和 [构型库](Source/BTBRuntime/Private/Build/BuildLibrary.cpp)。验证范围与 Unity 对照见 [验收记录](Docs/Migration/Results/2026-12-04-build-workshop/acceptance.md)。
 
-构型库悬停预览，单击直接打开。只有切换成功后才收起库；读取失败可继续浏览，Esc 取消浏览。绘制复用[主菜单轮廓组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
+构型库常驻左侧，悬停预览，单击直接打开。读取失败可继续浏览；Esc 优先关闭驻防编辑或取消全选，再切换暂停。切换目标与显式保存立即刷新，连续编辑在停手 0.35 秒后合并刷新。绘制复用[主菜单轮廓组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
 
 ```mermaid
 flowchart LR
@@ -107,12 +107,22 @@ flowchart LR
     B -->|失败| D["清除轮廓并说明原因"]
     E["单击 · HandleDesignEntryClicked"] --> F["控制器 · LoadDesign"]
     F --> G["FBuildWorkshop::SwitchTarget"]
-    G -->|成功| H["CloseLibrary"]
+    G -->|成功| H["HandleWorkshopAction → RefreshLibrary"]
 ```
 
 ## 界面审查与工坊交互
 
-取自 [Impeccable](https://github.com/pbakaus/impeccable) 的 critique / audit 工作流：先在真实游戏画面确定主体和高频任务，逐项排查重复边框、遮挡、状态辨识和操作步数，再对照同一场景复拍。参考 [osu! OsuButton](https://github.com/ppy/osu/blob/master/osu.Game/Graphics/UserInterface/OsuButton.cs) 的状态反馈分层，使用 UE 自有实现，未引入外部运行库。主菜单把背景、构型和输入分层，常态文字导航无边框，焦点与悬停使用相同位移反馈。工坊优先看清拼接位置，诊断信息按需展开。
+取自 [Impeccable](https://github.com/pbakaus/impeccable) 的 critique / audit 工作流：先在真实游戏画面确定主体和高频任务，逐项排查重复边框、遮挡、状态辨识和操作步数，再对照同一场景复拍。参考 [osu! OsuButton](https://github.com/ppy/osu/blob/master/osu.Game/Graphics/UserInterface/OsuButton.cs) 的状态反馈分层，使用 UE 自有实现，未引入外部运行库。主菜单把背景、构型和输入分层，可交互项使用半透明底色和细边框，静态标题不加框，焦点与悬停使用相同位移反馈。工坊优先看清拼接位置，诊断信息按需展开。
+
+## 爆炸特效与断裂采样
+
+[世界特效](Source/BuiltToBreak/Private/VFX/BTBWorldVfx.cpp)在探索、攻城世界启动或试飞创建载具时预热，每个不同的爆炸系统只激活一次并立即停止。首次初始化费用移至场景准备阶段。限时组件独占至到期，关池时直接销毁。D3D12 PIE 用例 `BTB.Editor.BurstLifetime` 检查预热、回收及再次播放。Insights 中分别查看 BTB_WarmExplosions、BTB_SpawnBurst 和 [BTB_FractureSpawnFragments](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)，后者只覆盖碎片生成。
+
+```mermaid
+flowchart LR
+    A["OnWorldBeginPlay / SpawnMissionActors"] --> B["WarmExplosions"] --> C["FinishBurst"]
+    D["PlayExplosion"] --> E["SpawnBurst · ManualRelease"] -->|到期| C
+```
 
 检查 1280×720 下的菜单、设置及实际工坊。工坊使用全新测试用户目录，传入 `-BTBBuildSmoke -BTBBuildScreenshot=<绝对路径>.png`，确认构型不被快捷栏覆盖、浅色地面上的文字可读、白色连接提示没有穿透或残留。检查 BTB.Build.Workshop 与 BTB.Editor.WorkshopLoadOrbit，验证范围拒绝、四次旋转、核心保护及一次撤销。
 

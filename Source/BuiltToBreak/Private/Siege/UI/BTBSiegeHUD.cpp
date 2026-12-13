@@ -95,6 +95,15 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
         PlayerOwner->GetMousePosition(MouseX, MouseY) &&
         FBox2D(Position, Position + FVector2D(Width, Height)).IsInside(FVector2D(MouseX, MouseY));
     const auto& Theme = UBTBUISettings::Get();
+    if (bEnabled)
+    {
+        const FLinearColor Edge = bHovered ? Theme.AccentColor : Theme.MutedColor.CopyWithNewOpacity(0.45f);
+        DrawRect(FLinearColor(0.024f, 0.057f, 0.083f, 0.64f), Position.X, Position.Y, Width, Height);
+        DrawRect(Edge, Position.X, Position.Y, Width, 1);
+        DrawRect(Edge, Position.X, Position.Y + Height - 1, Width, 1);
+        DrawRect(Edge, Position.X, Position.Y, 1, Height);
+        DrawRect(Edge, Position.X + Width - 1, Position.Y, 1, Height);
+    }
     if (bEnabled && bHovered)
     {
         DrawRect(Theme.AccentColor.CopyWithNewOpacity(0.16f), Position.X, Position.Y, Width, Height);

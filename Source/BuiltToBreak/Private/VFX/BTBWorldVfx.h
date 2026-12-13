@@ -19,6 +19,9 @@ public:
     virtual bool DoesSupportWorldType(EWorldType::Type WorldType) const override;
     virtual void PostInitialize() override;
 
+    virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+    void WarmExplosions();
+
     UNiagaraComponent* PlayExplosion(const FVector& Center, bool bCockpit) const;
     void PlayLaser(const FVector& Start, const FVector& End, FLinearColor Color,
         const FHitResult* Hit = nullptr, ABTBVehicle* Shooter = nullptr, int32 Mount = INDEX_NONE) const;
@@ -30,6 +33,7 @@ public:
     const UBTBVfxProfile* GetProfile() const { return Profile; }
 
 private:
+    bool bWarmedExplosions = false;
     UNiagaraComponent* SpawnBurst(const FBTBVfxBurst& Effect, const FVector& Position, const FRotator& Rotation,
         const FLinearColor* Color, float MaxSeconds = 0.0f) const;
     UStaticMeshComponent* CreateBeam(AActor& Owner, FLinearColor Color) const;

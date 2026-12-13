@@ -114,15 +114,19 @@ void UBTBBuildWidget::SetWorkshop(BTB::Build::FBuildWorkshop* InWorkshop)
     if (Workshop)
     {
         Workshop->OnChanged.RemoveAll(this);
+        Workshop->OnAction.RemoveAll(this);
     }
     Workshop = InWorkshop;
+    PreviewedKind.Reset();
     if (Workshop)
     {
+        Workshop->OnAction.AddUObject(this, &UBTBBuildWidget::HandleWorkshopAction);
         Workshop->OnChanged.AddUObject(this, &UBTBBuildWidget::HandleWorkshopChanged);
     }
     if (RootCanvas)
     {
         RebuildPartPalette();
+        RefreshLibrary();
         Refresh();
     }
 }
@@ -184,10 +188,6 @@ void UBTBBuildWidget::BuildLayout()
     TargetSize->SetContent(TargetText);
     AddBuildRow(TopRow, TargetSize, 12.0f);
 
-    UBTBBuildEntryButton* SaveButton = MakeEntry(TEXT("TopSave"), TEXT("Library"), TEXT("LIBRARY"),
-        FLinearColor(0.1f, 0.32f, 0.22f, 0.95f), 13);
-    SaveButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
-    AddBuildRow(TopRow, SaveButton, 4.0f);
     UBTBBuildEntryButton* ExitButton = MakeEntry(TEXT("TopExit"), TEXT("Menu"), TEXT("MENU"),
         FLinearColor(0.28f, 0.1f, 0.1f, 0.95f), 13);
     ExitButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
@@ -197,7 +197,6 @@ void UBTBBuildWidget::BuildLayout()
     // Left library panel.
     UBorder* LeftPanel = MakeBuildPanel(WidgetTree, TEXT("BuildLibraryPanel"), Style.PanelColor, 12.0f);
     LibraryPanel = LeftPanel;
-    SetLibraryOpen(false);
     UVerticalBox* LeftColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(),
         TEXT("BuildLibraryColumn"));
     LeftPanel->SetContent(LeftColumn);
@@ -209,6 +208,14 @@ void UBTBBuildWidget::BuildLayout()
     NameInput->SetHintText(FText::FromString(TEXT("design name")));
     NameInput->SetForegroundColor(Style.TextColor);
     auto NameStyle = NameInput->GetWidgetStyle();
+    const FButtonStyle& Field = UBTBUISettings::ButtonStyle();
+    NameStyle.SetBackgroundImageNormal(Field.Normal);
+    NameStyle.SetBackgroundImageHovered(Field.Hovered);
+    NameStyle.SetBackgroundImageFocused(Field.Pressed);
+    NameStyle.SetForegroundColor(Style.TextColor);
+    NameStyle.SetFocusedForegroundColor(Style.TextColor);
+    NameStyle.SetTextStyle(FTextBlockStyle(NameStyle.TextStyle)
+        .SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 15)));
     NameStyle.SetPadding(FMargin(10, 8));
     NameInput->SetWidgetStyle(NameStyle);
     AddBuildColumnRow(LeftColumn, NameInput, 8.0f);
@@ -222,6 +229,9 @@ void UBTBBuildWidget::BuildLayout()
         UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("FileButton%d"), Index), FileCommands[Index],
             FileLabels[Index], FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
         Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+        FButtonStyle Compact = UBTBUISettings::ButtonStyle();
+        Compact.SetNormalPadding(FMargin(3, 6)).SetPressedPadding(FMargin(3, 7, 3, 5));
+        Button->SetStyle(Compact);
         AddBuildRow(FileRow, Button, 3.0f, true);
     }
     AddBuildColumnRow(LeftColumn, FileRow, 10.0f);
@@ -463,6 +473,7 @@ void UBTBBuildWidget::BuildLayout()
     if (Workshop)
     {
         RebuildPartPalette();
+        RefreshLibrary();
         Refresh();
     }
 }
@@ -539,7 +550,6 @@ void UBTBBuildWidget::SetOutpostOpen(bool bOpen)
     OutpostPanel->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     if (bOpen)
     {
-        SetLibraryOpen(false);
         OutpostTarget = Workshop->GetCurrentName();
         OutpostBuildingExample->ClearOptions();
         for (const FString& Name : Workshop->ListOutpostBuildingExamples())
@@ -727,8 +737,23 @@ void UBTBBuildWidget::HandlePartCategoryClicked(FString Payload)
     }
 }
 
-void UBTBBuildWidget::RebuildDesignList()
+void UBTBBuildWidget::HandleWorkshopAction(BTB::Build::EBuildAction Action, int32)
 {
+    using BTB::Build::EBuildAction;
+    if (Action == EBuildAction::TargetChanged || Action == EBuildAction::Saved)
+    {
+        PendingDeleteName.Reset();
+        PreviewedKind.Reset();
+        RefreshLibrary();
+        return;
+    }
+    // Coalesce autosaves during continuous placement; selection and camera changes never scan disk.
+    LibraryRefreshDelay = 0.35f;
+}
+
+void UBTBBuildWidget::RefreshLibrary()
+{
+    LibraryRefreshDelay = -1.0f;
     if (!DesignList || !Workshop)
     {
         return;
@@ -899,10 +924,6 @@ void UBTBBuildWidget::Refresh()
         SetOutpostOpen(false);
     }
     RefreshHotbar();
-    if (LibraryPanel->IsVisible())
-    {
-        RebuildDesignList();
-    }
     RefreshToolButtons();
 }
 
@@ -1062,11 +1083,6 @@ void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
         }
         return;
     }
-    if (Payload == TEXT("Library"))
-    {
-        SetLibraryOpen(!LibraryPanel->IsVisible());
-        return;
-    }
     if (Payload == TEXT("Menu") || Payload == TEXT("Resume"))
     {
         Back();
@@ -1126,22 +1142,6 @@ bool UBTBBuildWidget::IsTextInputFocused() const
     return NameInput && (NameInput->HasKeyboardFocus() || NameInput->HasFocusedDescendants());
 }
 
-void UBTBBuildWidget::SetLibraryOpen(bool bOpen)
-{
-    PendingDeleteName.Reset();
-    LibraryPanel->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-    if (bOpen)
-    {
-        LibraryEntranceTime = 0.0f;
-        RebuildDesignList();
-    }
-    else
-    {
-        PreviewedKind.Reset();
-        ClearToast();
-    }
-}
-
 void UBTBBuildWidget::Back()
 {
     if (OutpostPanel && OutpostPanel->IsVisible())
@@ -1149,11 +1149,8 @@ void UBTBBuildWidget::Back()
         SetOutpostOpen(false);
         return;
     }
-    if (LibraryPanel->IsVisible())
-    {
-        SetLibraryOpen(false);
-        return;
-    }
+    PendingDeleteName.Reset();
+    ClearToast();
     if (!PausePanel->IsVisible() && Workshop && Workshop->IsAllSelected())
     {
         Workshop->ClearSelection();
@@ -1335,6 +1332,7 @@ void UBTBBuildWidget::NativeDestruct()
     if (Workshop)
     {
         Workshop->OnChanged.RemoveAll(this);
+        Workshop->OnAction.RemoveAll(this);
     }
     Workshop = nullptr;
     Super::NativeDestruct();
@@ -1343,6 +1341,14 @@ void UBTBBuildWidget::NativeDestruct()
 void UBTBBuildWidget::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
 {
     Super::NativeTick(Geometry, DeltaSeconds);
+    if (LibraryRefreshDelay >= 0.f && (LibraryRefreshDelay -= DeltaSeconds) <= 0.f)
+    {
+        if (Workshop && PreviewedDesign == Workshop->GetCurrentName())
+        {
+            PreviewedKind.Reset();
+        }
+        RefreshLibrary();
+    }
     if (LibraryPanel && LibraryPanel->IsVisible() && LibraryEntranceTime < 0.22f)
     {
         LibraryEntranceTime += DeltaSeconds;

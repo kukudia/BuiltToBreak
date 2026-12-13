@@ -33,7 +33,7 @@ public:
     void Refresh();
     void RefreshStats();
     void ToggleDiagnosticPanel();
-    void CloseLibrary() { SetLibraryOpen(false); }
+    void RefreshLibrary();
     virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
     void SetHint(const FString& InHint);
     void SetToast(const FString& InToast, bool bError);
@@ -61,9 +61,10 @@ protected:
     virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
-    float LibraryEntranceTime = 1.0f;
+    float LibraryEntranceTime = 0.0f;
+    float LibraryRefreshDelay = -1.0f;
     void BuildLayout();
-    void RebuildDesignList();
+    void HandleWorkshopAction(BTB::Build::EBuildAction Action, int32 BlockId);
     UFUNCTION()
     void SelectLibraryDesign(FString Name);
     void RebuildPartPalette();
@@ -72,7 +73,6 @@ private:
     void PersistHotbarSlot(int32 Index);
     void HandleWorkshopChanged();
     void RefreshHotbar();
-    void SetLibraryOpen(bool bOpen);
     void BuildOutpostPanel();
     void SetOutpostOpen(bool bOpen);
     void RefreshOutpostPanel();

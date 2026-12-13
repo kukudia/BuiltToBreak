@@ -641,10 +641,6 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         const bool bChanged = !Workshop->GetTarget().Name.Equals(Value.TrimStartAndEnd(), ESearchCase::CaseSensitive);
         bHandled = Workshop->SwitchTarget(Workshop->GetTargetKind(), Value, Error);
         bReveal = bHandled && bChanged;
-        if (bHandled && BuildWidget)
-        {
-            BuildWidget->CloseLibrary();
-        }
     }
     else if (Intent == TEXT("New"))
     {
