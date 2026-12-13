@@ -2,6 +2,7 @@
 #include "UI/BTBUIStyle.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Brushes/SlateNoResource.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
@@ -21,13 +22,10 @@ const UBTBUISettings& UBTBUISettings::Get()
 const FButtonStyle& UBTBUISettings::ButtonStyle()
 {
     static const FButtonStyle Style = FButtonStyle()
-        .SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.065f, 0.075f, 0.08f), 6.0f,
-            FLinearColor(0.13f, 0.16f, 0.17f), 1.0f))
-        .SetHovered(FSlateRoundedBoxBrush(FLinearColor(0.10f, 0.19f, 0.18f), 6.0f,
-            Get().AccentColor, 1.0f))
-        .SetPressed(FSlateRoundedBoxBrush(FLinearColor(0.04f, 0.11f, 0.10f), 6.0f,
-            Get().AccentColor, 1.0f))
-        .SetDisabled(FSlateRoundedBoxBrush(FLinearColor(0.035f, 0.04f, 0.045f), 6.0f))
+        .SetNormal(FSlateNoResource())
+        .SetHovered(FSlateRoundedBoxBrush(Get().AccentColor.CopyWithNewOpacity(0.13f), 3.f))
+        .SetPressed(FSlateRoundedBoxBrush(Get().AccentColor.CopyWithNewOpacity(0.25f), 3.f))
+        .SetDisabled(FSlateNoResource())
         .SetNormalForeground(Get().TextColor)
         .SetHoveredForeground(FLinearColor::White)
         .SetPressedForeground(Get().AccentColor)

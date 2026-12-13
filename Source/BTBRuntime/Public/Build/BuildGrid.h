@@ -103,11 +103,15 @@ public:
     }
 
 private:
+    friend class FBuildWorkshop;
+    void CommitGroup(TArray<FPlacedBlock>&& Result);
     struct FAction
     {
         // An absent side has Id == INDEX_NONE.
         FPlacedBlock Before;
         FPlacedBlock After;
+        TArray<FPlacedBlock> BeforeGroup;
+        TArray<FPlacedBlock> AfterGroup;
     };
 
     const Design::FDesignPartDefinition* FindDefinition(const FString& PartTypeId) const;

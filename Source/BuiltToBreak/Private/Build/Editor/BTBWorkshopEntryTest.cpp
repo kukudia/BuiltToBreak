@@ -480,6 +480,18 @@ bool FCheckWorkshopLoadOrbit::Update()
     const FVector End = Pawn->GetActorLocation();
     Controller->PlayerTick(0.5f);
     Test->TestTrue(TEXT("A finished reveal leaves the pawn camera alone"), Pawn->GetActorLocation().Equals(End, 1.0));
+    auto* All = FindEntry(*Widget, TEXT("SelectAllButton"));
+    if (Test->TestNotNull(TEXT("Workshop exposes Select All"), All))
+    {
+        All->OnClicked.Broadcast();
+        Test->TestTrue(TEXT("Select All activates group handles"), Workshop.IsAllSelected() &&
+            Workshop.GetTool() == BTB::Build::EBuildTool::Move);
+        Widget->OnIntent.Broadcast(TEXT("Delete"), FString(), 0);
+        Test->TestTrue(TEXT("One delete preserves the cockpit"), Workshop.GetSession().GetBlockCount() == 1 &&
+            Workshop.GetSession().GetCockpitCount() == 1);
+        Widget->OnIntent.Broadcast(TEXT("Undo"), FString(), 0);
+        Test->TestEqual(TEXT("One undo renders the complete construct"), Stage->GetRenderedBlockCount(), 95);
+    }
     return true;
 }
 

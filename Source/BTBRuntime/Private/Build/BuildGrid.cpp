@@ -421,6 +421,15 @@ bool FBuildSession::SetHangarEntrance(int32 BlockId, Siege::EHangarEntrance Entr
     return true;
 }
 
+void FBuildSession::CommitGroup(TArray<FPlacedBlock>&& Result)
+{
+    FAction& Change = UndoStack.AddDefaulted_GetRef();
+    Change.BeforeGroup = MoveTemp(Blocks);
+    Blocks = MoveTemp(Result);
+    Change.AfterGroup = Blocks;
+    RedoStack.Reset();
+}
+
 void FBuildSession::Push(const FAction& Action)
 {
     UndoStack.Add(Action);
@@ -429,6 +438,11 @@ void FBuildSession::Push(const FAction& Action)
 
 void FBuildSession::ApplyState(const FAction& Action, bool bBefore)
 {
+    if (!Action.BeforeGroup.IsEmpty())
+    {
+        Blocks = bBefore ? Action.BeforeGroup : Action.AfterGroup;
+        return;
+    }
     const FPlacedBlock& State = bBefore ? Action.Before : Action.After;
     const int32 BlockId = Action.Before.Id != INDEX_NONE ? Action.Before.Id : Action.After.Id;
     const int32 Index = Blocks.IndexOfByPredicate([BlockId](const FPlacedBlock& Block)

@@ -23,9 +23,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogBTBBuildStage, Log, All);
 
 namespace
 {
-constexpr float GridExtentCm = 3000.0f;
+constexpr float GridExtentCm = 2000.0f;
 constexpr float GridStepCm = 100.0f;
-constexpr int32 MaxConnectorHints = 512;
+
 
 FColor ColorForKind(BTB::Build::EBuildTargetKind Kind)
 {
@@ -189,10 +189,8 @@ void ABTBBuildStage::EnsureMaterials()
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     if (BaseMaterial)
     {
-        if (!Floor->GetMaterial(0))
-        {
-            Floor->SetMaterial(0, BaseMaterial);
-        }
+        auto* Deck = Floor->CreateDynamicMaterialInstance(0, BaseMaterial);
+        Deck->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.065f, 0.10f, 0.13f));
         PartsMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
         GhostMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
         // The preview replaces the selected mesh's materials for the duration of selection.
@@ -201,6 +199,8 @@ void ABTBBuildStage::EnsureMaterials()
         if (SelectionBase)
         {
             SelectionMaterial = UMaterialInstanceDynamic::Create(SelectionBase, this);
+            GhostMaterial = UMaterialInstanceDynamic::Create(SelectionBase, this);
+            GhostMaterial->SetScalarParameterValue(TEXT("Opacity"), 0.38f);
         }
         FoundationMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
         if (PartsMaterial)
@@ -247,7 +247,7 @@ void ABTBBuildStage::ApplyTargetPalette()
     if (GhostMaterial)
     {
         const FLinearColor GhostColor = LastPreview.bValid
-            ? FLinearColor(0.15f, 1.0f, 0.45f, 1.0f)
+            ? FLinearColor(0.24f, 0.88f, 0.85f, 1.0f)
             : FLinearColor(1.0f, 0.18f, 0.12f, 0.7f);
         GhostMaterial->SetVectorParameterValue(TEXT("Color"), GhostColor);
     }
@@ -276,6 +276,7 @@ void ABTBBuildStage::InitializeStage(BTB::Build::FBuildWorkshop* InWorkshop)
 
 void ABTBBuildStage::HandleWorkshopChanged()
 {
+    PortStrength.Reset();
     bDiagnosticsDirty = true;
     ApplyTargetPalette();
     RefreshBlocks();
@@ -393,7 +394,7 @@ void ABTBBuildStage::UpdateSelection()
         return;
     }
     const BTB::Build::FPlacedBlock* Selected = Workshop ? Workshop->GetSelectedBlock() : nullptr;
-    if (!Selected || !SelectionMaterial)
+    if (!Selected || !SelectionMaterial || Workshop->IsAllSelected())
     {
         Selection->ClearInstances();
         Selection->SetVisibility(false);
@@ -455,13 +456,21 @@ void ABTBBuildStage::SetGhost(const BTB::Build::FBuildPreviewResult& Preview)
 {
     LastPreview = Preview;
     HangarGhost->ClearInstances();
-    // Draw the same exposed ports the placement query accepts, only while the cursor is in the world.
-    for (const auto& Connector : Preview.AvailableConnectors)
+    bShowPorts = Workshop && Workshop->GetTool() == BTB::Build::EBuildTool::Build;
+    if (!Preview.Group.IsEmpty())
     {
-        FVector Right, Up;
-        Connector.Normal.FindBestAxisVectors(Right, Up);
-        DrawDebugCircle(GetWorld(), Connector.PositionCm + Connector.Normal * 1.5, 35.0f, 16,
-            FColor(100, 240, 200), false, 0.0f, 0, 1.5f, Right, Up, false);
+        Ghost->SetVisibility(false);
+        for (const auto& Part : Preview.Group)
+        {
+            HangarGhost->AddInstance(FTransform(Part.Rotation, Part.CenterCm, FVector(Part.Dimensions)), true);
+        }
+        HangarGhost->SetVisibility(true);
+        if (GhostMaterial)
+        {
+            GhostMaterial->SetVectorParameterValue(TEXT("Color"), Preview.bValid
+                ? FLinearColor(0.24f, 0.88f, 0.85f) : FLinearColor(1, 0.15f, 0.08f));
+        }
+        return;
     }
     if (!Ghost)
     {
@@ -502,13 +511,14 @@ void ABTBBuildStage::SetGhost(const BTB::Build::FBuildPreviewResult& Preview)
     if (GhostMaterial)
     {
         GhostMaterial->SetVectorParameterValue(TEXT("Color"), Preview.bValid
-            ? FLinearColor(0.15f, 1.0f, 0.45f, 1.0f)
+            ? FLinearColor(0.24f, 0.88f, 0.85f, 1.0f)
             : FLinearColor(1.0f, 0.16f, 0.10f, 0.7f));
     }
 }
 
 void ABTBBuildStage::ClearGhost()
 {
+    bShowPorts = false;
     LastPreview = BTB::Build::FBuildPreviewResult();
     HangarGhost->ClearInstances();
     if (Ghost)
@@ -648,6 +658,7 @@ void ABTBBuildStage::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     if (Workshop && !DesignReveal)
     {
+        DrawPorts(DeltaSeconds);
         DrawAxisHandles();
         DrawDiagnostics();
         if (bDrawDebug)
@@ -692,7 +703,7 @@ void ABTBBuildStage::DrawDebugScene()
     {
         return;
     }
-    const FColor KindColor = ColorForKind(Workshop->GetTargetKind());
+
     const FVector Camera = Workshop->GetCameraLocation();
     const float Range = Workshop->GetBuildRangeCm();
 
@@ -701,9 +712,14 @@ void ABTBBuildStage::DrawDebugScene()
          Offset += static_cast<int32>(GridStepCm))
     {
         const bool bMajor = Offset % 500 == 0;
-        const FColor Color = bMajor ? FColor(110, 125, 145) : FColor(55, 65, 78);
-        const float Thickness = bMajor ? 1.5f : 0.8f;
-        DrawDebugLine(World, FVector(Offset, -GridExtentCm, 0.5f), FVector(Offset, GridExtentCm, 0.5f), Color,
+        const FColor Color = bMajor ? FColor(104, 123, 134) : FColor(125, 137, 145);
+        const float Thickness = bMajor ? 1.6f : 0.0f;
+        const float Span = bMajor ? GridExtentCm : 850.0f;
+        if (FMath::Abs(Offset) > Span)
+        {
+            continue;
+        }
+        DrawDebugLine(World, FVector(Offset, -Span, 1.5f), FVector(Offset, Span, 1.5f), Color,
             false, -1.0f, 0, Thickness);
         DrawDebugLine(World, FVector(-GridExtentCm, Offset, 0.5f), FVector(GridExtentCm, Offset, 0.5f), Color,
             false, -1.0f, 0, Thickness);
@@ -717,50 +733,6 @@ void ABTBBuildStage::DrawDebugScene()
     // so the ring stays visible as a faint boundary while debug draw is on.
     DrawDebugCircle(World, FVector(Camera.X, Camera.Y, 1.0f), Range, 64, FColor(50, 70, 90), false, -1.0f, 0,
         1.0f, FVector::ForwardVector, FVector::RightVector, false);
-
-    const BTB::Build::FBuildSession& Session = Workshop->GetSession();
-
-    // Occupied cells and nearby connectors.
-    int32 ConnectorHints = 0;
-    for (const BTB::Build::FPlacedBlock& Block : Session.GetBlocks())
-    {
-        const FBox Bounds = Session.GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
-        DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent(), KindColor, false, -1.0f, 0, 0.8f);
-
-        if (ConnectorHints >= MaxConnectorHints || FVector::DistSquared(Block.CenterCm, Camera) > 900.0 * 900.0)
-        {
-            continue;
-        }
-        const BTB::Design::FDesignPartDefinition* Definition = Workshop->FindPart(Block.PartTypeId);
-        if (!Definition || !Definition->Connection.IsSet())
-        {
-            continue;
-        }
-        for (const BTB::Design::FDesignConnector& Connector : Definition->Connection->Connectors)
-        {
-            if (ConnectorHints++ >= MaxConnectorHints)
-            {
-                break;
-            }
-            const FVector WorldPosition = Block.CenterCm + Block.Rotation.RotateVector(Connector.PositionCm);
-            const FVector WorldNormal = Block.Rotation.RotateVector(Connector.Normal);
-            DrawDebugPoint(World, WorldPosition, 4.0f, FColor(255, 220, 90), false, -1.0f, 0);
-            DrawDebugLine(World, WorldPosition, WorldPosition + WorldNormal * 25.0f, FColor(255, 120, 60), false,
-                -1.0f, 0, 1.0f);
-        }
-    }
-
-    // Selection and its camera-aligned manipulation axes.
-    // The selected block is highlighted by tinting its own mesh. A debug box around it would add a
-    // second, opaque-looking overlay on top of that material cue, so only the ghost keeps a box.
-
-    // Ghost validity box; the solid ghost mesh covers the same cell when the material is available.
-    if (LastPreview.bHit)
-    {
-        const FVector GhostExtent(LastPreview.Dimensions.X, LastPreview.Dimensions.Y, LastPreview.Dimensions.Z);
-        DrawDebugBox(World, LastPreview.CenterCm, GhostExtent * 50.0f, LastPreview.Rotation,
-            LastPreview.bValid ? FColor(40, 255, 120) : FColor(255, 50, 40), false, -1.0f, 0, 2.5f);
-    }
 
     // Only the rejection reason is drawn in world space; block/action statistics live in the HUD panel so
     // debug text cannot cover the palette or the toolbar.

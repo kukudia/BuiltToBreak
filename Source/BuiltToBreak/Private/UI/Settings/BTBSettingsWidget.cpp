@@ -133,7 +133,7 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
         .OnValueChanged_Lambda([this](float Value) { DraftSensitivity = 0.25f + Value * 3.75f; }));
 
     return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-        .BorderBackgroundColor(FLinearColor(0.008f, 0.01f, 0.012f, 1.0f))
+        .BorderBackgroundColor(FLinearColor(0.008f, 0.01f, 0.012f, 0.92f))
         .Padding(72)
         [
             SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -142,7 +142,7 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
                 [
                     SNew(SVerticalBox)
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
-                    [SNew(STextBlock).Text(LOCTEXT("Category", "DISPLAY   /   AUDIO   /   INPUT"))
+                    [SNew(STextBlock).Text(LOCTEXT("Category", "P R E F E R E N C E S"))
                         .ColorAndOpacity(Style.AccentColor).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))]
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 28)
                     [SNew(STextBlock).Text(LOCTEXT("Title", "Settings"))

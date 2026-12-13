@@ -107,10 +107,12 @@ bool FBuildWorkshop::Initialize(const FString& InRootDirectory, FString& OutErro
         return false;
     }
     Library.SetRootDirectory(InRootDirectory);
+    bPortsDirty = true;
     Session = MakeUnique<FBuildSession>(Catalog, GridSizeCm);
     Stats = FBuildWorkshopStats();
     Counts = FBuildActionCounts();
     Target = FBuildTargetContext();
+    bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     bInitialized = true;
     Status = FString::Printf(TEXT("Part catalog loaded: %d types"), Catalog.Num());
@@ -193,6 +195,10 @@ bool FBuildWorkshop::SetPendingPart(const FString& PartTypeId, FString& OutError
     }
     PendingPartId = PartTypeId;
     PendingRotation = FQuat::Identity;
+    if (bAllSelected)
+    {
+        ClearSelection();
+    }
     Tool = EBuildTool::Build;
     Status = FString::Printf(TEXT("Placing %s"), *PartDisplayName(*Definition));
     OutError.Reset();
@@ -292,9 +298,11 @@ bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FS
         return false;
     }
 
+    bPortsDirty = true;
     Session = MoveTemp(Candidate);
     Target = Context;
     NameForKind(Kind) = Context.Name;
+    bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     LastError.Reset();
     UpdateStats();
@@ -601,9 +609,11 @@ bool FBuildWorkshop::DeleteTarget(EBuildTargetKind Kind, const FString& Name, FS
 
 void FBuildWorkshop::ResetEmptySession(const FBuildTargetContext& Context)
 {
+    bPortsDirty = true;
     Session = MakeUnique<FBuildSession>(Catalog, GridSizeCm);
     Target = Context;
     NameForKind(Context.Kind) = Context.Name;
+    bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     UpdateStats();
     Status = FString::Printf(TEXT("Editing %s '%s' (empty)"), Context.GetDisplayName(), *Context.Name);
@@ -611,7 +621,42 @@ void FBuildWorkshop::ResetEmptySession(const FBuildTargetContext& Context)
 
 const FPlacedBlock* FBuildWorkshop::GetSelectedBlock() const
 {
+    if (bAllSelected)
+    {
+        return &GroupHandle;
+    }
     return SelectedBlockId != INDEX_NONE ? Session->FindBlock(SelectedBlockId) : nullptr;
+}
+
+bool FBuildWorkshop::SelectAll()
+{
+    if (!Session || !Session->GetBlockCount())
+    {
+        return false;
+    }
+    UpdateGroupHandle();
+    PendingPartId.Reset();
+    if (Tool == EBuildTool::Build || Tool == EBuildTool::Select)
+    {
+        Tool = EBuildTool::Move;
+    }
+    Status = TEXT("Select a part or drag an axis");
+    OnChanged.Broadcast();
+    return true;
+}
+
+void FBuildWorkshop::UpdateGroupHandle()
+{
+    FBox Bounds(ForceInit);
+    for (const auto& Block : Session->GetBlocks())
+    {
+        Bounds += Session->GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
+    }
+    // A shared lattice vertex keeps mixed even/odd footprints aligned through quarter turns.
+    GroupHandle.CenterCm = (Bounds.GetCenter() + FVector(0.001)).GridSnap(GridSizeCm);
+    GroupHandle.Dimensions = FIntVector(Bounds.GetSize() / GridSizeCm + FVector(0.5));
+    GroupHandle.Id = SelectedBlockId = Session->GetBlocks()[0].Id;
+    bAllSelected = true;
 }
 
 bool FBuildWorkshop::SelectBlock(int32 BlockId)
@@ -620,10 +665,11 @@ bool FBuildWorkshop::SelectBlock(int32 BlockId)
     {
         return false;
     }
-    if (SelectedBlockId == BlockId)
+    if (!bAllSelected && SelectedBlockId == BlockId)
     {
         return true;
     }
+    bAllSelected = false;
     SelectedBlockId = BlockId;
     OnChanged.Broadcast();
     return true;
@@ -635,6 +681,7 @@ void FBuildWorkshop::ClearSelection()
     {
         return;
     }
+    bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     OnChanged.Broadcast();
 }
@@ -689,6 +736,70 @@ bool FBuildWorkshop::PickBlock(const FVector& RayOrigin, const FVector& RayDirec
     return true;
 }
 
+const TArray<FBuildWorkshop::FPort>& FBuildWorkshop::ExposedPorts() const
+{
+    if (!bPortsDirty || !Session)
+    {
+        return Ports;
+    }
+    Ports.Reset();
+    // Index bounds by coarse spatial buckets, including legacy constructs with off-grid centers.
+    TMultiMap<FIntVector, int32> Buckets;
+    TArray<FBox> Bounds;
+    auto Bucket = [this](FVector P)
+    {
+        P /= GridSizeCm * 2;
+        return FIntVector(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y), FMath::FloorToInt(P.Z));
+    };
+    for (const auto& Block : Session->GetBlocks())
+    {
+        const FBox Box = Session->GetGeometry().GetBounds(Block.CenterCm, Block.Rotation, Block.Dimensions);
+        const int32 Index = Bounds.Add(Box);
+        const auto Min = Bucket(Box.Min);
+        const auto Max = Bucket(Box.Max);
+        for (int32 X = Min.X; X <= Max.X; ++X)
+        {
+            for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
+            {
+                for (int32 Z = Min.Z; Z <= Max.Z; ++Z)
+                {
+                    Buckets.Add(FIntVector(X, Y, Z), Index);
+                }
+            }
+        }
+    }
+    for (const auto& Block : Session->GetBlocks())
+    {
+        const auto* Def = FindPart(Block.PartTypeId);
+        if (!Def || !Def->Connection.IsSet())
+        {
+            continue;
+        }
+        for (const auto& Connector : Def->Connection->Connectors)
+        {
+            const FVector Position = Block.CenterCm + Block.Rotation.RotateVector(Connector.PositionCm);
+            const FVector Normal = Block.Rotation.RotateVector(Connector.Normal);
+            const FVector Outside = Position + Normal;
+            bool bOccupied = false;
+            const FIntVector Key = Bucket(Outside);
+            for (auto It = Buckets.CreateConstKeyIterator(Key); It; ++It)
+            {
+                if (Session->GetBlocks()[It.Value()].Id != Block.Id && Bounds[It.Value()].IsInside(Outside))
+                {
+                    bOccupied = true;
+                    break;
+                }
+            }
+            if (!bOccupied)
+            {
+                Ports.Add({Block.Id, Position, Normal});
+            }
+        }
+    }
+    bPortsDirty = false;
+    return Ports;
+}
+
 bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirection,
     FBuildPreviewResult& OutPreview) const
 {
@@ -739,25 +850,15 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
         {
             double Nearest = TNumericLimits<double>::Max();
             FVector Anchor = HitPoint;
-            for (const auto& Connector : HitDefinition->Connection->Connectors)
+            for (const auto& Port : ExposedPorts())
             {
-                const FVector Position = HitBlock->CenterCm + HitBlock->Rotation.RotateVector(Connector.PositionCm);
-                const FVector Normal = HitBlock->Rotation.RotateVector(Connector.Normal);
+                if (Port.Owner != HitBlockId || !IsWithinRangeOf(Port.Position, CameraLocationCm, Range))
+                {
+                    continue;
+                }
+                const FVector Position = Port.Position;
+                const FVector Normal = Port.Normal;
                 const double DistanceSquared = FVector::DistSquared(Position, HitPoint);
-                if (!IsWithinRangeOf(Position, CameraLocationCm, Range))
-                {
-                    continue;
-                }
-                const FVector Outside = Position + Normal;
-                if (Session->GetBlocks().ContainsByPredicate([&](const FPlacedBlock& Other)
-                    {
-                        return Other.Id != HitBlockId && Session->GetGeometry().GetBounds(
-                            Other.CenterCm, Other.Rotation, Other.Dimensions).IsInside(Outside);
-                    }))
-                {
-                    continue;
-                }
-                OutPreview.AvailableConnectors.Add({Position, Normal});
                 if (DistanceSquared < Nearest)
                 {
                     Nearest = DistanceSquared;
@@ -771,6 +872,7 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
                 return false;
             }
             HitPoint = Anchor;
+            OutPreview.Anchor = Anchor;
         }
         if (bAutoOrient)
         {
@@ -884,16 +986,57 @@ bool FBuildWorkshop::DeleteSelected(FString& OutError)
         return false;
     }
     const int32 BlockId = Block->Id;
+    if (bAllSelected)
+    {
+        auto Kept = Session->GetBlocks().FilterByPredicate([this](const FPlacedBlock& Part)
+        {
+            const auto* Def = FindPart(Part.PartTypeId);
+            return (Def && (Def->bCockpit || Def->bBaseCore)) ||
+                (!Session->CorePartId.IsEmpty() && Part.DesignPartId == Session->CorePartId);
+        });
+        if (Kept.Num() == Session->GetBlockCount())
+        {
+            OutError = TEXT("Only protected parts remain.");
+            return false;
+        }
+        return CommitGroup(MoveTemp(Kept), EBuildAction::Deleted, OutError);
+    }
     if (!Session->Delete(BlockId, OutError))
     {
         return false;
     }
+    bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     CountAction(EBuildAction::Deleted);
     UpdateStats();
     Autosave();
     Status = FString::Printf(TEXT("Deleted block %d (%d left)"), BlockId, Session->GetBlockCount());
     Broadcast(EBuildAction::Deleted, BlockId);
+    return true;
+}
+
+bool FBuildWorkshop::CommitGroup(TArray<FPlacedBlock>&& Blocks, EBuildAction Action, FString& Error)
+{
+    Error.Reset();
+    const int32 Previous = SelectedBlockId;
+    Session->CommitGroup(MoveTemp(Blocks));
+    CountAction(Action);
+    UpdateStats();
+    Autosave();
+    if (Action == EBuildAction::Deleted)
+    {
+        bAllSelected = false;
+        SelectedBlockId = INDEX_NONE;
+        Status = FString::Printf(TEXT("Deleted selection   /   %d protected"), Session->GetBlockCount());
+    }
+    else
+    {
+        // Do not snap the center again after a turn: odd extents would walk by one cell.
+        const FVector Pivot = GroupHandle.CenterCm;
+        UpdateGroupHandle();
+        GroupHandle.CenterCm = Pivot;
+    }
+    Broadcast(Action, Previous);
     return true;
 }
 
@@ -907,6 +1050,36 @@ bool FBuildWorkshop::PreviewAxisEdit(const FVector& Axis, int32 Steps, bool bRot
         return false;
     }
     const auto& Geometry = Session->GetGeometry();
+    if (bAllSelected)
+    {
+        if (bDuplicate || !Axis.IsNormalized() || Axis.GetAbsMax() < 0.999999)
+        {
+            Out.Reason = TEXT("Use a grid axis. Copy requires a single part.");
+            return false;
+        }
+        Out.bHit = Steps != 0;
+        if (!Out.bHit)
+        {
+            return true;
+        }
+        const FVector Pivot = GroupHandle.CenterCm;
+        const FVector Offset = bRotate ? FVector::ZeroVector : Axis * (Steps * double(GridSizeCm));
+        const FQuat Turn = bRotate ? FQuat(Axis, (Steps % 4) * UE_DOUBLE_HALF_PI) : FQuat::Identity;
+        Out.CenterCm = Pivot + Offset;
+        Out.Group = Session->GetBlocks();
+        // A rigid transform of the complete set preserves all internal contacts.
+        for (auto& Part : Out.Group)
+        {
+            Part.CenterCm = Out.CenterCm + Turn.RotateVector(Part.CenterCm - Pivot);
+            Part.Rotation = (Turn * Part.Rotation).GetNormalized();
+            if (!IsWithinRangeOf(Part.CenterCm, CameraLocationCm, GetBuildRangeCm()))
+            {
+                Out.Reason = TEXT("Part of the selection would leave build range.");
+            }
+        }
+        Out.bValid = Out.Reason.IsEmpty();
+        return Out.bValid;
+    }
     FPlacedBlock Candidate = *Block;
     if (bRotate)
     {
@@ -974,6 +1147,17 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
         return false;
     }
     const FVector Axis = WorldAxis.GetSafeNormal();
+    if (bAllSelected)
+    {
+        FBuildPreviewResult Preview;
+        if (!PreviewAxisEdit(Axis, Steps, false, bDuplicate, Preview))
+        {
+            OutError = Preview.Reason;
+            return false;
+        }
+        GroupHandle.CenterCm = Preview.CenterCm;
+        return CommitGroup(MoveTemp(Preview.Group), EBuildAction::Moved, OutError);
+    }
     const double Stride = AxisEditStrideCm(Session->GetGeometry(), *Block, Axis, GridSizeCm, bDuplicate);
     const FVector Delta = Axis * Steps * Stride;
     const FVector Candidate = Session->GetGeometry().SnapCenterByMinCorner(Block->CenterCm + Delta,
@@ -1026,6 +1210,11 @@ bool FBuildWorkshop::ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FS
         OutError = TEXT("Resize hangars in the base workshop.");
         return false;
     }
+    if (bAllSelected)
+    {
+        OutError = TEXT("Select one hangar first.");
+        return false;
+    }
     if (!Session->ResizeHangar(SelectedBlockId, LocalAxis, DeltaMeters, OutError))
     {
         return false;
@@ -1039,7 +1228,7 @@ bool FBuildWorkshop::ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FS
 
 bool FBuildWorkshop::ToggleSelectedHangarEntrance(FString& OutError)
 {
-    if (!Session || Target.Kind != EBuildTargetKind::BaseDesign)
+    if (!Session || bAllSelected || Target.Kind != EBuildTargetKind::BaseDesign)
     {
         OutError = TEXT("Change hangar entrances in the base workshop.");
         return false;
@@ -1079,6 +1268,16 @@ bool FBuildWorkshop::RotateSelected(const FVector& WorldAxis, float Degrees, FSt
         OutError = TEXT("Rotation must be a non-zero quarter turn.");
         return false;
     }
+    if (bAllSelected)
+    {
+        FBuildPreviewResult Preview;
+        if (!PreviewAxisEdit(WorldAxis.GetSafeNormal(), QuarterTurns, true, false, Preview))
+        {
+            OutError = Preview.Reason;
+            return false;
+        }
+        return CommitGroup(MoveTemp(Preview.Group), EBuildAction::Rotated, OutError);
+    }
     const FQuat Delta(WorldAxis.GetSafeNormal(), FMath::DegreesToRadians(90.0f * QuarterTurns));
     const FQuat NewRotation = FBuildGeometry::SnapRotationToGrid(Delta * Block->Rotation);
     const FVector NewCenter = Session->GetGeometry().CalculateRotationPosition(Block->CenterCm, Block->Rotation,
@@ -1109,8 +1308,9 @@ bool FBuildWorkshop::Undo(FString& OutError)
         OutError = TEXT("Nothing to undo.");
         return false;
     }
-    if (SelectedBlockId != INDEX_NONE && !Session->FindBlock(SelectedBlockId))
+    if (bAllSelected || (SelectedBlockId != INDEX_NONE && !Session->FindBlock(SelectedBlockId)))
     {
+        bAllSelected = false;
         SelectedBlockId = INDEX_NONE;
     }
     ++Counts.Undone;
@@ -1128,8 +1328,9 @@ bool FBuildWorkshop::Redo(FString& OutError)
         OutError = TEXT("Nothing to redo.");
         return false;
     }
-    if (SelectedBlockId != INDEX_NONE && !Session->FindBlock(SelectedBlockId))
+    if (bAllSelected || (SelectedBlockId != INDEX_NONE && !Session->FindBlock(SelectedBlockId)))
     {
+        bAllSelected = false;
         SelectedBlockId = INDEX_NONE;
     }
     ++Counts.Redone;
@@ -1192,6 +1393,7 @@ void FBuildWorkshop::UpdateStats()
 
 void FBuildWorkshop::Broadcast(EBuildAction Action, int32 BlockId)
 {
+    bPortsDirty = true;
     OnChanged.Broadcast();
     OnAction.Broadcast(Action, BlockId);
 }

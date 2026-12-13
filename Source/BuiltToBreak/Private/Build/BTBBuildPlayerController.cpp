@@ -246,6 +246,12 @@ void ABTBBuildPlayerController::UpdateNavigation(float DeltaSeconds)
 
 bool ABTBBuildPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (Params.Key == EKeys::A && Params.Event == IE_Pressed && IsEditingWorld() &&
+        (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
+    {
+        HandleIntent(TEXT("SelectAll"), FString(), 0);
+        return true;
+    }
     if (Params.Key == EKeys::F2 && Params.Event == IE_Pressed && BuildWidget &&
         !bNavigating && !BuildWidget->IsTextInputFocused())
     {
@@ -305,6 +311,10 @@ void ABTBBuildPlayerController::ManipulateSelection()
         return;
     }
 
+    if (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl))
+    {
+        return;
+    }
     const int32 ForwardStep = (WasInputKeyJustPressed(EKeys::W) ? 1 : 0) -
         (WasInputKeyJustPressed(EKeys::S) ? 1 : 0);
     const int32 RightStep = (WasInputKeyJustPressed(EKeys::D) ? 1 : 0) -
@@ -396,7 +406,11 @@ void ABTBBuildPlayerController::UpdateGhostPreview()
         {
             return;
         }
-        if (Workshop->GetSelectedBlock())
+        if (Workshop->IsAllSelected())
+        {
+            BuildWidget->SetHint(TEXT("Drag axis   /   Move or Rotate   /   Del removes   /   Esc clears"));
+        }
+        else if (Workshop->GetSelectedBlock())
         {
             BuildWidget->SetHint(Workshop->GetTool() == BTB::Build::EBuildTool::Move
                 ? TEXT("MOVE: drag an arrow   SHIFT duplicates   DEL removes")
@@ -406,7 +420,7 @@ void ABTBBuildPlayerController::UpdateGhostPreview()
         }
         else
         {
-            BuildWidget->SetHint(TEXT("SELECT: LMB picks a block   TAB to Build   F3 debug draw"));
+            BuildWidget->SetHint(TEXT("SELECT: LMB picks a block   Ctrl+A selects all   F3 debug draw"));
         }
         return;
     }
@@ -490,7 +504,7 @@ void ABTBBuildPlayerController::PlaceOrSelect()
     FVector Normal = FVector::ZeroVector;
     if (Workshop->PickBlock(Origin, Direction, Workshop->GetBuildRangeCm(), BlockId, Point, Normal))
     {
-        if (Workshop->GetSelectedBlockId() == BlockId)
+        if (!Workshop->IsAllSelected() && Workshop->GetSelectedBlockId() == BlockId)
         {
             Workshop->ClearSelection();
         }
@@ -677,6 +691,14 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     else if (Intent == TEXT("Part"))
     {
         bHandled = Workshop->SetPendingPart(Value, Error);
+    }
+    else if (Intent == TEXT("SelectAll"))
+    {
+        bHandled = !Stage->IsRevealingDesign() && Workshop->SelectAll();
+        if (!bHandled)
+        {
+            Error = TEXT("Open a non-empty design first.");
+        }
     }
     else if (Intent == TEXT("Tool"))
     {

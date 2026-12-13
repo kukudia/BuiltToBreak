@@ -47,7 +47,8 @@ struct FBuildPreviewResult
     FIntVector Dimensions = FIntVector::ZeroValue;
     int32 HitBlockId = INDEX_NONE;
     FVector HitNormal = FVector::ZeroVector;
-    TArray<Design::FDesignConnector, TInlineAllocator<16>> AvailableConnectors;
+    TArray<FPlacedBlock> Group;
+    TOptional<FVector> Anchor;
     FString Reason;
 };
 
@@ -124,6 +125,9 @@ public:
     bool DuplicateTarget(FString& OutDuplicateName, FString& OutError);
     bool DeleteTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError);
 
+    bool SelectAll();
+    bool IsAllSelected() const { return bAllSelected; }
+
     bool SelectBlock(int32 BlockId);
     void ClearSelection();
     int32 GetSelectedBlockId() const { return SelectedBlockId; }
@@ -135,6 +139,13 @@ public:
 
     // Unity BuildPreview.Poll: connector-adjacent candidate when a block is hit, otherwise the ground plane.
     // Never mutates the construct.
+    struct FPort
+    {
+        int32 Owner;
+        FVector Position;
+        FVector Normal;
+    };
+    const TArray<FPort>& ExposedPorts() const;
     bool PreviewAt(const FVector& RayOrigin, const FVector& RayDirection, FBuildPreviewResult& OutPreview) const;
     bool PlacePreview(const FVector& RayOrigin, const FVector& RayDirection, FString& OutError);
 
@@ -189,6 +200,12 @@ private:
     FString BuildingDesignName = TEXT("Untitled");
     FString BaseDesignName = TEXT("Untitled");
 
+    void UpdateGroupHandle();
+    bool CommitGroup(TArray<FPlacedBlock>&& Blocks, EBuildAction Action, FString& Error);
+    mutable TArray<FPort> Ports;
+    mutable bool bPortsDirty = true;
+    FPlacedBlock GroupHandle;
+    bool bAllSelected = false;
     int32 SelectedBlockId = INDEX_NONE;
     EBuildTool Tool = EBuildTool::Select;
     FString PendingPartId;

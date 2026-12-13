@@ -74,6 +74,7 @@ private:
 
     void RefreshDesignOptions();
     void RefreshBaseOptions(const BTB::Design::FDesignCatalog& Catalog);
+    TArray<TWeakObjectPtr<UButton>> ModeButtons;
     float EntranceTime = 0.0f;
     UPROPERTY()
     TObjectPtr<UWidget> MenuContent;

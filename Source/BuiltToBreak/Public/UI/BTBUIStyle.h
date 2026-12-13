@@ -38,10 +38,10 @@ public:
     virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
     UPROPERTY(Config, EditAnywhere, Category = "Colors")
-    FLinearColor PanelColor = FLinearColor(0.022f, 0.027f, 0.032f, 0.97f);
+    FLinearColor PanelColor = FLinearColor(0.005f, 0.013f, 0.023f, 0.76f);
 
     UPROPERTY(Config, EditAnywhere, Category = "Colors")
-    FLinearColor AccentColor = FLinearColor(0.34f, 0.82f, 0.76f, 1.0f);
+    FLinearColor AccentColor = FLinearColor(0.4f, 0.91f, 0.86f, 1.0f);
 
     UPROPERTY(Config, EditAnywhere, Category = "Colors")
     FLinearColor TextColor = FLinearColor(0.92f, 0.91f, 0.87f, 1.0f);

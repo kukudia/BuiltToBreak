@@ -322,7 +322,11 @@ void UBTBBuildWidget::BuildLayout()
             DeleteBlockButton = Button;
         }
     }
-    AddBuildColumnRow(RightColumn, ActionRow, 10.0f);
+    AddBuildColumnRow(RightColumn, ActionRow, 4.0f);
+    auto* SelectAll = MakeEntry(TEXT("SelectAllButton"), TEXT("SelectAll"), TEXT("SELECT ALL    /    CTRL + A"),
+        Style.AccentColor, 12);
+    SelectAll->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildColumnRow(RightColumn, SelectAll, 8.0f);
 
     HangarResizePanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("HangarResizePanel"));
     HangarSizeText = MakeBuildText(WidgetTree, TEXT("HangarSizeText"), 11, FLinearColor::White);
@@ -362,13 +366,14 @@ void UBTBBuildWidget::BuildLayout()
     DebugLabel->SetText(FText::FromString(TEXT("DEBUG GRID")));
     DebugLabel->SetAutoWrapText(false);
     AddBuildRow(DebugRow, DebugLabel, 0.0f);
-    AddBuildColumnRow(RightColumn, DebugRow, 10.0f);
+
 
     auto* DebugToggle = MakeEntry(TEXT("ToggleDebugPanel"), TEXT("ToggleDebugPanel"), TEXT("DEBUG OPTIONS  [F2]"),
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 12);
     DebugToggle->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(RightColumn, DebugToggle, 4.0f);
     DebugPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("BuildDiagnostics"));
+    AddBuildColumnRow(DebugPanel, DebugRow, 6.0f);
     auto* DiagnosticHint = MakeBuildText(WidgetTree, TEXT("BuildDiagnosticHint"), 11, Style.MutedColor);
     DiagnosticHint->SetText(NSLOCTEXT("BTB", "WorkshopDiagnosticHint", "Design preview / all loads requested"));
     AddBuildColumnRow(DebugPanel, DiagnosticHint, 3.0f);
@@ -426,7 +431,9 @@ void UBTBBuildWidget::BuildLayout()
         HotbarButtons.Add(HotbarButton);
         AddBuildRow(Hotbar, HotbarButton, 4.0f, true);
     }
-    PlacePanel(RootCanvas, Hotbar, FAnchors(0.22f, 1.0f, 0.72f, 1.0f), FMargin(0, -118, 0, 36));
+    auto* HotbarSurface = MakeBuildPanel(WidgetTree, TEXT("HotbarSurface"), Style.PanelColor, 0);
+    HotbarSurface->SetContent(Hotbar);
+    PlacePanel(RootCanvas, HotbarSurface, FAnchors(0.25f, 1.0f, 0.75f, 1.0f), FMargin(0, -122, 0, 40));
 
     PausePanel = MakeBuildPanel(WidgetTree, TEXT("WorkshopPause"), Style.PanelColor, 12.0f);
     UVerticalBox* PauseActions = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -843,7 +850,9 @@ void UBTBBuildWidget::Refresh()
         TEXT("ACTIONS %d  C%d D%d M%d R%d   UNDO %d   REDO %d"), Counts.Total, Counts.Created, Counts.Deleted,
         Counts.Moved, Counts.Rotated, Workshop->GetSession().GetUndoCount(), Workshop->GetSession().GetRedoCount())));
 
-    FString Status = Workshop->GetStatus();
+    FString Status = Workshop->IsAllSelected()
+        ? FString::Printf(TEXT("%d selected   /   Delete keeps cockpit and core"), Workshop->GetSession().GetBlockCount())
+        : Workshop->GetStatus();
     if (!Workshop->GetLastError().IsEmpty())
     {
         Status += TEXT("  |  ") + Workshop->GetLastError();
@@ -1143,6 +1152,11 @@ void UBTBBuildWidget::Back()
     if (LibraryPanel->IsVisible())
     {
         SetLibraryOpen(false);
+        return;
+    }
+    if (!PausePanel->IsVisible() && Workshop && Workshop->IsAllSelected())
+    {
+        Workshop->ClearSelection();
         return;
     }
     PausePanel->SetVisibility(PausePanel->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);

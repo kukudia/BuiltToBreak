@@ -15,6 +15,7 @@
 #include "Components/TextBlock.h"
 #include "Components/SizeBox.h"
 #include "UI/BTBMenuDesignPreview.h"
+#include "UI/BTBHorizon.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Components/HorizontalBox.h"
@@ -216,7 +217,7 @@ void UBTBMainMenuWidget::SetPaused(bool bInPaused)
     {
         ModeText->SetText(FText::FromString(bPaused
             ? TEXT("MISSION PAUSED")
-            : TEXT("BUILD. EXPLORE. DEFEND.")));
+            : TEXT("SELECT MODE")));
     }
 }
 
@@ -262,7 +263,7 @@ void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::
         SiegeButton->SetIsEnabled(bReadable && !SelectedBasePath.IsEmpty());
         TrialButton->SetIsEnabled(bReadable);
         StatusText->SetText(FText::FromString(bReadable
-            ? FString::Printf(TEXT("%d parts in selected Design"), DesignPreview->GetPartCount())
+            ? FString::Printf(TEXT("%d parts"), DesignPreview->GetPartCount())
             : FString(TEXT("Could not preview this Design. Check the file and reopen the menu."))));
     }
 }
@@ -341,6 +342,17 @@ void UBTBMainMenuWidget::NativeConstruct()
 void UBTBMainMenuWidget::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
 {
     Super::NativeTick(Geometry, DeltaSeconds);
+    for (auto Weak : ModeButtons)
+    {
+        if (auto* Button = Weak.Get())
+        {
+            const bool bActive = Button->GetIsEnabled() && (Button->IsHovered() || Button->HasKeyboardFocus());
+            const float X = FMath::FInterpTo(float(Button->GetRenderTransform().Translation.X),
+                bActive ? 12.f : 0.f, DeltaSeconds, 15.f);
+            Button->SetRenderTranslation(FVector2D(X, 0));
+            Button->SetRenderOpacity(Button->GetIsEnabled() ? 1.f : 0.4f);
+        }
+    }
     if (MenuContent && EntranceTime < 0.45f)
     {
         EntranceTime += DeltaSeconds;
@@ -368,8 +380,8 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         SetIsFocusable(true);
         RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("MenuRoot"));
         WidgetTree->RootWidget = RootCanvas;
-        auto* Backdrop = WidgetTree->ConstructWidget<UBorder>();
-        Backdrop->SetBrushColor(FLinearColor(0.008f, 0.011f, 0.014f, 1.0f));
+        auto* Backdrop = CreateWidget<UBTBHorizon>(GetOwningPlayer());
+        Backdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
         auto* BackgroundSlot = RootCanvas->AddChildToCanvas(Backdrop);
         BackgroundSlot->SetAnchors(FAnchors(0, 0, 1, 1));
         BackgroundSlot->SetOffsets(FMargin(0));
@@ -389,35 +401,36 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         MenuContent = Frame;
 
         auto* Brand = MakeMenuText(WidgetTree, TEXT("MenuBrand"), 12, Style.AccentColor);
-        Brand->SetText(NSLOCTEXT("BTBMenu", "Brand", "BTB  /  CONSTRUCTION & COMBAT"));
+        Brand->SetText(NSLOCTEXT("BTBMenu", "Brand", "B T B     /     F L I G H T    D E C K"));
         AddMenuRow(Layout, Brand, 20);
         auto* Body = WidgetTree->ConstructWidget<UHorizontalBox>();
         AddMenuRow(Layout, Body)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         auto* ModeColumn = WidgetTree->ConstructWidget<UVerticalBox>();
         Body->AddChildToHorizontalBox(ModeColumn)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-        auto* Title = MakeMenuText(WidgetTree, TEXT("MenuTitle"), 56, Style.TextColor);
-        Title->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 56));
+        auto* Title = MakeMenuText(WidgetTree, TEXT("MenuTitle"), 61, Style.TextColor);
+        Title->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 61));
         Title->SetText(NSLOCTEXT("BTBMenu", "Title", "BUILT TO\nBREAK"));
         AddMenuRow(ModeColumn, Title, 10);
         ModeText = MakeMenuText(WidgetTree, TEXT("ModeText"), 13, Style.MutedColor);
         AddMenuRow(ModeColumn, ModeText, 30);
         auto AddAction = [&](const TCHAR* Name, const TCHAR* Label, const TCHAR* Hint)
         {
-            auto* Button = MakeMenuButton(WidgetTree, Name, Label, Style.TextColor, 18);
+            auto* Button = MakeMenuButton(WidgetTree, Name, Label, Style.TextColor, 21);
+            ModeButtons.Add(Button);
             auto* Size = WidgetTree->ConstructWidget<USizeBox>();
             Size->SetHeightOverride(54);
             Size->SetContent(Button);
             AddMenuRow(ModeColumn, Size, 7);
             auto* Description = MakeMenuText(WidgetTree, *FString::Printf(TEXT("%sHint"), Name), 12, Style.MutedColor);
             Description->SetText(FText::FromString(Hint));
-            AddMenuRow(ModeColumn, Description, 18);
+            AddMenuRow(ModeColumn, Description, 18)->SetPadding(FMargin(16, 0, 0, 18));
             return Button;
         };
-        auto* Workshop = AddAction(TEXT("WorkshopButton"), TEXT("01   BUILD WORKSHOP"), TEXT("Shape an idea. Make it fly."));
+        auto* Workshop = AddAction(TEXT("WorkshopButton"), TEXT("01   BUILD WORKSHOP"), TEXT("Create or edit a design"));
         Workshop->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleWorkshopClicked);
-        LaunchButton = AddAction(TEXT("LaunchButton"), TEXT("02   EXPLORATION"), TEXT("Explore the frontier. Bring something back."));
+        LaunchButton = AddAction(TEXT("LaunchButton"), TEXT("02   EXPLORATION"), TEXT("Explore islands and recover supplies"));
         LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
-        SiegeButton = AddAction(TEXT("SiegeButton"), TEXT("03   SIEGE"), TEXT("Build your fleet. Hold the line."));
+        SiegeButton = AddAction(TEXT("SiegeButton"), TEXT("03   SIEGE"), TEXT("Defend your base with a fleet"));
         SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
         auto* Utilities = WidgetTree->ConstructWidget<UHorizontalBox>();
         AddMenuRow(ModeColumn, Utilities);
@@ -434,15 +447,15 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
 
         auto* Panel = WidgetTree->ConstructWidget<UBorder>();
         UBTBUISettings::StylePanel(Panel);
-        Panel->SetBrushColor(Style.PanelColor);
-        Panel->SetPadding(FMargin(32));
+        Panel->SetBrushColor(FLinearColor::Transparent);
+        Panel->SetPadding(FMargin(4, 16));
         auto* PanelSlot = Body->AddChildToHorizontalBox(Panel);
         PanelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         PanelSlot->SetPadding(FMargin(64, 0, 0, 0));
         auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
         Panel->SetContent(Column);
         auto* DesignLabel = MakeMenuText(WidgetTree, TEXT("DesignLabel"), 12, Style.AccentColor);
-        DesignLabel->SetText(NSLOCTEXT("BTBMenu", "Design", "YOUR NEXT MACHINE"));
+        DesignLabel->SetText(NSLOCTEXT("BTBMenu", "Design", "ACTIVE DESIGN"));
         AddMenuRow(Column, DesignLabel, 20);
         DesignCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("DesignCombo"));
         DesignCombo->SetMaxListHeight(320);
@@ -462,7 +475,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         BaseCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleBaseChanged);
         AddMenuRow(Column, BaseCombo, 14);
         auto* Footer = MakeMenuText(WidgetTree, TEXT("MenuFooter"), 12, Style.MutedColor);
-        Footer->SetText(NSLOCTEXT("BTBMenu", "Footer", "Every machine starts with an idea."));
+        Footer->SetText(NSLOCTEXT("BTBMenu", "Footer", ""));
         AddMenuRow(Layout, Footer, 0);
         SetDesignLibrary(DesignPaths);
         SetPaused(bPaused);

@@ -110,6 +110,29 @@ flowchart LR
     G -->|成功| H["CloseLibrary"]
 ```
 
+## 界面审查与工坊交互
+
+取自 [Impeccable](https://github.com/pbakaus/impeccable) 的 critique / audit 工作流：先在真实游戏画面确定主体和高频任务，逐项排查重复边框、遮挡、状态辨识和操作步数，再对照同一场景复拍。参考 [osu! OsuButton](https://github.com/ppy/osu/blob/master/osu.Game/Graphics/UserInterface/OsuButton.cs) 的状态反馈分层，使用 UE 自有实现，未引入外部运行库。主菜单把背景、构型和输入分层，常态文字导航无边框，焦点与悬停使用相同位移反馈。工坊优先看清拼接位置，诊断信息按需展开。
+
+检查 1280×720 下的菜单、设置及实际工坊。工坊使用全新测试用户目录，传入 `-BTBBuildSmoke -BTBBuildScreenshot=<绝对路径>.png`，确认构型不被快捷栏覆盖、浅色地面上的文字可读、白色连接提示没有穿透或残留。检查 BTB.Build.Workshop 与 BTB.Editor.WorkshopLoadOrbit，验证范围拒绝、四次旋转、核心保护及一次撤销。
+
+**Ctrl+A** 或 **Select All** 全选当前构型。选择 Move / Rotate 后拖动轴或使用 WASD、Q、E。Esc 先取消拖动，再取消全选。Delete 保留驾驶舱、基地核心及显式核心引用。每次整组操作只产生一条历史并自动保存，Shift 复制仍限单件。组内每件的中心都必须在建造范围内。
+
+[输入](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp) → [会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) → [历史](Source/BTBRuntime/Private/Build/BuildGrid.cpp)。[连接面绘制](Source/BuiltToBreak/Private/Build/BTBBuildPortHints.cpp) 与吸附共用空闲面查询，参考 HY-Sandbox 的 ConnectorPlacementHints，使用空间桶筛查占用，按相机距离和朝向更新白色圆角轮廓。
+
+```mermaid
+flowchart LR
+    A["InputKey / 工具栏"] --> B["HandleIntent → SelectAll"]
+    B --> C["UpdateGroupHandle"]
+    C --> D["PreviewAxisEdit"]
+    D -->|通过| E["CommitGroup → Autosave"]
+    D -->|越界或取消| F["保留原构型"]
+    B --> G["DeleteSelected → 保留核心"] --> E
+    E --> H["Undo / Redo → ApplyState"]
+    I["ExposedPorts"] --> J["PreviewAt → SetGhost"]
+    I --> K["Tick → DrawPorts"]
+```
+
 ## 菜单和显示设置
 
 [主菜单](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp)与工坊使用原生 UMG，[设置页](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp)和暂停页使用 Slate。主题色在 Project Settings → Game → BTB UI，按钮及下拉框的共用状态见 [BTBUIStyle](Source/BuiltToBreak/Private/UI/BTBUIStyle.cpp)。用独立用户目录运行游戏并指定 `-BTBShot=Menu` 或 `-BTBShot=Settings` 可将截图写入项目的 LocalArtifacts/P2/Screenshots。

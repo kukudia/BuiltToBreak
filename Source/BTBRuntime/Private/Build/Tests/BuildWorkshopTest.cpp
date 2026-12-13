@@ -446,6 +446,42 @@ bool FBTBBuildWorkshopTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Undo counter is one"), Workshop.GetActionCounts().Undone, 1);
     TestEqual(TEXT("Redo counter is one"), Workshop.GetActionCounts().Redone, 1);
 
+    const auto OriginalGroup = Workshop.GetSession().GetBlocks();
+    const int32 History = Workshop.GetSession().GetUndoCount();
+    const int32 PortsBefore = Workshop.ExposedPorts().Num();
+    FBuildPreviewResult GroupPreview;
+    TestTrue(TEXT("Select all enters move and previews every part"), Workshop.SelectAll() &&
+        Workshop.GetTool() == EBuildTool::Move &&
+        Workshop.PreviewAxisEdit(FVector::RightVector, 1, false, false, GroupPreview) && GroupPreview.Group.Num() == 2);
+    TestFalse(TEXT("Remote group edit rejected"), Workshop.MoveSelected(FVector::RightVector, 100, false, Error));
+    TestTrue(TEXT("Failed drag is atomic"), Workshop.GetSession().GetUndoCount() == History &&
+        Workshop.GetSession().GetBlocks()[0].CenterCm.Equals(OriginalGroup[0].CenterCm));
+    TestTrue(TEXT("One action translates both parts"), Workshop.MoveSelected(FVector::RightVector, 1, false, Error) &&
+        Workshop.GetSession().GetUndoCount() == History + 1 &&
+        Workshop.GetSession().GetBlocks()[1].CenterCm.Equals(OriginalGroup[1].CenterCm + FVector(0, 100, 0)));
+    TestTrue(TEXT("Rotate entire group"), Workshop.RotateSelected(FVector::UpVector, 90, Error));
+    const auto& Turned = Workshop.GetSession().GetBlocks();
+    TestTrue(TEXT("Relative offset rotates about the same pivot"), (Turned[1].CenterCm - Turned[0].CenterCm).Equals(
+        (OriginalGroup[1].CenterCm - OriginalGroup[0].CenterCm).RotateAngleAxis(90, FVector::UpVector), 0.001));
+    for (int32 Turn = 0; Turn < 3; ++Turn)
+    {
+        TestTrue(TEXT("Turn about fixed pivot"), Workshop.RotateSelected(FVector::UpVector, 90, Error));
+    }
+    TestTrue(TEXT("Four turns leave both blocks at their translated positions"),
+        Turned[0].CenterCm.Equals(OriginalGroup[0].CenterCm + FVector(0, 100, 0), 0.001) &&
+        Turned[1].CenterCm.Equals(OriginalGroup[1].CenterCm + FVector(0, 100, 0), 0.001));
+    TestTrue(TEXT("Step back to the first turn"), Workshop.Undo(Error) && Workshop.Undo(Error) &&
+        Workshop.Undo(Error) && Workshop.SelectAll());
+    TestTrue(TEXT("Delete preserves cockpit and invalidates connector cache"), Workshop.DeleteSelected(Error) &&
+        Workshop.GetStats().CockpitCount == 1 && Workshop.GetStats().BlockCount == 1 &&
+        Workshop.ExposedPorts().Num() < PortsBefore);
+    TestTrue(TEXT("Group delete can be undone and redone"), Workshop.Undo(Error) && Workshop.Redo(Error) &&
+        Workshop.GetSession().GetBlockCount() == 1);
+    TestTrue(TEXT("Undo restores original identities and locations"), Workshop.Undo(Error) &&
+        Workshop.Undo(Error) && Workshop.Undo(Error) && Workshop.GetSession().GetBlockCount() == 2 &&
+        Workshop.GetSession().GetBlocks()[1].DesignPartId == OriginalGroup[1].DesignPartId &&
+        Workshop.GetSession().GetBlocks()[1].CenterCm.Equals(OriginalGroup[1].CenterCm));
+
     // Pick, move, rotate and delete the small block.
     int32 PickedId = INDEX_NONE;
     FVector Point = FVector::ZeroVector;

@@ -25,6 +25,7 @@ private:
     struct FOutline
     {
         FVector2D Corners[8];
+        double Depth = 0;
         bool bTurret = false;
     };
     TArray<FOutline> Parts;

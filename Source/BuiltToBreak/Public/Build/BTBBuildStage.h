@@ -94,6 +94,9 @@ private:
     void ApplyTargetPalette();
     void DrawAxisHandles();
     void DrawDebugScene();
+    void DrawPorts(float DeltaSeconds);
+    TArray<float> PortStrength;
+    bool bShowPorts = false;
     void DrawDiagnostics();
     void RebuildDiagnostics();
     bool DiagnosticFlags[static_cast<int32>(EBTBWorkshopDiagnostic::Count)] = {};
