@@ -1,101 +1,88 @@
-// Share the saved language across game maps without changing the editor's culture.
+// Keep presentation culture separate from Unreal Editor and persistent Design identifiers.
 #include "UI/BTBLanguage.h"
 
-#include "Dom/JsonObject.h"
-#include "Serialization/JsonSerializer.h"
-#include "HAL/FileManager.h"
-#include "Misc/FileHelper.h"
-#include "Misc/Paths.h"
+#include "Engine/Engine.h"
+#include "UI/BTBLocalizationSubsystem.h"
+
+const FString& FBTBLocalizationRow::Translation(const FString& Code) const
+{
+    return Code == TEXT("zh-Hans") && !SimplifiedChinese.IsEmpty() ? SimplifiedChinese : English;
+}
+
+void UBTBLocalizationSubsystem::SetLanguage(const FString& Code)
+{
+    CurrentLanguage = BTB::UI::NormalizeLanguage(Code);
+}
+
+const FBTBLocalizationRow* UBTBLocalizationSubsystem::FindRow(FName Key)
+{
+    // Keep the asset resident, but consult its current row map after editor changes.
+    if (!bLoadAttempted)
+    {
+        bLoadAttempted = true;
+        Table = LoadObject<UDataTable>(nullptr, TablePath);
+        if (!Table || Table->GetRowStruct() != FBTBLocalizationRow::StaticStruct())
+        {
+            Table = nullptr;
+            UE_LOG(LogTemp, Error, TEXT("Missing or incompatible translation table: %s"), TablePath);
+        }
+    }
+    return Table ? Table->FindRow<FBTBLocalizationRow>(Key, TEXT("BTB UI"), false) : nullptr;
+}
 
 namespace BTB::UI
 {
 namespace
 {
-// Resident immutable dictionaries keep label pointers valid across settings changes.
-struct FLanguageCatalog
+UBTBLocalizationSubsystem* Localization()
 {
-    TMap<FString, TMap<FString, FString>> Tables;
-    TArray<FString> Codes;
-    FString Current = TEXT("en");
-
-    FLanguageCatalog()
-    {
-        const FString Root = FPaths::ProjectContentDir() / TEXT("BTBText");
-        TArray<FString> Files;
-        IFileManager::Get().FindFiles(Files, *(Root / TEXT("*.json")), true, false);
-        Files.Sort();
-        for (const FString& File : Files)
-        {
-            FString Data;
-            TSharedPtr<FJsonObject> Json;
-            if (!FFileHelper::LoadFileToString(Data, *(Root / File)) ||
-                !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Data), Json) ||
-                !Json.IsValid() || !Json->HasTypedField<EJson::String>(TEXT("_name")))
-            {
-                UE_LOG(LogTemp, Error, TEXT("Invalid language table: %s"), *File);
-                continue;
-            }
-            const FString Code = FPaths::GetBaseFilename(File);
-            Codes.Add(Code);
-            auto& Table = Tables.Add(Code);
-            for (const auto& Pair : Json->Values)
-            {
-                if (Pair.Value->Type == EJson::String)
-                {
-                    Table.Add(FString(Pair.Key), Pair.Value->AsString());
-                }
-            }
-        }
-        if (!Tables.Contains(Current))
-        {
-            UE_LOG(LogTemp, Error, TEXT("Missing English language table in %s"), *Root);
-            Codes.Add(Current);
-            Tables.Add(Current).Add(TEXT("_name"), Current);
-        }
-    }
-};
-
-FLanguageCatalog& Catalog()
-{
-    static FLanguageCatalog Instance;
-    return Instance;
+    return GEngine ? GEngine->GetEngineSubsystem<UBTBLocalizationSubsystem>() : nullptr;
 }
 }
 
 const TArray<FString>& Languages()
 {
-    return Catalog().Codes;
+    static const TArray<FString> Codes{TEXT("en"), TEXT("zh-Hans")};
+    return Codes;
 }
 
 const FString& Language()
 {
-    return Catalog().Current;
+    auto* Subsystem = Localization();
+    return Subsystem ? Subsystem->Language() : Languages()[0];
 }
 
 FString NormalizeLanguage(const FString& Code)
 {
-    return Languages().Contains(Code) ? Code : FString(TEXT("en"));
+    return Languages().Contains(Code) ? Code : Languages()[0];
 }
 
 FString NativeName(const FString& Code)
 {
-    return Catalog().Tables.FindChecked(NormalizeLanguage(Code)).FindChecked(TEXT("_name"));
+    auto* Subsystem = Localization();
+    const auto* Row = Subsystem ? Subsystem->FindRow(TEXT("_name")) : nullptr;
+    const FString Normalized = NormalizeLanguage(Code);
+    return Row ? Row->Translation(Normalized) : Normalized;
 }
 
 void ApplyLanguage(const FString& Code)
 {
-    Catalog().Current = NormalizeLanguage(Code);
+    if (auto* Subsystem = Localization())
+    {
+        Subsystem->SetLanguage(Code);
+    }
 }
 
 const TCHAR* FindLabel(const FString& Key)
 {
-    const auto& Tables = Catalog().Tables;
-    const FString* Value = Tables.FindChecked(Language()).Find(Key);
-    if (!Value)
+    auto* Subsystem = Localization();
+    const auto* Row = Subsystem ? Subsystem->FindRow(FName(*Key)) : nullptr;
+    if (!Row)
     {
-        Value = Tables.FindChecked(TEXT("en")).Find(Key);
+        return nullptr;
     }
-    return Value ? **Value : nullptr;
+    const FString& Value = Row->Translation(Subsystem->Language());
+    return Value.IsEmpty() ? nullptr : *Value;
 }
 
 const TCHAR* Label(const TCHAR* Key)

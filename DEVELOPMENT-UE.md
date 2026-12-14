@@ -23,15 +23,18 @@ flowchart LR
     SpawnDebris --> VisualPose
 ```
 
-[DemoFleet](Source/BuiltToBreak/Private/Sim/Tests/DemoFleetTest.cpp) 用真实样本分别验证 [电网](Source/BTBRuntime/Private/Power/PowerNetwork.cpp) 与 [飞行](Source/BTBRuntime/Private/Sim/BTBSimulationSubsystem.cpp)。[语言目录](Source/BTBRuntime/Private/UI/BTBLanguage.cpp) 从 Content/BTBText 加载，[设置](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp) 保存语言代码。
+[DemoFleet](Source/BuiltToBreak/Private/Sim/Tests/DemoFleetTest.cpp) 用真实样本分别验证 [电网](Source/BTBRuntime/Private/Power/PowerNetwork.cpp) 与 [飞行](Source/BTBRuntime/Private/Sim/BTBSimulationSubsystem.cpp)。[语言子系统](Source/BTBRuntime/Private/UI/BTBLanguage.cpp) 持有 [DT_Localization](Content/BTB/Data/UI/DT_Localization.uasset)，按[双语行结构](Source/BTBRuntime/Public/UI/BTBLocalizationSubsystem.h) 查表，[设置](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp) 保存语言代码。
 
 ```mermaid
 flowchart LR
     InitializeVehicle --> GetPowerNodes --> Rebuild --> GetState
     SetLiftHeld --> SubmitSimulationInput --> ScaleThrustByPower --> StepThrustRateLimit
-    FLanguageCatalog --> Languages --> NativeName
-    SavePreferences --> ApplyLanguage
-    Label --> FindLabel --> FLanguageCatalog
+    NativeName --> FindRow
+    SavePreferences --> ApplyLanguage --> SetLanguage --> NormalizeLanguage --> Languages
+    Label --> FindLabel --> FindRow
+    FindRow -->|首次查询| LoadObject
+    FindLabel --> Translation
+    NativeName --> Translation
 ```
 
 ## 试玩版 V2

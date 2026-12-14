@@ -8,6 +8,5 @@ public class BTBRuntime : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
         PrivateDependencyModuleNames.Add("Json");
-        RuntimeDependencies.Add("$(ProjectDir)/Content/BTBText/*.json", StagedFileType.NonUFS);
     }
 }

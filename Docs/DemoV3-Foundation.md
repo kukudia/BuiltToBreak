@@ -20,19 +20,19 @@
 
 ## 语言维护
 
-以前每个控件自己选择中英文，译文、格式和功能逻辑混在一起，增加语言会影响所有调用者。现在把译文保存在 [Content/BTBText](../Content/BTBText)，代码以稳定键取值。修改文案保留键名。Design、玩家名称、路径、输入命令和存档 ID 保持原义。
+在内容浏览器打开 [DT_Localization](../Content/BTB/Data/UI/DT_Localization.uasset)，路径为 `/Game/BTB/Data/UI`。原有两份 JSON 中的 364 对值已逐行比对并迁移，包含语言选择器使用的 `_name`。
 
-1. 复制 en.json，按语言代码命名 UTF-8 文件，将 _name 改为语言自称。保留全部键和 {0} 等位置参数，语序可调整。补充目标文字所需字体覆盖。
-2. 运行 `node Tools/verify-language.cjs`，检查静态引用、空值、占位符和多语言键集合。动态 Parts.* 及 Surface.* 还需在工坊抽查。
-3. 重启进程后[语言目录](../Source/BTBRuntime/Private/UI/BTBLanguage.cpp) 会发现新表，设置页自动列出。未知语言和缺键回退英语，英语也缺失时静态标签显示键名。保存语言后检查重开、取消和旧偏好加载。
-4. [构建规则](../Source/BTBRuntime/BTBRuntime.Build.cs) 以 NonUFS 发布这些表。分发时保留整个 Windows 目录。更改已发布的表后重新启动游戏。
+1. Row Name 对应稳定键，忽略大小写。在 English 和 Simplified Chinese 两列填写译文，Notes 可记录场景或参数含义。保留 {0} 等位置参数及重复次数，可按语序调整顺序。中文界面保留 Design。
+2. 保存资产后重开对应页面。批量修改可通过 UE DataTable 导入导出 UTF-8 CSV，保留行名列。更新发布版需重新 Cook 和打包。
+3. [语言子系统](../Source/BTBRuntime/Private/UI/BTBLanguage.cpp) 保持表引用，查找时直接读取当前行。中文为空时显示英文，未知语言回退英文，静态标签找不到行时显示键名。增加第三种语言需扩展[行结构](../Source/BTBRuntime/Public/UI/BTBLocalizationSubsystem.h)、语言列表、选列逻辑、校验与字体覆盖。
+4. [LocalizationTable](../Source/BTBRuntime/Private/UI/BTBLocalizationTest.cpp) 检查空译文、参数集合、静态标签和回退。工坊动态 Parts.* 与 Surface.* 另行抽查。运行菜单及设置测试时将 -UserDir 指向项目 Saved/Automation 下的独立目录，并指定 -RenderOffscreen，避免因保护用户配置而跳过测试。
 
 ## 验证记录与边界
 
 UE 5.9.0 Win64 Development 编译、DX12 离屏自动化及 BuildCookRun 均完成。可在 Editor 控制台运行以下命令。
 
 ```text
-Automation RunTests BTB.Editor.DemoFleet+BTB.Editor.BilingualMenu+BTB.Editor.SettingsTransaction+BTB.Editor.OutpostExamples+BTB.Editor.StructureArt+BTB.Editor.StructureBudget
+Automation RunTests BTB.Editor.LocalizationTable+BTB.Editor.DemoFleet+BTB.Editor.BilingualMenu+BTB.Editor.SettingsTransaction+BTB.Editor.OutpostExamples+BTB.Editor.StructureArt+BTB.Editor.StructureBudget
 ```
 
-六项均报告 Success。Saved/Logs/V3FinalTests.log 中引擎初始化前有 13 条 Condition failed，旧版启动日志也有相同记录，来源尚未定位。打包版在独立 UserDir 运行 L_Exploration 的 -BTBWorldSmoke 和 -BTBStructureBlastSmoke，报告均为 PASS。复核 Saved/V3FixtureCropped.png 可见测试平台的独立模型。语言表和三份舰船文件与发布目录 SHA-256 一致。未做长时间手飞、全部基地逐件目视或所有语言布局验收。
+以下为 JSON 迁移前的 V3 记录。六项均报告 Success。Saved/Logs/V3FinalTests.log 中引擎初始化前有 13 条 Condition failed，旧版启动日志也有相同记录，来源尚未定位。打包版在独立 UserDir 运行 L_Exploration 的 -BTBWorldSmoke 和 -BTBStructureBlastSmoke，报告均为 PASS。复核 Saved/V3FixtureCropped.png 可见测试平台的独立模型。语言表和三份舰船文件与发布目录 SHA-256 一致。未做长时间手飞、全部基地逐件目视或所有语言布局验收。
