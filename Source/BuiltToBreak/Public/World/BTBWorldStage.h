@@ -24,6 +24,7 @@ struct FBTBOutpostStatus
 {
     FString Name;
     double DistanceCm = 0;
+    FVector Location = FVector::ZeroVector;
     int32 Remaining = 0;
     int32 Total = 0;
     int32 Emplacements = 0;
@@ -174,6 +175,7 @@ private:
     BTB::World::FWorldGenerationSettings Settings;
     BTB::World::FWorldBuildingLibrary BuildingLibrary;
     TSharedPtr<const BTB::World::FWorldBuildingSites> BuildingSites;
+    TArray<BTB::World::FWorldBuildingSite> SurveyedOutposts;
     BTB::Design::FDesignCatalog BuildingCatalog;
     struct FOutpostGuard
     {

@@ -209,7 +209,7 @@ private:
     int32 SelectedBlockId = INDEX_NONE;
     EBuildTool Tool = EBuildTool::Select;
     FString PendingPartId;
-    FString PendingMaterialId = TEXT("metal");
+    FString PendingMaterialId;
     FQuat PendingRotation = FQuat::Identity;
     FVector CameraLocationCm = FVector(0.0f, -1000.0f, 400.0f);
     float GridSizeCm = DefaultGridSizeCm;

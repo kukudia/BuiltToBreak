@@ -1,5 +1,4 @@
-// Exercises the official workshop hotbar: slots keep the pinned structural finish, replay it on
-// selection and drop it for fixed modules, matching the source quick build bar.
+// Checks demo hotbar pins never reintroduce legacy structural finishes.
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Build/BTBBuildGameMode.h"
@@ -59,7 +58,7 @@ bool FCheckHotbarMaterials::Update()
     FString Error;
     Workshop.SetTool(EBuildTool::Build);
     if (!Test->TestTrue(TEXT("Select the large structural block"),
-            Workshop.SetPendingPart(Block->Id, Error) && Workshop.SetPendingMaterial(TEXT("glass"))))
+            Workshop.SetPendingPart(Block->Id, Error) && !Workshop.SetPendingMaterial(TEXT("glass"))))
     {
         Test->AddError(Error);
         return true;
@@ -67,15 +66,14 @@ bool FCheckHotbarMaterials::Update()
     Widget->UseHotbar(3, true);
     FString Stored;
     GConfig->GetString(TEXT("BTB.WorkshopHotbar"), TEXT("3"), Stored, GGameUserSettingsIni);
-    Test->TestEqual(TEXT("Pinned slot stores the part and its finish"),
-        Stored, Block->Id + TEXT("|glass"));
+    Test->TestEqual(TEXT("Pinned slot stores only the part"), Stored, Block->Id);
 
-    // Choosing the slot must restore both halves even after the workshop moved on.
+    // Choosing the slot must restore the part even after the workshop moved on.
     Workshop.SetPendingPart(Fixed->Id, Error);
     Workshop.SetPendingMaterial(TEXT("wood"));
     Widget->UseHotbar(3, false);
     Test->TestEqual(TEXT("Choosing the slot restores the part"), Workshop.GetPendingPartId(), Block->Id);
-    Test->TestEqual(TEXT("Choosing the slot restores the finish"), Workshop.GetPendingMaterialId(), FString(TEXT("glass")));
+    Test->TestEqual(TEXT("No legacy finish is applied"), Workshop.GetPendingMaterialId(), FString());
 
     // Unity BuildHotbarSlot clears the slot on a right click; an empty slot must not select anything.
     Widget->ClearHotbarSlot(3);

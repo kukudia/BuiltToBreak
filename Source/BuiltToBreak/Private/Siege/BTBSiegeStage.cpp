@@ -1089,7 +1089,7 @@ void ABTBSiegeStage::LoadDefenderOptions(const BTB::Design::FDesignCatalog& Cata
     DefenderOptions.Emplace(Primary, DefenderDisplayName, DefenderBody);
 
     const BTB::Build::FBuildLibrary Workshop;
-    const FString Directories[] = {ResolveSiegeProjectDirectory(TEXT("Docs/Migration/Fixtures")),
+    const FString Directories[] = {ResolveSiegeProjectDirectory(TEXT("Content/Demo/Vehicles")),
         Workshop.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign)};
     for (const FString& Directory : Directories)
     {

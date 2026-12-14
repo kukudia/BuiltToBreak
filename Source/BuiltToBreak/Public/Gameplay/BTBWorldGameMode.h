@@ -126,7 +126,7 @@ private:
     FString ScreenshotPath;
     FString OpeningScreenshotPath;
     FString CommandStatus;
-    FString DesignPath = TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    FString DesignPath = TEXT("Content/Demo/Vehicles/02 Vanguard.design.json");
     FString ExplorationReturnPath;
     FString SiegeDesignPath;
     FString SiegeBasePath;

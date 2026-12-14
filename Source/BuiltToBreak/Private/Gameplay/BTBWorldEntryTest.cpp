@@ -230,17 +230,16 @@ bool FClickBTBWorldEntry::Update()
         if (ButtonName == TEXT("SiegeButton"))
         {
             auto* BaseCombo = Cast<UComboBoxString>(Menu->GetWidgetFromName(TEXT("BaseCombo")));
-            if (!Test->TestTrue(TEXT("The siege selector offers all four authored examples"),
-                BaseCombo && BaseCombo->FindOptionIndex(TEXT("Meridian Airworks  [Example]")) != INDEX_NONE &&
-                BaseCombo->FindOptionIndex(TEXT("Starter Bastion  [Example]")) != INDEX_NONE &&
-                BaseCombo->FindOptionIndex(TEXT("Skyline Logistics  [Example]")) != INDEX_NONE &&
-                BaseCombo->FindOptionIndex(TEXT("Twin Foundry  [Example]")) != INDEX_NONE))
+            if (!Test->TestTrue(TEXT("The siege selector offers all three demo bases"),
+                BaseCombo && BaseCombo->FindOptionIndex(TEXT("Harbor  |  2 bays")) != INDEX_NONE &&
+                BaseCombo->FindOptionIndex(TEXT("Citadel  |  4 bays")) != INDEX_NONE &&
+                BaseCombo->FindOptionIndex(TEXT("Crown  |  6 bays")) != INDEX_NONE))
             {
                 return true;
             }
-            BaseCombo->SetSelectedOption(TEXT("Twin Foundry  [Example]"));
-            Test->TestTrue(TEXT("Selecting Twin Foundry resolves its base file"),
-                Menu->GetSelectedBasePath().EndsWith(TEXT("/TwinFoundry.layout.json")));
+            BaseCombo->SetSelectedOption(TEXT("Harbor  |  2 bays"));
+            Test->TestTrue(TEXT("Selecting Harbor resolves its base file"),
+                Menu->GetSelectedBasePath().EndsWith(TEXT("/Harbor.json")));
         }
         Button->OnClicked.Broadcast();
     }
@@ -742,7 +741,7 @@ bool FCheckBTBExplorationCargo::Update()
 namespace
 {
 // Sample the apron away from the hangars and other authored collision.
-const FVector MeridianCraterOffset(4150, 7150, 0);
+const FVector MeridianCraterOffset(1450, 50, 0);
 
 bool TraceSiegeGround(const ABTBSiegeStage& Stage, FHitResult& Hit)
 {
@@ -907,7 +906,7 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
         Test->TestEqual(TEXT("The Meridian match uses the source starting balance"), Stage->GetMatch().GetCoins(), 6000LL);
         const TActorIterator<ABTBStructureActor> Base(World);
-        int32 ExpectedBaseModules = bPlayWaves ? 608 : 73;
+        int32 ExpectedBaseModules = 164;
         for (TActorIterator<ABTBSiegeHangar> Hangar(World); Hangar; ++Hangar)
         {
             if (Base && Hangar->GetShellStructure() == *Base)
@@ -917,7 +916,7 @@ bool FCheckBTBSiegeEntry::Update()
         }
         if (Test->TestTrue(TEXT("The streamed base matches the selected design"),
             Base && Base->GetLevel() == Stage->GetLevel() && Base->GetModuleCount() == ExpectedBaseModules &&
-            Stage->GetHangarCount() == (bPlayWaves ? 4 : 2) && Base->GetCoreHealth() > 0.0f) && bPlayWaves)
+            Stage->GetHangarCount() == 2 && Base->GetCoreHealth() > 0.0f) && bPlayWaves)
         {
             const FVector Core = Base->GetCoreComponent()->GetComponentLocation();
             const float CoreHealth = Base->GetCoreHealth();
@@ -1058,9 +1057,9 @@ bool FRetryBTBSelectedBase::Update()
     }
     else
     {
-        Test->TestTrue(TEXT("Retry retains Twin Foundry and starts with a restored core and full balance"),
-            Stage->GetBaseDisplayName() == TEXT("Twin Foundry") &&
-            Stage->BaseDesignFile.FilePath.EndsWith(TEXT("/TwinFoundry.layout.json")) &&
+        Test->TestTrue(TEXT("Retry retains Harbor and starts with a restored core and full balance"),
+            Stage->GetBaseDisplayName() == TEXT("Harbor") &&
+            Stage->BaseDesignFile.FilePath.EndsWith(TEXT("/Harbor.json")) &&
             Stage->GetHangarCount() == 2 && Stage->GetBaseHealth() == Stage->GetBaseMaxHealth() &&
             Stage->GetMatch().GetCoins() == 6000);
         Test->TestTrue(TEXT("Siege can return to the main menu"), Mode->ReturnToMenu());
@@ -1275,15 +1274,15 @@ bool FSettleBTBSiegeWave::Update()
                 CheckDetachedStructure(*Test, *Stage);
                 const int64 BeforeSelection = Stage->GetMatch().GetCoins();
                 const int32 BeforeDeploy = Stage->GetDeployedCount();
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 2));
                 Test->TestTrue(TEXT("Previewing an empty berth does not buy or spawn a defender"),
-                    Stage->GetPreviewHangar() == 2 && Stage->GetDeployedCount() == BeforeDeploy &&
+                    Stage->GetPreviewHangar() == 1 && Stage->GetDeployedCount() == BeforeDeploy &&
                     Stage->GetMatch().GetCoins() == BeforeSelection);
                 HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
                 Test->TestTrue(TEXT("Cancel clears the preview without charging a deposit"),
                     Stage->GetPreviewHangar() == INDEX_NONE && Stage->GetMatch().GetCoins() == BeforeSelection);
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
-                const int32 DesignChoice = Stage->GetHangarDesignIndex(2);
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 2));
+                const int32 DesignChoice = Stage->GetHangarDesignIndex(1);
                 const int32 DeployPrice = Stage->GetDefenderOptionPrice(DesignChoice);
                 HUD->NotifyHitBoxClick(FName(TEXT("SiegeDesignOption"), DesignChoice % 6 + 1));
                 Test->TestTrue(FString::Printf(
@@ -1292,35 +1291,35 @@ bool FSettleBTBSiegeWave::Update()
                     Stage->GetPreviewHangar(), *Stage->GetStatus()),
                     Stage->GetDeployedCount() == BeforeDeploy + 1 &&
                     Stage->GetMatch().GetCoins() == BeforeSelection - DeployPrice &&
-                    Stage->GetPreviewHangar() == 2);
+                    Stage->GetPreviewHangar() == 1);
                 HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
                 Test->TestTrue(FString::Printf(
-                    TEXT("The carrier stays protected while a docked reserve can be exchanged (can0=%d can2=%d deployed=%d)"),
-                    Stage->CanChangeHangarDesign(0) ? 1 : 0, Stage->CanChangeHangarDesign(2) ? 1 : 0,
+                    TEXT("The carrier stays protected while a docked reserve can be exchanged (can0=%d can1=%d deployed=%d)"),
+                    Stage->CanChangeHangarDesign(0) ? 1 : 0, Stage->CanChangeHangarDesign(1) ? 1 : 0,
                     Stage->GetDeployedCount()),
-                    !Stage->CanChangeHangarDesign(0) && Stage->CanChangeHangarDesign(2));
+                    !Stage->CanChangeHangarDesign(0) && Stage->CanChangeHangarDesign(1));
                 const int64 AfterDeployment = Stage->GetMatch().GetCoins();
                 Stage->CycleSpectatorTarget(*Controller);
                 Stage->CycleSpectatorTarget(*Controller);
                 TWeakObjectPtr<AActor> OriginalReserve(Controller->GetViewTarget());
                 Test->TestTrue(TEXT("The second observation target is the original reserve ship"),
                     OriginalReserve.IsValid() && OriginalReserve.Get() == Stage->GetSpectatorShip());
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 2));
                 FString PreviewStatus;
-                Stage->SetHangarDesign(2, DesignChoice, PreviewStatus);
+                Stage->SetHangarDesign(1, DesignChoice, PreviewStatus);
                 Test->TestTrue(TEXT("A replacement preview preserves the old reserve and balance"),
                     Stage->IsReplacementPreview() && OriginalReserve.IsValid() &&
                     Stage->GetMatch().GetCoins() == AfterDeployment);
                 HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
                 Test->TestTrue(TEXT("Cancel restores the reserve to view"), OriginalReserve.IsValid() &&
                     !OriginalReserve->IsHidden());
-                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 3));
+                HUD->NotifyHitBoxClick(FName(TEXT("SiegeSceneBay"), 2));
                 Test->TestTrue(TEXT("Explicitly selecting the reserve replacement creates its preview"),
-                    Stage->SetHangarDesign(2, Stage->GetHangarDesignIndex(2), PreviewStatus));
+                    Stage->SetHangarDesign(1, Stage->GetHangarDesignIndex(1), PreviewStatus));
                 HUD->NotifyHitBoxClick(TEXT("SiegeConfirmPreview"));
                 Test->TestTrue(TEXT("A healthy reserve trade-in replaces the actor at equal price"),
                     !OriginalReserve.IsValid() && Stage->GetDeployedCount() == BeforeDeploy + 1 &&
-                    Stage->GetMatch().GetCoins() == AfterDeployment && Stage->GetPreviewHangar() == 2);
+                    Stage->GetMatch().GetCoins() == AfterDeployment && Stage->GetPreviewHangar() == 1);
                 HUD->NotifyHitBoxClick(TEXT("SiegeCancelPreview"));
             }
         }
@@ -1753,7 +1752,7 @@ bool FBTBWorldEntryTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_Exploration")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBExplorationEntry(this,
-        TEXT("Docs/Migration/Fixtures/Finch.design.json"), true));
+        TEXT("Content/Demo/Vehicles/02 Vanguard.design.json"), true));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBBundledExplorationBuilding(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
@@ -2292,7 +2291,7 @@ bool FOpenBTBMeridianRepair::Update()
     auto* Button = Menu ? Cast<UButton>(Menu->GetWidgetFromName(TEXT("SiegeButton"))) : nullptr;
     if (Test->TestTrue(TEXT("Main menu exposes the Meridian entry"), Base && Button))
     {
-        Base->SetSelectedOption(TEXT("Meridian Airworks  [Example]"));
+        Base->SetSelectedOption(TEXT("Citadel  |  4 bays"));
         Test->TestTrue(TEXT("Meridian layout is selected"),
             Menu->GetSelectedBasePath().EndsWith(TEXT("/MeridianAirworks.layout.json")));
         Button->OnClicked.Broadcast();

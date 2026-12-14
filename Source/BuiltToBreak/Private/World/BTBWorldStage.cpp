@@ -78,6 +78,20 @@ bool ABTBWorldStage::InitializeWorld(FString& OutError)
         UE_LOG(LogTemp, Warning, TEXT("Exploration building catalog unavailable: %s"), *CatalogError);
     }
     BuildingSites = MakeShared<BTB::World::FWorldBuildingSites>(Settings, BuildingLibrary.GetTemplates());
+    // Survey the starting region without spawning actors or requesting terrain.
+    SurveyedOutposts.Reset();
+    const int32 SurveyRadius = FMath::Min(Settings.WorldRadiusInChunks, 32);
+    for (int32 X = -SurveyRadius; X <= SurveyRadius; ++X)
+    {
+        for (int32 Y = -SurveyRadius; Y <= SurveyRadius; ++Y)
+        {
+            const auto Site = BuildingSites->Select(FIntPoint(X, Y));
+            if (Site && BuildingLibrary.GetTemplates()[Site->TemplateIndex].Design.bOutpost)
+            {
+                SurveyedOutposts.Add(*Site);
+            }
+        }
+    }
     BTB::World::FWorldSession::FHeightSampler HeightSampler;
     if (!BuildingLibrary.GetTemplates().IsEmpty() && Settings.BuildingChance > 0)
     {
@@ -163,6 +177,7 @@ void ABTBWorldStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
     Streaming.Reset();
     Session.Reset();
     BuildingSites.Reset();
+    SurveyedOutposts.Reset();
     Super::EndPlay(EndPlayReason);
 }
 

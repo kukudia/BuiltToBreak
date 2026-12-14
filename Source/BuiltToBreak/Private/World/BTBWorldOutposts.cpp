@@ -106,11 +106,32 @@ TOptional<FBTBOutpostStatus> ABTBWorldStage::GetNearestOutpostStatus() const
     }
     if (!Nearest)
     {
-        return {};
+        TOptional<FBTBOutpostStatus> Result;
+        for (const auto& Site : SurveyedOutposts)
+        {
+            const FVector Location = Site.BuildingToWorld.GetLocation();
+            const double Distance = FVector::Distance(Focus, Location);
+            if (Result && Result->DistanceCm <= Distance)
+            {
+                continue;
+            }
+            const auto& Template = BuildingLibrary.GetTemplates()[Site.TemplateIndex].Design;
+            auto& Target = Result.Emplace();
+            Target.Location = Location;
+            Target.DistanceCm = Distance;
+            Target.Name = Template.Id;
+            Target.Total = Target.Remaining = Template.Outpost->Defenders.Num();
+            for (const auto& Part : Template.Parts)
+            {
+                Target.Emplacements += Part.bTurret;
+            }
+        }
+        return Result;
     }
     const auto& Design = BuildingLibrary.GetTemplates()[Nearest->Site.TemplateIndex].Design;
     FBTBOutpostStatus Status;
     Status.Name = Design.Id;
+    Status.Location = Nearest->Site.BuildingToWorld.GetLocation();
     Status.DistanceCm = FMath::Sqrt(NearestDistance);
     Status.Total = Nearest->Garrison.Num();
     for (const auto& Guard : Nearest->Garrison)

@@ -15,7 +15,9 @@ public class BuiltToBreak : ModuleRules
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/Finch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SalvageFinch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeAttackers/*.json", StagedFileType.NonUFS);
-		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/ExplorationBuildings/*.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Content/Demo/Vehicles/*.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Content/Demo/Bases/*.json", StagedFileType.NonUFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Content/Demo/Buildings/*.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/MeridianAirworks.layout.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/StarterBastion.layout.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeBases/SkylineLogistics.layout.json", StagedFileType.NonUFS);

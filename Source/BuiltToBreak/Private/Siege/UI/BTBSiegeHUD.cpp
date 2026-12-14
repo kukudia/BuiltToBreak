@@ -1251,7 +1251,7 @@ void ABTBSiegeHUD::DrawHUD()
         DrawRect(UBTBUISettings::Get().PanelColor, 24, 24, 680, PanelHeight);
         DrawText(bExploring ? BTB_TEXT("EXPLORATION", "探索") : BTB_TEXT("PLAY MODE", "游玩模式"), UBTBUISettings::Get().AccentColor,
             42, 36, GEngine->GetMediumFont());
-        DrawText(bExploring ? BTB_TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    P / Esc  Workshop    M  Siege", "WASD 飞行   Q/E 升降   Z/X 挖掘或建造   P / Esc 工坊   M 攻城")
+        DrawText(bExploring ? BTB_TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    P Return   Esc Pause   M Siege", "WASD 飞行   Q/E 升降   Z/X 挖填   P 返航   Esc 暂停   M 攻城")
             : BTB_TEXT("Esc  Main menu", "Esc 主菜单"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
         if (bExploring)
         {
@@ -1297,9 +1297,13 @@ void ABTBSiegeHUD::DrawHUD()
         }
         if (Outpost.IsSet())
         {
-            const FString Label = BTB_FORMAT("%s  |  %.0f m  |  Guards %d/%d  |  Turrets %d%s", "%s  |  %.0f 米  |  守卫 %d/%d  |  炮塔 %d%s",
+            const double Angle = FRotator::NormalizeAxis((Outpost->Location - PlayerShip->GetActorLocation()).Rotation().Yaw -
+                PlayerShip->GetActorRotation().Yaw);
+            const FString Bearing = FMath::Abs(Angle) < 8.0 ? BTB_TEXT("Ahead", "正前方") :
+                FString::Printf(TEXT("%s %.0f°"), Angle < 0 ? BTB_TEXT("Left", "左") : BTB_TEXT("Right", "右"), FMath::Abs(Angle));
+            const FString Label = Bearing + TEXT("  ") + BTB_FORMAT("%s  |  %.0f m  |  Guards %d/%d  |  Turrets %d%s", "%s  |  %.0f 米  |  守卫 %d/%d  |  炮塔 %d%s",
                 *Outpost->Name.Left(26), Outpost->DistanceCm / 100.0, Outpost->Remaining, Outpost->Total,
-                Outpost->Emplacements, Outpost->IsCleared() ? BTB_TEXT("  |  CLEARED", "  |  已清除") : TEXT(""));
+                Outpost->Emplacements, Outpost->IsCleared() ? BTB_TEXT("  |  Salvage, P to return", "  |  回收后按 P 返航") : TEXT(""));
             DrawText(Label, Outpost->IsCleared() ? FLinearColor(0.50f, 0.93f, 0.64f) :
                 FLinearColor(1, 0.69f, 0.40f), 42, (bShowWeather ? 197 : 171) + DurabilityHeight,
                 GEngine->GetSmallFont(), 1.2f);

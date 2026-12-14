@@ -42,7 +42,7 @@ ABTBPlayableGameMode::ABTBPlayableGameMode()
 
 FString ABTBPlayableGameMode::GetDefaultDesignPath()
 {
-    return TEXT("Docs/Migration/Fixtures/Finch.design.json");
+    return TEXT("Content/Demo/Vehicles/02 Vanguard.design.json");
 }
 
 void ABTBPlayableGameMode::StartPlay()

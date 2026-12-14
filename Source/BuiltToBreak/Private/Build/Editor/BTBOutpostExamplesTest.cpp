@@ -72,7 +72,7 @@ bool FCheckBTBOutpostExamples::Update()
         return true;
     }
     Open->OnEntryClicked.Broadcast(TEXT("OpenOutpost"));
-    Test->TestEqual(TEXT("The six original building examples are available"), Examples->GetOptionCount(), 6);
+    Test->TestEqual(TEXT("The six demo building examples are available"), Examples->GetOptionCount(), 6);
     Test->TestEqual(TEXT("Defenders are available in an empty library"), Enemies->GetOptionCount(), 3);
     const TArray<FString> Names = Workshop->ListOutpostBuildingExamples();
     for (const FString& Name : Names)
@@ -82,7 +82,7 @@ bool FCheckBTBOutpostExamples::Update()
         Copy->OnEntryClicked.Broadcast(TEXT("CopyOutpostExample"));
         Test->TestEqual(TEXT("The copied template opens as an editable design"), Workshop->GetCurrentName(), Name);
     }
-    const FString Finch = TEXT("CODEX_E01_Finch Outpost");
+    const FString Finch = TEXT("North Watch");
     Open->OnEntryClicked.Broadcast(TEXT("OpenOutpost"));
     Examples->SetSelectedOption(Finch);
     Copy->OnEntryClicked.Broadcast(TEXT("CopyOutpostExample"));

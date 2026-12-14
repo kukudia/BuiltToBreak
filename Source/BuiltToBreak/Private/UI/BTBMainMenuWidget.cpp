@@ -101,7 +101,7 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
     TArray<FString> Candidates = InDesignPaths;
     const BTB::Build::FBuildLibrary WorkshopLibrary;
     const FString WorkshopDir = WorkshopLibrary.GetDirectory(BTB::Build::EBuildTargetKind::PlayerDesign);
-    const FString SamplesDir = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures");
+    const FString SamplesDir = FPaths::ProjectDir() / TEXT("Content/Demo/Vehicles");
     if (Candidates.IsEmpty())
     {
         FString MigrationError;
@@ -147,7 +147,7 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
 
     if (!DesignPaths.Contains(SelectedDesignPath))
     {
-        const FString DefaultPath = FPaths::ConvertRelativePathToFull(SamplesDir / TEXT("Finch.design.json"));
+        const FString DefaultPath = FPaths::ConvertRelativePathToFull(SamplesDir / TEXT("02 Vanguard.design.json"));
         SelectedDesignPath = DesignPaths.Contains(DefaultPath) ? DefaultPath
             : DesignPaths.IsEmpty() ? FString() : DesignPaths[0];
     }
@@ -178,11 +178,10 @@ void UBTBMainMenuWidget::RefreshBaseOptions(const BTB::Design::FDesignCatalog& C
         BasePaths.Add(FPaths::ConvertRelativePathToFull(Path));
         BaseCombo->AddOption(Label);
     };
-    const FString Fixtures = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures");
-    AddBase(Fixtures / TEXT("MeridianAirworks.layout.json"), BTB_TEXT("Meridian Airworks  [Example]", "子午线工厂  [示例]"));
-    AddBase(Fixtures / TEXT("SiegeBases/StarterBastion.layout.json"), BTB_TEXT("Starter Bastion  [Example]", "初始堡垒  [示例]"));
-    AddBase(Fixtures / TEXT("SiegeBases/SkylineLogistics.layout.json"), BTB_TEXT("Skyline Logistics  [Example]", "天际物流  [示例]"));
-    AddBase(Fixtures / TEXT("SiegeBases/TwinFoundry.layout.json"), BTB_TEXT("Twin Foundry  [Example]", "双子铸造厂  [示例]"));
+    const FString Fixtures = FPaths::ProjectContentDir() / TEXT("Demo/Bases");
+    AddBase(Fixtures / TEXT("Harbor.json"), BTB_TEXT("Harbor  |  2 bays", "港湾  |  2 机库"));
+    AddBase(Fixtures / TEXT("Citadel.json"), BTB_TEXT("Citadel  |  4 bays", "堡垒  |  4 机库"));
+    AddBase(Fixtures / TEXT("Crown.json"), BTB_TEXT("Crown  |  6 bays", "王冠  |  6 机库"));
 
     const BTB::Build::FBuildLibrary Library;
     TArray<FString> WorkshopNames;

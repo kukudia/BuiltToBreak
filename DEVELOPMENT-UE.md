@@ -1,6 +1,20 @@
 
 # BuiltToBreak UE 开发说明
 
+## 试玩版 V1
+
+随包构型源文件在 [Content/Demo](Content/Demo)，由 BuiltToBreak.Build.cs 作为 NonUFS 文件发布。Vehicles 为 Swift、Vanguard（默认）、Atlas，Bases 为 Harbor、Citadel、Crown（2/4/6 机库），Buildings 提供六份建筑，其中三份带驻军。工坊有有效建筑时优先使用玩家库。旧迁移夹具不作为主菜单示例。新建结构块使用部件默认属性，旧存档保留原属性。
+
+从 [主菜单](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp) 进入探索，[据点状态](Source/BuiltToBreak/Private/World/BTBWorldOutposts.cpp) 提供船头相对方位。P 返航，Esc 暂停，首次按 M 默认进入 Harbor。验证入口：BTB.Editor.OutpostExamples、StructuralMaterials、HotbarMaterials、WorldEntry、ExplorationPointer。
+
+```mermaid
+flowchart LR
+    SetDesignLibrary --> OpenFromMenu --> CreateExplorationWorld
+    CreateExplorationWorld --> FWorldBuildingSites::Select
+    FWorldBuildingSites::Select --> GetNearestOutpostStatus --> DrawHUD
+    CreateExplorationWorld --> SettleExplorationCargo --> DeployBaseDesign
+```
+
 当前输入、工坊 Debug、两种模式的击杀列表及回合间基地修理入口见 [输入与 HUD](Docs/Gameplay/Input-Hud-Workshop.md)。默认所有场景 Q 向上、E 向下；工坊镜头移动必须按住右键。正式版引擎为 UE 5.9.0 CL 61469031。
 
 Unity → UE 移植阶段已结项。打开 BuiltToBreak.uproject，从正式主菜单进入工坊、探索或 Meridian 攻城。使用 UE 5.9.0 正式版 CL 61469031；在项目根目录运行 ./Tools/CI/verify.ps1 -Engine <Engine目录>，构建 Editor 并用独立用户目录执行 BTB 自动化。移植结项后已停用 GitHub Actions 的自托管 UE 检查；按需在本地运行 [性能回归脚本](Docs/Migration/Tools.md)。历史对照及待验范围见 [移植结项](Docs/Migration/README.md)。

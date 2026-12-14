@@ -28,7 +28,7 @@ FString EnemyExamplePath(const TCHAR* File)
 
 FString FBuildLibrary::GetBundledBuildingDirectory()
 {
-    return FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/ExplorationBuildings");
+    return FPaths::ProjectDir() / TEXT("Content/Demo/Buildings");
 }
 
 TArray<FString> FBuildWorkshop::ListOutpostBuildingExamples() const

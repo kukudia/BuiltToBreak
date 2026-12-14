@@ -813,10 +813,8 @@ void ABTBWorldGameMode::HandleSiegeLevelLoaded()
     if (!bSmoke)
     {
         Found->DefenderDesignFile.FilePath = SiegeDesignPath;
-        if (!SiegeBasePath.IsEmpty())
-        {
-            Found->BaseDesignFile.FilePath = SiegeBasePath;
-        }
+        Found->BaseDesignFile.FilePath = SiegeBasePath.IsEmpty()
+            ? FPaths::ProjectContentDir() / TEXT("Demo/Bases/Harbor.json") : SiegeBasePath;
         FString DesignName = FPaths::GetCleanFilename(DesignPath);
         DesignName.RemoveFromEnd(TEXT(".design.json"));
         Found->SetDefenderDisplayName(MoveTemp(DesignName));

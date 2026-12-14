@@ -304,19 +304,7 @@ void UBTBBuildWidget::BuildLayout()
         AddBuildColumnRow(RightColumn, Row, 4.0f);
     }
 
-    auto* Surface = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("StructuralMaterial"));
-    for (const auto& Material : BTB::Design::StructuralMaterials())
-    {
-        // The source overlay labels each option with its price per cubic metre.
-        Surface->AddOption(FString::Printf(TEXT("%s  ·  %d/m³"), *SurfaceName(Material.Label), Material.CoinsPerCell));
-    }
-    Surface->SetSelectedIndex(0);
-    Surface->OnSelectionChanged.AddDynamic(this, &UBTBBuildWidget::HandleStructuralMaterial);
-    StructuralMaterialSelector = Surface;
-    auto* SurfaceLabel = MakeBuildText(WidgetTree, TEXT("SurfaceLabel"), 11, Style.AccentColor);
-    SurfaceLabel->SetText(FText::FromString(BTB_TEXT("MATERIAL FOR NEW STRUCTURAL BLOCKS", "新结构块材质")));
-    AddBuildColumnRow(RightColumn, SurfaceLabel, 3.0f);
-    AddBuildColumnRow(RightColumn, Surface, 6.0f);
+
 
     PartList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildPartList"));
     USizeBox* PartSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("BuildPartSize"));
@@ -819,23 +807,7 @@ void UBTBBuildWidget::RefreshToolButtons()
             ToolButtons[Index]->SetSelected(bActive);
         }
     }
-    if (StructuralMaterialSelector)
-    {
-        // Keep the dropdown on the session's pending finish; this also repairs the index after a
-        // rebuild. The resulting echo intent is idempotent.
-        const auto Materials = BTB::Design::StructuralMaterials();
-        for (int32 Index = 0; Index < Materials.Num(); ++Index)
-        {
-            if (Workshop->GetPendingMaterialId() == Materials[Index].Id)
-            {
-                if (StructuralMaterialSelector->GetSelectedIndex() != Index)
-                {
-                    StructuralMaterialSelector->SetSelectedIndex(Index);
-                }
-                break;
-            }
-        }
-    }
+
 }
 
 void UBTBBuildWidget::RefreshStats()
@@ -1259,6 +1231,10 @@ void UBTBBuildWidget::RefreshHotbar()
         FString Material = HotbarMaterials.IsValidIndex(Index) ? HotbarMaterials[Index] : FString();
         const auto* Part = Id.IsEmpty() ? nullptr : Workshop->FindPart(Id);
         bool bDirty = false;
+        if (Part && !Part->bHangar && Part->GridSizeCells.GetMax() >= 3)
+        {
+            Part = nullptr;
+        }
         if (!Id.IsEmpty() && !Part)
         {
             // The source drops slots whose part or finish no longer resolves.
@@ -1266,8 +1242,7 @@ void UBTBBuildWidget::RefreshHotbar()
             Id.Reset();
             bDirty = true;
         }
-        if (!Material.IsEmpty() && (!Part || !BTB::Design::SupportsStructuralMaterial(*Part) ||
-            !BTB::Design::FindStructuralMaterial(Material)))
+        if (!Material.IsEmpty())
         {
             HotbarMaterials[Index].Reset();
             Material.Reset();

@@ -157,6 +157,10 @@ TArray<FString> FBuildWorkshop::GetPartIds() const
     Ids.Reserve(Catalog.Num());
     for (const Design::FDesignPartDefinition& Definition : Catalog)
     {
+        if (!Definition.bHangar && Definition.GridSizeCells.GetMax() >= 3)
+        {
+            continue;
+        }
         if ((Definition.bHangar || Definition.bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign)
         {
             continue;
@@ -211,7 +215,7 @@ FString FBuildWorkshop::PartDisplayName(const Design::FDesignPartDefinition& Def
 
 bool FBuildWorkshop::SetPendingMaterial(const FString& Id)
 {
-    if (!Design::FindStructuralMaterial(Id))
+    if (!Id.IsEmpty())
     {
         return false;
     }
@@ -222,7 +226,7 @@ bool FBuildWorkshop::SetPendingMaterial(const FString& Id)
 bool FBuildWorkshop::SetPendingPart(const FString& PartTypeId, FString& OutError)
 {
     const Design::FDesignPartDefinition* Definition = FindPart(PartTypeId);
-    if (!Definition || ((Definition->bHangar || Definition->bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign))
+    if (!Definition || !GetPartIds().Contains(PartTypeId) || ((Definition->bHangar || Definition->bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign))
     {
         OutError = BTB_FORMAT("Unknown part type: %s", "未知部件类型：%s", *PartTypeId);
         return false;

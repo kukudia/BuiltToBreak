@@ -41,11 +41,7 @@ bool FCheckStructuralMaterials::Update()
         return false;
     }
     auto* Selector = Cast<UComboBoxString>(Widget->GetWidgetFromName(TEXT("StructuralMaterial")));
-    if (!Test->TestNotNull(TEXT("Official workshop material selector"), Selector))
-    {
-        return true;
-    }
-    Test->TestEqual(TEXT("Four material options"), Selector->GetOptionCount(), 4);
+    Test->TestNull(TEXT("Demo hides legacy finishes"), Selector);
 
     auto& Workshop = *Mode->GetWorkshop();
     auto& Library = Workshop.GetLibrary();
@@ -76,15 +72,15 @@ bool FCheckStructuralMaterials::Update()
         Test->AddError(Error);
         return true;
     }
-    Test->TestTrue(TEXT("Selector shows the price per cubic metre"),
-        Selector->GetOptionAtIndex(3).Contains(TEXT("6")));
-    Selector->SetSelectedIndex(3);
-    Test->TestEqual(TEXT("Selector applies glass through the controller"), Workshop.GetPendingMaterialId(), FString(TEXT("glass")));
-    // The quick bar detail mirrors the source's HP/MASS/COINS line for the pending part.
-    Widget->RefreshStats();
-    const FString Detail = Widget->GetStatsLabel();
-    Test->TestTrue(TEXT("Stats detail shows the pending glass finish"),
-        Detail.Contains(TEXT("GLASS")) && Detail.Contains(TEXT("240")) && Detail.Contains(TEXT("48")));
+    Test->TestFalse(TEXT("Old finish intents are rejected"), Workshop.SetPendingMaterial(TEXT("glass")));
+    for (const auto& Part : Catalog)
+    {
+        if (!Part.bHangar && Part.GridSizeCells.GetMax() >= 3)
+        {
+            Test->TestFalse(TEXT("Oversize parts stay out of the palette"), Workshop.GetPartIds().Contains(Part.Id));
+            Test->TestFalse(TEXT("Oversize parts cannot be pinned"), Workshop.SetPendingPart(Part.Id, Error));
+        }
+    }
     const FVector RayOrigin(500, 500, 500);
     Workshop.SetCameraLocation(RayOrigin);
     if (!Workshop.PlacePreview(RayOrigin, -FVector::UpVector, Error) ||
@@ -98,31 +94,8 @@ bool FCheckStructuralMaterials::Update()
     {
         return true;
     }
-    Test->TestEqual(TEXT("Autosave roundtrip retains material"), Blocks[0].MaterialId, FString(TEXT("glass")));
-    Test->TestEqual(TEXT("Workshop mass uses 8 cubic cells"), Workshop.GetStats().MassKg, 9.6f, 0.001f);
-    const auto Properties = ResolveStructuralProperties(*Block, Blocks[0].MaterialId, FVector(Blocks[0].Dimensions), 4);
-    Test->TestEqual(TEXT("Base reference value uses glass price"), Properties.Coins, static_cast<int64>(48));
-    Test->TestEqual(TEXT("Glass durability uses 8 cubic cells"), Properties.Durability, 240.0f);
-    const auto Legacy = ResolveStructuralProperties(*Block, FString(), FVector(Blocks[0].Dimensions), 4);
-    Test->TestEqual(TEXT("Legacy part retains authored mass"), Legacy.MassKg, Block->MassKg);
-    Test->TestEqual(TEXT("Legacy base price remains unchanged"), Legacy.Coins, static_cast<int64>(32));
-
-    // The Shift-duplicate path must copy the finish; undo and redo replay whole block records.
-    const int32 FirstBlockId = Blocks[0].Id;
-    Workshop.SelectBlock(FirstBlockId);
-    FString EditError;
-    if (Test->TestTrue(TEXT("Shift-duplicate places a second block"),
-            Workshop.MoveSelected(FVector::XAxisVector, 2, true, EditError)))
-    {
-        Test->TestEqual(TEXT("Duplicate copies the glass finish"),
-            Workshop.GetSession().GetBlocks().Last().MaterialId, FString(TEXT("glass")));
-        if (Test->TestTrue(TEXT("Undo removes the duplicate"), Workshop.Undo(EditError)))
-        {
-            Test->TestTrue(TEXT("Redo restores the copy with its finish"),
-                Workshop.Redo(EditError) &&
-                Workshop.GetSession().GetBlocks().Last().MaterialId == FString(TEXT("glass")));
-        }
-    }
+    Test->TestTrue(TEXT("No finish survives save and reopen"), Blocks[0].MaterialId.IsEmpty());
+    Test->TestEqual(TEXT("Default block mass"), Workshop.GetStats().MassKg, Block->MassKg, 0.001f);
 
     FDesignDocument Invalid;
     auto& Incompatible = Invalid.Parts.AddDefaulted_GetRef();
