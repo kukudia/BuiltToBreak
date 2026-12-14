@@ -116,7 +116,7 @@ bool FBuildWorkshop::Initialize(const FString& InRootDirectory, FString& OutErro
     bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     bInitialized = true;
-    Status = BTB_FORMAT("Part catalog loaded: %d types", "已加载 %d 种部件", Catalog.Num());
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.PartCatalogLoadedTypes"), {FString::Printf(TEXT("%d"), Catalog.Num())});
     LastError.Reset();
     OnChanged.Broadcast();
     return true;
@@ -139,7 +139,7 @@ void FBuildWorkshop::SetTool(EBuildTool InTool)
     {
         PendingPartId.Reset();
     }
-    Status = BTB_FORMAT("Tool: %s", "工具：%s", BuildToolName(Tool));
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.Tool"), {FString::Printf(TEXT("%s"), BuildToolName(Tool))});
     OnChanged.Broadcast();
 }
 
@@ -174,42 +174,15 @@ FString FBuildWorkshop::PartDisplayName(const Design::FDesignPartDefinition& Def
 {
     if (Definition.bBaseCore)
     {
-        return BTB_TEXT("Base Core", "基地核心");
+        return BTB_LABEL("BuildWorkshop.BaseCore");
     }
     FString Name = FPaths::GetBaseFilename(Definition.UnityPath);
-    if (BTB::UI::Chinese())
+    if (const TCHAR* Label = BTB::UI::FindLabel(TEXT("Parts.") + Name))
     {
-        static const TMap<FString, FString> Names = {
-            {TEXT("Cockpit"), TEXT("驾驶舱")},
-            {TEXT("UniversalThruster"), TEXT("万向推进器")},
-            {TEXT("UniversalThrusterBig"), TEXT("大型万向推进器")},
-            {TEXT("MainThruster"), TEXT("主推进器")},
-            {TEXT("MainThrusterBig"), TEXT("大型主推进器")},
-            {TEXT("HoverThruster"), TEXT("悬停推进器")},
-            {TEXT("HoverThrusterBig"), TEXT("大型悬停推进器")},
-            {TEXT("HoverFlightController"), TEXT("悬停控制器")},
-            {TEXT("PowerGeneratingUnit"), TEXT("发电机")},
-            {TEXT("PowerTransmissionDevice"), TEXT("输电器")},
-            {TEXT("Hangar"), TEXT("机库")},
-            {TEXT("Door"), TEXT("舱门")},
-            {TEXT("Rack"), TEXT("支架")},
-            {TEXT("Stairs"), TEXT("楼梯")},
-            {TEXT("CargoHold"), TEXT("货舱")},
-            {TEXT("TechnologyHold"), TEXT("科技舱")},
-            {TEXT("CoinHold"), TEXT("金币舱")},
-            {TEXT("RepairBotContianer"), TEXT("维修机器人舱")},
-            {TEXT("CollectionBotContainer"), TEXT("回收机器人舱")},
-            {TEXT("Turret"), TEXT("炮塔")},
-            {TEXT("ProjectileTurretSingle"), TEXT("单管炮塔")},
-            {TEXT("ProjectileTurretDouble"), TEXT("双管炮塔")},
-        };
-        if (const FString* Translation = Names.Find(Name))
-        {
-            return *Translation;
-        }
-        Name.ReplaceInline(TEXT("Armor"), TEXT("装甲 "));
-        Name.ReplaceInline(TEXT("Structure_"), TEXT("结构 "));
+        return Label;
     }
+    Name.ReplaceInline(TEXT("Armor"), BTB_LABEL("BuildWorkshop.Armor"));
+    Name.ReplaceInline(TEXT("Structure_"), BTB_LABEL("BuildWorkshop.Structure"));
     return Name.IsEmpty() ? Definition.Id : Name;
 }
 
@@ -228,7 +201,7 @@ bool FBuildWorkshop::SetPendingPart(const FString& PartTypeId, FString& OutError
     const Design::FDesignPartDefinition* Definition = FindPart(PartTypeId);
     if (!Definition || !GetPartIds().Contains(PartTypeId) || ((Definition->bHangar || Definition->bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign))
     {
-        OutError = BTB_FORMAT("Unknown part type: %s", "未知部件类型：%s", *PartTypeId);
+        OutError = FString::Format(BTB_LABEL("BuildWorkshop.UnknownPartType"), {FString::Printf(TEXT("%s"), *PartTypeId)});
         return false;
     }
     PendingPartId = PartTypeId;
@@ -238,7 +211,7 @@ bool FBuildWorkshop::SetPendingPart(const FString& PartTypeId, FString& OutError
         ClearSelection();
     }
     Tool = EBuildTool::Build;
-    Status = BTB_FORMAT("Placing %s", "正在放置 %s", *PartDisplayName(*Definition));
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.Placing"), {FString::Printf(TEXT("%s"), *PartDisplayName(*Definition))});
     OutError.Reset();
     OnChanged.Broadcast();
     return true;
@@ -291,7 +264,7 @@ bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FS
 {
     if (!bInitialized)
     {
-        OutError = BTB_TEXT("The workshop has not loaded its part catalog.", "工坊尚未加载部件目录。");
+        OutError = BTB_LABEL("BuildWorkshop.TheWorkshopHasNotLoadedItsPart");
         return false;
     }
     FString NameError;
@@ -302,7 +275,7 @@ bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FS
     }
     if (Kind == EBuildTargetKind::Count)
     {
-        OutError = BTB_TEXT("Unknown build target kind.", "未知Design类型。");
+        OutError = BTB_LABEL("BuildWorkshop.UnknownBuildTargetKind");
         return false;
     }
     if (Target.Kind == Kind && Target.Name.Equals(Name, ESearchCase::CaseSensitive))
@@ -344,8 +317,9 @@ bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FS
     SelectedBlockId = INDEX_NONE;
     LastError.Reset();
     UpdateStats();
-    Status = BTB_FORMAT("Editing %s '%s' (%d blocks)", "正在编辑%s“%s”（%d 个部件）", Context.GetDisplayName(), *Context.Name,
-        Session->GetBlockCount());
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.EditingBlocks"), {FString::Printf(TEXT("%s"), Context.GetDisplayName()),
+            FString::Printf(TEXT("%s"), *Context.Name),
+            FString::Printf(TEXT("%d"), Session->GetBlockCount())});
     OutError.Reset();
     Broadcast(EBuildAction::TargetChanged, INDEX_NONE);
     return true;
@@ -366,7 +340,7 @@ bool FBuildWorkshop::NewTarget(EBuildTargetKind Kind, const FString& Name, FStri
 {
     if (Target.Kind == Kind && Target.Name.Equals(Name, ESearchCase::CaseSensitive))
     {
-        OutError = BTB_TEXT("That design is already open. Rename or duplicate it instead.", "Design已打开，请重命名或复制。");
+        OutError = BTB_LABEL("BuildWorkshop.ThatDesignIsAlreadyOpenRenameOr");
         return false;
     }
     if (!Library.Create(Kind, Name, false, OutError))
@@ -381,7 +355,7 @@ bool FBuildWorkshop::ReloadTarget(FString& OutError)
     const FBuildTargetContext Saved = Target;
     if (!Saved.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
+        OutError = BTB_LABEL("BuildWorkshop.NoDesignIsOpen");
         return false;
     }
     Target = FBuildTargetContext();
@@ -397,7 +371,7 @@ bool FBuildWorkshop::SaveInternal(FString& OutError, bool bGeometryEdited)
 {
     if (!Target.IsValid() || !Session.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
+        OutError = BTB_LABEL("BuildWorkshop.NoDesignIsOpen");
         return false;
     }
     Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
@@ -434,7 +408,7 @@ void FBuildWorkshop::Autosave()
     if (!SaveInternal(Error, true))
     {
         LastError = Error;
-        Status = BTB_FORMAT("Autosave failed: %s", "自动保存失败：%s", *Error);
+        Status = FString::Format(BTB_LABEL("BuildWorkshop.AutosaveFailed"), {FString::Printf(TEXT("%s"), *Error)});
         return;
     }
     LastError.Reset();
@@ -444,7 +418,7 @@ bool FBuildWorkshop::SaveOutpost(Design::FOutpostDefinition Definition, bool bEn
 {
     if (Target.Kind != EBuildTargetKind::BuildingDesign || Session->GetBlockCount() == 0)
     {
-        OutError = BTB_TEXT("Place at least one module in a building design before editing its garrison.", "请先在建筑Design中放置至少一个模块。");
+        OutError = BTB_LABEL("BuildWorkshop.PlaceAtLeastOneModuleInA");
         return false;
     }
     Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
@@ -456,7 +430,7 @@ bool FBuildWorkshop::SaveOutpost(Design::FOutpostDefinition Definition, bool bEn
         return false;
     }
     Session->SetOutpost(MoveTemp(Definition), bEnabled);
-    Status = bEnabled ? BTB_TEXT("Outpost garrison saved.", "前哨驻防已保存。") : BTB_TEXT("Building saved with outpost disabled.", "建筑已保存，前哨已禁用。");
+    Status = bEnabled ? BTB_LABEL("BuildWorkshop.OutpostGarrisonSaved") : BTB_LABEL("BuildWorkshop.BuildingSavedWithOutpostDisabled");
     LastError.Reset();
     Broadcast(EBuildAction::Saved, INDEX_NONE);
     return true;
@@ -471,7 +445,7 @@ bool FBuildWorkshop::SaveOutpostDefender(int32 Index, const FString& EnemyName, 
     {
         if (Definition.Defenders.Num() >= 8)
         {
-            OutError = BTB_TEXT("A garrison has room for up to eight defenders.", "最多可部署八名守卫。");
+            OutError = BTB_LABEL("BuildWorkshop.AGarrisonHasRoomForUpTo");
             return false;
         }
         Design::FDesignDocument Enemy;
@@ -490,7 +464,7 @@ bool FBuildWorkshop::SaveOutpostDefender(int32 Index, const FString& EnemyName, 
     }
     else
     {
-        OutError = BTB_TEXT("Select a garrison defender to edit.", "请选择要编辑的守卫。");
+        OutError = BTB_LABEL("BuildWorkshop.SelectAGarrisonDefenderToEdit");
         return false;
     }
     Defender->DeploymentCm = DeploymentCm;
@@ -504,7 +478,7 @@ bool FBuildWorkshop::RemoveOutpostDefender(int32 Index, FString& OutError)
     Design::FOutpostDefinition Definition = Session->GetOutpost().Get(Design::FOutpostDefinition());
     if (!Definition.Defenders.IsValidIndex(Index))
     {
-        OutError = BTB_TEXT("Select a garrison defender to remove.", "请选择要移除的守卫。");
+        OutError = BTB_LABEL("BuildWorkshop.SelectAGarrisonDefenderToRemove");
         return false;
     }
     Definition.Defenders.RemoveAt(Index);
@@ -522,11 +496,12 @@ bool FBuildWorkshop::SaveCurrent(FString& OutError)
     if (!SaveInternal(OutError))
     {
         LastError = OutError;
-        Status = BTB_FORMAT("Save failed: %s", "保存失败：%s", *OutError);
+        Status = FString::Format(BTB_LABEL("BuildWorkshop.SaveFailed"), {FString::Printf(TEXT("%s"), *OutError)});
         return false;
     }
     LastError.Reset();
-    Status = BTB_FORMAT("Saved %s '%s'", "已保存%s“%s”", Target.GetDisplayName(), *Target.Name);
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.Saved"), {FString::Printf(TEXT("%s"), Target.GetDisplayName()),
+            FString::Printf(TEXT("%s"), *Target.Name)});
     OnChanged.Broadcast();
     OnAction.Broadcast(EBuildAction::Saved, INDEX_NONE);
     return true;
@@ -536,7 +511,7 @@ bool FBuildWorkshop::RenameTarget(const FString& NewName, FString& OutError)
 {
     if (!Target.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
+        OutError = BTB_LABEL("BuildWorkshop.NoDesignIsOpen");
         return false;
     }
     const FString Trimmed = NewName.TrimStartAndEnd();
@@ -559,7 +534,7 @@ bool FBuildWorkshop::RenameTarget(const FString& NewName, FString& OutError)
         {
             return false;
         }
-        Status = BTB_FORMAT("Renamed design to '%s'", "Design已重命名为“%s”", *Target.Name);
+        Status = FString::Format(BTB_LABEL("BuildWorkshop.RenamedDesignTo"), {FString::Printf(TEXT("%s"), *Target.Name)});
         Broadcast(EBuildAction::Saved, INDEX_NONE);
         return true;
     }
@@ -569,7 +544,7 @@ bool FBuildWorkshop::RenameTarget(const FString& NewName, FString& OutError)
     }
     Target.Name = Trimmed;
     NameForKind(Target.Kind) = Target.Name;
-    Status = BTB_FORMAT("Renamed design to '%s'", "Design已重命名为“%s”", *Target.Name);
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.RenamedDesignTo"), {FString::Printf(TEXT("%s"), *Target.Name)});
     Broadcast(EBuildAction::Saved, INDEX_NONE);
     return true;
 }
@@ -578,7 +553,7 @@ bool FBuildWorkshop::DuplicateTarget(FString& OutDuplicateName, FString& OutErro
 {
     if (!Target.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
+        OutError = BTB_LABEL("BuildWorkshop.NoDesignIsOpen");
         return false;
     }
     // An empty structure may not have been written yet; persist it first so the copy has real content.
@@ -613,7 +588,7 @@ bool FBuildWorkshop::DeleteTarget(EBuildTargetKind Kind, const FString& Name, FS
             OutError.Reset();
             return true;
         }
-        OutError = BTB_FORMAT("Design not found: %s", "找不到Design：%s", *Name);
+        OutError = FString::Format(BTB_LABEL("BuildWorkshop.DesignNotFound"), {FString::Printf(TEXT("%s"), *Name)});
         return false;
     }
     if (!Library.Delete(Kind, Name, OutError))
@@ -641,7 +616,8 @@ bool FBuildWorkshop::DeleteTarget(EBuildTargetKind Kind, const FString& Name, FS
     {
         OnChanged.Broadcast();
     }
-    Status = BTB_FORMAT("Deleted %s '%s'", "已删除%s“%s”", FBuildTargetContext(Kind, Name).GetDisplayName(), *Name);
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.Deleted"), {FString::Printf(TEXT("%s"), FBuildTargetContext(Kind, Name).GetDisplayName()),
+            FString::Printf(TEXT("%s"), *Name)});
     return true;
 }
 
@@ -654,7 +630,8 @@ void FBuildWorkshop::ResetEmptySession(const FBuildTargetContext& Context)
     bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     UpdateStats();
-    Status = BTB_FORMAT("Editing %s '%s' (empty)", "正在编辑%s“%s”（空）", Context.GetDisplayName(), *Context.Name);
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.EditingEmpty"), {FString::Printf(TEXT("%s"), Context.GetDisplayName()),
+            FString::Printf(TEXT("%s"), *Context.Name)});
 }
 
 const FPlacedBlock* FBuildWorkshop::GetSelectedBlock() const
@@ -678,7 +655,7 @@ bool FBuildWorkshop::SelectAll()
     {
         Tool = EBuildTool::Move;
     }
-    Status = BTB_TEXT("Select a part or drag an axis", "选择部件或拖动坐标轴");
+    Status = BTB_LABEL("BuildWorkshop.SelectAPartOrDragAnAxis");
     OnChanged.Broadcast();
     return true;
 }
@@ -861,7 +838,7 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
     }
     if (!Session.IsValid())
     {
-        OutPreview.Reason = BTB_TEXT("No design is open.", "尚未打开Design。");
+        OutPreview.Reason = BTB_LABEL("BuildWorkshop.NoDesignIsOpen");
         return false;
     }
     // Unity CanCreateBlock: buildings use ground support and cannot contain a Cockpit.
@@ -996,7 +973,7 @@ bool FBuildWorkshop::PlacePreview(const FVector& RayOrigin, const FVector& RayDi
     FBuildPreviewResult Preview;
     if (!PreviewAt(RayOrigin, RayDirection, Preview))
     {
-        OutError = Preview.Reason.IsEmpty() ? BTB_TEXT("The preview cannot be placed.", "无法放置预览部件。") : Preview.Reason;
+        OutError = Preview.Reason.IsEmpty() ? BTB_LABEL("BuildWorkshop.ThePreviewCannotBePlaced") : Preview.Reason;
         return false;
     }
     const auto* Selected = FindPart(Preview.PartTypeId);
@@ -1009,8 +986,8 @@ bool FBuildWorkshop::PlacePreview(const FVector& RayOrigin, const FVector& RayDi
     UpdateStats();
     Autosave();
     const Design::FDesignPartDefinition* Placed = FindPart(Preview.PartTypeId);
-    Status = BTB_FORMAT("Placed %s (%d blocks)", "已放置 %s（共 %d 个部件）",
-        Placed ? *PartDisplayName(*Placed) : *Preview.PartTypeId, Session->GetBlockCount());
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.PlacedBlocks"), {FString::Printf(TEXT("%s"), Placed ? *PartDisplayName(*Placed) : *Preview.PartTypeId),
+            FString::Printf(TEXT("%d"), Session->GetBlockCount())});
     Broadcast(EBuildAction::Placed, INDEX_NONE);
     return true;
 }
@@ -1020,7 +997,7 @@ bool FBuildWorkshop::DeleteSelected(FString& OutError)
     const FPlacedBlock* Block = GetSelectedBlock();
     if (!Block)
     {
-        OutError = BTB_TEXT("Select a block first.", "请先选择部件。");
+        OutError = BTB_LABEL("BuildWorkshop.SelectABlockFirst");
         return false;
     }
     const int32 BlockId = Block->Id;
@@ -1034,7 +1011,7 @@ bool FBuildWorkshop::DeleteSelected(FString& OutError)
         });
         if (Kept.Num() == Session->GetBlockCount())
         {
-            OutError = BTB_TEXT("Only protected parts remain.", "仅剩受保护部件。");
+            OutError = BTB_LABEL("BuildWorkshop.OnlyProtectedPartsRemain");
             return false;
         }
         return CommitGroup(MoveTemp(Kept), EBuildAction::Deleted, OutError);
@@ -1048,7 +1025,8 @@ bool FBuildWorkshop::DeleteSelected(FString& OutError)
     CountAction(EBuildAction::Deleted);
     UpdateStats();
     Autosave();
-    Status = BTB_FORMAT("Deleted block %d (%d left)", "已删除部件 %d（剩余 %d）", BlockId, Session->GetBlockCount());
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.DeletedBlockLeft"), {FString::Printf(TEXT("%d"), BlockId),
+            FString::Printf(TEXT("%d"), Session->GetBlockCount())});
     Broadcast(EBuildAction::Deleted, BlockId);
     return true;
 }
@@ -1065,7 +1043,7 @@ bool FBuildWorkshop::CommitGroup(TArray<FPlacedBlock>&& Blocks, EBuildAction Act
     {
         bAllSelected = false;
         SelectedBlockId = INDEX_NONE;
-        Status = BTB_FORMAT("Deleted selection   /   %d protected", "已删除所选部件  /  保留 %d 个受保护部件", Session->GetBlockCount());
+        Status = FString::Format(BTB_LABEL("BuildWorkshop.DeletedSelectionProtected"), {FString::Printf(TEXT("%d"), Session->GetBlockCount())});
     }
     else
     {
@@ -1176,12 +1154,12 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
     const FPlacedBlock* Block = GetSelectedBlock();
     if (!Block)
     {
-        OutError = BTB_TEXT("Select a block first.", "请先选择部件。");
+        OutError = BTB_LABEL("BuildWorkshop.SelectABlockFirst");
         return false;
     }
     if (Steps == 0 || WorldAxis.IsNearlyZero())
     {
-        OutError = BTB_TEXT("Choose a move direction.", "请选择移动方向。");
+        OutError = BTB_LABEL("BuildWorkshop.ChooseAMoveDirection");
         return false;
     }
     const FVector Axis = WorldAxis.GetSafeNormal();
@@ -1202,7 +1180,7 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
         Block->Rotation, Block->Dimensions);
     if (!IsWithinRangeOf(Candidate, CameraLocationCm, GetBuildRangeCm()))
     {
-        OutError = BTB_TEXT("That move leaves the build range.", "移动超出建造范围。");
+        OutError = BTB_LABEL("BuildWorkshop.ThatMoveLeavesTheBuildRange");
         return false;
     }
 
@@ -1217,7 +1195,8 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
         }
         SelectedBlockId = Session->GetBlocks().Last().Id;
         CountAction(EBuildAction::Placed);
-        Status = BTB_FORMAT("Duplicated %s (%d blocks)", "已复制 %s（共 %d 个部件）", *PartTypeId, Session->GetBlockCount());
+        Status = FString::Format(BTB_LABEL("BuildWorkshop.DuplicatedBlocks"), {FString::Printf(TEXT("%s"), *PartTypeId),
+            FString::Printf(TEXT("%d"), Session->GetBlockCount())});
         UpdateStats();
         FString SaveError;
         if (!SaveInternal(SaveError, true))
@@ -1236,7 +1215,7 @@ bool FBuildWorkshop::MoveSelected(const FVector& WorldAxis, int32 Steps, bool bD
     CountAction(EBuildAction::Moved);
     UpdateStats();
     Autosave();
-    Status = BTB_FORMAT("Moved block %d", "已移动部件 %d", BlockId);
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.MovedBlock"), {FString::Printf(TEXT("%d"), BlockId)});
     Broadcast(EBuildAction::Moved, BlockId);
     return true;
 }
@@ -1245,12 +1224,12 @@ bool FBuildWorkshop::ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FS
 {
     if (!Session || Target.Kind != EBuildTargetKind::BaseDesign)
     {
-        OutError = BTB_TEXT("Resize hangars in the base workshop.", "请在基地工坊调整机库尺寸。");
+        OutError = BTB_LABEL("BuildWorkshop.ResizeHangarsInTheBaseWorkshop");
         return false;
     }
     if (bAllSelected)
     {
-        OutError = BTB_TEXT("Select one hangar first.", "请先选择一个机库。");
+        OutError = BTB_LABEL("BuildWorkshop.SelectOneHangarFirst");
         return false;
     }
     if (!Session->ResizeHangar(SelectedBlockId, LocalAxis, DeltaMeters, OutError))
@@ -1259,7 +1238,7 @@ bool FBuildWorkshop::ResizeSelectedHangar(int32 LocalAxis, int32 DeltaMeters, FS
     }
     UpdateStats();
     Autosave();
-    Status = BTB_TEXT("Hangar resized.", "机库尺寸已更新。");
+    Status = BTB_LABEL("BuildWorkshop.HangarResized");
     Broadcast(EBuildAction::Resized, SelectedBlockId);
     return true;
 }
@@ -1268,13 +1247,13 @@ bool FBuildWorkshop::ToggleSelectedHangarEntrance(FString& OutError)
 {
     if (!Session || bAllSelected || Target.Kind != EBuildTargetKind::BaseDesign)
     {
-        OutError = BTB_TEXT("Change hangar entrances in the base workshop.", "请在基地工坊更改机库入口。");
+        OutError = BTB_LABEL("BuildWorkshop.ChangeHangarEntrancesInTheBaseWorkshop");
         return false;
     }
     const FPlacedBlock* Block = GetSelectedBlock();
     if (!Block)
     {
-        OutError = BTB_TEXT("Select a hangar first.", "请先选择机库。");
+        OutError = BTB_LABEL("BuildWorkshop.SelectAHangarFirst");
         return false;
     }
     const auto Current = Block->HangarEntrance.Get(Siege::EHangarEntrance::Front);
@@ -1286,8 +1265,7 @@ bool FBuildWorkshop::ToggleSelectedHangarEntrance(FString& OutError)
     }
     UpdateStats();
     Autosave();
-    Status = BTB_FORMAT("Hangar entrance: %s", "机库入口：%s",
-        Next == Siege::EHangarEntrance::Roof ? TEXT("ROOF") : TEXT("FRONT"));
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.HangarEntrance"), {FString::Printf(TEXT("%s"), Next == Siege::EHangarEntrance::Roof ? TEXT("ROOF") : TEXT("FRONT"))});
     Broadcast(EBuildAction::Resized, SelectedBlockId);
     return true;
 }
@@ -1297,13 +1275,13 @@ bool FBuildWorkshop::RotateSelected(const FVector& WorldAxis, float Degrees, FSt
     const FPlacedBlock* Block = GetSelectedBlock();
     if (!Block)
     {
-        OutError = BTB_TEXT("Select a block first.", "请先选择部件。");
+        OutError = BTB_LABEL("BuildWorkshop.SelectABlockFirst");
         return false;
     }
     const int32 QuarterTurns = FMath::RoundToInt(Degrees / 90.0f);
     if (QuarterTurns == 0 || WorldAxis.IsNearlyZero())
     {
-        OutError = BTB_TEXT("Rotation must be a non-zero quarter turn.", "请按 90° 的整数倍旋转。");
+        OutError = BTB_LABEL("BuildWorkshop.RotationMustBeANonZeroQuarter");
         return false;
     }
     if (bAllSelected)
@@ -1322,7 +1300,7 @@ bool FBuildWorkshop::RotateSelected(const FVector& WorldAxis, float Degrees, FSt
         NewRotation, Block->Dimensions);
     if (!IsWithinRangeOf(NewCenter, CameraLocationCm, GetBuildRangeCm()))
     {
-        OutError = BTB_TEXT("That rotation leaves the build range.", "旋转超出建造范围。");
+        OutError = BTB_LABEL("BuildWorkshop.ThatRotationLeavesTheBuildRange");
         return false;
     }
 
@@ -1334,7 +1312,7 @@ bool FBuildWorkshop::RotateSelected(const FVector& WorldAxis, float Degrees, FSt
     CountAction(EBuildAction::Rotated);
     UpdateStats();
     Autosave();
-    Status = BTB_FORMAT("Rotated block %d", "已旋转部件 %d", BlockId);
+    Status = FString::Format(BTB_LABEL("BuildWorkshop.RotatedBlock"), {FString::Printf(TEXT("%d"), BlockId)});
     Broadcast(EBuildAction::Rotated, BlockId);
     return true;
 }
@@ -1343,7 +1321,7 @@ bool FBuildWorkshop::Undo(FString& OutError)
 {
     if (!Session->Undo())
     {
-        OutError = BTB_TEXT("Nothing to undo.", "没有可撤销的操作。");
+        OutError = BTB_LABEL("BuildWorkshop.NothingToUndo");
         return false;
     }
     if (bAllSelected || (SelectedBlockId != INDEX_NONE && !Session->FindBlock(SelectedBlockId)))
@@ -1354,7 +1332,7 @@ bool FBuildWorkshop::Undo(FString& OutError)
     ++Counts.Undone;
     UpdateStats();
     Autosave();
-    Status = BTB_TEXT("Undo", "撤销");
+    Status = BTB_LABEL("BuildWorkshop.Undo");
     Broadcast(EBuildAction::Undone, SelectedBlockId);
     return true;
 }
@@ -1363,7 +1341,7 @@ bool FBuildWorkshop::Redo(FString& OutError)
 {
     if (!Session->Redo())
     {
-        OutError = BTB_TEXT("Nothing to redo.", "没有可重做的操作。");
+        OutError = BTB_LABEL("BuildWorkshop.NothingToRedo");
         return false;
     }
     if (bAllSelected || (SelectedBlockId != INDEX_NONE && !Session->FindBlock(SelectedBlockId)))
@@ -1374,7 +1352,7 @@ bool FBuildWorkshop::Redo(FString& OutError)
     ++Counts.Redone;
     UpdateStats();
     Autosave();
-    Status = BTB_TEXT("Redo", "重做");
+    Status = BTB_LABEL("BuildWorkshop.Redo");
     Broadcast(EBuildAction::Redone, SelectedBlockId);
     return true;
 }

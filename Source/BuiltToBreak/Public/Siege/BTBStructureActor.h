@@ -25,6 +25,9 @@ class BUILTTOBREAK_API ABTBStructureActor : public AActor
 
 public:
     ABTBStructureActor();
+    // Design consumers provide catalog identity; AddModule alone is for procedural geometry.
+    void AddDesignModule(const BTB::Design::FDesignPart& Part, const BTB::Design::FDesignPartDefinition& Definition,
+        float MaxHealth, bool bCore, UStaticMesh& CollisionMesh, UMaterialInterface* FallbackMaterial);
     void AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
         UMaterialInterface* Material, const FString& MaterialId = FString());
     bool ApplyModuleDamage(UPrimitiveComponent& Component, float Damage);
@@ -92,6 +95,10 @@ private:
     // Components remain registered with the actor as stable identities for damage and future repairs.
     TMap<UStaticMeshComponent*, FModuleHealth> ModuleHealth;
     TArray<UStaticMeshComponent*> OrderedModules;
+    // Collision components retain grid transforms even when the art has a different pivot.
+    UPROPERTY(Transient)
+    TMap<int32, TObjectPtr<UStaticMesh>> AuthoredMeshes;
+    FTransform VisualPose(int32 Index) const;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> VisualBatches;
     TArray<TArray<FVector>> GroundAnchors;
     TBitArray<> InitiallySupported;

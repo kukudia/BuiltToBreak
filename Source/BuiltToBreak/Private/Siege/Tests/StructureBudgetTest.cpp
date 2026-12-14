@@ -2,6 +2,8 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Build/PartArt.h"
+#include "Design/Parts/PartCatalog.h"
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -59,4 +61,65 @@ bool FBTBStructureBudgetTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBStructureArtTest, "BTB.Editor.StructureArt",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBStructureArtTest::RunTest(const FString&)
+{
+    auto* World = GEditor->GetEditorWorldContext().World();
+    BTB::Design::FDesignCatalog Catalog;
+    FString Error;
+    if (!World || !BTB::Design::LoadPartCatalog(Catalog, Error))
+    {
+        AddError(TEXT("Cannot load structure fixture: ") + Error);
+        return false;
+    }
+    auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    for (const auto* File : {TEXT("Buildings/North Watch.json"), TEXT("Bases/Harbor.json")})
+    {
+        BTB::Design::FDesignDocument Design;
+        if (!BTB::Design::FDesignStore::Load(FPaths::ProjectContentDir() / TEXT("Demo") / File, Catalog, Design, Error))
+        {
+            AddError(Error);
+            return false;
+        }
+        const auto* Part = Design.Parts.FindByPredicate([](const auto& Item)
+        {
+            return Item.ResourcePath.EndsWith(TEXT("/CargoHold.prefab"));
+        });
+        if (!TestNotNull(File, Part))
+        {
+            return false;
+        }
+        const auto* Definition = Catalog.FindByPredicate([Part](const auto& Entry) { return Entry.Id == Part->TypeId; });
+        auto* Art = BTB::PartArt::LoadMesh(*Definition);
+        if (!TestTrue(TEXT("Catalog provides a dedicated cargo mesh"), Cube && Art && Art != Cube))
+        {
+            return false;
+        }
+        auto* Structure = World->SpawnActor<ABTBStructureActor>();
+        ON_SCOPE_EXIT { Structure->Destroy(); };
+        Structure->AddDesignModule(*Part, *Definition, 100, false, *Cube, Cube->GetMaterial(0));
+        Structure->BuildModuleVisualBatches();
+        auto* Batch = Structure->FindComponentByClass<UInstancedStaticMeshComponent>();
+        auto* Proxy = Structure->GetModuleComponent(0);
+        FTransform Pose;
+        if (!TestTrue(TEXT("Visible batch uses catalog mesh, grid keeps its collider"),
+            Batch && Proxy && Batch->GetStaticMesh() == Art && Proxy->GetStaticMesh() == Cube &&
+            Batch->GetInstanceTransform(0, Pose) && Pose.Equals(BTB::PartArt::FitMesh(*Art, Part->LocalTransform), 0.01)))
+        {
+            return false;
+        }
+        for (int32 Slot = 0; Slot < Art->GetStaticMaterials().Num(); ++Slot)
+        {
+            TestTrue(TEXT("Authored material slot preserved"), Batch->GetMaterial(Slot) == Art->GetMaterial(Slot));
+        }
+        Structure->ApplyModuleDamage(*Proxy, 200);
+        FTransform Updated;
+        TestTrue(TEXT("Destroyed visual hidden"), Batch->GetInstanceTransform(0, Updated) && Updated.GetScale3D().IsNearlyZero());
+        Structure->RestoreModules();
+        TestTrue(TEXT("Repair restores art pose"), Batch->GetInstanceTransform(0, Updated) && Updated.Equals(Pose, 0.01));
+    }
+    return true;
+}
 #endif

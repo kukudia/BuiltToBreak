@@ -141,17 +141,17 @@ bool FBuildSession::BuildCandidate(const FString& PartTypeId, const FVector& Req
     const Design::FDesignPartDefinition* Definition = FindDefinition(PartTypeId);
     if (!Definition)
     {
-        OutReason = BTB_TEXT("Unknown part type", "未知部件类型");
+        OutReason = BTB_LABEL("BuildGrid.UnknownPartType");
         return false;
     }
     if (Definition->GridSizeCells.GetMin() <= 0)
     {
-        OutReason = BTB_TEXT("Part has no valid grid footprint", "部件网格尺寸无效");
+        OutReason = BTB_LABEL("BuildGrid.PartHasNoValidGridFootprint");
         return false;
     }
     if (Definition->bCockpit && GetCockpitCount() >= 1)
     {
-        OutReason = BTB_TEXT("A modular unit must have exactly one Cockpit", "载具必须有且仅有一个驾驶舱");
+        OutReason = BTB_LABEL("BuildGrid.AModularUnitMustHaveExactlyOne");
         return false;
     }
     if (Definition->bBaseCore && Blocks.ContainsByPredicate([this](const FPlacedBlock& Block)
@@ -160,7 +160,7 @@ bool FBuildSession::BuildCandidate(const FString& PartTypeId, const FVector& Req
         return Existing && Existing->bBaseCore;
     }))
     {
-        OutReason = BTB_TEXT("A base can have only one Base Core.", "基地只能有一个核心。");
+        OutReason = BTB_LABEL("BuildGrid.ABaseCanHaveOnlyOneBase");
         return false;
     }
 
@@ -176,7 +176,7 @@ bool FBuildSession::BuildCandidate(const FString& PartTypeId, const FVector& Req
     OutBlock.CenterCm = Geometry.SnapCenterByMinCorner(RequestedCenterCm, RequestedRotation, OutBlock.Dimensions);
     if (!IsFiniteTransform(OutBlock.CenterCm, OutBlock.Rotation))
     {
-        OutReason = BTB_TEXT("Placement is not finite", "放置坐标无效");
+        OutReason = BTB_LABEL("BuildGrid.PlacementIsNotFinite");
         return false;
     }
     return ValidatePose(OutBlock, INDEX_NONE, OutReason);
@@ -195,12 +195,12 @@ bool FBuildSession::ValidatePose(const FPlacedBlock& Candidate, int32 IgnoreBloc
     if (!IsFiniteTransform(Candidate.CenterCm, Candidate.Rotation) ||
         (Definition && Definition->bHangar && Candidate.Rotation.GetUpVector().Z < 0.999))
     {
-        OutReason = BTB_TEXT("Invalid placement. Hangars must stay upright.", "机库必须保持直立。");
+        OutReason = BTB_LABEL("BuildGrid.InvalidPlacementHangarsMustStayUpright");
         return false;
     }
     if (IsBlocked(Candidate, IgnoreBlockId))
     {
-        OutReason = BTB_TEXT("The edit overlaps another block.", "与其他部件重叠。");
+        OutReason = BTB_LABEL("BuildGrid.TheEditOverlapsAnotherBlock");
         return false;
     }
     OutReason.Reset();
@@ -212,7 +212,7 @@ bool FBuildSession::ValidateDuplicate(const FPlacedBlock& Candidate, FString& Ou
     const auto* Definition = FindDefinition(Candidate.PartTypeId);
     if (!Definition || Definition->bCockpit || Definition->bBaseCore)
     {
-        OutReason = BTB_TEXT("This part cannot be duplicated.", "此部件无法复制。");
+        OutReason = BTB_LABEL("BuildGrid.ThisPartCannotBeDuplicated");
         return false;
     }
     return ValidatePose(Candidate, INDEX_NONE, OutReason);
@@ -244,7 +244,7 @@ bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCen
     if (!MaterialId.IsEmpty() && (!Design::FindStructuralMaterial(MaterialId) ||
         !Design::SupportsStructuralMaterial(*FindDefinition(PartTypeId))))
     {
-        OutReason = BTB_TEXT("Unsupported structural material.", "不支持该结构材质。");
+        OutReason = BTB_LABEL("BuildGrid.UnsupportedStructuralMaterial");
         return false;
     }
     Block.MaterialId = MaterialId;
@@ -267,13 +267,13 @@ bool FBuildSession::Delete(int32 BlockId, FString& OutReason)
     });
     if (Index == INDEX_NONE)
     {
-        OutReason = BTB_TEXT("Block does not exist", "部件不存在");
+        OutReason = BTB_LABEL("BuildGrid.BlockDoesNotExist");
         return false;
     }
     const Design::FDesignPartDefinition* Definition = FindDefinition(Blocks[Index].PartTypeId);
     if (Definition && Definition->bCockpit && GetCockpitCount() <= 1)
     {
-        OutReason = BTB_TEXT("Cannot delete the last Cockpit. A modular unit must have exactly one Cockpit.", "无法删除最后一个驾驶舱。");
+        OutReason = BTB_LABEL("BuildGrid.CannotDeleteTheLastCockpitAModular");
         return false;
     }
 
@@ -294,7 +294,7 @@ bool FBuildSession::Rotate(int32 BlockId, const FQuat& RequestedRotation, FStrin
     });
     if (Index == INDEX_NONE)
     {
-        OutReason = BTB_TEXT("Block does not exist", "部件不存在");
+        OutReason = BTB_LABEL("BuildGrid.BlockDoesNotExist");
         return false;
     }
 
@@ -304,7 +304,7 @@ bool FBuildSession::Rotate(int32 BlockId, const FQuat& RequestedRotation, FStrin
         RequestedRotation, Candidate.Dimensions);
     if (!IsFiniteTransform(Candidate.CenterCm, Candidate.Rotation))
     {
-        OutReason = BTB_TEXT("Rotation is not finite", "旋转角度无效");
+        OutReason = BTB_LABEL("BuildGrid.RotationIsNotFinite");
         return false;
     }
     if (!ValidatePose(Candidate, BlockId, OutReason))
@@ -329,7 +329,7 @@ bool FBuildSession::Move(int32 BlockId, const FVector& DeltaCm, FString& OutReas
     });
     if (Index == INDEX_NONE)
     {
-        OutReason = BTB_TEXT("Block does not exist", "部件不存在");
+        OutReason = BTB_LABEL("BuildGrid.BlockDoesNotExist");
         return false;
     }
 
@@ -338,12 +338,12 @@ bool FBuildSession::Move(int32 BlockId, const FVector& DeltaCm, FString& OutReas
         Blocks[Index].Rotation, Candidate.Dimensions);
     if (!IsFiniteTransform(Candidate.CenterCm, Candidate.Rotation))
     {
-        OutReason = BTB_TEXT("Move is not finite", "移动坐标无效");
+        OutReason = BTB_LABEL("BuildGrid.MoveIsNotFinite");
         return false;
     }
     if (IsBlocked(Candidate, BlockId))
     {
-        OutReason = BTB_TEXT("Move overlaps another block", "移动后与其他部件重叠");
+        OutReason = BTB_LABEL("BuildGrid.MoveOverlapsAnotherBlock");
         return false;
     }
 
@@ -362,12 +362,12 @@ bool FBuildSession::ResizeHangar(int32 BlockId, int32 LocalAxis, int32 DeltaMete
     const auto* Definition = Blocks.IsValidIndex(Index) ? FindDefinition(Blocks[Index].PartTypeId) : nullptr;
     if (!Definition || !Definition->bHangar)
     {
-        OutReason = BTB_TEXT("Select a hangar first.", "请先选择机库。");
+        OutReason = BTB_LABEL("BuildGrid.SelectAHangarFirst");
         return false;
     }
     if (LocalAxis < 0 || LocalAxis > 2 || (DeltaMeters != 2 && DeltaMeters != -2))
     {
-        OutReason = BTB_TEXT("Hangar dimensions change in 2 m steps.", "机库尺寸每次调整 2 米。");
+        OutReason = BTB_LABEL("BuildGrid.HangarDimensionsChangeIn2MSteps");
         return false;
     }
 
@@ -376,7 +376,7 @@ bool FBuildSession::ResizeHangar(int32 BlockId, int32 LocalAxis, int32 DeltaMete
     After.Dimensions[LocalAxis] += DeltaMeters;
     if (After.Dimensions.GetMin() < 4 || After.Dimensions.GetMax() > 64)
     {
-        OutReason = BTB_TEXT("The outside dimensions must stay between 4 and 64 m.", "外部尺寸须在 4 至 64 米之间。");
+        OutReason = BTB_LABEL("BuildGrid.TheOutsideDimensionsMustStayBetween4");
         return false;
     }
     // Hold the local lower corner in place, including when the hangar faces a different direction.
@@ -385,7 +385,7 @@ bool FBuildSession::ResizeHangar(int32 BlockId, int32 LocalAxis, int32 DeltaMete
     After.CenterCm += After.Rotation.RotateVector(LocalShift);
     if (IsBlocked(After, BlockId))
     {
-        OutReason = BTB_TEXT("The resized hangar would overlap another module.", "调整后机库会与其他模块重叠。");
+        OutReason = BTB_LABEL("BuildGrid.TheResizedHangarWouldOverlapAnotherModule");
         return false;
     }
     Push({Before, After});
@@ -400,7 +400,7 @@ bool FBuildSession::SetHangarEntrance(int32 BlockId, Siege::EHangarEntrance Entr
     const auto* Definition = Blocks.IsValidIndex(Index) ? FindDefinition(Blocks[Index].PartTypeId) : nullptr;
     if (!Definition || !Definition->bHangar)
     {
-        OutReason = BTB_TEXT("Select a hangar first.", "请先选择机库。");
+        OutReason = BTB_LABEL("BuildGrid.SelectAHangarFirst");
         return false;
     }
     if (Entrance != Siege::EHangarEntrance::Front && Entrance != Siege::EHangarEntrance::Roof)
@@ -571,7 +571,7 @@ bool FBuildSession::ImportDesign(const Design::FDesignDocument& Design, FString&
             ++Cockpits;
             if (Cockpits > 1)
             {
-                OutError = BTB_TEXT("A modular unit must have exactly one Cockpit", "载具必须有且仅有一个驾驶舱");
+                OutError = BTB_LABEL("BuildGrid.AModularUnitMustHaveExactlyOne");
                 return false;
             }
         }

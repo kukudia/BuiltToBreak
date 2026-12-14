@@ -1,6 +1,7 @@
 // Owns modular building damage/support, detached debris and powered repair presentation.
 #include "Siege/BTBStructureActor.h"
 
+#include "Build/PartArt.h"
 #include "VFX/BTBDebrisSmoke.h"
 #include "VFX/BTBDebrisDissolve.h"
 #include "Bots/BTBRepairBot.h"
@@ -20,6 +21,29 @@
 ABTBStructureActor::ABTBStructureActor()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("FoundationOrigin")));
+}
+
+void ABTBStructureActor::AddDesignModule(const BTB::Design::FDesignPart& Part,
+    const BTB::Design::FDesignPartDefinition& Definition, float MaxHealth, bool bCore,
+    UStaticMesh& CollisionMesh, UMaterialInterface* FallbackMaterial)
+{
+    const int32 Index = OrderedModules.Num();
+    AddModule(Part.LocalTransform, MaxHealth, bCore, CollisionMesh, FallbackMaterial, Part.MaterialId);
+    if (auto* Mesh = BTB::PartArt::LoadMesh(Definition))
+    {
+        AuthoredMeshes.Add(Index, Mesh);
+    }
+    else if (!Definition.Mesh.IsNull())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Design part %s cannot load %s"), *Definition.Id, *Definition.Mesh.ToString());
+    }
+}
+
+FTransform ABTBStructureActor::VisualPose(int32 Index) const
+{
+    const auto& GridPose = OrderedModules[Index]->GetRelativeTransform();
+    const auto* Mesh = AuthoredMeshes.FindRef(Index).Get();
+    return Mesh ? BTB::PartArt::FitMesh(*Mesh, GridPose) : GridPose;
 }
 
 void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth, bool bCore, UStaticMesh& Mesh,
@@ -331,21 +355,31 @@ void ABTBStructureActor::BuildModuleVisualBatches()
         check(!State.Batch);
         // The original component keeps its collision, health, and stable gameplay identity.
         Module->SetHiddenInGame(true);
-        auto*& Batch = Batches.FindOrAdd({Module->GetStaticMesh(), Module->GetMaterial(0)});
+        UStaticMesh* Art = AuthoredMeshes.FindRef(State.Index).Get();
+        UStaticMesh* Mesh = Art;
+        if (!Mesh)
+        {
+            Mesh = Module->GetStaticMesh();
+        }
+        UMaterialInterface* Finish = Art && State.MaterialId.IsEmpty() ? nullptr : Module->GetMaterial(0);
+        auto*& Batch = Batches.FindOrAdd({Mesh, Finish});
         if (!Batch)
         {
             Batch = NewObject<UInstancedStaticMeshComponent>(this);
             AddInstanceComponent(Batch);
             Batch->SetupAttachment(RootComponent);
-            Batch->SetStaticMesh(Module->GetStaticMesh());
-            Batch->SetMaterial(0, Module->GetMaterial(0));
+            Batch->SetStaticMesh(Mesh);
+            if (Finish)
+            {
+                Batch->SetMaterial(0, Finish);
+            }
             Batch->SetCollisionProfileName(TEXT("NoCollision"));
             Batch->SetCanEverAffectNavigation(false);
             Batch->SetCastShadow(State.MaterialId != TEXT("glass"));
             Batch->RegisterComponent();
             VisualBatches.Add(Batch);
         }
-        FTransform Pose = Module->GetRelativeTransform();
+        FTransform Pose = VisualPose(State.Index);
         if (State.Current <= 0.0f)
         {
             Pose.SetScale3D(FVector::ZeroVector);
@@ -387,7 +421,7 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
     if (State.Batch)
     {
         // Reserve the slot so repeated destroys and repairs can't shift another module's visible identity.
-        FTransform Pose = Module.GetRelativeTransform();
+        FTransform Pose = VisualPose(Index);
         if (!bPresent)
         {
             Pose.SetScale3D(FVector::ZeroVector);
@@ -660,9 +694,10 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
         auto* Visual = NewObject<UStaticMeshComponent>(Fragment);
         Fragment->AddInstanceComponent(Visual);
         Visual->SetupAttachment(Hull);
-        Visual->SetRelativeTransform(Original->GetRelativeTransform());
-        Visual->SetStaticMesh(Original->GetStaticMesh());
-        Visual->SetMaterial(0, Original->GetMaterial(0));
+        const auto& State = ModuleHealth.FindChecked(Original);
+        Visual->SetRelativeTransform(VisualPose(Index));
+        Visual->SetStaticMesh(State.Batch ? State.Batch->GetStaticMesh() : Original->GetStaticMesh());
+        Visual->SetMaterial(0, State.Batch ? State.Batch->GetMaterial(0) : Original->GetMaterial(0));
         Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Visual->RegisterComponent();
         ModuleHealth.FindChecked(Original).Current = 0.0f;

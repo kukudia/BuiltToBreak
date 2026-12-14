@@ -81,11 +81,11 @@ struct FBuildTargetContext
     {
         switch (Kind)
         {
-        case EBuildTargetKind::PlayerDesign: return BTB_TEXT("Design", "载具");
-        case EBuildTargetKind::EnemyDesign: return BTB_TEXT("Enemy", "敌机");
-        case EBuildTargetKind::BuildingDesign: return BTB_TEXT("Building", "建筑");
-        case EBuildTargetKind::BaseDesign: return BTB_TEXT("Base", "基地");
-        default: return BTB_TEXT("Design", "载具");
+        case EBuildTargetKind::PlayerDesign: return BTB_LABEL("BuildTypes.Design");
+        case EBuildTargetKind::EnemyDesign: return BTB_LABEL("BuildTypes.Enemy");
+        case EBuildTargetKind::BuildingDesign: return BTB_LABEL("BuildTypes.Building");
+        case EBuildTargetKind::BaseDesign: return BTB_LABEL("BuildTypes.Base");
+        default: return BTB_LABEL("BuildTypes.Design");
         }
     }
 
@@ -120,10 +120,10 @@ inline const TCHAR* BuildToolName(EBuildTool Tool)
 {
     switch (Tool)
     {
-    case EBuildTool::Select: return BTB_TEXT("Select", "选择");
-    case EBuildTool::Move: return BTB_TEXT("Move", "移动");
-    case EBuildTool::Rotate: return BTB_TEXT("Rotate", "旋转");
-    case EBuildTool::Build: return BTB_TEXT("Build", "建造");
+    case EBuildTool::Select: return BTB_LABEL("BuildTypes.Select");
+    case EBuildTool::Move: return BTB_LABEL("BuildTypes.Move");
+    case EBuildTool::Rotate: return BTB_LABEL("BuildTypes.Rotate");
+    case EBuildTool::Build: return BTB_LABEL("BuildTypes.Build");
     default: return TEXT("Unknown");
     }
 }

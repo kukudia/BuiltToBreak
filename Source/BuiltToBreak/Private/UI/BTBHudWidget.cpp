@@ -102,7 +102,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
         Title->SetText(FText::FromString(TEXT("BUILT TO BREAK")));
         AddRow(Column, Title, 2.0f);
         UTextBlock* Subtitle = MakeText(WidgetTree, TEXT("Subtitle"), Style.HintFontSize, Style.MutedColor);
-        Subtitle->SetText(FText::FromString(BTB_TEXT("FLIGHT TRIAL", "试飞")));
+        Subtitle->SetText(FText::FromString(BTB_LABEL("Hud.FlightTrial")));
         AddRow(Column, Subtitle, 10.0f);
 
         HullText = MakeText(WidgetTree, TEXT("HullText"), Style.BodyFontSize, Style.TextColor);
@@ -134,7 +134,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
 
         // World-projected cockpit marker.
         MarkerText = MakeText(WidgetTree, TEXT("MarkerText"), Style.BodyFontSize, Style.WarningColor);
-        MarkerText->SetText(FText::FromString(BTB_TEXT("[ TARGET ]", "[ 目标 ]")));
+        MarkerText->SetText(FText::FromString(BTB_LABEL("Hud.Target")));
         MarkerText->SetJustification(ETextJustify::Center);
         MarkerSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(MarkerText));
         MarkerSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));

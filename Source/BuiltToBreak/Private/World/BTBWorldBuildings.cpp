@@ -216,8 +216,7 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
         const auto Properties = BTB::Design::ResolveStructuralProperties(Definition, Part.MaterialId,
             Part.LocalTransform.GetScale3D());
         auto* Surface = BTB::PartArt::LoadStructuralSurface(Part.MaterialId);
-        Actor->AddModule(Part.LocalTransform, Properties.Durability, false, *Mesh, Surface ? Surface : Material,
-            Part.MaterialId);
+        Actor->AddDesignModule(Part, Definition, Properties.Durability, false, *Mesh, Surface ? Surface : Material);
     }
     while (Next->BuiltModules < Design.Parts.Num() && FPlatformTime::Seconds() < FinishBy);
     if (Next->BuiltModules == Design.Parts.Num())

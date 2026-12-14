@@ -851,7 +851,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
             {
                 Finish = Surface;
             }
-            Base->AddModule(Part.LocalTransform, Properties.Durability, bCore, *Mesh, Finish, Part.MaterialId);
+            Base->AddDesignModule(Part, *Definition, Properties.Durability, bCore, *Mesh, Finish);
             StructureDesign.Parts.Add(Part);
             continue;
         }

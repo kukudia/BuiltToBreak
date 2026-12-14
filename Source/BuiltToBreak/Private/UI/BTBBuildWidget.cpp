@@ -34,21 +34,14 @@ namespace
 {
 FString SurfaceName(const FString& Name)
 {
-    if (!BTB::UI::Chinese())
-    {
-        return Name;
-    }
-    if (Name.Equals(TEXT("metal"), ESearchCase::IgnoreCase)) { return TEXT("金属"); }
-    if (Name.Equals(TEXT("wood"), ESearchCase::IgnoreCase)) { return TEXT("木材"); }
-    if (Name.Equals(TEXT("stone"), ESearchCase::IgnoreCase)) { return TEXT("石材"); }
-    if (Name.Equals(TEXT("glass"), ESearchCase::IgnoreCase)) { return TEXT("玻璃"); }
-    return Name;
+    const TCHAR* Label = BTB::UI::FindLabel(TEXT("Surface.") + Name.ToLower());
+    return Label ? FString(Label) : Name;
 }
 
 const TCHAR* DiagnosticLabel(int32 Index)
 {
-    const TCHAR* const DiagnosticLabels[] = {BTB_TEXT("POWER COVERAGE", "供电范围"), BTB_TEXT("POWER CONNECTIONS", "电力连接"),
-        BTB_TEXT("CONNECTION STATUS", "连接状态"), BTB_TEXT("DURABILITY", "耐久度"), BTB_TEXT("POWER STATUS", "供电状态")};
+    const TCHAR* const DiagnosticLabels[] = {BTB_LABEL("Build.PowerCoverage"), BTB_LABEL("Build.PowerConnections"),
+        BTB_LABEL("Build.ConnectionStatus"), BTB_LABEL("Build.Durability"), BTB_LABEL("Build.PowerStatus")};
     static_assert(UE_ARRAY_COUNT(DiagnosticLabels) == static_cast<int32>(EBTBWorkshopDiagnostic::Count));
     return DiagnosticLabels[Index];
 }
@@ -56,7 +49,7 @@ const TCHAR* DiagnosticLabel(int32 Index)
 const TCHAR* CategoryLabel(int32 Index)
 {
     const TCHAR* const PartCategories[] = {
-    BTB_TEXT("ALL", "全部"), BTB_TEXT("STRUCTURE", "结构"), BTB_TEXT("FLIGHT", "飞行"), BTB_TEXT("POWER", "能源"), BTB_TEXT("COMBAT", "战斗"), BTB_TEXT("SALVAGE", "回收")
+    BTB_LABEL("Build.All"), BTB_LABEL("Build.Structure"), BTB_LABEL("Build.Flight"), BTB_LABEL("Build.Power"), BTB_LABEL("Build.Combat"), BTB_LABEL("Build.Salvage")
 };
     return PartCategories[Index];
 }
@@ -186,10 +179,10 @@ void UBTBBuildWidget::BuildLayout()
         TEXT("BuildTopRow"));
     TopBar->SetContent(TopRow);
     TitleText = MakeBuildText(WidgetTree, TEXT("BuildTitle"), 20, Style.AccentColor);
-    TitleText->SetText(FText::FromString(BTB_TEXT("BUILD WORKSHOP", "建造工坊")));
+    TitleText->SetText(FText::FromString(BTB_LABEL("Build.BuildWorkshop")));
     AddBuildRow(TopRow, TitleText, 18.0f);
 
-    const TCHAR* KindLabels[4] = {BTB_TEXT("DESIGN", "载具"), BTB_TEXT("ENEMY", "敌机"), BTB_TEXT("BUILDING", "建筑"), BTB_TEXT("BASE", "基地")};
+    const TCHAR* KindLabels[4] = {BTB_LABEL("Build.Design"), BTB_LABEL("Build.Enemy"), BTB_LABEL("Build.Building"), BTB_LABEL("Build.Base")};
     const FLinearColor KindTints[4] = {FLinearColor(0.08f, 0.3f, 0.16f, 0.95f), FLinearColor(0.34f, 0.08f, 0.07f, 0.95f),
         FLinearColor(0.32f, 0.2f, 0.05f, 0.95f), FLinearColor(0.06f, 0.2f, 0.32f, 0.95f)};
     for (int32 Index = 0; Index < 4; ++Index)
@@ -211,7 +204,7 @@ void UBTBBuildWidget::BuildLayout()
     TargetSize->SetContent(TargetText);
     AddBuildRow(TopRow, TargetSize, 12.0f);
 
-    UBTBBuildEntryButton* ExitButton = MakeEntry(TEXT("TopExit"), TEXT("Menu"), BTB_TEXT("MENU", "菜单"),
+    UBTBBuildEntryButton* ExitButton = MakeEntry(TEXT("TopExit"), TEXT("Menu"), BTB_LABEL("Build.Menu"),
         FLinearColor(0.28f, 0.1f, 0.1f, 0.95f), 13);
     ExitButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildRow(TopRow, ExitButton, 0.0f);
@@ -228,7 +221,7 @@ void UBTBBuildWidget::BuildLayout()
 
     NameInput = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(),
         TEXT("BuildNameInput"));
-    NameInput->SetHintText(FText::FromString(BTB_TEXT("design name", "Design名称")));
+    NameInput->SetHintText(FText::FromString(BTB_LABEL("Build.DesignName")));
     NameInput->SetForegroundColor(Style.TextColor);
     auto NameStyle = NameInput->GetWidgetStyle();
     const FButtonStyle& Field = UBTBUISettings::ButtonStyle();
@@ -246,7 +239,7 @@ void UBTBBuildWidget::BuildLayout()
     UHorizontalBox* FileRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         TEXT("BuildFileRow"));
     const TCHAR* FileCommands[4] = {TEXT("New"), TEXT("Rename"), TEXT("Duplicate"), TEXT("DeleteDesign")};
-    const TCHAR* FileLabels[4] = {BTB_TEXT("NEW", "新建"), BTB_TEXT("RENAME", "重命名"), BTB_TEXT("COPY", "复制"), BTB_TEXT("DELETE", "删除")};
+    const TCHAR* FileLabels[4] = {BTB_LABEL("Build.New"), BTB_LABEL("Build.Rename"), BTB_LABEL("Build.Copy"), BTB_LABEL("Build.Delete")};
     for (int32 Index = 0; Index < 4; ++Index)
     {
         UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("FileButton%d"), Index), FileCommands[Index],
@@ -270,7 +263,7 @@ void UBTBBuildWidget::BuildLayout()
     LibraryPreviewStatus->SetAutoWrapText(true);
     AddBuildColumnRow(LeftColumn, LibraryPreviewStatus, 4.0f);
     UTextBlock* ListLabel = MakeBuildText(WidgetTree, TEXT("LibraryListLabel"), 13, Style.MutedColor);
-    ListLabel->SetText(FText::FromString(BTB_TEXT("SAVED DESIGNS  /  CLICK TO OPEN", "已存Design  /  单击打开")));
+    ListLabel->SetText(FText::FromString(BTB_LABEL("Build.SavedDesignsClickToOpen")));
     AddBuildColumnRow(LeftColumn, ListLabel, 4.0f);
 
     DesignList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildDesignList"));
@@ -287,7 +280,7 @@ void UBTBBuildWidget::BuildLayout()
     PaletteScroll->AddChild(RightColumn);
     RightPanel->SetContent(PaletteScroll);
     UTextBlock* PartHeader = MakeBuildText(WidgetTree, TEXT("PaletteHeader"), 16, Style.AccentColor);
-    PartHeader->SetText(FText::FromString(BTB_TEXT("PART PALETTE", "部件库")));
+    PartHeader->SetText(FText::FromString(BTB_LABEL("Build.PartPalette")));
     AddBuildColumnRow(RightColumn, PartHeader, 6.0f);
 
     for (int32 Start = 0; Start < 6; Start += 3)
@@ -313,11 +306,11 @@ void UBTBBuildWidget::BuildLayout()
     AddBuildColumnRow(RightColumn, PartSize, 10.0f);
 
     UTextBlock* ToolHeader = MakeBuildText(WidgetTree, TEXT("ToolHeader"), 14, Style.AccentColor);
-    ToolHeader->SetText(FText::FromString(BTB_TEXT("TOOL", "工具")));
+    ToolHeader->SetText(FText::FromString(BTB_LABEL("Build.Tool")));
     AddBuildColumnRow(RightColumn, ToolHeader, 4.0f);
     UHorizontalBox* ToolRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         TEXT("BuildToolRow"));
-    const TCHAR* ToolLabels[] = {BTB_TEXT("SELECT", "选择"), BTB_TEXT("MOVE", "移动"), BTB_TEXT("ROTATE", "旋转")};
+    const TCHAR* ToolLabels[] = {BTB_LABEL("Build.Select"), BTB_LABEL("Build.Move"), BTB_LABEL("Build.Rotate")};
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(ToolLabels); ++Index)
     {
         UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("ToolButton%d"), Index),
@@ -331,7 +324,7 @@ void UBTBBuildWidget::BuildLayout()
     UHorizontalBox* ActionRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         TEXT("BuildActionRow"));
     const TCHAR* ActionCommands[] = {TEXT("Undo"), TEXT("Redo"), TEXT("Delete")};
-    const TCHAR* ActionLabels[] = {BTB_TEXT("UNDO", "撤销"), BTB_TEXT("REDO", "重做"), BTB_TEXT("DELETE", "删除")};
+    const TCHAR* ActionLabels[] = {BTB_LABEL("Build.Undo"), BTB_LABEL("Build.Redo"), BTB_LABEL("Build.Delete")};
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(ActionCommands); ++Index)
     {
         UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("ActionButton%d"), Index),
@@ -344,7 +337,7 @@ void UBTBBuildWidget::BuildLayout()
         }
     }
     AddBuildColumnRow(RightColumn, ActionRow, 4.0f);
-    auto* SelectAll = MakeEntry(TEXT("SelectAllButton"), TEXT("SelectAll"), BTB_TEXT("SELECT ALL    /    CTRL + A", "全选    /    Ctrl + A"),
+    auto* SelectAll = MakeEntry(TEXT("SelectAllButton"), TEXT("SelectAll"), BTB_LABEL("Build.SelectAllCtrlA"),
         Style.AccentColor, 12);
     SelectAll->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(RightColumn, SelectAll, 8.0f);
@@ -353,7 +346,7 @@ void UBTBBuildWidget::BuildLayout()
     HangarSizeText = MakeBuildText(WidgetTree, TEXT("HangarSizeText"), 11, FLinearColor::White);
     AddBuildColumnRow(HangarResizePanel, HangarSizeText, 3.0f);
     // Design axes are forward, right and up. Display the matching player-facing dimension.
-    const TCHAR* Dimensions[] = {BTB_TEXT("DEPTH", "深"), BTB_TEXT("WIDTH", "宽"), BTB_TEXT("HEIGHT", "高")};
+    const TCHAR* Dimensions[] = {BTB_LABEL("Build.Depth"), BTB_LABEL("Build.Width"), BTB_LABEL("Build.Height")};
     for (int32 Axis = 0; Axis < UE_ARRAY_COUNT(Dimensions); ++Axis)
     {
         auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
@@ -367,12 +360,12 @@ void UBTBBuildWidget::BuildLayout()
         }
         AddBuildColumnRow(HangarResizePanel, Row, 3.0f);
     }
-    HangarDoorButton = MakeEntry(TEXT("HangarDoor"), TEXT("HangarDoor"), BTB_TEXT("DOOR: FRONT", "入口：正面"),
+    HangarDoorButton = MakeEntry(TEXT("HangarDoor"), TEXT("HangarDoor"), BTB_LABEL("Build.DoorFront"),
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
     HangarDoorButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(HangarResizePanel, HangarDoorButton, 3.0f);
     AddBuildColumnRow(RightColumn, HangarResizePanel, 8.0f);
-    OutpostButton = MakeEntry(TEXT("OpenOutpost"), TEXT("OpenOutpost"), BTB_TEXT("OUTPOST GARRISON", "前哨驻防"),
+    OutpostButton = MakeEntry(TEXT("OpenOutpost"), TEXT("OpenOutpost"), BTB_LABEL("Build.OutpostGarrison"),
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
     OutpostButton->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(RightColumn, OutpostButton, 8.0f);
@@ -384,19 +377,19 @@ void UBTBBuildWidget::BuildLayout()
     DebugCheck->OnCheckStateChanged.AddDynamic(this, &UBTBBuildWidget::HandleDebugChanged);
     AddBuildRow(DebugRow, DebugCheck, 6.0f);
     UTextBlock* DebugLabel = MakeBuildText(WidgetTree, TEXT("BuildDebugLabel"), 13, Style.MutedColor);
-    DebugLabel->SetText(FText::FromString(BTB_TEXT("DEBUG GRID", "调试网格")));
+    DebugLabel->SetText(FText::FromString(BTB_LABEL("Build.DebugGrid")));
     DebugLabel->SetAutoWrapText(false);
     AddBuildRow(DebugRow, DebugLabel, 0.0f);
 
 
-    auto* DebugToggle = MakeEntry(TEXT("ToggleDebugPanel"), TEXT("ToggleDebugPanel"), BTB_TEXT("DEBUG OPTIONS  [F2]", "调试选项  [F2]"),
+    auto* DebugToggle = MakeEntry(TEXT("ToggleDebugPanel"), TEXT("ToggleDebugPanel"), BTB_LABEL("Build.DebugOptionsF2"),
         FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 12);
     DebugToggle->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildColumnRow(RightColumn, DebugToggle, 4.0f);
     DebugPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("BuildDiagnostics"));
     AddBuildColumnRow(DebugPanel, DebugRow, 6.0f);
     auto* DiagnosticHint = MakeBuildText(WidgetTree, TEXT("BuildDiagnosticHint"), 11, Style.MutedColor);
-    DiagnosticHint->SetText(FText::FromString(BTB_TEXT("Design preview / all loads requested", "Design预览 / 所有设备满载")));
+    DiagnosticHint->SetText(FText::FromString(BTB_LABEL("Build.DesignPreviewAllLoadsRequested")));
     AddBuildColumnRow(DebugPanel, DiagnosticHint, 3.0f);
     DiagnosticButtons.Reset();
     for (int32 Index = 0; Index < static_cast<int32>(EBTBWorkshopDiagnostic::Count); ++Index)
@@ -461,7 +454,7 @@ void UBTBBuildWidget::BuildLayout()
     PausePanel->SetContent(PauseActions);
     for (const TCHAR* Action : { TEXT("Resume"), TEXT("Back to Menu") })
     {
-        UBTBBuildEntryButton* Button = MakeEntry(TEXT("PauseAction"), Action, FString(Action) == TEXT("Resume") ? BTB_TEXT("Resume", "继续") : BTB_TEXT("Back to Menu", "返回主菜单"), Style.PanelColor, 16);
+        UBTBBuildEntryButton* Button = MakeEntry(TEXT("PauseAction"), Action, FString(Action) == TEXT("Resume") ? BTB_LABEL("Build.Resume") : BTB_LABEL("Build.BackToMenu"), Style.PanelColor, 16);
         Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
         AddBuildColumnRow(PauseActions, Button);
     }
@@ -501,7 +494,7 @@ void UBTBBuildWidget::BuildOutpostPanel()
     OutpostBuildingExample = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(),
         TEXT("OutpostBuildingExample"));
     AddBuildRow(Examples, OutpostBuildingExample, 8, true);
-    auto* CopyExample = MakeEntry(TEXT("CopyOutpostExample"), TEXT("CopyOutpostExample"), BTB_TEXT("COPY EXAMPLE", "复制示例"),
+    auto* CopyExample = MakeEntry(TEXT("CopyOutpostExample"), TEXT("CopyOutpostExample"), BTB_LABEL("Build.CopyExample"),
         Style.PanelColor, 12);
     CopyExample->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildRow(Examples, CopyExample);
@@ -512,14 +505,14 @@ void UBTBBuildWidget::BuildOutpostPanel()
     OutpostEnemy = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("OutpostEnemy"));
     auto* EnemyActions = WidgetTree->ConstructWidget<UHorizontalBox>();
     AddBuildRow(EnemyActions, OutpostEnemy, 8, true);
-    OutpostGenerate = MakeEntry(TEXT("GenerateOutpost"), TEXT("GenerateOutpost"), BTB_TEXT("BUILD MATCHING BASE", "生成配套基地"),
+    OutpostGenerate = MakeEntry(TEXT("GenerateOutpost"), TEXT("GenerateOutpost"), BTB_LABEL("Build.BuildMatchingBase"),
         Style.PanelColor, 12);
     OutpostGenerate->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
     AddBuildRow(EnemyActions, OutpostGenerate);
     AddBuildColumnRow(Column, EnemyActions);
     OutpostFields.Reset();
-    for (const TCHAR* Label : {BTB_TEXT("Local X (m)", "局部 X（米）"), BTB_TEXT("Local Y (m)", "局部 Y（米）"), BTB_TEXT("Height Z (m)", "高度 Z（米）"),
-        BTB_TEXT("Yaw (degrees)", "偏航角（度）"), BTB_TEXT("Activation (m)", "激活距离（米）")})
+    for (const TCHAR* Label : {BTB_LABEL("Build.LocalXM"), BTB_LABEL("Build.LocalYM"), BTB_LABEL("Build.HeightZM"),
+        BTB_LABEL("Build.YawDegrees"), BTB_LABEL("Build.ActivationM")})
     {
         auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
         const auto FieldName = FName(*FString::Printf(TEXT("OutpostField%d"), OutpostFields.Num()));
@@ -534,7 +527,7 @@ void UBTBBuildWidget::BuildOutpostPanel()
     }
     auto* Actions = WidgetTree->ConstructWidget<UHorizontalBox>();
     const TCHAR* Commands[] = { TEXT("OutpostApply"), TEXT("OutpostRemove"), TEXT("OutpostToggle"), TEXT("CloseOutpost") };
-    const TCHAR* Labels[] = { BTB_TEXT("SAVE", "保存"), BTB_TEXT("REMOVE", "移除"), BTB_TEXT("DISABLE", "禁用"), BTB_TEXT("CLOSE", "关闭") };
+    const TCHAR* Labels[] = { BTB_LABEL("Build.Save"), BTB_LABEL("Build.Remove"), BTB_LABEL("Build.Disable"), BTB_LABEL("Build.Close") };
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(Commands); ++Index)
     {
         auto* Button = MakeEntry(Commands[Index], Commands[Index], Labels[Index], Style.PanelColor, 12);
@@ -593,7 +586,7 @@ void UBTBBuildWidget::RefreshOutpostPanel()
     {
         TGuardValue<bool> Refreshing(bRefreshingOutpost, true);
         OutpostDefender->ClearOptions();
-        OutpostDefender->AddOption(BTB_TEXT("Add defender", "添加守卫"));
+        OutpostDefender->AddOption(BTB_LABEL("Build.AddDefender"));
         for (int32 Index = 0; Index < Count; ++Index)
         {
             OutpostDefender->AddOption(FString::Printf(TEXT("%d. %s"), Index + 1, *Outpost->Defenders[Index].Name));
@@ -609,9 +602,9 @@ void UBTBBuildWidget::RefreshOutpostPanel()
             OutpostEnemy->SetSelectedIndex(FMath::Max(0, OutpostEnemy->FindOptionIndex(PreviousEnemy)));
         }
     }
-    OutpostStatus->SetText(FText::FromString(BTB_FORMAT("OUTPOST  /  %d OF 8 DEFENDERS  /  %s", "前哨  /  守卫 %d / 8  /  %s",
-        Count, Session.IsOutpostEnabled() ? BTB_TEXT("ACTIVE", "已启用") : BTB_TEXT("DISABLED", "已禁用"))));
-    OutpostToggle->SetLabel(Session.IsOutpostEnabled() ? BTB_TEXT("DISABLE", "禁用") : BTB_TEXT("ENABLE", "启用"));
+    OutpostStatus->SetText(FText::FromString(FString::Format(BTB_LABEL("Build.OutpostOf8Defenders"), {FString::Printf(TEXT("%d"), Count),
+            FString::Printf(TEXT("%s"), Session.IsOutpostEnabled() ? BTB_LABEL("Build.Active") : BTB_LABEL("Build.Disabled"))})));
+    OutpostToggle->SetLabel(Session.IsOutpostEnabled() ? BTB_LABEL("Build.Disable") : BTB_LABEL("Build.Enable"));
     OutpostToggle->SetIsEnabled(Count > 0);
     HandleOutpostSelection(FString(), ESelectInfo::Direct);
 }
@@ -678,7 +671,7 @@ bool UBTBBuildWidget::ReadOutpostFields(FVector& DeploymentCm, double& Yaw, doub
         const FString Text = OutpostFields[Index]->GetText().ToString().TrimStartAndEnd();
         if (Text.IsEmpty() || !LexTryParseString(Values[Index], *Text) || !FMath::IsFinite(Values[Index]))
         {
-            Error = BTB_TEXT("Enter a number in each deployment and activation field.", "请在部署和激活距离栏输入数字。");
+            Error = BTB_LABEL("Build.EnterANumberInEachDeploymentAnd");
             return false;
         }
     }
@@ -720,11 +713,11 @@ void UBTBBuildWidget::RebuildPartPalette()
         FString Label = BTB::Build::FBuildWorkshop::PartDisplayName(*Definition);
         if (Definition->bCockpit)
         {
-            Label += BTB_TEXT("  [COCKPIT]", "  [驾驶舱]");
+            Label += BTB_LABEL("Build.Cockpit");
         }
         else if (Definition->bTurret)
         {
-            Label += BTB_TEXT("  [TURRET]", "  [炮塔]");
+            Label += BTB_LABEL("Build.Turret");
         }
         const FLinearColor Tint = Definition->bCockpit
             ? FLinearColor(0.3f, 0.24f, 0.06f, 0.95f)
@@ -818,16 +811,21 @@ void UBTBBuildWidget::RefreshStats()
     }
     if (const ABTBBuildStage* BuildStage = Stage.Get(); BuildStage && BuildStage->IsRevealingDesign())
     {
-        StatsText->SetText(FText::FromString(BTB_FORMAT("LOADING   BLOCKS %d / %d\nMASS %.2f t\nPOWER %.0f / %.0f", "加载中  部件 %d / %d\n质量 %.2f 吨\n功率 %.0f / %.0f",
-            BuildStage->GetRenderedBlockCount(), Workshop->GetSession().GetBlockCount(),
-            BuildStage->GetRenderedMassKg() / 1000.0, BuildStage->GetRenderedRequiredPower(),
-            BuildStage->GetRenderedGeneratorOutput())));
+        StatsText->SetText(FText::FromString(FString::Format(BTB_LABEL("Build.LoadingBlocksMassTPower"), {FString::Printf(TEXT("%d"), BuildStage->GetRenderedBlockCount()),
+            FString::Printf(TEXT("%d"), Workshop->GetSession().GetBlockCount()),
+            FString::Printf(TEXT("%.2f"), BuildStage->GetRenderedMassKg() / 1000.0),
+            FString::Printf(TEXT("%.0f"), BuildStage->GetRenderedRequiredPower()),
+            FString::Printf(TEXT("%.0f"), BuildStage->GetRenderedGeneratorOutput())})));
         return;
     }
     const BTB::Build::FBuildWorkshopStats& Stats = Workshop->GetStats();
-    FString Text = BTB_FORMAT("BLOCKS %d   TYPES %d   COCKPITS %d\nMASS %.2f t   DURABILITY %.0f\nPOWER %.0f / %.0f", "部件 %d   种类 %d   驾驶舱 %d\n质量 %.2f 吨   耐久 %.0f\n功率 %.0f / %.0f",
-        Stats.BlockCount, Stats.UniquePartTypes, Stats.CockpitCount, Stats.MassKg / 1000.0, Stats.MaxDurability,
-        Stats.RequiredPower, Stats.GeneratorOutput);
+    FString Text = FString::Format(BTB_LABEL("Build.BlocksTypesCockpitsMassTDurabilityPower"), {FString::Printf(TEXT("%d"), Stats.BlockCount),
+            FString::Printf(TEXT("%d"), Stats.UniquePartTypes),
+            FString::Printf(TEXT("%d"), Stats.CockpitCount),
+            FString::Printf(TEXT("%.2f"), Stats.MassKg / 1000.0),
+            FString::Printf(TEXT("%.0f"), Stats.MaxDurability),
+            FString::Printf(TEXT("%.0f"), Stats.RequiredPower),
+            FString::Printf(TEXT("%.0f"), Stats.GeneratorOutput)});
     // The source quick build bar details the pending part and the numbers its finish will produce.
     if (Workshop->GetTool() == BTB::Build::EBuildTool::Build)
     {
@@ -840,13 +838,16 @@ void UBTBBuildWidget::RefreshStats()
                 const auto Properties = BTB::Design::ResolveStructuralProperties(*Part,
                     Workshop->GetPendingMaterialId(), Cells);
                 const auto* Material = BTB::Design::FindStructuralMaterial(Workshop->GetPendingMaterialId());
-                const FString MaterialLabel = Material ? SurfaceName(Material->Label).ToUpper() : FString(BTB_TEXT("FIXED", "固定"));
-                Text += BTB_FORMAT("\n%s · %s   HP %.0f   MASS %.1f   COINS %lld", "\n%s · %s  耐久 %.0f  质量 %.1f  金币 %lld", *Name,
-                    *MaterialLabel, Properties.Durability, Properties.MassKg, Properties.Coins);
+                const FString MaterialLabel = Material ? SurfaceName(Material->Label).ToUpper() : FString(BTB_LABEL("Build.Fixed"));
+                Text += FString::Format(BTB_LABEL("Build.HpMassCoins"), {FString::Printf(TEXT("%s"), *Name),
+            FString::Printf(TEXT("%s"), *MaterialLabel),
+            FString::Printf(TEXT("%.0f"), Properties.Durability),
+            FString::Printf(TEXT("%.1f"), Properties.MassKg),
+            FString::Printf(TEXT("%lld"), Properties.Coins)});
             }
             else
             {
-                Text += BTB_FORMAT("\n%s   MODULE MATERIAL FIXED", "\n%s   模块材质固定", *Name);
+                Text += FString::Format(BTB_LABEL("Build.ModuleMaterialFixed"), {FString::Printf(TEXT("%s"), *Name)});
             }
         }
     }
@@ -863,13 +864,17 @@ void UBTBBuildWidget::Refresh()
     const BTB::Build::FBuildActionCounts& Counts = Workshop->GetActionCounts();
     TargetText->SetText(FText::FromString(FString::Printf(TEXT("%s  /  %s"), Workshop->GetTarget().GetDisplayName(),
         *Workshop->GetCurrentName())));
-    LibraryHeaderText->SetText(FText::FromString(BTB_FORMAT("LIBRARY  /  %s", "Design库  /  %s",
-        Workshop->GetTarget().GetDisplayName())));
-    CountsText->SetText(FText::FromString(BTB_FORMAT("ACTIONS %d  C%d D%d M%d R%d   UNDO %d   REDO %d", "操作 %d  建%d 删%d 移%d 转%d   撤销 %d   重做 %d", Counts.Total, Counts.Created, Counts.Deleted,
-        Counts.Moved, Counts.Rotated, Workshop->GetSession().GetUndoCount(), Workshop->GetSession().GetRedoCount())));
+    LibraryHeaderText->SetText(FText::FromString(FString::Format(BTB_LABEL("Build.Library"), {FString::Printf(TEXT("%s"), Workshop->GetTarget().GetDisplayName())})));
+    CountsText->SetText(FText::FromString(FString::Format(BTB_LABEL("Build.ActionsCDMRUndoRedo"), {FString::Printf(TEXT("%d"), Counts.Total),
+            FString::Printf(TEXT("%d"), Counts.Created),
+            FString::Printf(TEXT("%d"), Counts.Deleted),
+            FString::Printf(TEXT("%d"), Counts.Moved),
+            FString::Printf(TEXT("%d"), Counts.Rotated),
+            FString::Printf(TEXT("%d"), Workshop->GetSession().GetUndoCount()),
+            FString::Printf(TEXT("%d"), Workshop->GetSession().GetRedoCount())})));
 
     FString Status = Workshop->IsAllSelected()
-        ? BTB_FORMAT("%d selected   /   Delete keeps cockpit and core", "已选择 %d 个部件  /  删除时保留驾驶舱和核心", Workshop->GetSession().GetBlockCount())
+        ? FString::Format(BTB_LABEL("Build.SelectedDeleteKeepsCockpitAndCore"), {FString::Printf(TEXT("%d"), Workshop->GetSession().GetBlockCount())})
         : Workshop->GetStatus();
     if (!Workshop->GetLastError().IsEmpty())
     {
@@ -902,12 +907,13 @@ void UBTBBuildWidget::Refresh()
     if (bHangar)
     {
         const auto& Size = SelectedBlock->Dimensions;
-        HangarSizeText->SetText(FText::FromString(BTB_FORMAT("Hangar interior  %d W × %d D × %d H m", "机库内部  宽%d × 深%d × 高%d 米",
-            FMath::Max(1, Size.Y - 2), FMath::Max(1, Size.X - 2), FMath::Max(1, Size.Z - 2))));
+        HangarSizeText->SetText(FText::FromString(FString::Format(BTB_LABEL("Build.HangarInteriorWDHM"), {FString::Printf(TEXT("%d"), FMath::Max(1, Size.Y - 2)),
+            FString::Printf(TEXT("%d"), FMath::Max(1, Size.X - 2)),
+            FString::Printf(TEXT("%d"), FMath::Max(1, Size.Z - 2))})));
         if (HangarDoorButton)
         {
             HangarDoorButton->SetLabel(SelectedBlock->HangarEntrance.Get(BTB::Siege::EHangarEntrance::Front) == BTB::Siege::EHangarEntrance::Roof
-                ? BTB_TEXT("DOOR: ROOF", "入口：顶部") : BTB_TEXT("DOOR: FRONT", "入口：正面"));
+                ? BTB_LABEL("Build.DoorRoof") : BTB_LABEL("Build.DoorFront"));
         }
     }
     const bool bBuilding = Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::BuildingDesign;
@@ -972,13 +978,13 @@ void UBTBBuildWidget::SelectLibraryDesign(FString Name)
     if (bReadable)
     {
         LibraryPreview->SetDesign(Design);
-        LibraryPreviewStatus->SetText(FText::FromString(BTB_FORMAT("%s  |  %d parts", "%s  |  %d 个部件",
-            *Name, Design.Parts.Num())));
+        LibraryPreviewStatus->SetText(FText::FromString(FString::Format(BTB_LABEL("Build.Parts"), {FString::Printf(TEXT("%s"), *Name),
+            FString::Printf(TEXT("%d"), Design.Parts.Num())})));
     }
     else
     {
         LibraryPreview->Clear();
-        LibraryPreviewStatus->SetText(FText::FromString(Name.IsEmpty() ? BTB_TEXT("Select a saved target.", "请选择已存Design。")
+        LibraryPreviewStatus->SetText(FText::FromString(Name.IsEmpty() ? BTB_LABEL("Build.SelectASavedTarget")
             : FString::Printf(TEXT("%s  |  %s"), *Name, *Error)));
     }
 }
@@ -1091,8 +1097,7 @@ void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
         if (PendingDeleteName != Workshop->GetCurrentName() || PendingDeleteName.IsEmpty())
         {
             PendingDeleteName = Workshop->GetCurrentName();
-            SetToast(BTB_FORMAT("Delete '%s'? Press DELETE again to confirm or Esc to cancel.", "删除“%s”？再次点击删除确认，Esc 取消。",
-                *PendingDeleteName), true);
+            SetToast(FString::Format(BTB_LABEL("Build.DeletePressDeleteAgainToConfirmOr"), {FString::Printf(TEXT("%s"), *PendingDeleteName)}), true);
             return;
         }
         const FString ConfirmedName = MoveTemp(PendingDeleteName);

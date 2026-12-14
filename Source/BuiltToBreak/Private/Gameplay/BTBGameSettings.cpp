@@ -22,7 +22,7 @@ UBTBGameSettings* UBTBGameSettings::LoadOrCreate(const FString& Slot)
         {
             Loaded->MasterVolume = FMath::Clamp(Loaded->MasterVolume, 0.0f, 1.0f);
             Loaded->MouseSensitivity = FMath::Clamp(Loaded->MouseSensitivity, 0.25f, 4.0f);
-            Loaded->Language = Loaded->Language == TEXT("zh-Hans") ? TEXT("zh-Hans") : TEXT("en");
+            Loaded->Language = BTB::UI::NormalizeLanguage(Loaded->Language);
             return Loaded;
         }
     }
@@ -39,7 +39,7 @@ bool UBTBGameSettings::Save(const FString& Slot) const
     }
     Copy->MasterVolume = FMath::Clamp(MasterVolume, 0.0f, 1.0f);
     Copy->MouseSensitivity = FMath::Clamp(MouseSensitivity, 0.25f, 4.0f);
-    Copy->Language = Language == TEXT("zh-Hans") ? TEXT("zh-Hans") : TEXT("en");
+    Copy->Language = BTB::UI::NormalizeLanguage(Language);
     return UGameplayStatics::SaveGameToSlot(Copy, Slot, 0);
 }
 

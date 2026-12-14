@@ -1,6 +1,39 @@
 
 # BuiltToBreak UE 开发说明
 
+## 试玩版 V3
+
+[故障复盘与验收步骤](Docs/DemoV3-Foundation.md) 记录随包载具、建筑模型和语言表的验证范围。中文界面保留 Design。
+
+[探索流送](Source/BuiltToBreak/Private/World/BTBWorldBuildings.cpp) 和 [基地部署](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 在 [结构 Actor](Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp) 汇合，模型和尺寸由 [PartArt](Source/BuiltToBreak/Private/Build/PartArt.cpp) 解析。
+
+```mermaid
+flowchart LR
+    Building --> AddDesignModule
+    Base --> AddDesignModule
+    AddDesignModule --> LoadMesh
+    AddDesignModule --> AddModule
+    LoadMesh --> AuthoredMeshes
+    AddModule --> OrderedModules
+    AuthoredMeshes --> VisualPose
+    OrderedModules --> VisualPose
+    VisualPose --> FitMesh
+    BuildModuleVisualBatches --> VisualPose
+    SetModulePresent --> VisualPose
+    SpawnDebris --> VisualPose
+```
+
+[DemoFleet](Source/BuiltToBreak/Private/Sim/Tests/DemoFleetTest.cpp) 用真实样本分别验证 [电网](Source/BTBRuntime/Private/Power/PowerNetwork.cpp) 与 [飞行](Source/BTBRuntime/Private/Sim/BTBSimulationSubsystem.cpp)。[语言目录](Source/BTBRuntime/Private/UI/BTBLanguage.cpp) 从 Content/BTBText 加载，[设置](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp) 保存语言代码。
+
+```mermaid
+flowchart LR
+    InitializeVehicle --> GetPowerNodes --> Rebuild --> GetState
+    SetLiftHeld --> SubmitSimulationInput --> ScaleThrustByPower --> StepThrustRateLimit
+    FLanguageCatalog --> Languages --> NativeName
+    SavePreferences --> ApplyLanguage
+    Label --> FindLabel --> FLanguageCatalog
+```
+
 ## 试玩版 V2
 
 Harbor、Citadel、Crown 的非机库模块分别为 1307、1898、2457。主机库向左右开放，四库增加前后出口，六库再增加两处顶开机库。塔顶服务站需要发电和输电，维修机器人按需用电，回收将未认领的掉落送向载具，最终入库仍由载具负责。

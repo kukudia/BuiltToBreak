@@ -1,6 +1,6 @@
 # 构型数据格式
 
-**构型（Design）**是可命名、保存和重建的部件组合。界面使用「构型库」「保存构型」「载入构型」，英文用 Designs / Save Design / Load Design。新代码使用 `Design`，共享仓库使用 `designs/*.design.json`。Unreal Engine 的 Blueprint 资产沿用 Blueprint、UE 蓝图和 `BP_`。Unity 的 `BlueprintLoader`、`WorldBlueprints`、旧文件路径等保留为源接口。
+**Design** 是可命名、保存和重建的部件组合。中文界面保留 Design，例如「Design 库」「保存 Design」「载入 Design」，英文用 Designs / Save Design / Load Design。新代码使用 `Design`，共享仓库使用 `designs/*.design.json`。Unreal Engine 的 Blueprint 资产沿用 Blueprint、UE 蓝图和 `BP_`。Unity 的 `BlueprintLoader`、`WorldBlueprints`、旧文件路径等保留为源接口。
 
 ## Finch 交换样本 v1
 

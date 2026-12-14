@@ -99,14 +99,14 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             [
                 SNew(STextBlock)
                 .ColorAndOpacity(UBTBUISettings::Get().AccentColor)
-                .Text(FText::FromString(BTB_TEXT("Paused", "已暂停")))
+                .Text(FText::FromString(BTB_LABEL("Pause.Paused")))
                 .Font(BTB::UI::Font("Bold", 28))
             ]
             + SVerticalBox::Slot()
             .AutoHeight()
             .Padding(0.0, 0.0, 0.0, 8.0)
             [
-                MakeButton(FText::FromString(BTB_TEXT("RESUME", "继续")), [this]()
+                MakeButton(FText::FromString(BTB_LABEL("Pause.Resume")), [this]()
                 {
                     if (ResumeAction)
                     {
@@ -118,7 +118,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             .AutoHeight()
             .Padding(0.0, 0.0, 0.0, 8.0)
             [
-                MakeButton(FText::FromString(BTB_TEXT("RESTART", "重新开始")), [this]()
+                MakeButton(FText::FromString(BTB_LABEL("Pause.Restart")), [this]()
                 {
                     if (RestartAction)
                     {
@@ -129,7 +129,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             + SVerticalBox::Slot()
             .AutoHeight()
             [
-                MakeButton(FText::FromString(BTB_TEXT("MAIN MENU", "主菜单")), [this]()
+                MakeButton(FText::FromString(BTB_LABEL("Pause.MainMenu")), [this]()
                 {
                     if (MainMenuAction)
                     {
@@ -155,7 +155,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                 .Padding(4.0)
                 [
                     SNew(STextBlock)
-                    .Text(FText::FromString(BTB_TEXT("VOLUME", "音量")))
+                    .Text(FText::FromString(BTB_LABEL("Pause.Volume")))
                     .Font(BTB::UI::Font("Regular", 12))
                 ]
                 + SHorizontalBox::Slot()
@@ -184,7 +184,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                 .Padding(4.0)
                 [
                     SNew(STextBlock)
-                    .Text(FText::FromString(BTB_TEXT("SENSITIVITY", "灵敏度")))
+                    .Text(FText::FromString(BTB_LABEL("Pause.Sensitivity")))
                     .Font(BTB::UI::Font("Regular", 12))
                 ]
                 + SHorizontalBox::Slot()

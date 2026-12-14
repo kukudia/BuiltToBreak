@@ -5,11 +5,13 @@
 
 namespace BTB::UI
 {
-    BTBRUNTIME_API bool Chinese();
-    BTBRUNTIME_API void ApplyLanguage(const FString& Language);
+    BTBRUNTIME_API const TArray<FString>& Languages();
+    BTBRUNTIME_API const FString& Language();
+    BTBRUNTIME_API FString NormalizeLanguage(const FString& Code);
+    BTBRUNTIME_API FString NativeName(const FString& Code);
+    BTBRUNTIME_API void ApplyLanguage(const FString& Code);
+    BTBRUNTIME_API const TCHAR* FindLabel(const FString& Key);
+    BTBRUNTIME_API const TCHAR* Label(const TCHAR* Key);
 }
 
-// Keep literal formats in both branches so UE validates the arguments in both languages.
-#define BTB_TEXT(English, ChineseText) (BTB::UI::Chinese() ? TEXT(ChineseText) : TEXT(English))
-#define BTB_FORMAT(English, ChineseText, ...) \
-    (BTB::UI::Chinese() ? FString::Printf(TEXT(ChineseText), __VA_ARGS__) : FString::Printf(TEXT(English), __VA_ARGS__))
+#define BTB_LABEL(Key) BTB::UI::Label(TEXT(Key))
