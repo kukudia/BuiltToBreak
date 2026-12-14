@@ -1,5 +1,7 @@
 // Displays a workshop action or a catalog part with an optional baked thumbnail.
 #include "UI/BTBBuildEntryButton.h"
+#include "UI/BTBLanguage.h"
+#include "UI/BTBTypography.h"
 #include "UI/BTBUIStyle.h"
 #include "Components/ButtonSlot.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -19,7 +21,7 @@ void UBTBBuildEntryButton::Configure(const FString& InPayload, const FString& In
     if (!LabelText)
     {
         LabelText = NewObject<UTextBlock>(this, TEXT("EntryLabel"));
-        LabelText->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", FontSize));
+        LabelText->SetFont(BTB::UI::Font("Regular", FontSize));
         SetContent(LabelText);
     }
     LabelText->SetText(FText::FromString(InLabel));

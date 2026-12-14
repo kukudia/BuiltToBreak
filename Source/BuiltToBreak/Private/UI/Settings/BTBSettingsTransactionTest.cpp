@@ -3,6 +3,14 @@
 #include "UI/Settings/BTBSettingsWidget.h"
 
 #include "Engine/Engine.h"
+#include "Editor.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "Gameplay/BTBPlayablePlayerController.h"
+#include "UI/BTBMainMenuWidget.h"
+#include "UI/BTBMenuDesignPreview.h"
+#include "UI/BTBLanguage.h"
+#include "Components/Button.h"
+#include "Components/TextBlock.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Gameplay/BTBGameSettings.h"
 #include "Misc/AutomationTest.h"
@@ -48,11 +56,71 @@ bool FBTBSettingsTransactionTest::RunTest(const FString& Parameters)
         Video->GetFullscreenMode() == EWindowMode::Windowed && Video->GetScreenResolution() == Page->DraftResolution);
 
     Original->Save();
+    BTB::UI::ApplyLanguage(Original->Language);
     Video->SetFullscreenMode(OriginalMode);
     Video->SetScreenResolution(OriginalSize);
     Video->ConfirmVideoMode();
     Video->ApplyResolutionSettings(false);
     Video->SaveSettings();
+    return true;
+}
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckBilingualMenu, FAutomationTestBase*, Test);
+bool FCheckBilingualMenu::Update()
+{
+    auto* Context = GEditor->GetPIEWorldContext();
+    auto* Controller = Context ? Cast<ABTBPlayablePlayerController>(Context->World()->GetFirstPlayerController()) : nullptr;
+    auto* Menu = Controller ? Controller->GetMenuWidget() : nullptr;
+    if (!Menu && FPlatformTime::Seconds() - StartTime < 10)
+    {
+        return false;
+    }
+    if (!Test->TestNotNull(TEXT("Menu ready"), Menu))
+    {
+        return true;
+    }
+    const FString Original = UBTBGameSettings::LoadOrCreate()->Language;
+    const FString Vehicle = Menu->GetSelectedDesignPath();
+    const int32 Count = Menu->DesignPreview->GetPartCount();
+    Menu->SelectSiege();
+    Test->TestTrue(TEXT("Siege switches to base"), Menu->SiegeButton->IsVisible() &&
+        Menu->DesignPreview->GetPartCount() > 0 && Menu->DesignPreview->GetPartCount() != Count);
+    for (const FString& Language : {FString(TEXT("zh-Hans")), FString(TEXT("en")), Original})
+    {
+        Menu->HandleSettingsClicked();
+        auto* Page = Menu->SettingsPage.Get();
+        Page->DraftLanguage = Language;
+        Page->ApplyChanges();
+        Page->ConfirmChanges();
+        if (Page->IsInViewport())
+        {
+            Page->CancelChanges();
+        }
+        Test->TestTrue(TEXT("Menu remains visible"), Menu->IsInViewport());
+        Test->TestEqual(TEXT("Language persisted"), UBTBGameSettings::LoadOrCreate()->Language, Language);
+        Test->TestEqual(TEXT("Menu refreshed immediately"), Menu->ModeText->GetText().ToString(),
+            FString(Language == TEXT("zh-Hans") ? TEXT("选择模式") : TEXT("SELECT MODE")));
+    }
+    Menu->SelectExploration();
+    Test->TestTrue(TEXT("Exploration restores vehicle"), Menu->DesignPreview->GetPartCount() == Count &&
+        Menu->LaunchButton->IsVisible() && Vehicle == Menu->GetSelectedDesignPath());
+    Test->TestNotNull(TEXT("Quit action"), Menu->GetWidgetFromName(TEXT("QuitButton")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBBilingualMenu, "BTB.Editor.BilingualMenu",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBBilingualMenu::RunTest(const FString&)
+{
+    if (!FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()).Contains(TEXT("/Saved/Automation/")))
+    {
+        AddWarning(TEXT("Requires isolated profile"));
+        return true;
+    }
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBilingualMenu(this));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }
 #endif

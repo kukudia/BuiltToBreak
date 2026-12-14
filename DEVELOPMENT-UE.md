@@ -98,13 +98,13 @@ flowchart TD
 
 主要文件位于 [输入控制器](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)、[工坊 HUD](Source/BuiltToBreak/Private/UI/BTBBuildWidget.cpp)、[构型会话](Source/BTBRuntime/Private/Build/BuildWorkshop.cpp) 和 [构型库](Source/BTBRuntime/Private/Build/BuildLibrary.cpp)。验证范围与 Unity 对照见 [验收记录](Docs/Migration/Results/2026-12-04-build-workshop/acceptance.md)。
 
-构型库常驻左侧，悬停预览，单击直接打开。读取失败可继续浏览；Esc 优先关闭驻防编辑或取消全选，再切换暂停。切换目标与显式保存立即刷新，连续编辑在停手 0.35 秒后合并刷新。绘制复用[主菜单轮廓组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
+构型库常驻左侧，悬停预览，单击直接打开。读取失败可继续浏览；Esc 优先关闭驻防编辑或取消全选，再切换暂停。切换目标与显式保存立即刷新，连续编辑在停手 0.35 秒后合并刷新。绘制复用[主菜单模型组件](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。
 
 ```mermaid
 flowchart LR
     A["悬停 · SelectLibraryDesign"] --> B["FBuildLibrary::Load"]
-    B -->|可读| C["SetDesign · 绘制轮廓"]
-    B -->|失败| D["清除轮廓并说明原因"]
+    B -->|可读| C["SetDesign · 装配模型"]
+    B -->|失败| D["清除预览并说明原因"]
     E["单击 · HandleDesignEntryClicked"] --> F["控制器 · LoadDesign"]
     F --> G["FBuildWorkshop::SwitchTarget"]
     G -->|成功| H["HandleWorkshopAction → RefreshLibrary"]
@@ -147,7 +147,7 @@ flowchart LR
 
 [主菜单](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp)与工坊使用原生 UMG，[设置页](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp)和暂停页使用 Slate。主题色在 Project Settings → Game → BTB UI，按钮及下拉框的共用状态见 [BTBUIStyle](Source/BuiltToBreak/Private/UI/BTBUIStyle.cpp)。用独立用户目录运行游戏并指定 `-BTBShot=Menu` 或 `-BTBShot=Settings` 可将截图写入项目的 LocalArtifacts/P2/Screenshots。
 
-全屏、无边框和窗口化由 UE GameUserSettings 应用，无边框以桌面尺寸显示。画质、音量、灵敏度及语言偏好在确认后保存。语言仅记录 en / zh-Hans，不切换界面文本。[玩家偏好](Source/BuiltToBreak/Private/Gameplay/BTBGameSettings.cpp)兼容缺少语言字段的旧存档。
+全屏、无边框和窗口化由 UE GameUserSettings 应用，无边框以桌面尺寸显示。画质、音量、灵敏度及语言偏好在确认后保存。语言支持 en / zh-Hans。[SavePreferences](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp) 保存成功后通过 [ApplyLanguage](Source/BTBRuntime/Private/UI/BTBLanguage.cpp) 切换并重建菜单，取消显示预览不提交语言。字体来自 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc)，OFL 许可随包附带。使用 fontTools.varLib.instancer 从可变 TTF 生成 450、700 字重，分别保存至 Content/Slate/Fonts/NotoSansSC-{Regular,Bold}.ttf。[玩家偏好](Source/BuiltToBreak/Private/Gameplay/BTBGameSettings.cpp)兼容缺少语言字段的旧存档。
 
 ```mermaid
 flowchart LR
@@ -536,7 +536,7 @@ flowchart LR
 
 入口地图为 `L_FinchPreview`。UMG 主菜单提供构型库、画质预设、探索、Meridian 攻城、飞行试炼和建造工坊。飞行试炼保留 Esc 暂停、继续同一任务和 UMG 战斗 HUD。
 
-主菜单的 [HandleDesignChanged](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp) 把选中项的完整路径交给 [UBTBMenuDesignPreview::LoadDesign](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。预览按存档里的尺寸、位置和旋转绘制正交轮廓，不生成舰艇 Actor。读取失败时清除轮廓并禁用出击按钮。源码流程：
+主菜单的 [HandleDesignChanged](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp) 把选中项的完整路径交给 [UBTBMenuDesignPreview::LoadDesign](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。选择探索显示载具，选择攻城显示基地，右侧确认出击。预览在独立 UViewport 按存档位置和旋转装配实例；更换 Data/Parts/Definitions 下部件 DataAsset 的 Mesh 后重新打开预览即可，发行版需要重新打包。未配置 Mesh 的部件使用网格占位。工坊按钮直接进入。读取失败时清除预览并禁用出击按钮。源码流程：
 
 ```mermaid
 flowchart LR
@@ -544,10 +544,13 @@ flowchart LR
     B --> C["SetDesignLibrary 扫描工坊文件"]
     C --> D["HandleDesignChanged 解析选中路径"]
     D --> E["LoadDesign → FDesignStore::Load"]
-    E -->|成功| F["NativePaint 绘制轮廓"]
-    E -->|失败| G["清除轮廓 / 禁用出击"]
-    F -->|点击探索| H["HandleLaunchClicked → OnLaunchRequested"]
+    E -->|成功| F["NativeTick → Assemble → PartArt::LoadMesh / FitMesh"]
+    E -->|失败| G["清除预览 / 禁用出击"]
+    F -->|开始探索| H["HandleLaunchClicked → OnLaunchRequested"]
     H -.->|委托| I["玩家控制器 → 探索关卡 → 载具装配"]
+    J["SelectSiege → HandleBaseChanged"] --> K["RefreshPreview"] --> E
+    F -->|开始攻城| L["HandleSiegeClicked → OnSiegeRequested"]
+    M["SavePreferences → ApplyLanguage"] -.-> N["OnClose → RebuildWidget"] --> C
 ```
 
 探索使用菜单选中的构型。WASD 飞行，Q/E 升降，Z/X 挖填，M 进入 Meridian，Esc 回主菜单。探索会话内地形改动跨流送保留，离开探索后重建地形。天气按探索时钟触发，回到探索时重新启动时钟。

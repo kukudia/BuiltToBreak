@@ -1,5 +1,7 @@
 // Shared visual tokens and control states for UMG menus, Workshop and Slate pause/settings.
 #include "UI/BTBUIStyle.h"
+#include "UI/BTBLanguage.h"
+#include "UI/BTBTypography.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
@@ -60,7 +62,7 @@ UBTBChoiceBox::UBTBChoiceBox(const FObjectInitializer& Initializer)
     : Super(Initializer)
 {
     InitForegroundColor(UBTBUISettings::Get().TextColor);
-    InitFont(FCoreStyle::GetDefaultFontStyle("Regular", 15));
+    InitFont(BTB::UI::Font("Regular", 15));
     SetWidgetStyle(UBTBUISettings::ComboStyle());
     SetContentPadding(FMargin(6, 3));
 }

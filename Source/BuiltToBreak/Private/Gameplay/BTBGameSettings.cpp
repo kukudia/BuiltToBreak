@@ -1,7 +1,8 @@
-// Loads and merges the player's audio, camera and reserved language preferences.
+// Loads and merges the player's audio, camera and language preferences.
 #include "Gameplay/BTBGameSettings.h"
 
 #include "AudioDevice.h"
+#include "UI/BTBLanguage.h"
 #include "BTBAudioSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -44,6 +45,7 @@ bool UBTBGameSettings::Save(const FString& Slot) const
 
 void UBTBGameSettings::Apply(UWorld* World) const
 {
+    BTB::UI::ApplyLanguage(Language);
     const float Volume = FMath::Clamp(MasterVolume, 0.0f, 1.0f);
     if (World)
     {

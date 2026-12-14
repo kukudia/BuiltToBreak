@@ -1,5 +1,7 @@
 // Displays trial telemetry and target state from the HUD view model.
 #include "UI/BTBHudWidget.h"
+#include "UI/BTBLanguage.h"
+#include "UI/BTBTypography.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -18,7 +20,7 @@ namespace
 UTextBlock* MakeText(UWidgetTree* Tree, const TCHAR* Name, int32 Size, const FLinearColor& Color)
 {
     UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(Name));
-    Text->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", Size));
+    Text->SetFont(BTB::UI::Font("Regular", Size));
     Text->SetColorAndOpacity(FSlateColor(Color));
     return Text;
 }
@@ -100,7 +102,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
         Title->SetText(FText::FromString(TEXT("BUILT TO BREAK")));
         AddRow(Column, Title, 2.0f);
         UTextBlock* Subtitle = MakeText(WidgetTree, TEXT("Subtitle"), Style.HintFontSize, Style.MutedColor);
-        Subtitle->SetText(FText::FromString(TEXT("FLIGHT TRIAL")));
+        Subtitle->SetText(FText::FromString(BTB_TEXT("FLIGHT TRIAL", "试飞")));
         AddRow(Column, Subtitle, 10.0f);
 
         HullText = MakeText(WidgetTree, TEXT("HullText"), Style.BodyFontSize, Style.TextColor);
@@ -132,7 +134,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
 
         // World-projected cockpit marker.
         MarkerText = MakeText(WidgetTree, TEXT("MarkerText"), Style.BodyFontSize, Style.WarningColor);
-        MarkerText->SetText(FText::FromString(TEXT("[ TARGET ]")));
+        MarkerText->SetText(FText::FromString(BTB_TEXT("[ TARGET ]", "[ 目标 ]")));
         MarkerText->SetJustification(ETextJustify::Center);
         MarkerSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(MarkerText));
         MarkerSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));

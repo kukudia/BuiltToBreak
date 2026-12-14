@@ -1,8 +1,11 @@
 // Builds the main menu and maps each visible Design choice to its validated file.
 #include "UI/BTBMainMenuWidget.h"
+#include "UI/BTBLanguage.h"
+#include "UI/BTBTypography.h"
 
 #include "Design/Parts/PartCatalog.h"
 #include "Build/BuildLibrary.h"
+#include "Kismet/KismetSystemLibrary.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "BTBAudioSubsystem.h"
@@ -39,7 +42,7 @@ UTextBlock* MakeMenuText(UWidgetTree* Tree, const TCHAR* Name, int32 Size, const
     ETextJustify::Type Justify = ETextJustify::Left)
 {
     UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(Name));
-    Text->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", Size));
+    Text->SetFont(BTB::UI::Font("Regular", Size));
     Text->SetColorAndOpacity(FSlateColor(Color));
     Text->SetJustification(Justify);
     return Text;
@@ -58,7 +61,7 @@ UButton* MakeMenuButton(UWidgetTree* Tree, const TCHAR* Name, const TCHAR* Label
     UButton* Button = Tree->ConstructWidget<UButton>(UButton::StaticClass(), FName(Name));
     UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(),
         FName(*(FString(Name) + TEXT("Label"))));
-    Text->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", FontSize));
+    Text->SetFont(BTB::UI::Font("Bold", FontSize));
     Text->SetText(FText::FromString(Label));
     Text->SetJustification(ETextJustify::Center);
     Button->SetContent(Text);
@@ -129,8 +132,8 @@ void UBTBMainMenuWidget::SetDesignLibrary(const TArray<FString>& InDesignPaths)
             }
             FString Name = FPaths::GetCleanFilename(Path);
             Name.RemoveFromEnd(TEXT(".design.json"));
-            const TCHAR* Origin = FPaths::IsUnderDirectory(Path, WorkshopDir) ? TEXT("Workshop")
-                : FPaths::IsUnderDirectory(Path, SamplesDir) ? TEXT("Sample") : TEXT("Imported");
+            const TCHAR* Origin = FPaths::IsUnderDirectory(Path, WorkshopDir) ? BTB_TEXT("Workshop", "工坊")
+                : FPaths::IsUnderDirectory(Path, SamplesDir) ? BTB_TEXT("Sample", "示例") : BTB_TEXT("Imported", "导入");
             const FString BaseLabel = FString::Printf(TEXT("%s  [%s]"), *Name, Origin);
             FString Label = BaseLabel;
             for (int32 Suffix = 2; DesignLabels.Contains(Label); ++Suffix)
@@ -176,10 +179,10 @@ void UBTBMainMenuWidget::RefreshBaseOptions(const BTB::Design::FDesignCatalog& C
         BaseCombo->AddOption(Label);
     };
     const FString Fixtures = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures");
-    AddBase(Fixtures / TEXT("MeridianAirworks.layout.json"), TEXT("Meridian Airworks  [Example]"));
-    AddBase(Fixtures / TEXT("SiegeBases/StarterBastion.layout.json"), TEXT("Starter Bastion  [Example]"));
-    AddBase(Fixtures / TEXT("SiegeBases/SkylineLogistics.layout.json"), TEXT("Skyline Logistics  [Example]"));
-    AddBase(Fixtures / TEXT("SiegeBases/TwinFoundry.layout.json"), TEXT("Twin Foundry  [Example]"));
+    AddBase(Fixtures / TEXT("MeridianAirworks.layout.json"), BTB_TEXT("Meridian Airworks  [Example]", "子午线工厂  [示例]"));
+    AddBase(Fixtures / TEXT("SiegeBases/StarterBastion.layout.json"), BTB_TEXT("Starter Bastion  [Example]", "初始堡垒  [示例]"));
+    AddBase(Fixtures / TEXT("SiegeBases/SkylineLogistics.layout.json"), BTB_TEXT("Skyline Logistics  [Example]", "天际物流  [示例]"));
+    AddBase(Fixtures / TEXT("SiegeBases/TwinFoundry.layout.json"), BTB_TEXT("Twin Foundry  [Example]", "双子铸造厂  [示例]"));
 
     const BTB::Build::FBuildLibrary Library;
     TArray<FString> WorkshopNames;
@@ -188,7 +191,7 @@ void UBTBMainMenuWidget::RefreshBaseOptions(const BTB::Design::FDesignCatalog& C
     {
         for (const FString& Name : WorkshopNames)
         {
-            AddBase(Library.GetPath(BTB::Build::EBuildTargetKind::BaseDesign, Name), Name + TEXT("  [Workshop]"));
+            AddBase(Library.GetPath(BTB::Build::EBuildTargetKind::BaseDesign, Name), Name + BTB_TEXT("  [Workshop]", "  [工坊]"));
         }
     }
     BaseCombo->SetIsEnabled(!BasePaths.IsEmpty());
@@ -216,8 +219,8 @@ void UBTBMainMenuWidget::SetPaused(bool bInPaused)
     if (ModeText)
     {
         ModeText->SetText(FText::FromString(bPaused
-            ? TEXT("MISSION PAUSED")
-            : TEXT("SELECT MODE")));
+            ? BTB_TEXT("MISSION PAUSED", "任务已暂停")
+            : BTB_TEXT("SELECT MODE", "选择模式")));
     }
 }
 
@@ -240,7 +243,7 @@ void UBTBMainMenuWidget::RefreshDesignOptions()
         LaunchButton->SetIsEnabled(false);
         SiegeButton->SetIsEnabled(false);
         TrialButton->SetIsEnabled(false);
-        StatusText->SetText(FText::FromString(TEXT("No readable Design. Open the Workshop to create or import one.")));
+        StatusText->SetText(FText::FromString(BTB_TEXT("No readable Design. Open the Workshop to create or import one.", "没有可用构型，请先在工坊创建或导入。")));
         return;
     }
     const int32 Index = FMath::Max(0, DesignPaths.IndexOfByKey(SelectedDesignPath));
@@ -258,13 +261,7 @@ void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::
     if (DesignPaths.IsValidIndex(Index))
     {
         SelectedDesignPath = DesignPaths[Index];
-        const bool bReadable = DesignPreview->LoadDesign(SelectedDesignPath);
-        LaunchButton->SetIsEnabled(bReadable);
-        SiegeButton->SetIsEnabled(bReadable && !SelectedBasePath.IsEmpty());
-        TrialButton->SetIsEnabled(bReadable);
-        StatusText->SetText(FText::FromString(bReadable
-            ? FString::Printf(TEXT("%d parts"), DesignPreview->GetPartCount())
-            : FString(TEXT("Could not preview this Design. Check the file and reopen the menu."))));
+        RefreshPreview();
     }
 }
 
@@ -274,12 +271,48 @@ void UBTBMainMenuWidget::HandleBaseChanged(FString SelectedItem, ESelectInfo::Ty
     SelectedBasePath = BasePaths.IsValidIndex(Index) ? BasePaths[Index] : FString();
     if (SiegeButton && LaunchButton)
     {
-        SiegeButton->SetIsEnabled(LaunchButton->GetIsEnabled() && !SelectedBasePath.IsEmpty());
+        RefreshPreview();
     }
     if (SelectionType != ESelectInfo::Direct)
     {
         PlayUiClick(this);
     }
+}
+
+void UBTBMainMenuWidget::SelectExploration()
+{
+    PlayUiClick(this);
+    bSiege = false;
+    RefreshPreview();
+}
+
+void UBTBMainMenuWidget::SelectSiege()
+{
+    PlayUiClick(this);
+    bSiege = true;
+    RefreshPreview();
+}
+
+void UBTBMainMenuWidget::HandleQuit()
+{
+    UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
+}
+
+void UBTBMainMenuWidget::RefreshPreview()
+{
+    const auto Visible = ESlateVisibility::Visible;
+    const auto Hidden = ESlateVisibility::Collapsed;
+    LaunchButton->SetVisibility(bSiege ? Hidden : Visible);
+    SiegeButton->SetVisibility(bSiege ? Visible : Hidden);
+    BaseCombo->SetVisibility(bSiege ? Visible : Hidden);
+    GetWidgetFromName(TEXT("BaseLabel"))->SetVisibility(bSiege ? Visible : Hidden);
+    const bool bReadable = DesignPreview->LoadDesign(bSiege ? SelectedBasePath : SelectedDesignPath);
+    LaunchButton->SetIsEnabled(!SelectedDesignPath.IsEmpty() && (bSiege || bReadable));
+    TrialButton->SetIsEnabled(LaunchButton->GetIsEnabled());
+    SiegeButton->SetIsEnabled(LaunchButton->GetIsEnabled() && !SelectedBasePath.IsEmpty() && (!bSiege || bReadable));
+    StatusText->SetText(FText::FromString(bReadable
+        ? (bSiege ? BTB_TEXT("BASE  /  ", "基地  /  ") : BTB_TEXT("VEHICLE  /  ", "载具  /  ")) + BTB_FORMAT("%d parts", "%d 个部件", DesignPreview->GetPartCount())
+        : FString(BTB_TEXT("Could not preview this Design. Check the file and reopen the menu.", "无法预览构型，请检查文件后重新打开菜单。"))));
 }
 
 void UBTBMainMenuWidget::HandleLaunchClicked()
@@ -324,9 +357,18 @@ void UBTBMainMenuWidget::HandleSettingsClicked()
     }
     SettingsPage = CreateWidget<UBTBSettingsWidget>(GetOwningPlayer());
     SettingsPage->Open();
-    SettingsPage->OnClose = [this]()
+    SettingsPage->OnClose = [this, WasChinese = BTB::UI::Chinese()]()
     {
         SettingsPage->RemoveFromParent();
+        if (WasChinese != BTB::UI::Chinese())
+        {
+            // Recreate translated labels while keeping the controller delegates and selected paths.
+            RemoveFromParent();
+            WidgetTree = NewObject<UWidgetTree>(this);
+            ModeButtons.Reset();
+            SettingsPage = nullptr;
+            AddToViewport(10);
+        }
         SetKeyboardFocus();
     };
     SettingsPage->AddToViewport(100);
@@ -401,15 +443,15 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         MenuContent = Frame;
 
         auto* Brand = MakeMenuText(WidgetTree, TEXT("MenuBrand"), 12, Style.AccentColor);
-        Brand->SetText(NSLOCTEXT("BTBMenu", "Brand", "B T B     /     F L I G H T    D E C K"));
+        Brand->SetText(FText::FromString(BTB_TEXT("B T B     /     F L I G H T    D E C K", "B T B     /     飞行甲板")));
         AddMenuRow(Layout, Brand, 20);
         auto* Body = WidgetTree->ConstructWidget<UHorizontalBox>();
         AddMenuRow(Layout, Body)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         auto* ModeColumn = WidgetTree->ConstructWidget<UVerticalBox>();
         Body->AddChildToHorizontalBox(ModeColumn)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         auto* Title = MakeMenuText(WidgetTree, TEXT("MenuTitle"), 61, Style.TextColor);
-        Title->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 61));
-        Title->SetText(NSLOCTEXT("BTBMenu", "Title", "BUILT TO\nBREAK"));
+        Title->SetFont(BTB::UI::Font("Bold", 61));
+        Title->SetText(FText::FromString(TEXT("BUILT TO\nBREAK")));
         AddMenuRow(ModeColumn, Title, 10);
         ModeText = MakeMenuText(WidgetTree, TEXT("ModeText"), 13, Style.MutedColor);
         AddMenuRow(ModeColumn, ModeText, 30);
@@ -426,21 +468,24 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
             AddMenuRow(ModeColumn, Description, 18)->SetPadding(FMargin(16, 0, 0, 18));
             return Button;
         };
-        auto* Workshop = AddAction(TEXT("WorkshopButton"), TEXT("01   BUILD WORKSHOP"), TEXT("Create or edit a design"));
+        auto* Workshop = AddAction(TEXT("WorkshopButton"), BTB_TEXT("01   BUILD WORKSHOP", "01   建造工坊"), BTB_TEXT("Create or edit a design", "创建或编辑构型"));
         Workshop->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleWorkshopClicked);
-        LaunchButton = AddAction(TEXT("LaunchButton"), TEXT("02   EXPLORATION"), TEXT("Explore islands and recover supplies"));
-        LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
-        SiegeButton = AddAction(TEXT("SiegeButton"), TEXT("03   SIEGE"), TEXT("Defend your base with a fleet"));
-        SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
+        auto* Explore = AddAction(TEXT("ExplorationMode"), BTB_TEXT("02   EXPLORATION", "02   探索"), BTB_TEXT("Explore islands and recover supplies", "探索群岛，回收物资"));
+        Explore->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::SelectExploration);
+        auto* Siege = AddAction(TEXT("SiegeMode"), BTB_TEXT("03   SIEGE", "03   攻城"), BTB_TEXT("Defend your base with a fleet", "指挥舰队，保卫基地"));
+        Siege->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::SelectSiege);
         auto* Utilities = WidgetTree->ConstructWidget<UHorizontalBox>();
         AddMenuRow(ModeColumn, Utilities);
-        TrialButton = MakeMenuButton(WidgetTree, TEXT("TrialButton"), TEXT("FLIGHT TRIAL"), Style.MutedColor, 12);
+        TrialButton = MakeMenuButton(WidgetTree, TEXT("TrialButton"), BTB_TEXT("FLIGHT TRIAL", "试飞"), Style.MutedColor, 12);
         TrialButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleTrialClicked);
         Utilities->AddChildToHorizontalBox(TrialButton)->SetPadding(FMargin(0, 0, 8, 0));
-        auto* SettingsButton = MakeMenuButton(WidgetTree, TEXT("SettingsButton"), TEXT("SETTINGS"), Style.AccentColor, 12);
+        auto* SettingsButton = MakeMenuButton(WidgetTree, TEXT("SettingsButton"), BTB_TEXT("SETTINGS", "设置"), Style.AccentColor, 12);
         SettingsButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSettingsClicked);
-        Utilities->AddChildToHorizontalBox(SettingsButton);
-        ResumeButton = MakeMenuButton(WidgetTree, TEXT("ResumeButton"), TEXT("RESUME MISSION"), Style.AccentColor, 14);
+        Utilities->AddChildToHorizontalBox(SettingsButton)->SetPadding(FMargin(0, 0, 8, 0));
+        auto* Quit = MakeMenuButton(WidgetTree, TEXT("QuitButton"), BTB_TEXT("QUIT GAME", "退出游戏"), Style.MutedColor, 12);
+        Quit->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleQuit);
+        Utilities->AddChildToHorizontalBox(Quit);
+        ResumeButton = MakeMenuButton(WidgetTree, TEXT("ResumeButton"), BTB_TEXT("RESUME MISSION", "继续任务"), Style.AccentColor, 14);
         ResumeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleResumeClicked);
         ResumeButton->SetVisibility(ESlateVisibility::Collapsed);
         AddMenuRow(ModeColumn, ResumeButton);
@@ -455,7 +500,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
         Panel->SetContent(Column);
         auto* DesignLabel = MakeMenuText(WidgetTree, TEXT("DesignLabel"), 12, Style.AccentColor);
-        DesignLabel->SetText(NSLOCTEXT("BTBMenu", "Design", "ACTIVE DESIGN"));
+        DesignLabel->SetText(FText::FromString(BTB_TEXT("ACTIVE DESIGN", "出战载具")));
         AddMenuRow(Column, DesignLabel, 20);
         DesignCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("DesignCombo"));
         DesignCombo->SetMaxListHeight(320);
@@ -468,14 +513,20 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         StatusText->SetAutoWrapText(true);
         AddMenuRow(Column, StatusText, 26);
         auto* BaseLabel = MakeMenuText(WidgetTree, TEXT("BaseLabel"), 12, Style.AccentColor);
-        BaseLabel->SetText(NSLOCTEXT("BTBMenu", "Base", "SIEGE  /  HOME BASE"));
+        BaseLabel->SetText(FText::FromString(BTB_TEXT("SIEGE  /  HOME BASE", "防守基地")));
         AddMenuRow(Column, BaseLabel, 10);
         BaseCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("BaseCombo"));
         BaseCombo->SetMaxListHeight(280);
         BaseCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleBaseChanged);
         AddMenuRow(Column, BaseCombo, 14);
+        LaunchButton = MakeMenuButton(WidgetTree, TEXT("LaunchButton"), BTB_TEXT("START EXPLORATION", "开始探索"), Style.AccentColor, 16);
+        LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
+        AddMenuRow(Column, LaunchButton, 0);
+        SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), BTB_TEXT("START SIEGE", "开始攻城"), Style.AccentColor, 16);
+        SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
+        AddMenuRow(Column, SiegeButton, 0);
         auto* Footer = MakeMenuText(WidgetTree, TEXT("MenuFooter"), 12, Style.MutedColor);
-        Footer->SetText(NSLOCTEXT("BTBMenu", "Footer", ""));
+        Footer->SetText(FText::FromString(TEXT("")));
         AddMenuRow(Layout, Footer, 0);
         SetDesignLibrary(DesignPaths);
         SetPaused(bPaused);

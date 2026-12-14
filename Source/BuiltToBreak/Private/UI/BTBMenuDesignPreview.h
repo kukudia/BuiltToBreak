@@ -1,4 +1,4 @@
-// Read-only Design schematic shared by the main menu and Workshop library.
+// Read-only Design model viewport shared by the main menu and Workshop library.
 #pragma once
 
 #include "Blueprint/UserWidget.h"
@@ -15,19 +15,18 @@ public:
     bool LoadDesign(const FString& Path);
     void SetDesign(const BTB::Design::FDesignDocument& Design);
     void Clear();
-    int32 GetPartCount() const { return Parts.Num(); }
+    int32 GetPartCount() const { return PartCount; }
 
 protected:
-    int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
-        FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
+    virtual TSharedRef<SWidget> RebuildWidget() override;
+    virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
 
 private:
-    struct FOutline
-    {
-        FVector2D Corners[8];
-        double Depth = 0;
-        bool bTurret = false;
-    };
-    TArray<FOutline> Parts;
-    FBox2D Bounds{ForceInit};
+    UPROPERTY()
+    TObjectPtr<class UViewport> Viewport;
+    TWeakObjectPtr<AActor> Model;
+    TSharedPtr<BTB::Design::FDesignDocument> Pending;
+    int32 PartCount = 0;
+    FVector2D LastSize = FVector2D::ZeroVector;
+    void Assemble();
 };

@@ -27,6 +27,7 @@
 #include "Tests/TrialSmoke.h"
 #include "UI/BTBMainMenuWidget.h"
 #include "Components/Button.h"
+#include "UI/BTBLanguage.h"
 #include "UnrealClient.h"
 
 ABTBPlayableGameMode::ABTBPlayableGameMode()
@@ -69,7 +70,17 @@ void ABTBPlayableGameMode::StartPlay()
     FString ShotMode;
     if (FParse::Value(FCommandLine::Get(), TEXT("BTBShot="), ShotMode))
     {
-        if (ShotMode.Equals(TEXT("Settings"), ESearchCase::IgnoreCase))
+        if (FParse::Param(FCommandLine::Get(), TEXT("BTBChinese")))
+        {
+            BTB::UI::ApplyLanguage(TEXT("zh-Hans"));
+        }
+        if (ShotMode.Equals(TEXT("SiegeMenu"), ESearchCase::IgnoreCase))
+        {
+            OpenMenu();
+            auto* Controller = CastChecked<ABTBPlayablePlayerController>(GetWorld()->GetFirstPlayerController());
+            CastChecked<UButton>(Controller->GetMenuWidget()->GetWidgetFromName(TEXT("SiegeMode")))->OnClicked.Broadcast();
+        }
+        else if (ShotMode.Equals(TEXT("Settings"), ESearchCase::IgnoreCase))
         {
             OpenMenu();
             auto* Controller = CastChecked<ABTBPlayablePlayerController>(GetWorld()->GetFirstPlayerController());

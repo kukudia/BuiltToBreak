@@ -1,5 +1,6 @@
 // Workshop game mode and the `-BTBBuildSmoke` end-to-end flow.
 #include "Build/BTBBuildGameMode.h"
+#include "Gameplay/BTBGameSettings.h"
 
 #include "Build/BTBBuildPlayerController.h"
 #include "Build/BTBBuildStage.h"
@@ -52,6 +53,7 @@ ABTBBuildGameMode::ABTBBuildGameMode()
 
 void ABTBBuildGameMode::StartPlay()
 {
+    UBTBGameSettings::LoadOrCreate()->Apply(GetWorld());
     Super::StartPlay();
 
     bSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBBuildSmoke"));

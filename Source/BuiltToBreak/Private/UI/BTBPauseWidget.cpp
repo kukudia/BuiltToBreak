@@ -1,5 +1,7 @@
 // In-session controls retain keyboard focus and update the active player immediately.
 #include "UI/BTBPauseWidget.h"
+#include "UI/BTBLanguage.h"
+#include "UI/BTBTypography.h"
 
 #include "InputCoreTypes.h"
 #include "UI/BTBUIStyle.h"
@@ -77,7 +79,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                 SNew(STextBlock)
                 .Text(Label)
                 .Justification(ETextJustify::Center)
-                .Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
+                .Font(BTB::UI::Font("Bold", 18))
             ];
     };
 
@@ -97,14 +99,14 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             [
                 SNew(STextBlock)
                 .ColorAndOpacity(UBTBUISettings::Get().AccentColor)
-                .Text(NSLOCTEXT("BTBPause", "Paused", "Paused"))
-                .Font(FCoreStyle::GetDefaultFontStyle("Bold", 28))
+                .Text(FText::FromString(BTB_TEXT("Paused", "已暂停")))
+                .Font(BTB::UI::Font("Bold", 28))
             ]
             + SVerticalBox::Slot()
             .AutoHeight()
             .Padding(0.0, 0.0, 0.0, 8.0)
             [
-                MakeButton(FText::FromString(TEXT("RESUME")), [this]()
+                MakeButton(FText::FromString(BTB_TEXT("RESUME", "继续")), [this]()
                 {
                     if (ResumeAction)
                     {
@@ -116,7 +118,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             .AutoHeight()
             .Padding(0.0, 0.0, 0.0, 8.0)
             [
-                MakeButton(FText::FromString(TEXT("RESTART")), [this]()
+                MakeButton(FText::FromString(BTB_TEXT("RESTART", "重新开始")), [this]()
                 {
                     if (RestartAction)
                     {
@@ -127,7 +129,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             + SVerticalBox::Slot()
             .AutoHeight()
             [
-                MakeButton(FText::FromString(TEXT("MAIN MENU")), [this]()
+                MakeButton(FText::FromString(BTB_TEXT("MAIN MENU", "主菜单")), [this]()
                 {
                     if (MainMenuAction)
                     {
@@ -141,7 +143,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             [
                 SAssignNew(SettingsText, STextBlock)
                 .Text(FText::FromString(SettingsReadout ? SettingsReadout() : FString()))
-                .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+                .Font(BTB::UI::Font("Regular", 12))
             ]
             + SVerticalBox::Slot()
             .AutoHeight()
@@ -153,8 +155,8 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                 .Padding(4.0)
                 [
                     SNew(STextBlock)
-                    .Text(FText::FromString(TEXT("VOLUME")))
-                    .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+                    .Text(FText::FromString(BTB_TEXT("VOLUME", "音量")))
+                    .Font(BTB::UI::Font("Regular", 12))
                 ]
                 + SHorizontalBox::Slot()
                 .FillWidth(1.0f)
@@ -182,8 +184,8 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                 .Padding(4.0)
                 [
                     SNew(STextBlock)
-                    .Text(FText::FromString(TEXT("SENSITIVITY")))
-                    .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+                    .Text(FText::FromString(BTB_TEXT("SENSITIVITY", "灵敏度")))
+                    .Font(BTB::UI::Font("Regular", 12))
                 ]
                 + SHorizontalBox::Slot()
                 .FillWidth(1.0f)

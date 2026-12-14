@@ -1,5 +1,7 @@
 // Builds the shared settings page and owns the timed video-confirmation transaction.
 #include "UI/Settings/BTBSettingsWidget.h"
+#include "UI/BTBLanguage.h"
+#include "UI/BTBTypography.h"
 
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
@@ -36,14 +38,14 @@ void UBTBSettingsWidget::Open()
     DraftMode = Video->GetFullscreenMode();
     DraftResolution = Video->GetScreenResolution();
     DraftQuality = Video->GetOverallScalabilityLevel();
-    Modes = {MakeShared<FString>(TEXT("Fullscreen")), MakeShared<FString>(TEXT("Borderless")),
-        MakeShared<FString>(TEXT("Windowed"))};
-    Languages = {MakeShared<FString>(TEXT("English")), MakeShared<FString>(TEXT("Chinese / 中文"))};
-    Qualities = {MakeShared<FString>(TEXT("Low")), MakeShared<FString>(TEXT("Medium")),
-        MakeShared<FString>(TEXT("High")), MakeShared<FString>(TEXT("Epic"))};
+    Modes = {MakeShared<FString>(BTB_TEXT("Fullscreen", "全屏")), MakeShared<FString>(BTB_TEXT("Borderless", "无边框")),
+        MakeShared<FString>(BTB_TEXT("Windowed", "窗口化"))};
+    Languages = {MakeShared<FString>(TEXT("English")), MakeShared<FString>(TEXT("简体中文"))};
+    Qualities = {MakeShared<FString>(BTB_TEXT("Low", "低")), MakeShared<FString>(BTB_TEXT("Medium", "中")),
+        MakeShared<FString>(BTB_TEXT("High", "高")), MakeShared<FString>(BTB_TEXT("Epic", "极高"))};
     if (DraftQuality < 0 || DraftQuality >= Qualities.Num())
     {
-        DraftQuality = Qualities.Add(MakeShared<FString>(TEXT("Custom")));
+        DraftQuality = Qualities.Add(MakeShared<FString>(BTB_TEXT("Custom", "自定义")));
     }
     Resolutions.Reset();
     FScreenResolutionArray Available;
@@ -75,7 +77,7 @@ TSharedRef<SWidget> UBTBSettingsWidget::MakeChoice(const TArray<TSharedPtr<FStri
 {
     const auto* Source = &Options;
     // Supply the label through the default slot; SetContent would replace the combo button itself.
-    auto Label = SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
+    auto Label = SNew(STextBlock).Font(BTB::UI::Font("Regular", 16))
         .ColorAndOpacity(UBTBUISettings::Get().TextColor)
         .Text(FText::FromString(*Options[Index]));
     return SNew(SComboBox<TSharedPtr<FString>>)
@@ -86,7 +88,7 @@ TSharedRef<SWidget> UBTBSettingsWidget::MakeChoice(const TArray<TSharedPtr<FStri
         .OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
         {
             return SNew(STextBlock).Text(FText::FromString(*Item))
-                .Font(FCoreStyle::GetDefaultFontStyle("Regular", 16));
+                .Font(BTB::UI::Font("Regular", 16));
         })
         .OnSelectionChanged_Lambda([Source, Changed, Label](TSharedPtr<FString> Item, ESelectInfo::Type)
         {
@@ -115,21 +117,21 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
             SNew(SHorizontalBox)
             + SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)
             [SNew(STextBlock).Text(Label).ColorAndOpacity(Style.TextColor)
-                .Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))]
+                .Font(BTB::UI::Font("Regular", 16))]
             + SHorizontalBox::Slot().FillWidth(0.55f)[Control]
         ];
     };
-    AddRow(LOCTEXT("Mode", "Display mode"), MakeChoice(Modes, static_cast<int32>(DraftMode),
+    AddRow(FText::FromString(BTB_TEXT("Display mode", "显示模式")), MakeChoice(Modes, static_cast<int32>(DraftMode),
         [this](int32 Index) { DraftMode = static_cast<EWindowMode::Type>(Index); }));
-    AddRow(LOCTEXT("Resolution", "Resolution"), MakeChoice(ResolutionLabels, Resolutions.IndexOfByKey(DraftResolution),
+    AddRow(FText::FromString(BTB_TEXT("Resolution", "分辨率")), MakeChoice(ResolutionLabels, Resolutions.IndexOfByKey(DraftResolution),
         [this](int32 Index) { DraftResolution = Resolutions[Index]; }));
-    AddRow(LOCTEXT("Quality", "Graphics quality"), MakeChoice(Qualities, DraftQuality,
+    AddRow(FText::FromString(BTB_TEXT("Graphics quality", "画质")), MakeChoice(Qualities, DraftQuality,
         [this](int32 Index) { DraftQuality = Index; }));
-    AddRow(LOCTEXT("Language", "Language"), MakeChoice(Languages, DraftLanguage == TEXT("zh-Hans") ? 1 : 0,
+    AddRow(FText::FromString(BTB_TEXT("Language", "语言")), MakeChoice(Languages, DraftLanguage == TEXT("zh-Hans") ? 1 : 0,
         [this](int32 Index) { DraftLanguage = Index == 1 ? TEXT("zh-Hans") : TEXT("en"); }));
-    AddRow(LOCTEXT("Volume", "Master volume"), SNew(SSlider).SliderBarColor(Style.MutedColor).SliderHandleColor(Style.AccentColor).Value(DraftVolume)
+    AddRow(FText::FromString(BTB_TEXT("Master volume", "主音量")), SNew(SSlider).SliderBarColor(Style.MutedColor).SliderHandleColor(Style.AccentColor).Value(DraftVolume)
         .OnValueChanged_Lambda([this](float Value) { DraftVolume = Value; }));
-    AddRow(LOCTEXT("Look", "Mouse sensitivity"), SNew(SSlider).SliderBarColor(Style.MutedColor).SliderHandleColor(Style.AccentColor).Value((DraftSensitivity - 0.25f) / 3.75f)
+    AddRow(FText::FromString(BTB_TEXT("Mouse sensitivity", "鼠标灵敏度")), SNew(SSlider).SliderBarColor(Style.MutedColor).SliderHandleColor(Style.AccentColor).Value((DraftSensitivity - 0.25f) / 3.75f)
         .OnValueChanged_Lambda([this](float Value) { DraftSensitivity = 0.25f + Value * 3.75f; }));
 
     return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
@@ -142,26 +144,26 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
                 [
                     SNew(SVerticalBox)
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
-                    [SNew(STextBlock).Text(LOCTEXT("Category", "P R E F E R E N C E S"))
-                        .ColorAndOpacity(Style.AccentColor).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))]
+                    [SNew(STextBlock).Text(FText::FromString(BTB_TEXT("P R E F E R E N C E S", "偏好设置")))
+                        .ColorAndOpacity(Style.AccentColor).Font(BTB::UI::Font("Bold", 12))]
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 28)
-                    [SNew(STextBlock).Text(LOCTEXT("Title", "Settings"))
-                        .ColorAndOpacity(Style.TextColor).Font(FCoreStyle::GetDefaultFontStyle("Bold", 36))]
+                    [SNew(STextBlock).Text(FText::FromString(BTB_TEXT("Settings", "设置")))
+                        .ColorAndOpacity(Style.TextColor).Font(BTB::UI::Font("Bold", 36))]
                     + SVerticalBox::Slot().AutoHeight()[Rows]
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 18)
-                    [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).Text(LOCTEXT("LanguageNote", "Language preference is saved. Translations are coming later."))
+                    [SNew(STextBlock).Font(BTB::UI::Font("Regular", 12)).Text(FText::FromString(BTB_TEXT("Language changes apply when saved.", "保存后切换语言。")))
                         .AutoWrapText(true).ColorAndOpacity(Style.MutedColor)]
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)
-                    [SAssignNew(Feedback, STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)).AutoWrapText(true).ColorAndOpacity(Style.AccentColor)
-                        .Text(LOCTEXT("Hint", "Display changes can be reverted before saving."))]
+                    [SAssignNew(Feedback, STextBlock).Font(BTB::UI::Font("Regular", 13)).AutoWrapText(true).ColorAndOpacity(Style.AccentColor)
+                        .Text(FText::FromString(BTB_TEXT("Display changes can be reverted before saving.", "保存前可还原显示设置。")))]
                     + SVerticalBox::Slot().AutoHeight()
                     [
                         SNew(SHorizontalBox)
                         + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
                         [SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8, 6)).ButtonStyle(&UBTBUISettings::ButtonStyle())
                             .OnClicked_Lambda([this]() { CancelChanges(); return FReply::Handled(); })
-                            [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).Text_Lambda([this]() { return IsAwaitingConfirmation()
-                                ? LOCTEXT("Revert", "REVERT") : LOCTEXT("Back", "BACK"); })]]
+                            [SNew(STextBlock).Font(BTB::UI::Font("Bold", 13)).Text_Lambda([this]() { return IsAwaitingConfirmation()
+                                ? FText::FromString(BTB_TEXT("REVERT", "还原")) : FText::FromString(BTB_TEXT("BACK", "返回")); })]]
                         + SHorizontalBox::Slot().FillWidth(1)
                         [SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8, 6)).ButtonStyle(&UBTBUISettings::ButtonStyle())
                             .OnClicked_Lambda([this]()
@@ -176,8 +178,8 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
                                 }
                                 return FReply::Handled();
                             })
-                            [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).Text_Lambda([this]() { return IsAwaitingConfirmation()
-                                ? LOCTEXT("Keep", "KEEP CHANGES") : LOCTEXT("Apply", "APPLY & SAVE"); })]]
+                            [SNew(STextBlock).Font(BTB::UI::Font("Bold", 13)).Text_Lambda([this]() { return IsAwaitingConfirmation()
+                                ? FText::FromString(BTB_TEXT("KEEP CHANGES", "保留更改")) : FText::FromString(BTB_TEXT("APPLY & SAVE", "应用并保存")); })]]
                     ]
                 ]
             ]
@@ -222,12 +224,21 @@ void UBTBSettingsWidget::SavePreferences()
     Preferences->MasterVolume = DraftVolume;
     Preferences->MouseSensitivity = DraftSensitivity;
     Preferences->Language = DraftLanguage;
-    Preferences->Apply(GetWorld());
+    const bool bLanguageChanged = BTB::UI::Chinese() != (DraftLanguage == TEXT("zh-Hans"));
     const bool bSaved = Preferences->Save();
+    if (bSaved)
+    {
+        Preferences->Apply(GetWorld());
+        if (bLanguageChanged && OnClose)
+        {
+            OnClose();
+            return;
+        }
+    }
     if (Feedback)
     {
-        Feedback->SetText(bSaved ? LOCTEXT("Saved", "Preferences saved.")
-            : LOCTEXT("SaveFailed", "Could not save preferences. Please try again."));
+        Feedback->SetText(bSaved ? FText::FromString(BTB_TEXT("Preferences saved.", "已保存设置。"))
+            : FText::FromString(BTB_TEXT("Could not save preferences. Please try again.", "保存失败，请重试。")));
     }
 }
 
@@ -251,7 +262,7 @@ void UBTBSettingsWidget::RevertVideo()
         Video->ApplyResolutionSettings(false);
         if (Feedback)
         {
-            Feedback->SetText(LOCTEXT("Reverted", "Display changes reverted. Choose a mode to try again."));
+            Feedback->SetText(FText::FromString(BTB_TEXT("Display changes reverted. Choose a mode to try again.", "已还原显示设置，请重新选择。")));
         }
     }
 }
@@ -291,7 +302,7 @@ void UBTBSettingsWidget::NativeTick(const FGeometry& Geometry, float DeltaSecond
         }
         else if (Feedback)
         {
-            Feedback->SetText(FText::Format(LOCTEXT("Countdown", "Keep this display mode? Reverting in {0}s."), Remaining));
+            Feedback->SetText(FText::Format(FText::FromString(BTB_TEXT("Keep this display mode? Reverting in {0}s.", "保留当前显示模式？{0} 秒后自动还原。")), Remaining));
         }
     }
 }

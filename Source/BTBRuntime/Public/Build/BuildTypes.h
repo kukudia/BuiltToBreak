@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UI/BTBLanguage.h"
 
 namespace BTB::Build
 {
@@ -80,11 +81,11 @@ struct FBuildTargetContext
     {
         switch (Kind)
         {
-        case EBuildTargetKind::PlayerDesign: return TEXT("Design");
-        case EBuildTargetKind::EnemyDesign: return TEXT("Enemy");
-        case EBuildTargetKind::BuildingDesign: return TEXT("Building");
-        case EBuildTargetKind::BaseDesign: return TEXT("Base");
-        default: return TEXT("Design");
+        case EBuildTargetKind::PlayerDesign: return BTB_TEXT("Design", "载具");
+        case EBuildTargetKind::EnemyDesign: return BTB_TEXT("Enemy", "敌机");
+        case EBuildTargetKind::BuildingDesign: return BTB_TEXT("Building", "建筑");
+        case EBuildTargetKind::BaseDesign: return BTB_TEXT("Base", "基地");
+        default: return BTB_TEXT("Design", "载具");
         }
     }
 
@@ -119,10 +120,10 @@ inline const TCHAR* BuildToolName(EBuildTool Tool)
 {
     switch (Tool)
     {
-    case EBuildTool::Select: return TEXT("Select");
-    case EBuildTool::Move: return TEXT("Move");
-    case EBuildTool::Rotate: return TEXT("Rotate");
-    case EBuildTool::Build: return TEXT("Build");
+    case EBuildTool::Select: return BTB_TEXT("Select", "选择");
+    case EBuildTool::Move: return BTB_TEXT("Move", "移动");
+    case EBuildTool::Rotate: return BTB_TEXT("Rotate", "旋转");
+    case EBuildTool::Build: return BTB_TEXT("Build", "建造");
     default: return TEXT("Unknown");
     }
 }

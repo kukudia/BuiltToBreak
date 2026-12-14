@@ -1,5 +1,6 @@
 // Draws the production exploration HUD and the siege deployment and wave feedback.
 #include "Siege/UI/BTBSiegeHUD.h"
+#include "UI/BTBLanguage.h"
 #include "UI/BTBUIStyle.h"
 
 #include "Engine/Canvas.h"
@@ -169,7 +170,7 @@ void ABTBSiegeHUD::DrawHangarMarkers(const ABTBSiegeStage& Stage, float PanelRig
             DrawLine(Screen.X, Screen.Y, Position.X + Size.X * 0.5, Position.Y + Size.Y * 0.5,
                 FLinearColor(0.29f, 0.65f, 0.76f), 1.0f);
         }
-        DrawCommandButton(SceneBayBox(Slot), FString::Printf(TEXT("%s %d"), bOccupied ? TEXT("Manage") : TEXT("Deploy"),
+        DrawCommandButton(SceneBayBox(Slot), FString::Printf(TEXT("%s %d"), bOccupied ? BTB_TEXT("Manage", "管理") : BTB_TEXT("Deploy", "部署"),
             Slot + 1), Position, Size.X, true, FString(),
             bOccupied ? FLinearColor(0.44f, 0.21f, 0.055f, 0.98f) : FLinearColor(0.035f, 0.30f, 0.32f, 0.98f));
     }
@@ -501,12 +502,12 @@ FBox2D ABTBSiegeHUD::DrawCombatFeed(TConstArrayView<FBTBCombatNotice> Notices, f
         const float Opacity = FMath::Clamp(FMath::Min((Age + 0.03) * 10.0, (5.0 - Age) * 3.0), 0.0, 1.0);
         DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, Opacity * 0.9f), Left, Y, Width, Pitch - 4);
         const FString Title = Notice.Killer.IsEmpty()
-            ? Notice.Victim.Left(22) + TEXT(" / DESTROYED")
+            ? Notice.Victim.Left(22) + BTB_TEXT(" / DESTROYED", " / 已损毁")
             : Notice.Killer.Left(16) + TEXT("  >  ") + Notice.Victim.Left(22);
         DrawText(Title, FLinearColor(0.85f, 0.93f, 1.0f, Opacity),
             Left + 10, Y + 5, GEngine->GetSmallFont());
-        DrawText(Notice.Reward >= 0 ? FString::Printf(TEXT("ENEMY DOWN  /  +%d PENDING"), Notice.Reward)
-            : TEXT("DESTROYED"),
+        DrawText(Notice.Reward >= 0 ? BTB_FORMAT("ENEMY DOWN  /  +%d PENDING", "击败敌人  /  待结算 +%d", Notice.Reward)
+            : BTB_TEXT("DESTROYED", "已损毁"),
             FLinearColor(0.48f, 0.86f, 1.0f, Opacity), Left + 10, Y + 23, GEngine->GetSmallFont());
         ++Row;
     }
@@ -604,7 +605,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
             }
             auto& Plate = AddPlate(*Target.Structure, Anchor);
             Plate.StructureMarker = Target.Kind;
-            Plate.Title = Target.Name.IsEmpty() ? (bBase ? TEXT("BASE") : TEXT("BUILDING")) : Target.Name.Left(20);
+            Plate.Title = Target.Name.IsEmpty() ? (bBase ? BTB_TEXT("BASE", "基地") : BTB_TEXT("BUILDING", "建筑")) : Target.Name.Left(20);
             Plate.Accent = bBase ? FLinearColor(0.40f, 0.86f, 1.0f) : FLinearColor(1.0f, 0.76f, 0.35f);
         }
         for (const auto& Target : Targets)
@@ -623,7 +624,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
             const auto& Damage = Ship.GetDamageModel();
             const bool bNew = Plate.MaxHealth <= 0.0f;
             const float PreviousHealth = Plate.Health;
-            const TCHAR* Team = Target.bFriendly ? TEXT("ALLY") : Target.bElite ? TEXT("ELITE") : TEXT("HOSTILE");
+            const TCHAR* Team = Target.bFriendly ? BTB_TEXT("ALLY", "友方") : Target.bElite ? BTB_TEXT("ELITE", "精英") : BTB_TEXT("HOSTILE", "敌方");
             Plate.Title = FString::Printf(TEXT("%s / %s"), Team, *Target.Name.Left(18));
             Plate.Accent = Target.bFriendly ? FLinearColor(0.40f, 0.86f, 1.0f) : Target.bElite
                 ? FLinearColor(1.0f, 0.76f, 0.35f) : FLinearColor(1.0f, 0.47f, 0.38f);
@@ -766,7 +767,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
                 FLinearColor::White.CopyWithNewOpacity(Plate.Alpha), X + 5, Y + 13, GEngine->GetSmallFont(), 0.86f);
         }
         const FString CoreLabel = bDetailed
-            ? FString::Printf(TEXT("CORE  %.0f / %.0f"), Plate.Core, Plate.MaxCore) : FString(TEXT("CORE"));
+            ? BTB_FORMAT("CORE  %.0f / %.0f", "核心  %.0f / %.0f", Plate.Core, Plate.MaxCore) : FString(BTB_TEXT("CORE", "核心"));
         DrawText(CoreLabel, Plate.Accent.CopyWithNewOpacity(Plate.Alpha), X + 5, Y + 29, GEngine->GetSmallFont(), 0.86f);
     }
     if (Siege)
@@ -784,9 +785,9 @@ void ABTBSiegeHUD::DrawToolButtons(const ABTBSiegeStage& Stage)
     const float RequiredHeight = bDiagnosticsOpen ? 307.0f : 176.0f;
     const float Y = FMath::Clamp(bWide ? 232.0f : 548.0f, 24.0f,
         FMath::Max(24.0f, Canvas->SizeY - RequiredHeight));
-    DrawCommandButton(PropulsionBox, bPropulsionOpen ? TEXT("Close  [F1]") : TEXT("Propulsion  [F1]"),
+    DrawCommandButton(PropulsionBox, bPropulsionOpen ? BTB_TEXT("Close  [F1]", "关闭  [F1]") : BTB_TEXT("Propulsion  [F1]", "推进系统  [F1]"),
         FVector2D(X, Y), 140, true);
-    DrawCommandButton(DiagnosticsBox, bDiagnosticsOpen ? TEXT("Close  [F2]") : TEXT("Diagnostics  [F2]"),
+    DrawCommandButton(DiagnosticsBox, bDiagnosticsOpen ? BTB_TEXT("Close  [F2]", "关闭  [F2]") : BTB_TEXT("Diagnostics  [F2]", "诊断  [F2]"),
         FVector2D(X + 144, Y), 140, true);
     if (bPropulsionOpen)
     {
@@ -802,12 +803,12 @@ void ABTBSiegeHUD::DrawToolButtons(const ABTBSiegeStage& Stage)
 
 void ABTBSiegeHUD::DrawDiagnostics(const FVector2D& Origin, float Width)
 {
-    static const TCHAR* Labels[] = {TEXT("Power coverage"), TEXT("Power connections"), TEXT("Connection status"),
-        TEXT("Module durability"), TEXT("Power status"), TEXT("Flight trajectories + routes")};
-    const TCHAR* Teams[] = {TEXT("ALL TEAMS"), TEXT("FRIENDLY"), TEXT("HOSTILE")};
+    const TCHAR* Labels[] = {BTB_TEXT("Power coverage", "供电范围"), BTB_TEXT("Power connections", "电力连接"), BTB_TEXT("Connection status", "连接状态"),
+        BTB_TEXT("Module durability", "模块耐久"), BTB_TEXT("Power status", "供电状态"), BTB_TEXT("Flight trajectories + routes", "飞行轨迹与航线")};
+    const TCHAR* Teams[] = {BTB_TEXT("ALL TEAMS", "全部阵营"), BTB_TEXT("FRIENDLY", "友方"), BTB_TEXT("HOSTILE", "敌方")};
     static_assert(UE_ARRAY_COUNT(Labels) == static_cast<int32>(EDiagnostic::Count));
     DrawRect(UBTBUISettings::Get().PanelColor, Origin.X, Origin.Y, Width, 262);
-    DrawText(TEXT("DIAGNOSTICS"), UBTBUISettings::Get().AccentColor, Origin.X + 10, Origin.Y + 9,
+    DrawText(BTB_TEXT("DIAGNOSTICS", "诊断"), UBTBUISettings::Get().AccentColor, Origin.X + 10, Origin.Y + 9,
         GEngine->GetSmallFont());
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(Labels); ++Index)
     {
@@ -817,7 +818,7 @@ void ABTBSiegeHUD::DrawDiagnostics(const FVector2D& Origin, float Width)
     }
     DrawCommandButton(DiagnosticsTeamBox, Teams[static_cast<int32>(DiagnosticTeam)],
         Origin + FVector2D(10, 216), 142, true);
-    DrawCommandButton(DiagnosticsClearBox, TEXT("ALL OFF"), Origin + FVector2D(156, 216), 118, true);
+    DrawCommandButton(DiagnosticsClearBox, BTB_TEXT("ALL OFF", "全部关闭"), Origin + FVector2D(156, 216), 118, true);
 }
 
 void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerLabel, const FVector2D& Origin)
@@ -849,16 +850,16 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerL
         return;
     }
     DrawRect(UBTBUISettings::Get().PanelColor, X, Top, 284, Remaining);
-    DrawText(Ship ? OwnerLabel.Left(34) : FString(TEXT("NO SHIP IN FOCUS")),
+    DrawText(Ship ? OwnerLabel.Left(34) : FString(BTB_TEXT("NO SHIP IN FOCUS", "未选中载具")),
         FLinearColor::White, X + 10, Top + 8, GEngine->GetSmallFont());
     if (!Ship)
     {
-        DrawText(TEXT("Use Tab to select a ship"), FLinearColor::White, X + 10, Top + 29, GEngine->GetSmallFont());
+        DrawText(BTB_TEXT("Use Tab to select a ship", "Tab 选择载具"), FLinearColor::White, X + 10, Top + 29, GEngine->GetSmallFont());
         return;
     }
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(PropulsionTabs); ++Index)
     {
-        DrawCommandButton(FName(TEXT("SiegePropulsionTab"), Index + 1), PropulsionTabs[Index].Label,
+        DrawCommandButton(FName(TEXT("SiegePropulsionTab"), Index + 1), BTB::UI::Chinese() ? (Index == 0 ? TEXT("悬停") : Index == 1 ? TEXT("主推进") : TEXT("万向")) : PropulsionTabs[Index].Label,
             FVector2D(X + 10 + Index * 88, Top + 29), 84, PropulsionTab != Index);
     }
     TArray<const FBTBThrusterReading*, TInlineAllocator<24>> Rows;
@@ -871,7 +872,7 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerL
     }
     if (Rows.IsEmpty())
     {
-        DrawText(TEXT("No thrusters in this category"), FLinearColor::White, X + 10, Top + 68, GEngine->GetSmallFont());
+        DrawText(BTB_TEXT("No thrusters in this category", "此分类没有推进器"), FLinearColor::White, X + 10, Top + 68, GEngine->GetSmallFont());
         return;
     }
     const int32 PerPage = FMath::FloorToInt((Remaining - HeaderHeight - FooterHeight) / RowHeight);
@@ -882,7 +883,7 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerL
         const auto& Row = *Rows[Index + PropulsionPage * PerPage];
         const float LineY = Top + HeaderHeight + Index * RowHeight;
         DrawText(Row.Name, UBTBUISettings::Get().AccentColor, X + 10, LineY, GEngine->GetSmallFont());
-        DrawText(FString::Printf(TEXT("%.0f / %.0f N  /  PWR %.0f%%"), Row.CurrentNewtons, Row.MaximumNewtons,
+        DrawText(BTB_FORMAT("%.0f / %.0f N  /  PWR %.0f%%", "%.0f / %.0f 牛  /  供电 %.0f%%", Row.CurrentNewtons, Row.MaximumNewtons,
             Row.PowerFraction * 100), FLinearColor::White, X + 10, LineY + 13, GEngine->GetSmallFont());
         DrawRect(FLinearColor(0.10f, 0.23f, 0.30f), X + 10, LineY + 28, 264, 3);
         if (Row.MaximumNewtons > 0)
@@ -893,7 +894,7 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerL
     }
     if (Pages > 1)
     {
-        DrawCommandButton(PropulsionPageBox, FString::Printf(TEXT("Page %d / %d   >"), PropulsionPage + 1, Pages),
+        DrawCommandButton(PropulsionPageBox, BTB_FORMAT("Page %d / %d   >", "第 %d / %d 页   >", PropulsionPage + 1, Pages),
             FVector2D(X + 10, Top + Remaining - FooterHeight), 264, true);
     }
 }
@@ -914,17 +915,17 @@ void ABTBSiegeHUD::DrawBattleBar(const ABTBSiegeStage& Stage)
     const int32 Remaining = bTimed
         ? FMath::CeilToInt(bPreparing ? Clock.GetPreparationRemainingSeconds() : Clock.GetRemainingSeconds())
         : 0;
-    const TCHAR* Phase = bRecovering ? TEXT("RECOVERY") : bPreparing ? TEXT("PREPARING") : TEXT("BATTLE");
+    const TCHAR* Phase = bRecovering ? BTB_TEXT("RECOVERY", "回收") : bPreparing ? BTB_TEXT("PREPARING", "准备") : BTB_TEXT("BATTLE", "战斗");
     const FLinearColor TimeColor = bTimed && !bPreparing && Remaining <= 15
         ? FLinearColor(1.0f, 0.52f, 0.46f) : FLinearColor(0.62f, 0.91f, 1.0f);
-    DrawText(FString::Printf(TEXT("WAVE %d"), Match.GetWave()), UBTBUISettings::Get().AccentColor,
+    DrawText(BTB_FORMAT("WAVE %d", "第 %d 波", Match.GetWave()), UBTBUISettings::Get().AccentColor,
         X + 14.0f, Y + 8.0f, GEngine->GetMediumFont(), 1.15f);
     if (bTimed)
     {
         DrawText(FString::Printf(TEXT("%s  %02d:%02d"), Phase, Remaining / 60, Remaining % 60), TimeColor,
             X + Width - 180.0f, Y + 9.0f, GEngine->GetMediumFont(), 1.2f);
     }
-    DrawText(FString::Printf(TEXT("CORE %.0f%%    HOSTILES %d    COINS %lld"),
+    DrawText(BTB_FORMAT("CORE %.0f%%    HOSTILES %d    COINS %lld", "核心 %.0f%%    敌人 %d    金币 %lld",
         100.0 * Stage.GetBaseHealth() / FMath::Max(1.0f, Stage.GetBaseMaxHealth()),
         Match.GetActiveAttackers() + Match.GetPendingAttackers(), Match.GetCoins()),
         FLinearColor::White, X + 14.0f, Y + 38.0f, GEngine->GetSmallFont(), 1.1f);
@@ -936,8 +937,8 @@ void ABTBSiegeHUD::DrawBattleBar(const ABTBSiegeStage& Stage)
     else if (Stage.IsSweepActive() || Stage.IsSweepComplete())
     {
         DrawText(Stage.IsSweepActive()
-            ? FString::Printf(TEXT("SALVAGE SCAN %d%%"), FMath::RoundToInt(Stage.GetSweepProgress() * 100.0f))
-            : FString(TEXT("SALVAGE COMPLETE")), FLinearColor(0.32f, 1.0f, 0.85f), X + 14.0f, Y + 57.0f,
+            ? BTB_FORMAT("SALVAGE SCAN %d%%", "回收扫描 %d%%", FMath::RoundToInt(Stage.GetSweepProgress() * 100.0f))
+            : FString(BTB_TEXT("SALVAGE COMPLETE", "回收完成")), FLinearColor(0.32f, 1.0f, 0.85f), X + 14.0f, Y + 57.0f,
             GEngine->GetSmallFont(), 1.1f);
     }
 }
@@ -978,8 +979,8 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const bool bReplacing = bSelected && Stage.IsReplacementPreview();
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, 0.96f), X, Y, Width, Height);
     DrawRect(FLinearColor(0.29f, 0.65f, 0.76f), X, Y, Width, 2.0f);
-    DrawText(bReplacing ? FString::Printf(TEXT("REPLACE / HANGAR %d"), Slot + 1)
-        : FString::Printf(TEXT("HANGAR %d"), Slot + 1),
+    DrawText(bReplacing ? BTB_FORMAT("REPLACE / HANGAR %d", "替换 / 机库 %d", Slot + 1)
+        : BTB_FORMAT("HANGAR %d", "机库 %d", Slot + 1),
         UBTBUISettings::Get().AccentColor, X + 14.0f, Y + 10.0f, GEngine->GetMediumFont(), 1.1f);
 
     FVector Marker;
@@ -989,7 +990,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const int32 DesignIndex = bShowDesign ? Stage.GetHangarDesignIndex(Slot) : INDEX_NONE;
     const FString DesignName = Stage.GetDefenderOptionName(DesignIndex);
     const int32 Price = Stage.GetDefenderOptionPrice(DesignIndex);
-    DrawText(TEXT("SHIP BLUEPRINT"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
+    DrawText(BTB_TEXT("SHIP BLUEPRINT", "载具构型"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
         GEngine->GetSmallFont(), 0.95f);
     if (bShowDesign)
     {
@@ -998,12 +999,12 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     }
     if (bShowDesign)
     {
-        DrawText(FString::Printf(TEXT("%d modules / %d credits"), Stage.GetDefenderOptionBlockCount(DesignIndex),
+        DrawText(BTB_FORMAT("%d modules / %d credits", "%d 个模块 / %d 金币", Stage.GetDefenderOptionBlockCount(DesignIndex),
             Price), FLinearColor::White, X + 14.0f, Y + 92.0f, GEngine->GetSmallFont(), 1.0f);
         if (bReplacing)
         {
             const int64 TradeIn = Stage.GetUndeployRefund(Slot).Get(0);
-            DrawText(FString::Printf(TEXT("Trade-in %lld / Net cost %lld"), TradeIn,
+            DrawText(BTB_FORMAT("Trade-in %lld / Net cost %lld", "折抵 %lld / 实付 %lld", TradeIn,
                 FMath::Max<int64>(0, Price - TradeIn)), FLinearColor(0.62f, 0.79f, 0.87f),
                 X + 14.0f, Y + 108.0f, GEngine->GetSmallFont(), 1.0f);
         }
@@ -1011,18 +1012,18 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
 
     if (bReplacing)
     {
-        DrawCardButton(ConfirmPreviewBox, TEXT("CONFIRM REPLACEMENT"),
+        DrawCardButton(ConfirmPreviewBox, BTB_TEXT("CONFIRM REPLACEMENT", "确认替换"),
             FVector2D(X + 14.0f, Y + 142.0f + OpenListHeight), Width - 28.0f, bCanSelect);
     }
     const int64 RepairQuote = Stage.GetDefenderRepairQuote(Slot);
     DrawCardButton(BayRepairBox(Slot), RepairQuote > 0
-        ? FString::Printf(TEXT("REPAIR SHIP  /  %lld"), RepairQuote) : TEXT("REPAIR SHIP  /  INTACT"),
+        ? BTB_FORMAT("REPAIR SHIP  /  %lld", "维修载具  /  %lld", RepairQuote) : BTB_TEXT("REPAIR SHIP  /  INTACT", "维修载具  /  完好"),
         FVector2D(X + 14.0f, Y + 180.0f + OpenListHeight), 190.0f, RepairQuote > 0);
     const TOptional<int64> Refund = Stage.GetUndeployRefund(Slot);
     DrawCardButton(BayUndeployBox(Slot), Refund.IsSet()
-        ? FString::Printf(TEXT("UNDEPLOY  /  +%lld"), Refund.GetValue()) : TEXT("UNDEPLOY SHIP"),
+        ? BTB_FORMAT("UNDEPLOY  /  +%lld", "撤回  /  +%lld", Refund.GetValue()) : BTB_TEXT("UNDEPLOY SHIP", "撤回载具"),
         FVector2D(X + 212.0f, Y + 180.0f + OpenListHeight), 194.0f, Refund.IsSet());
-    DrawCardButton(CancelPreviewBox, TEXT("CLOSE"), FVector2D(X + 14.0f, Y + 218.0f + OpenListHeight),
+    DrawCardButton(CancelPreviewBox, BTB_TEXT("CLOSE", "关闭"), FVector2D(X + 14.0f, Y + 218.0f + OpenListHeight),
         Width - 28.0f, true);
 
     if (!bCanSelect)
@@ -1033,7 +1034,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const float ListTop = Y + 128.0f;
     const float ListHeight = 6.0f * 27.0f + 34.0f + (Pages > 1 ? 30.0f : 0.0f);
     DrawRect(FLinearColor(0.012f, 0.025f, 0.040f, 0.99f), X + 8.0f, ListTop, Width - 16.0f, ListHeight);
-    DrawText(FString::Printf(TEXT("SELECT SHIP BLUEPRINT   %d / %d"), PreviewDesignPage + 1, Pages),
+    DrawText(BTB_FORMAT("SELECT SHIP BLUEPRINT   %d / %d", "选择载具构型   %d / %d", PreviewDesignPage + 1, Pages),
         UBTBUISettings::Get().AccentColor, X + 18.0f, ListTop + 6.0f, GEngine->GetSmallFont(), 0.95f);
     for (int32 Row = 0; Row < DeployDesignsPerPage; ++Row)
     {
@@ -1046,15 +1047,15 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
         const bool bCurrent = Index == DesignIndex;
         const FString Label = FString::Printf(TEXT("%s%s  /  %d%s"), bCurrent ? TEXT("> ") : TEXT("  "),
             *Stage.GetDefenderOptionName(Index).Left(26), Stage.GetDefenderOptionPrice(Index),
-            bFits ? TEXT("") : TEXT("   [too large]"));
+            bFits ? TEXT("") : BTB_TEXT("   [too large]", "   [尺寸过大]"));
         DrawCardButton(DesignOptionBox(Row), Label,
             FVector2D(X + 14.0f, ListTop + 30.0f + Row * 27.0f), Width - 28.0f, bFits && !bCurrent);
     }
     if (Pages > 1)
     {
-        DrawCardButton(DesignPrevBox, TEXT("<  Previous"),
+        DrawCardButton(DesignPrevBox, BTB_TEXT("<  Previous", "<  上一页"),
             FVector2D(X + 14.0f, ListTop + 30.0f + DeployDesignsPerPage * 27.0f), 180.0f, true);
-        DrawCardButton(DesignNextBox, TEXT("Next  >"),
+        DrawCardButton(DesignNextBox, BTB_TEXT("Next  >", "下一页  >"),
             FVector2D(X + 202.0f, ListTop + 30.0f + DeployDesignsPerPage * 27.0f), 180.0f, true);
     }
 }
@@ -1072,23 +1073,23 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
     if (IsValid(Ship))
     {
         const auto& Health = Ship->GetDamageModel();
-        DrawText(FString::Printf(TEXT("%s   Hull  %.0f / %.0f"), Stage.GetSpectatorControlLabel(),
+        DrawText(BTB_FORMAT("%s   Hull  %.0f / %.0f", "%s   船体  %.0f / %.0f", Stage.GetSpectatorControlLabel(),
             Health.GetTotalDurability(), Health.GetTotalMaxDurability()),
             FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
     }
     else
     {
-        DrawText(Stage.IsFreeSpectator() ? TEXT("RMB  Look    WASD / Q E  Fly    Wheel  Speed")
-            : TEXT("TAB  Next ship / view"), FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
+        DrawText(Stage.IsFreeSpectator() ? BTB_TEXT("RMB  Look    WASD / Q E  Fly    Wheel  Speed", "右键 视角    WASD / Q E 飞行    滚轮 调速")
+            : BTB_TEXT("TAB  Next ship / view", "Tab 切换载具或视角"), FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
     }
-    DrawText(FString::Printf(TEXT("CORE   %.0f / %.0f"), Stage.GetBaseHealth(), Stage.GetBaseMaxHealth()),
+    DrawText(BTB_FORMAT("CORE   %.0f / %.0f", "核心   %.0f / %.0f", Stage.GetBaseHealth(), Stage.GetBaseMaxHealth()),
         FLinearColor::White, X + 14, Y + 56, GEngine->GetSmallFont());
-    DrawText(FString::Printf(TEXT("PENDING  +%lld    HOSTILES  %d"), Match.GetPendingCoins(),
+    DrawText(BTB_FORMAT("PENDING  +%lld    HOSTILES  %d", "待结算  +%lld    敌人  %d", Match.GetPendingCoins(),
         Match.GetPendingAttackers() + Match.GetActiveAttackers()),
         FLinearColor::White, X + 14, Y + 78, GEngine->GetSmallFont());
     if (Stage.GetPilotedShip() || Stage.GetPlayerKillCount() > 0)
     {
-        DrawText(FString::Printf(TEXT("KILLS %02d"), Stage.GetPlayerKillCount()), FLinearColor::White,
+        DrawText(BTB_FORMAT("KILLS %02d", "击败 %02d", Stage.GetPlayerKillCount()), FLinearColor::White,
             X + 196, Y + 101, GEngine->GetSmallFont());
     }
     const bool bRecovering = Match.GetPhase() == BTB::Siege::EPhase::Returning;
@@ -1097,23 +1098,23 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
         const bool bPreparing = Clock.GetPreparationRemainingSeconds() > 0.0;
         const int32 Remaining = FMath::CeilToInt(bPreparing ? Clock.GetPreparationRemainingSeconds()
             : Clock.GetRemainingSeconds());
-        const TCHAR* Label = bRecovering ? TEXT("RECOVERY") : bPreparing ? TEXT("PREPARING") : TEXT("BATTLE");
+        const TCHAR* Label = bRecovering ? BTB_TEXT("RECOVERY", "回收") : bPreparing ? BTB_TEXT("PREPARING", "准备") : BTB_TEXT("BATTLE", "战斗");
         const FLinearColor TimeColor = !bPreparing && Remaining <= 15
             ? FLinearColor(1.0f, 0.52f, 0.46f) : FLinearColor::White;
         DrawText(FString::Printf(TEXT("%s  %02d:%02d"), Label, Remaining / 60, Remaining % 60),
             TimeColor, X + 14, Y + 101, GEngine->GetSmallFont());
         if (bRecovering && Remaining > 0)
         {
-            DrawText(FString::Printf(TEXT("MOVEMENT CHECK  %.0fs"), Clock.GetStallRemainingSeconds()),
+            DrawText(BTB_FORMAT("MOVEMENT CHECK  %.0fs", "移动检查  %.0f秒", Clock.GetStallRemainingSeconds()),
                 FLinearColor(1.0f, 0.72f, 0.32f), X + 14, Y + 122, GEngine->GetSmallFont());
         }
     }
     const bool bPiloting = Stage.GetPilotedShip() != nullptr;
-    DrawCommandButton(SpectatorNextBox, bPiloting ? TEXT("RELEASE CONTROL  [TAB]") : TEXT("NEXT SHIP / OVERVIEW  [TAB]"),
+    DrawCommandButton(SpectatorNextBox, bPiloting ? BTB_TEXT("RELEASE CONTROL  [TAB]", "解除控制  [Tab]") : BTB_TEXT("NEXT SHIP / OVERVIEW  [TAB]", "切换载具 / 总览  [Tab]"),
         FVector2D(X + 14, Y + 149), Width - 28, true);
     if (Match.GetPhase() == BTB::Siege::EPhase::Battle)
     {
-        DrawText(bPiloting ? TEXT("WASD Fly   Q/E Lift   Shift Brake") : TEXT("Double-click an allied ship to fly"),
+        DrawText(bPiloting ? BTB_TEXT("WASD Fly   Q/E Lift   Shift Brake", "WASD 飞行   Q/E 升降   Shift 制动") : BTB_TEXT("Double-click an allied ship to fly", "双击友方载具驾驶"),
             FLinearColor::White, X + 14, Y + 181, GEngine->GetSmallFont());
     }
 }
@@ -1127,17 +1128,17 @@ void ABTBSiegeHUD::DrawSiegeDefeat(const ABTBSiegeStage& Stage, bool bCanReturnT
     DrawRect(FLinearColor(0.008f, 0.015f, 0.022f, 0.6f), 0, 0, Canvas->SizeX, Canvas->SizeY);
     DrawRect(FLinearColor(0.045f, 0.025f, 0.032f, 0.98f), X, Y, Width, Height);
     DrawRect(FLinearColor(0.92f, 0.37f, 0.31f), X, Y, Width, 3.0f);
-    DrawText(TEXT("SIEGE LOST"), FLinearColor(1.0f, 0.55f, 0.48f), X + 20, Y + 20,
+    DrawText(BTB_TEXT("SIEGE LOST", "防守失败"), FLinearColor(1.0f, 0.55f, 0.48f), X + 20, Y + 20,
         GEngine->GetMediumFont(), 1.3f);
     DrawText(Stage.GetStatus(), FLinearColor::White, X + 20, Y + 54, GEngine->GetSmallFont(), 1.2f);
     DrawText(Stage.GetBaseDisplayName(), FLinearColor::White, X + 20, Y + 77, GEngine->GetSmallFont(), 1.2f);
     DrawText(FString::Printf(TEXT("WAVE %d    |    %d CLEARED    |    %lld CREDITS"), Stage.GetMatch().GetWave(),
         Stage.GetReturnSettlements(), Stage.GetMatch().GetCoins()), FLinearColor::White,
         X + 20, Y + 103, GEngine->GetSmallFont(), 1.15f);
-    DrawCommandButton(RestartSiegeBox, TEXT("RETRY  [R]"), FVector2D(X + 20, Y + 137), 160.0f, true);
+    DrawCommandButton(RestartSiegeBox, BTB_TEXT("RETRY  [R]", "重试  [R]"), FVector2D(X + 20, Y + 137), 160.0f, true);
     if (bCanReturnToMenu)
     {
-        DrawCommandButton(LeaveSiegeBox, TEXT("MAIN MENU  [ESC]"), FVector2D(X + 190, Y + 137), 180.0f, true);
+        DrawCommandButton(LeaveSiegeBox, BTB_TEXT("MAIN MENU  [ESC]", "主菜单  [Esc]"), FVector2D(X + 190, Y + 137), 180.0f, true);
     }
 }
 
@@ -1152,11 +1153,11 @@ void ABTBSiegeHUD::DrawWaveClear(const ABTBSiegeStage& Stage)
     const float Scale = FMath::Lerp(2.5f, 2.0f, FMath::Clamp(Age * 4.0f, 0.0f, 1.0f));
     float Width = 0.0f;
     float Height = 0.0f;
-    GetTextSize(TEXT("CLEAR"), Width, Height, GEngine->GetMediumFont(), Scale);
+    GetTextSize(BTB_TEXT("CLEAR", "晴朗"), Width, Height, GEngine->GetMediumFont(), Scale);
     const FVector2D Position((Canvas->SizeX - Width) * 0.5f, Canvas->SizeY * 0.40f - Height * 0.5f);
     DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, Alpha * 0.86f),
         Position.X - 24.0f, Position.Y - 10.0f, Width + 48.0f, Height + 20.0f);
-    DrawText(TEXT("CLEAR"), FLinearColor(0.53f, 0.96f, 0.74f, Alpha),
+    DrawText(BTB_TEXT("CLEAR", "晴朗"), FLinearColor(0.53f, 0.96f, 0.74f, Alpha),
         Position.X, Position.Y, GEngine->GetMediumFont(), Scale);
 }
 
@@ -1219,11 +1220,11 @@ void ABTBSiegeHUD::DrawHUD()
             const float X = (Canvas->SizeX - Width) * 0.5f;
             const float Y = Canvas->SizeY * 0.32f;
             DrawRect(FLinearColor(0.04f, 0.025f, 0.030f, 0.95f), X, Y, Width, 155.0f);
-            DrawText(TEXT("COCKPIT DESTROYED"), FLinearColor(1.0f, 0.39f, 0.32f),
+            DrawText(BTB_TEXT("COCKPIT DESTROYED", "驾驶舱已损毁"), FLinearColor(1.0f, 0.39f, 0.32f),
                 X + 20.0f, Y + 16.0f, GEngine->GetMediumFont());
-            DrawText(TEXT("Cargo is lost. Esc returns to Workshop."), FLinearColor::White,
+            DrawText(BTB_TEXT("Cargo is lost. Esc returns to Workshop.", "货物已丢失。Esc 返回工坊。"), FLinearColor::White,
                 X + 20.0f, Y + 50.0f, GEngine->GetSmallFont());
-            DrawCommandButton(TEXT("ExplorationRespawn"), TEXT("RESPAWN  [R]"),
+            DrawCommandButton(TEXT("ExplorationRespawn"), BTB_TEXT("RESPAWN  [R]", "重生  [R]"),
                 FVector2D(X + 20.0f, Y + 75.0f), Width - 40.0f, true);
             DrawText(WorldMode->GetCommandStatus(), FLinearColor(1.0f, 0.72f, 0.45f),
                 X + 20.0f, Y + 126.0f, GEngine->GetSmallFont());
@@ -1248,16 +1249,16 @@ void ABTBSiegeHUD::DrawHUD()
             DrawLootBeacons(WorldStage->GetSalvage().GetDrops(), 704.0f, 24.0f + PanelHeight);
         }
         DrawRect(UBTBUISettings::Get().PanelColor, 24, 24, 680, PanelHeight);
-        DrawText(bExploring ? TEXT("EXPLORATION") : TEXT("PLAY MODE"), UBTBUISettings::Get().AccentColor,
+        DrawText(bExploring ? BTB_TEXT("EXPLORATION", "探索") : BTB_TEXT("PLAY MODE", "游玩模式"), UBTBUISettings::Get().AccentColor,
             42, 36, GEngine->GetMediumFont());
-        DrawText(bExploring ? TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    P / Esc  Workshop    M  Siege")
-            : TEXT("Esc  Main menu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
+        DrawText(bExploring ? BTB_TEXT("WASD  Fly    Q/E  Lift    Z/X  Dig/build    P / Esc  Workshop    M  Siege", "WASD 飞行   Q/E 升降   Z/X 挖掘或建造   P / Esc 工坊   M 攻城")
+            : BTB_TEXT("Esc  Main menu", "Esc 主菜单"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
         if (bExploring)
         {
             const bool bPointerReleased = PlayerOwner && PlayerOwner->bShowMouseCursor;
-            DrawText(bPropulsionOpen ? TEXT("F1 / F2  Switch panel    Esc  Close panel") :
-                bPointerReleased ? TEXT("Pointer free    Release Alt to aim    F1  Thrusters    F2  Debug") :
-                TEXT("LMB  Fire    RMB  Orbit    Wheel  Zoom    Alt  Pointer    F1  Thrusters    F2  Debug"),
+            DrawText(bPropulsionOpen ? BTB_TEXT("F1 / F2  Switch panel    Esc  Close panel", "F1 / F2 切换面板    Esc 关闭") :
+                bPointerReleased ? BTB_TEXT("Pointer free    Release Alt to aim    F1  Thrusters    F2  Debug", "自由指针    松开 Alt 瞄准    F1 推进器    F2 调试") :
+                BTB_TEXT("LMB  Fire    RMB  Orbit    Wheel  Zoom    Alt  Pointer    F1  Thrusters    F2  Debug", "左键 开火    右键 环视    滚轮 缩放    Alt 指针    F1 推进器    F2 调试"),
                 FLinearColor(0.72f, 0.82f, 0.9f),
                 42, 91, GEngine->GetSmallFont(), 1.2f);
             if (!bPointerReleased)
@@ -1281,24 +1282,24 @@ void ABTBSiegeHUD::DrawHUD()
             const auto& Damage = PlayerShip->GetDamageModel();
             const int32 CockpitIndex = PlayerShip->GetAssembly().CockpitPartIndex;
             const float Top = bShowWeather ? 169.0f : 143.0f;
-            DrawDurabilityRow(TEXT("HULL"), Damage.GetTotalDurability(), Damage.GetTotalMaxDurability(), Top);
-            DrawDurabilityRow(TEXT("COCKPIT"), Damage.GetDurability(CockpitIndex),
+            DrawDurabilityRow(BTB_TEXT("HULL", "船体"), Damage.GetTotalDurability(), Damage.GetTotalMaxDurability(), Top);
+            DrawDurabilityRow(BTB_TEXT("COCKPIT", "驾驶舱"), Damage.GetDurability(CockpitIndex),
                 Damage.GetMaxDurability(CockpitIndex), Top + 26.0f);
         }
         if (bExploring && WorldStage)
         {
             using BTB::Salvage::ECargoKind;
             const auto& Salvage = WorldStage->GetSalvage();
-            DrawText(FString::Printf(TEXT("Cargo   %d coins  |  %d tech  |  %d parts"),
+            DrawText(BTB_FORMAT("Cargo   %d coins  |  %d tech  |  %d parts", "货物   %d 金币  |  %d 科技  |  %d 部件",
                 Salvage.CountRetainedCargo(ECargoKind::Coins), Salvage.CountRetainedCargo(ECargoKind::Technology),
                 Salvage.CountRetainedCargo(ECargoKind::SpecialPart)), FLinearColor::White, 42,
                 (bShowWeather ? 169 : 143) + DurabilityHeight, GEngine->GetSmallFont(), 1.2f);
         }
         if (Outpost.IsSet())
         {
-            const FString Label = FString::Printf(TEXT("%s  |  %.0f m  |  Guards %d/%d  |  Turrets %d%s"),
+            const FString Label = BTB_FORMAT("%s  |  %.0f m  |  Guards %d/%d  |  Turrets %d%s", "%s  |  %.0f 米  |  守卫 %d/%d  |  炮塔 %d%s",
                 *Outpost->Name.Left(26), Outpost->DistanceCm / 100.0, Outpost->Remaining, Outpost->Total,
-                Outpost->Emplacements, Outpost->IsCleared() ? TEXT("  |  CLEARED") : TEXT(""));
+                Outpost->Emplacements, Outpost->IsCleared() ? BTB_TEXT("  |  CLEARED", "  |  已清除") : TEXT(""));
             DrawText(Label, Outpost->IsCleared() ? FLinearColor(0.50f, 0.93f, 0.64f) :
                 FLinearColor(1, 0.69f, 0.40f), 42, (bShowWeather ? 197 : 171) + DurabilityHeight,
                 GEngine->GetSmallFont(), 1.2f);
@@ -1310,7 +1311,7 @@ void ABTBSiegeHUD::DrawHUD()
             const auto& Notices = WorldStage->GetPlayerKillNotices();
             if (Notices.GetCount() > 0)
             {
-                DrawText(FString::Printf(TEXT("KILLS %02d"), Notices.GetCount()), FLinearColor::White,
+                DrawText(BTB_FORMAT("KILLS %02d", "击败 %02d", Notices.GetCount()), FLinearColor::White,
                     604.0f, 37.0f, GEngine->GetSmallFont(), 1.2f);
             }
             DrawPlayerKillNotice(Notices);
@@ -1320,13 +1321,13 @@ void ABTBSiegeHUD::DrawHUD()
             const double Top = Canvas->SizeX >= 1032 ? 24.0 :
                 FMath::Clamp(PanelHeight + 32.0, 24.0, FMath::Max(24.0, Canvas->SizeY - 212.0));
             const FVector2D Origin(FMath::Max(24.0, Canvas->SizeX - 308.0), Top);
-            DrawCommandButton(PropulsionBox, bPropulsionOpen ? TEXT("Close  [F1]") : TEXT("Thrusters  [F1]"),
+            DrawCommandButton(PropulsionBox, bPropulsionOpen ? BTB_TEXT("Close  [F1]", "关闭  [F1]") : BTB_TEXT("Thrusters  [F1]", "推进器  [F1]"),
                 Origin, 140.0f, true);
-            DrawCommandButton(DiagnosticsBox, bDiagnosticsOpen ? TEXT("Close  [F2]") : TEXT("Debug  [F2]"),
+            DrawCommandButton(DiagnosticsBox, bDiagnosticsOpen ? BTB_TEXT("Close  [F2]", "关闭  [F2]") : BTB_TEXT("Debug  [F2]", "调试  [F2]"),
                 Origin + FVector2D(144.0f, 0.0f), 140.0f, true);
             if (bPropulsionOpen)
             {
-                DrawPropulsion(PlayerShip, TEXT("PLAYER SHIP / PILOT"), Origin + FVector2D(0, 30));
+                DrawPropulsion(PlayerShip, BTB_TEXT("PLAYER SHIP / PILOT", "玩家载具 / 驾驶员"), Origin + FVector2D(0, 30));
             }
             else if (bDiagnosticsOpen)
             {
@@ -1355,7 +1356,7 @@ void ABTBSiegeHUD::DrawHUD()
     constexpr float PanelRight = 380.0f;
     constexpr float PanelBottom = 60.0f;
     DrawRect(UBTBUISettings::Get().PanelColor, 24, 24, PanelRight - 24, PanelBottom - 24);
-    DrawText(FString::Printf(TEXT("WAVE %d    COINS %lld    CORE %.0f%%    SHIPS %d"),
+    DrawText(BTB_FORMAT("WAVE %d    COINS %lld    CORE %.0f%%    SHIPS %d", "第 %d 波    金币 %lld    核心 %.0f%%    载具 %d",
         Match.GetWave(), Match.GetCoins(),
         100.0 * Stage->GetBaseHealth() / FMath::Max(1.0f, Stage->GetBaseMaxHealth()), Stage->GetDeployedCount()),
         FLinearColor::White, 36, 34, GEngine->GetSmallFont(), 1.1f);
@@ -1363,12 +1364,12 @@ void ABTBSiegeHUD::DrawHUD()
     if (bCanRefit)
     {
         constexpr float ButtonWidth = 216.0f;
-        DrawCommandButton(StartWaveBox, TEXT("START NEXT WAVE"),
+        DrawCommandButton(StartWaveBox, BTB_TEXT("START NEXT WAVE", "开始下一波"),
             FVector2D((Canvas->SizeX - ButtonWidth) * 0.5f, Canvas->SizeY - 66.0f), ButtonWidth, true);
         const int64 Quote = Stage->GetBaseRepairQuote();
         if (Stage->IsBaseAlive() && (Quote > 0 || Stage->NeedsGroundRepair()))
         {
-            DrawCommandButton(RepairBaseBox, FString::Printf(TEXT("REPAIR BASE  /  %lld"), Quote),
+            DrawCommandButton(RepairBaseBox, BTB_FORMAT("REPAIR BASE  /  %lld", "维修基地  /  %lld", Quote),
                 FVector2D((Canvas->SizeX - ButtonWidth) * 0.5f, Canvas->SizeY - 106.0f),
                 ButtonWidth, Match.CanAfford(Quote));
         }

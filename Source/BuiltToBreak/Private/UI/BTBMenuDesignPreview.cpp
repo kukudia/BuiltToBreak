@@ -1,18 +1,38 @@
-// Projects the selected design's persisted part poses into a fitted axonometric silhouette.
+// Assemble catalog art in an isolated preview scene, without flight or physics components.
 #include "UI/BTBMenuDesignPreview.h"
-#include "UI/BTBSlateMesh.h"
 
+#include "Blueprint/WidgetTree.h"
+#include "Build/PartArt.h"
+#include "Components/Viewport.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Design/Parts/PartCatalog.h"
-
 #include "Design/DesignStore.h"
-#include "Misc/Paths.h"
-#include "Rendering/DrawElements.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
+
+TSharedRef<SWidget> UBTBMenuDesignPreview::RebuildWidget()
+{
+    if (!Viewport)
+    {
+        Viewport = WidgetTree->ConstructWidget<UViewport>();
+        Viewport->SetBackgroundColor(FLinearColor(0.001f, 0.003f, 0.005f));
+        WidgetTree->RootWidget = Viewport;
+    }
+    return Super::RebuildWidget();
+}
 
 void UBTBMenuDesignPreview::Clear()
 {
-    Parts.Reset();
-    Bounds = FBox2D(ForceInit);
-    InvalidateLayoutAndVolatility();
+    if (Model.IsValid())
+    {
+        Model->Destroy();
+    }
+    Model.Reset();
+    Pending.Reset();
+    PartCount = 0;
+    LastSize = FVector2D::ZeroVector;
 }
 
 bool UBTBMenuDesignPreview::LoadDesign(const FString& Path)
@@ -28,68 +48,91 @@ bool UBTBMenuDesignPreview::LoadDesign(const FString& Path)
         return false;
     }
     SetDesign(Design);
-    return true;
+    return PartCount > 0;
 }
 
 void UBTBMenuDesignPreview::SetDesign(const BTB::Design::FDesignDocument& Design)
 {
     Clear();
-    const FVector Right = FVector(1, -1, 0).GetSafeNormal();
-    const FVector Up = FVector(1, 1, 2).GetSafeNormal();
-    for (const auto& Part : Design.Parts)
-    {
-        FOutline& Outline = Parts.AddDefaulted_GetRef();
-        Outline.Depth = Part.LocalTransform.GetLocation() | FVector(-1, -1, 1);
-        Outline.bTurret = Part.bTurret;
-        for (int32 Index = 0; Index < 8; ++Index)
-        {
-            const FVector Vertex = Part.LocalTransform.TransformPosition(FVector(
-                Index & 1 ? 50.0 : -50.0, Index & 2 ? 50.0 : -50.0, Index & 4 ? 50.0 : -50.0));
-            const FVector2D Point(Vertex | Right, -(Vertex | Up));
-            Outline.Corners[Index] = Point;
-            Bounds += Point;
-        }
-    }
-    Parts.StableSort([](const FOutline& A, const FOutline& B) { return A.Depth < B.Depth; });
+    PartCount = Design.Parts.Num();
+    Pending = MakeShared<BTB::Design::FDesignDocument>(Design);
 }
 
-int32 UBTBMenuDesignPreview::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry,
-    const FSlateRect& CullingRect, FSlateWindowElementList& Elements, int32 Layer,
-    const FWidgetStyle& Style, bool bParentEnabled) const
+void UBTBMenuDesignPreview::Assemble()
 {
-    const FVector2D Size = Geometry.GetLocalSize();
-    if (Parts.IsEmpty() || Size.X < 20.0 || Size.Y < 20.0)
+    BTB::Design::FDesignCatalog Catalog;
+    FString Error;
+    UWorld* Scene = Viewport->GetViewportWorld();
+    if (!Scene || !BTB::Design::LoadPartCatalog(Catalog, Error))
     {
-        return Layer;
+        return;
     }
-    const FVector2D Span = Bounds.GetSize().ComponentMax(FVector2D(1.0, 1.0));
-    const double Fit = FMath::Min((Size.X - 18.0) / Span.X, (Size.Y - 18.0) / Span.Y);
-    const FVector2D Offset = Size * 0.5 - Bounds.GetCenter() * Fit;
-    FBTBSlateMesh Mesh{Geometry, Elements, Layer};
-    for (const FOutline& Part : Parts)
+    Model = Scene->SpawnActor<AActor>();
+    if (!Model.IsValid())
     {
-        const FVector2D Center = (Part.Corners[0] + Part.Corners[7]) * 0.5;
-        auto Point = [&](int32 I) { return Offset + (Center + (Part.Corners[I] - Center) * 0.975) * Fit; };
-        // Pick the visible side of each pair from projected winding, including rotated parts.
-        constexpr int32 Faces[][4] = {{0,1,3,2},{4,6,7,5},{0,4,5,1},{2,3,7,6},{0,2,6,4},{1,5,7,3}};
-        for (const auto& Face : Faces)
+        return;
+    }
+    auto* Root = NewObject<USceneComponent>(Model.Get());
+    Model->SetRootComponent(Root);
+    Root->RegisterComponent();
+    auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    TMap<FString, UInstancedStaticMeshComponent*> Batches;
+    for (const auto& Part : Pending->Parts)
+    {
+        auto*& Batch = Batches.FindOrAdd(Part.TypeId + TEXT(":") + Part.MaterialId);
+        if (!Batch)
         {
-            const FVector2D A = Point(Face[0]), B = Point(Face[1]), C = Point(Face[2]), D = Point(Face[3]);
-            if (((B - A) ^ (D - A)) <= 0)
+            const auto* Definition = Catalog.FindByPredicate([&Part](const auto& D) { return D.Id == Part.TypeId; });
+            auto* Mesh = Definition ? BTB::PartArt::LoadMesh(*Definition) : nullptr;
+            Batch = NewObject<UInstancedStaticMeshComponent>(Model.Get());
+            Batch->SetupAttachment(Root);
+            Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Batch->SetStaticMesh(Mesh ? Mesh : Cube);
+            if (auto* Surface = BTB::PartArt::LoadStructuralSurface(Part.MaterialId))
             {
-                continue;
+                Batch->SetMaterial(0, Surface);
             }
-            const auto Normal = (A + C) * 0.5 - Offset - Center * Fit;
-            FColor Shade = Normal.Y < 0 ? FColor(211, 240, 232) :
-                Normal.X < 0 ? FColor(87, 150, 160) : FColor(37, 85, 105);
-            if (Part.bTurret)
-            {
-                Shade = Normal.Y < 0 ? FColor(255, 219, 151) : FColor(196, 122, 61);
-            }
-            Shade.A = uint8(255 * Style.GetColorAndOpacityTint().A);
-            Mesh.Quad(A, B, C, D, Shade, Shade);
+            Batch->RegisterComponent();
         }
+        UStaticMesh* Mesh = Batch->GetStaticMesh();
+        Batch->AddInstance(Mesh && Mesh != Cube ? BTB::PartArt::FitMesh(*Mesh, Part.LocalTransform) : Part.LocalTransform);
     }
-    Mesh.Flush();
-    return Layer;
+    auto* Fill = NewObject<UDirectionalLightComponent>(Model.Get());
+    Fill->SetupAttachment(Root);
+    Fill->SetWorldRotation(FRotator(-24, 135, 0));
+    Fill->ForwardShadingPriority = 1;
+    Fill->SetIntensity(3.5f);
+    Fill->SetCastShadows(false);
+    Fill->RegisterComponent();
+    Pending.Reset();
+    Viewport->SetLightIntensity(5.f);
+    Viewport->SetSkyIntensity(1.5f);
+}
+
+void UBTBMenuDesignPreview::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
+{
+    Super::NativeTick(Geometry, DeltaSeconds);
+    if (Pending && Viewport)
+    {
+        Assemble();
+    }
+    const FVector2D Size = Geometry.GetLocalSize();
+    if (!Model.IsValid() || Size.Equals(LastSize) || Size.GetMin() < 1)
+    {
+        return;
+    }
+    LastSize = Size;
+    const FBox Bounds = Model->GetComponentsBoundingBox(true);
+    const FRotator View(-27, 135, 0);
+    double Distance = 100;
+    // Fit all corners against the horizontal and vertical frustum planes.
+    for (int32 I = 0; I < 8; ++I)
+    {
+        const FVector Point = View.UnrotateVector(Bounds.GetExtent() *
+            FVector(I & 1 ? 1 : -1, I & 2 ? 1 : -1, I & 4 ? 1 : -1));
+        Distance = FMath::Max(Distance, 0.87 * FMath::Max(FMath::Abs(Point.Y),
+            FMath::Abs(Point.Z) * Size.X / Size.Y) - Point.X);
+    }
+    Viewport->SetViewRotation(View);
+    Viewport->SetViewLocation(Bounds.GetCenter() - View.Vector() * Distance);
 }

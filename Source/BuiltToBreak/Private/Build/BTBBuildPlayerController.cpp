@@ -1,6 +1,7 @@
 // Translates the workshop's keys and cursor into build-core calls. UI intents and world input share the
 // same target/selection state, so a toolbar click and a keyboard shortcut cannot diverge.
 #include "Build/BTBBuildPlayerController.h"
+#include "UI/BTBLanguage.h"
 #include "Gameplay/Input/BTBInputProfile.h"
 
 #include "Build/BTBBuildGameMode.h"
@@ -368,7 +369,7 @@ void ABTBBuildPlayerController::ManipulateSelection()
     {
         if (Error.IsEmpty())
         {
-            Error = TEXT("That edit is not possible.");
+            Error = BTB_TEXT("That edit is not possible.", "无法执行此编辑。");
         }
         ShowError(Error);
         if (const BTB::Build::FPlacedBlock* Selected = Workshop->GetSelectedBlock())
@@ -408,19 +409,19 @@ void ABTBBuildPlayerController::UpdateGhostPreview()
         }
         if (Workshop->IsAllSelected())
         {
-            BuildWidget->SetHint(TEXT("Drag axis   /   Move or Rotate   /   Del removes   /   Esc clears"));
+            BuildWidget->SetHint(BTB_TEXT("Drag axis   /   Move or Rotate   /   Del removes   /   Esc clears", "拖动轴移动或旋转   /   Del 删除   /   Esc 取消"));
         }
         else if (Workshop->GetSelectedBlock())
         {
             BuildWidget->SetHint(Workshop->GetTool() == BTB::Build::EBuildTool::Move
-                ? TEXT("MOVE: drag an arrow   SHIFT duplicates   DEL removes")
+                ? BTB_TEXT("MOVE: drag an arrow   SHIFT duplicates   DEL removes", "移动：拖动箭头   Shift 复制   Del 删除")
                 : Workshop->GetTool() == BTB::Build::EBuildTool::Rotate
-                    ? TEXT("ROTATE: drag a ring for quarter turns   DEL removes")
-                    : TEXT("SELECT: LMB picks a block   choose a part to build   F3 debug draw"));
+                    ? BTB_TEXT("ROTATE: drag a ring for quarter turns   DEL removes", "旋转：拖动圆环旋转 90°   Del 删除")
+                    : BTB_TEXT("SELECT: LMB picks a block   choose a part to build   F3 debug draw", "选择：左键选取部件   从部件库开始建造   F3 调试"));
         }
         else
         {
-            BuildWidget->SetHint(TEXT("SELECT: LMB picks a block   Ctrl+A selects all   F3 debug draw"));
+            BuildWidget->SetHint(BTB_TEXT("SELECT: LMB picks a block   Ctrl+A selects all   F3 debug draw", "选择：左键选取部件   Ctrl+A 全选   F3 调试"));
         }
         return;
     }
@@ -432,7 +433,7 @@ void ABTBBuildPlayerController::UpdateGhostPreview()
         Stage->ClearGhost();
         if (BuildWidget)
         {
-            BuildWidget->SetHint(TEXT("BUILD: move the cursor over the grid"));
+            BuildWidget->SetHint(BTB_TEXT("BUILD: move the cursor over the grid", "建造：请将指针移到网格上"));
         }
         return;
     }
@@ -443,18 +444,18 @@ void ABTBBuildPlayerController::UpdateGhostPreview()
     {
         if (!Preview.bHit)
         {
-            BuildWidget->SetHint(FString::Printf(TEXT("BUILD: %s   R rotates the ghost"),
-                Preview.Reason.IsEmpty() ? TEXT("aim at the grid") : *Preview.Reason));
+            BuildWidget->SetHint(BTB_FORMAT("BUILD: %s   R rotates the ghost", "建造：%s   R 旋转预览",
+                Preview.Reason.IsEmpty() ? BTB_TEXT("aim at the grid", "对准网格") : *Preview.Reason));
         }
         else if (!Preview.bValid)
         {
-            BuildWidget->SetHint(FString::Printf(TEXT("BUILD: BLOCKED - %s"), *Preview.Reason));
+            BuildWidget->SetHint(BTB_FORMAT("BUILD: BLOCKED - %s", "无法放置：%s", *Preview.Reason));
         }
         else
         {
             BuildWidget->SetHint(Workshop->IsAutoOrientEnabled()
-                ? TEXT("BUILD: LMB places   R rotates   T auto-orient [ON]")
-                : TEXT("BUILD: LMB places   R rotates   T auto-orient [OFF]"));
+                ? BTB_TEXT("BUILD: LMB places   R rotates   T auto-orient [ON]", "建造：左键放置   R 旋转   T 自动朝向 [开]")
+                : BTB_TEXT("BUILD: LMB places   R rotates   T auto-orient [OFF]", "建造：左键放置   R 旋转   T 自动朝向 [关]"));
         }
     }
 }
@@ -480,7 +481,7 @@ void ABTBBuildPlayerController::PlaceOrSelect()
         FString Error;
         if (!Workshop->PlacePreview(Origin, Direction, Error))
         {
-            ShowError(Error.IsEmpty() ? TEXT("The block cannot be placed here.") : Error);
+            ShowError(Error.IsEmpty() ? BTB_TEXT("The block cannot be placed here.", "无法在此放置部件。") : Error);
             const BTB::Build::FBuildPreviewResult& Preview = Stage->GetLastPreview();
             const FVector RejectPoint = Preview.bHit
                 ? Preview.CenterCm
@@ -647,7 +648,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         const FString Name = Value.TrimStartAndEnd();
         if (Name.IsEmpty())
         {
-            Error = TEXT("Type a name in the design field first.");
+            Error = BTB_TEXT("Type a name in the design field first.", "请先输入构型名称。");
             bHandled = false;
         }
         else
@@ -661,7 +662,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         const FString Name = Value.TrimStartAndEnd();
         if (Name.IsEmpty())
         {
-            Error = TEXT("Type the new name in the design field first.");
+            Error = BTB_TEXT("Type the new name in the design field first.", "请先输入新名称。");
             bHandled = false;
         }
         else
@@ -693,7 +694,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         bHandled = !Stage->IsRevealingDesign() && Workshop->SelectAll();
         if (!bHandled)
         {
-            Error = TEXT("Open a non-empty design first.");
+            Error = BTB_TEXT("Open a non-empty design first.", "请先打开非空构型。");
         }
     }
     else if (Intent == TEXT("Tool"))
@@ -767,7 +768,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
 
     if (!bHandled)
     {
-        ShowError(Error.IsEmpty() ? TEXT("That workshop action failed.") : Error);
+        ShowError(Error.IsEmpty() ? BTB_TEXT("That workshop action failed.", "工坊操作失败。") : Error);
         return;
     }
     if (bRefocus)

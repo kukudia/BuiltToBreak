@@ -50,6 +50,18 @@ protected:
     virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FCheckBilingualMenu;
+#endif
+    UFUNCTION()
+    void SelectExploration();
+    UFUNCTION()
+    void SelectSiege();
+    UFUNCTION()
+    void HandleQuit();
+    void RefreshPreview();
+    bool bSiege = false;
+
     UFUNCTION()
     void HandleLaunchClicked();
     UFUNCTION()
