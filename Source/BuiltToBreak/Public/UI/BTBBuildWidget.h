@@ -42,7 +42,9 @@ public:
     FString GetNameInput() const;
     bool IsTextInputFocused() const;
     bool BlocksWorldInput() const;
-    void UseHotbar(int32 Index, bool bAssign);    void Back();
+    void UseHotbar(int32 Index, bool bAssign);
+    void Back();
+    void RestorePause(const FString& DraftName);
     // Unity BuildHotbar.Clear: right-clicking a slot empties it and persists the preference.
     void ClearHotbarSlot(int32 Index);
     FString GetTargetLabel() const;

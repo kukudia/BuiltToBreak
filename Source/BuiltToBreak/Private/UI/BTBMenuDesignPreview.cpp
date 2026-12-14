@@ -11,6 +11,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Siege/HangarRules.h"
 
 TSharedRef<SWidget> UBTBMenuDesignPreview::RebuildWidget()
 {
@@ -33,6 +34,7 @@ void UBTBMenuDesignPreview::Clear()
     Pending.Reset();
     PartCount = 0;
     LastSize = FVector2D::ZeroVector;
+    OrbitSeconds = 0;
 }
 
 bool UBTBMenuDesignPreview::LoadDesign(const FString& Path)
@@ -41,7 +43,7 @@ bool UBTBMenuDesignPreview::LoadDesign(const FString& Path)
     FDesignCatalog Catalog;
     FDesignDocument Design;
     FString Error;
-    if (!LoadPartCatalog(Catalog, Error) ||
+    if (Path.IsEmpty() || !LoadPartCatalog(Catalog, Error) ||
         !FDesignStore::Load(Path, Catalog, Design, Error))
     {
         Clear();
@@ -77,22 +79,53 @@ void UBTBMenuDesignPreview::Assemble()
     Root->RegisterComponent();
     auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
     TMap<FString, UInstancedStaticMeshComponent*> Batches;
+    TSet<FString> HangarTypes;
+    for (const auto& Definition : Catalog)
+    {
+        if (Definition.bHangar)
+        {
+            HangarTypes.Add(Definition.Id);
+        }
+    }
+    // ISM render bounds can lag a frame. Fit the camera to the authored grid immediately.
+    ModelBounds.Init();
     for (const auto& Part : Pending->Parts)
     {
+        ModelBounds += FBox(FVector(-50), FVector(50)).TransformBy(Part.LocalTransform);
+        const bool bHangar = HangarTypes.Contains(Part.TypeId);
         auto*& Batch = Batches.FindOrAdd(Part.TypeId + TEXT(":") + Part.MaterialId);
         if (!Batch)
         {
             const auto* Definition = Catalog.FindByPredicate([&Part](const auto& D) { return D.Id == Part.TypeId; });
-            auto* Mesh = Definition ? BTB::PartArt::LoadMesh(*Definition) : nullptr;
+            auto* Mesh = Definition && !bHangar ? BTB::PartArt::LoadMesh(*Definition) : nullptr;
             Batch = NewObject<UInstancedStaticMeshComponent>(Model.Get());
             Batch->SetupAttachment(Root);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Batch->SetStaticMesh(Mesh ? Mesh : Cube);
-            if (auto* Surface = BTB::PartArt::LoadStructuralSurface(Part.MaterialId))
+            if (bHangar)
+            {
+                Batch->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/BTB/Maps/Materials/M_MeridianHangarShell.M_MeridianHangarShell")));
+            }
+            else if (auto* Surface = BTB::PartArt::LoadStructuralSurface(Part.MaterialId))
             {
                 Batch->SetMaterial(0, Surface);
             }
             Batch->RegisterComponent();
+        }
+        // A hangar's footprint includes its empty interior. Render the same open shell as deployment.
+        if (bHangar)
+        {
+            const FVector Size = Part.LocalTransform.GetScale3D();
+            const auto Dimensions = BTB::Siege::FHangarSize::FromDesignGrid(FIntVector(Size.X, Size.Y, Size.Z));
+            const FTransform Frame(Part.LocalTransform.GetRotation(), Part.LocalTransform.GetLocation());
+            const auto Entrance = Part.HangarEntrance.Get(BTB::Siege::EHangarEntrance::Front);
+            for (auto Tile : BTB::Siege::HangarShellTiles(Dimensions, Entrance))
+            {
+                Tile.SetScale3D(FVector(1.0, 1.96, 1.96));
+                Batch->AddInstance(Tile * Frame);
+            }
+            continue;
         }
         UStaticMesh* Mesh = Batch->GetStaticMesh();
         Batch->AddInstance(Mesh && Mesh != Cube ? BTB::PartArt::FitMesh(*Mesh, Part.LocalTransform) : Part.LocalTransform);
@@ -105,8 +138,8 @@ void UBTBMenuDesignPreview::Assemble()
     Fill->SetCastShadows(false);
     Fill->RegisterComponent();
     Pending.Reset();
-    Viewport->SetLightIntensity(5.f);
-    Viewport->SetSkyIntensity(1.5f);
+    Viewport->SetLightIntensity(bMenuOrbit ? 3.5f : 5.f);
+    Viewport->SetSkyIntensity(bMenuOrbit ? 0.85f : 1.5f);
 }
 
 void UBTBMenuDesignPreview::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
@@ -117,12 +150,35 @@ void UBTBMenuDesignPreview::NativeTick(const FGeometry& Geometry, float DeltaSec
         Assemble();
     }
     const FVector2D Size = Geometry.GetLocalSize();
-    if (!Model.IsValid() || Size.Equals(LastSize) || Size.GetMin() < 1)
+    if (!Model.IsValid() || (!bMenuOrbit && Size.Equals(LastSize)) || Size.GetMin() < 1)
     {
         return;
     }
     LastSize = Size;
-    const FBox Bounds = Model->GetComponentsBoundingBox(true);
+    const FBox& Bounds = ModelBounds;
+    if (bMenuOrbit)
+    {
+        OrbitSeconds += FMath::Min(DeltaSeconds, 0.1f);
+        const FRotator Orbit(-23.0 + 6 * FMath::Sin(OrbitSeconds * 0.17), 135.0 + OrbitSeconds * 3.0, 0);
+        // UViewport projects a 90-degree 4:3 camera with MaintainYFOV. Keep the subject
+        // inside the open space between the mode rail, picker and launch button.
+        const double Aspect = Size.X / Size.Y;
+        const double FrameWidth = FMath::Min(Aspect, 1.78);
+        const double Offset = 0.75 * FrameWidth * 0.33;
+        const double HalfWidth = 0.75 * FrameWidth * 0.586;
+        const double HalfHeight = 0.75 * 0.636;
+        double Radius = 100;
+        for (int32 I = 0; I < 8; ++I)
+        {
+            const FVector Point = Orbit.UnrotateVector(Bounds.GetExtent() *
+                FVector(I & 1 ? 1 : -1, I & 2 ? 1 : -1, I & 4 ? 1 : -1));
+            const double Width = FMath::Abs(Point.Y - Offset * Point.X) / HalfWidth;
+            Radius = FMath::Max(Radius, FMath::Max(Width, FMath::Abs(Point.Z) / HalfHeight) - Point.X);
+        }
+        Viewport->SetViewRotation(Orbit);
+        Viewport->SetViewLocation(Bounds.GetCenter() - Orbit.RotateVector(FVector(Radius, Radius * Offset, 0)));
+        return;
+    }
     const FRotator View(-27, 135, 0);
     double Distance = 100;
     // Fit all corners against the horizontal and vertical frustum planes.

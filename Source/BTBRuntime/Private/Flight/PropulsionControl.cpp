@@ -138,7 +138,8 @@ FPropulsionCommand FPropulsionControl::Evaluate(const FVector& VelocityCmPerSec,
     }
 
     // An idle supply state may still try to start; a fully unpowered one keeps the request so recovery can restart.
-    const float Requested = CachedCapacity > CapacityEpsilonCmPerSecSquared
+    // Pilot input requests sustained thrust. Only velocity guidance and braking regulate speed.
+    const float Requested = !bGuideHeading && !bBraking ? 1.0f : CachedCapacity > CapacityEpsilonCmPerSecSquared
         ? FMath::Clamp(static_cast<float>(Acceleration.Size()) / CachedCapacity, 0.0f, 1.0f)
         : (Acceleration.SizeSquared() > RequestEpsilonSquared ? 1.0f : 0.0f);
     Throttle = bBraking

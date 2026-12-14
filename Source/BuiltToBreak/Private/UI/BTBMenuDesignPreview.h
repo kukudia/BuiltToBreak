@@ -12,6 +12,8 @@ class UBTBMenuDesignPreview : public UUserWidget
     GENERATED_BODY()
 
 public:
+    // Workshop uses the static, centered composition.
+    void EnableMenuOrbit() { bMenuOrbit = true; }
     bool LoadDesign(const FString& Path);
     void SetDesign(const BTB::Design::FDesignDocument& Design);
     void Clear();
@@ -28,5 +30,8 @@ private:
     TSharedPtr<BTB::Design::FDesignDocument> Pending;
     int32 PartCount = 0;
     FVector2D LastSize = FVector2D::ZeroVector;
+    FBox ModelBounds = FBox(ForceInit);
+    bool bMenuOrbit = false;
+    double OrbitSeconds = 0;
     void Assemble();
 };

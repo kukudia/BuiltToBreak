@@ -19,9 +19,11 @@ class BUILTTOBREAK_API ABTBCollectionBot : public AActor
 public:
     ABTBCollectionBot();
     virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
     void Initialize(UBTBSalvageSession* InSalvage, AActor* InHome, const FVector& InHomeOffsetLocal,
-        const BTB::Bots::FCollectionBotConfig& InConfig, const FString& InBotId);
+        const BTB::Bots::FCollectionBotConfig& InConfig, const FString& InBotId,
+        const FQuat& InDockRotation = FQuat::Identity);
 
     const FString& GetBotId() const { return BotId; }
     bool IsDocked() const { return bDocked; }
@@ -41,6 +43,7 @@ private:
     TWeakObjectPtr<UBTBSalvageSession> Salvage;
     TWeakObjectPtr<AActor> Home;
     FVector HomeOffsetLocal = FVector::ZeroVector;
+    FQuat DockRotationLocal = FQuat::Identity;
     FString BotId;
     BTB::Bots::FCollectionMission Mission;
     bool bDocked = true;

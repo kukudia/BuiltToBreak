@@ -2,6 +2,7 @@
 #include "Salvage/BTBSalvageSession.h"
 
 #include "Bots/BTBCollectionBot.h"
+#include "Build/PartArt.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -63,6 +64,15 @@ void UBTBSalvageSession::ConvertModule(const FString& ResourcePath, const FVecto
         return;
     }
 
+    // Coalesce nearby wreckage before creating another actor. Explicit deliveries keep distinct IDs.
+    for (ABTBLootDrop* Drop : Drops)
+    {
+        if (IsValid(Drop) && FVector::DistSquared(Position, Drop->GetActorLocation()) <= FMath::Square(650.0) &&
+            Drop->TryStack(Conversion.Drop))
+        {
+            return;
+        }
+    }
     SpawnDrop(Conversion.Drop, Position);
 }
 
@@ -106,11 +116,9 @@ void UBTBSalvageSession::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void UBTBSalvageSession::UnbindCarrier()
 {
-    for (const auto& Entry : BotParts)
-    {
-        ReleaseBotClaims(Entry.Key);
-    }
-    for (ABTBCollectionBot* Bot : Bots)
+    // EndPlay unregisters collectors synchronously. Do not iterate the mutable registry.
+    const auto Retiring = MoveTemp(Bots);
+    for (ABTBCollectionBot* Bot : Retiring)
     {
         if (IsValid(Bot))
         {
@@ -121,7 +129,10 @@ void UBTBSalvageSession::UnbindCarrier()
     {
         Vehicle->OnPartDestroyed.RemoveAll(this);
     }
-    Bots.Reset();
+    for (const auto& Entry : BotParts)
+    {
+        ReleaseBotClaims(Entry.Key);
+    }
     BotParts.Reset();
     DestroyCargoVisuals();
     Holds.Reset();
@@ -141,14 +152,9 @@ void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeC
     bCollectionActive = true;
     Carrier = &Vehicle;
     Vehicle.OnPartDestroyed.AddUObject(this, &UBTBSalvageSession::ReleaseCarrierHold);
+    Vehicle.OnPartDestroyed.AddUObject(this, &UBTBSalvageSession::RemoveLostCollectors);
     AttractRangeCm = InAttractRangeCm;
     const auto& Design = Vehicle.GetDesign();
-    BTB::Bots::FCollectionBotConfig BotConfig;
-    BotConfig.TargetRangeCm = 6000.0f;
-    BotConfig.FindTargetIntervalSeconds = 0.5f;
-    BotConfig.PickupDistanceCm = 120.0f;
-    BotConfig.MissionTimeoutSeconds = 45.0f;
-    BotConfig.bRequiresPower = true;
 
     for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
     {
@@ -189,10 +195,33 @@ void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeC
                 // Restoring a saved hold precedes power checks, which only govern new intake.
                 Binding.Hold->Restore(Part.Cargo.GetValue());
             }
+        }
+    }
+    SpawnMissingCollectors();
+    CreateCargoVisuals(Vehicle);
+}
+
+void UBTBSalvageSession::SpawnMissingCollectors()
+{
+    auto* Vehicle = Carrier.Get();
+    if (!Vehicle || !IsOwnerOperational())
+    {
+        return;
+    }
+    const BTB::Bots::FCollectionBotConfig BotConfig;
+
+    const auto& Parts = Vehicle->GetDesign().Parts;
+    for (int32 PartIndex = 0; PartIndex < Parts.Num(); ++PartIndex)
+    {
+        const auto& Part = Parts[PartIndex];
+        if (!Part.ResourcePath.EndsWith(TEXT("CollectionBotContainer.prefab"), ESearchCase::IgnoreCase) ||
+            !Vehicle->IsBotBayAlive(PartIndex))
+        {
             continue;
         }
-
-        if (!Path.EndsWith(TEXT("CollectionBotContainer.prefab"), ESearchCase::IgnoreCase))
+        // The design index stays stable across fractures and refits, unlike the live array offset.
+        const FString BotId = FString::Printf(TEXT("bot-%d"), PartIndex);
+        if (BotParts.Contains(BotId))
         {
             continue;
         }
@@ -203,19 +232,56 @@ void UBTBSalvageSession::BindCarrier(ABTBVehicle& Vehicle, float InAttractRangeC
         Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         // Match the repair bay's dock height in the container frame, including rotated mounts.
         const FVector HomeOffset = Part.LocalTransform.TransformPositionNoScale(FVector(0.0f, 0.0f, 10.0f));
-        const FVector Home = Vehicle.GetActorTransform().TransformPosition(HomeOffset);
+        const FVector Home = Vehicle->GetActorTransform().TransformPosition(HomeOffset);
         ABTBCollectionBot* Bot = GetWorld()->SpawnActor<ABTBCollectionBot>(ABTBCollectionBot::StaticClass(), Home,
-            Vehicle.GetActorRotation(), Params);
+            Vehicle->GetActorRotation(), Params);
         if (!Bot)
         {
             continue;
         }
-        const FString BotId = FString::Printf(TEXT("bot-%d"), Bots.Num());
         BotParts.Add(BotId, PartIndex);
-        Bot->Initialize(this, &Vehicle, HomeOffset, BotConfig, BotId);
+        Bot->Initialize(this, Vehicle, HomeOffset, BotConfig, BotId, Part.LocalTransform.GetRotation());
         Bots.Add(Bot);
     }
-    CreateCargoVisuals(Vehicle);
+}
+
+bool UBTBSalvageSession::HasCollectorHome(const FString& BotId) const
+{
+    const auto* Vehicle = Carrier.Get();
+    const int32* Index = BotParts.Find(BotId);
+    return Vehicle && Index && Vehicle->IsBotBayAlive(*Index);
+}
+
+void UBTBSalvageSession::RemoveLostCollectors(int32, const FString&, const FVector&)
+{
+    // Fracture commits the retained mask before notifying. Adjacent severed containers
+    // leave the carrier too, even though no individual destruction event fires for them.
+    for (int32 Index = Bots.Num() - 1; Index >= 0; --Index)
+    {
+        auto* Bot = Bots[Index].Get();
+        if (IsValid(Bot) && !HasCollectorHome(Bot->GetBotId()))
+        {
+            Bot->Destroy();
+        }
+    }
+}
+
+void UBTBSalvageSession::RetireCollector(ABTBCollectionBot& Bot)
+{
+    const FString& Id = Bot.GetBotId();
+    ReleaseBotClaims(Id);
+    Bots.RemoveSingleSwap(&Bot);
+    int32 PartIndex;
+    if (BotParts.RemoveAndCopyValue(Id, PartIndex))
+    {
+        auto* Vehicle = Carrier.Get();
+        auto* Sim = GetWorld() ? GetWorld()->GetSubsystem<UBTBSimulationSubsystem>() : nullptr;
+        const int32 Node = Vehicle ? FindPowerNode(*Vehicle, PartIndex) : INDEX_NONE;
+        if (Sim && Node != INDEX_NONE)
+        {
+            Sim->SetLoadRequested(Vehicle->GetUnit(), Node, false);
+        }
+    }
 }
 
 void UBTBSalvageSession::CreateCargoVisuals(ABTBVehicle& Vehicle)
@@ -273,22 +339,19 @@ void UBTBSalvageSession::CreateCargoVisuals(ABTBVehicle& Vehicle)
         Visual.LampMaterial = Lamp->CreateDynamicMaterialInstance(0, Material);
         Lamp->RegisterComponent();
 
-        auto* SpecialModels = NewObject<UInstancedStaticMeshComponent>(&Vehicle);
-        SpecialModels->SetupAttachment(Hull);
-        SpecialModels->SetStaticMesh(Cube);
-        SpecialModels->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        SpecialModels->SetGenerateOverlapEvents(false);
-        SpecialModels->SetCastShadow(false);
-        if (UMaterialInstanceDynamic* Mid = SpecialModels->CreateDynamicMaterialInstance(0, Material))
-        {
-            Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.2f, 0.9f, 1.0f));
-            Mid->SetScalarParameterValue(TEXT("Strength"), 0.8f);
-        }
-        SpecialModels->RegisterComponent();
-
         Visual.Gauge = Gauge;
         Visual.Lamp = Lamp;
-        Visual.SpecialModels = SpecialModels;
+        if (Binding.Hold->GetKind() == BTB::Salvage::ECargoKind::Coins)
+        {
+            auto* Stacks = NewObject<UInstancedStaticMeshComponent>(&Vehicle);
+            Stacks->SetupAttachment(Hull);
+            Stacks->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
+            Stacks->SetMaterial(0, Visual.GaugeMaterial.Get());
+            Stacks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Stacks->SetCastShadow(false);
+            Stacks->RegisterComponent();
+            Visual.CoinStacks = Stacks;
+        }
         Visuals.Add(MoveTemp(Visual));
     }
     UpdateCargoVisuals();
@@ -308,10 +371,10 @@ void UBTBSalvageSession::UpdateCargoVisuals()
             [&Visual](const FHoldBinding& Candidate) { return Candidate.PartId == Visual.PartId; });
         UStaticMeshComponent* Gauge = Visual.Gauge.Get();
         UStaticMeshComponent* Lamp = Visual.Lamp.Get();
-        UInstancedStaticMeshComponent* SpecialModels = Visual.SpecialModels.Get();
+        auto* Stacks = Visual.CoinStacks.Get();
         UMaterialInstanceDynamic* GaugeMaterial = Visual.GaugeMaterial.Get();
         UMaterialInstanceDynamic* LampMaterial = Visual.LampMaterial.Get();
-        if (!Binding || !Gauge || !Lamp || !SpecialModels || !GaugeMaterial || !LampMaterial)
+        if (!Binding || !Gauge || !Lamp || !GaugeMaterial || !LampMaterial)
         {
             continue;
         }
@@ -321,31 +384,84 @@ void UBTBSalvageSession::UpdateCargoVisuals()
         {
             Gauge->SetVisibility(false);
             Lamp->SetVisibility(false);
-            SpecialModels->SetVisibility(false);
+            if (Stacks)
+            {
+                Stacks->ClearInstances();
+            }
+            for (auto Model : Visual.Contents)
+            {
+                if (Model.IsValid())
+                {
+                    Model->DestroyComponent();
+                }
+            }
+            Visual.Contents.Reset();
+            Visual.LastRevision = -1;
+            Visual.LastSpecialCount = 0;
+            Visual.LastFill = 0;
             continue;
         }
         const auto& Part = Assembly.Parts[Visual.PartIndex];
         const FVector Half = Part.Box.SizeCm * 0.5;
 
-        // Special-part markers follow the stored items even when only the contents change.
-        const int32 SpecialCount = Binding->Hold->GetContents().FilterByPredicate(
-            [](const BTB::Salvage::FCargoItem& Item)
-            {
-                return Item.Kind == BTB::Salvage::ECargoKind::SpecialPart;
-            }).Num();
-        if (SpecialCount != Visual.LastSpecialCount)
+        // Rebuild on revision, including swaps that leave the occupied count unchanged.
+        if (Visual.LastRevision != Binding->Hold->GetRevision())
         {
-            SpecialModels->ClearInstances();
-            for (int32 Index = 0; Index < SpecialCount; ++Index)
+            if (Stacks)
             {
-                const FVector Local(-Half.X * 0.25 + (Index % 3) * 14.0, 0.0,
-                    -Half.Z * 0.25 + (Index / 3) * 14.0);
-                const FVector Location = Part.Box.CenterCm + Part.Box.Rotation.RotateVector(Local);
-                SpecialModels->AddInstance(FTransform(Part.Box.Rotation, Location, FVector(0.09)));
+                Stacks->ClearInstances();
+                const int32 Used = Binding->Hold->GetUsed();
+                for (int32 Index = 0; Index < Used; ++Index)
+                {
+                    const int32 Column = Index % 25;
+                    const FVector Offset((Column % 5 - 2) * Half.X * 0.32, (Column / 5 - 2) * Half.Y * 0.32,
+                        Half.Z * (-0.63 + (Index / 25) * 0.38));
+                    Stacks->AddInstance(FTransform(Part.Box.Rotation,
+                        Part.Box.CenterCm + Part.Box.Rotation.RotateVector(Offset), Half * 0.0029));
+                }
             }
-            Visual.LastSpecialCount = SpecialCount;
+            Visual.LastSpecialCount = 0;
+            for (const auto& Item : Binding->Hold->GetContents())
+            {
+                if (Item.Kind != BTB::Salvage::ECargoKind::SpecialPart)
+                {
+                    continue;
+                }
+                const int32 Slot = Visual.LastSpecialCount++;
+                if (!Visual.Contents.IsValidIndex(Slot))
+                {
+                    auto* Model = NewObject<UStaticMeshComponent>(Vehicle);
+                    Model->SetupAttachment(Vehicle->GetHull());
+                    Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    Model->SetCastShadow(false);
+                    Model->RegisterComponent();
+                    Visual.Contents.Add(Model);
+                }
+                const auto* Definition = Vehicle->GetCatalog().FindByPredicate([&Item](const auto& Def)
+                {
+                    return Def.UnityPath == Item.ResourcePath;
+                });
+                auto* Mesh = Definition ? BTB::PartArt::LoadMesh(*Definition) : nullptr;
+                if (!Mesh)
+                {
+                    Mesh = Gauge->GetStaticMesh();
+                }
+                const FVector Offset = Half * FVector(Slot & 1 ? 0.43 : -0.43,
+                    Slot & 2 ? 0.43 : -0.43, Slot & 4 ? 0.43 : -0.43);
+                const FTransform Cell(Part.Box.Rotation, Part.Box.CenterCm + Part.Box.Rotation.RotateVector(Offset),
+                    Half * 0.0075);
+                auto* Model = Visual.Contents[Slot].Get();
+                Model->SetStaticMesh(Mesh);
+                Model->SetRelativeTransform(BTB::PartArt::FitMesh(*Mesh, Cell));
+            }
+            while (Visual.Contents.Num() > Visual.LastSpecialCount)
+            {
+                if (auto* Model = Visual.Contents.Pop().Get())
+                {
+                    Model->DestroyComponent();
+                }
+            }
         }
-        SpecialModels->SetVisibility(SpecialCount > 0);
         const float Fill = FMath::Clamp(Binding->Hold->GetUsed() /
             static_cast<float>(FMath::Max(1, Binding->Hold->GetCapacity())), 0.0f, 1.0f);
         const bool bPowered = Binding->Hold->IsOperational();
@@ -398,9 +514,16 @@ void UBTBSalvageSession::DestroyCargoVisuals()
         {
             Lamp->DestroyComponent();
         }
-        if (UInstancedStaticMeshComponent* SpecialModels = Visual.SpecialModels.Get())
+        if (auto* Stacks = Visual.CoinStacks.Get())
         {
-            SpecialModels->DestroyComponent();
+            Stacks->DestroyComponent();
+        }
+        for (auto Model : Visual.Contents)
+        {
+            if (Model.IsValid())
+            {
+                Model->DestroyComponent();
+            }
         }
     }
     Visuals.Reset();
@@ -437,6 +560,7 @@ void UBTBSalvageSession::RestoreRefittedHolds(const ABTBVehicle& Vehicle)
     {
         return;
     }
+    SpawnMissingCollectors();
     for (FHoldBinding& Binding : Holds)
     {
         if (Vehicle.IsPartAlive(Binding.PartIndex) && Binding.Hold->IsReleased())
@@ -812,7 +936,9 @@ void UBTBSalvageSession::BuildBotMissionViews(const FString& BotId, TArray<BTB::
     OutHolds.Reset();
     for (const ABTBLootDrop* Drop : Drops)
     {
-        if (!IsValid(Drop) || Drop->IsConsumed())
+        // Coins and technology are attracted directly. Copy only packets this bot can use.
+        if (!IsValid(Drop) || Drop->IsConsumed() || Drop->GetItem().Kind != BTB::Salvage::ECargoKind::SpecialPart ||
+            (!Drop->IsAvailable() && !Drop->IsClaimedBy(BotId)))
         {
             continue;
         }
@@ -830,7 +956,8 @@ void UBTBSalvageSession::BuildBotMissionViews(const FString& BotId, TArray<BTB::
     const FTransform DefenderTransform = Defender ? Defender->GetActorTransform() : FTransform::Identity;
     for (const FHoldBinding& Binding : Holds)
     {
-        if (!Defender || !Defender->IsPartAlive(Binding.PartIndex))
+        if (!Defender || !Defender->IsPartAlive(Binding.PartIndex) ||
+            Binding.Hold->GetKind() != BTB::Salvage::ECargoKind::SpecialPart)
         {
             continue;
         }

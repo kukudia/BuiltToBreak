@@ -14,6 +14,7 @@
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Sim/BTBVehicle.h"
 #include "UI/BTBPauseWidget.h"
+#include "UI/Settings/BTBSettingsWidget.h"
 #include "World/BTBWorldStage.h"
 
 ABTBWorldPlayerController::ABTBWorldPlayerController()
@@ -34,56 +35,24 @@ void ABTBWorldPlayerController::BeginPlay()
     }
 }
 
-void ABTBWorldPlayerController::AdjustMasterVolume(float Delta)
+void ABTBWorldPlayerController::OpenSettings()
 {
-    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    if (!bPauseMenuOpen || SettingsPage)
     {
-        SetMasterVolume(Settings->MasterVolume + Delta);
+        return;
     }
-}
-
-void ABTBWorldPlayerController::AdjustMouseSensitivity(float Delta)
-{
-    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    SettingsPage = CreateWidget<UBTBSettingsWidget>(this);
+    if (!SettingsPage)
     {
-        SetMouseSensitivity(Settings->MouseSensitivity + Delta);
+        return;
     }
-}
-
-void ABTBWorldPlayerController::SetMasterVolume(float Value)
-{
-    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
+    PauseWidget->SetVisibility(ESlateVisibility::Collapsed);
+    SettingsPage->ShowModal([this]()
     {
-        Settings->MasterVolume = FMath::Clamp(Value, 0.0f, 1.0f);
-        Settings->Save();
-        Settings->Apply(GetWorld());
-    }
-}
-
-void ABTBWorldPlayerController::SetMouseSensitivity(float Value)
-{
-    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
-    {
-        Settings->MouseSensitivity = FMath::Clamp(Value, 0.25f, 4.0f);
-        MouseSensitivity = Settings->MouseSensitivity;
-        Settings->Save();
-    }
-}
-
-FString ABTBWorldPlayerController::GetSettingsReadout() const
-{
-    if (UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate())
-    {
-        return FString::Printf(TEXT("VOL %d%%    LOOK %.2f"),
-            FMath::RoundToInt(Settings->MasterVolume * 100.0f), Settings->MouseSensitivity);
-    }
-    return FString();
-}
-
-float ABTBWorldPlayerController::GetMasterVolume() const
-{
-    const UBTBGameSettings* Settings = UBTBGameSettings::LoadOrCreate();
-    return Settings ? Settings->MasterVolume : 1.0f;
+        SettingsPage = nullptr;
+        MouseSensitivity = UBTBGameSettings::LoadOrCreate()->MouseSensitivity;
+        FocusPause();
+    });
 }
 
 void ABTBWorldPlayerController::SetupInputComponent()
@@ -100,6 +69,11 @@ void ABTBWorldPlayerController::SetupInputComponent()
 
 void ABTBWorldPlayerController::TogglePause()
 {
+    if (SettingsPage)
+    {
+        SettingsPage->CancelChanges();
+        return;
+    }
     if (bPauseMenuOpen)
     {
         ResumeGame();
@@ -127,18 +101,19 @@ void ABTBWorldPlayerController::TogglePause()
                 {
                     WorldMode->ReturnToMenu();
                 }
-            });
-        PauseWidget->SetSettingsActions(
-            [this](float Value) { SetMasterVolume(Value); },
-            [this](float Value) { SetMouseSensitivity(Value); },
-            [this]() { return GetSettingsReadout(); },
-            [this]() { return GetMasterVolume(); },
-            [this]() { return GetMouseSensitivity(); });
+            },
+            [this]() { OpenSettings(); });
     }
     Camera.ReleaseLook(*this);
     PauseWidget->AddToViewport(200);
     bPauseMenuOpen = true;
     SetPause(true);
+    FocusPause();
+}
+
+void ABTBWorldPlayerController::FocusPause()
+{
+    PauseWidget->SetVisibility(ESlateVisibility::Visible);
     bShowMouseCursor = true;
     FInputModeUIOnly InputMode;
     InputMode.SetWidgetToFocus(PauseWidget->TakeWidget());
@@ -152,6 +127,11 @@ void ABTBWorldPlayerController::ResumeGame()
     if (!bPauseMenuOpen)
     {
         return;
+    }
+    if (SettingsPage)
+    {
+        SettingsPage->RemoveFromParent();
+        SettingsPage = nullptr;
     }
     bPauseMenuOpen = false;
     SetPause(false);
@@ -230,7 +210,6 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
 
     const bool bReleasePointer = IsExplorationPointerRequested();
     Camera.SetPointerAvailable(*this, bReleasePointer);
-    const bool bOrbitHeld = Camera.IsLooking();
     const float Yaw = Camera.UpdateOrbit(*Vehicle, Camera.ReadLook(*this, MouseSensitivity));
     Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), Yaw, BTB::Flight::EPropulsionSteering::InputHeading);
     const bool bFireHeld = IsInputKeyDown(EKeys::LeftMouseButton);
@@ -242,7 +221,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
         FRotator ViewRotation;
         GetPlayerViewPoint(ViewOrigin, ViewRotation);
         Stage->FireExplorationTurrets(*Vehicle, ViewOrigin, ViewRotation.Vector(),
-            bFireHeld && !bReleasePointer && !bFireRequiresRelease && !bOrbitHeld);
+            bFireHeld && !bReleasePointer && !bFireRequiresRelease);
     }
 }
 

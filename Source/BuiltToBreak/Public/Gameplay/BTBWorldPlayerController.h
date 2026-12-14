@@ -7,6 +7,7 @@
 #include "BTBWorldPlayerController.generated.h"
 
 class UBTBPauseWidget;
+class UBTBSettingsWidget;
 
 UCLASS()
 class BUILTTOBREAK_API ABTBWorldPlayerController : public APlayerController
@@ -27,17 +28,16 @@ public:
     // Restarts the current exploration or siege run from the pause overlay.
     void RestartFromPause();
     bool IsPauseMenuOpen() const { return bPauseMenuOpen; }
-    void AdjustMasterVolume(float Delta);
-    void AdjustMouseSensitivity(float Delta);
-    void SetMasterVolume(float Value);
-    void SetMouseSensitivity(float Value);
-    FString GetSettingsReadout() const;
     float GetMouseSensitivity() const { return MouseSensitivity; }
-    float GetMasterVolume() const;
     bool IsRightMouseLookHeld() const { return Camera.IsLooking(); }
     void ResetSiegePointer();
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FCheckPauseMenu;
+#endif
+    void OpenSettings();
+    void FocusPause();
     void DigTerrain();
     void BuildTerrain();
     void EditTerrain(bool bBuild);
@@ -55,4 +55,7 @@ private:
 
     UPROPERTY()
     TObjectPtr<UBTBPauseWidget> PauseWidget;
+
+    UPROPERTY()
+    TObjectPtr<UBTBSettingsWidget> SettingsPage;
 };

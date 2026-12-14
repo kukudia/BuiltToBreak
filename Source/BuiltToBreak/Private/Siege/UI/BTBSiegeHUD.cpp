@@ -441,6 +441,10 @@ void ABTBSiegeHUD::DrawLootBeacons(TConstArrayView<TObjectPtr<ABTBLootDrop>> Dro
         const float Radius = 4.0f + 7.0f * Glow;
         DrawLine(Screen.X, Screen.Y - Radius, Screen.X, Screen.Y + Radius, Color, 2.0f);
         DrawLine(Screen.X - Radius, Screen.Y, Screen.X + Radius, Screen.Y, Color, 2.0f);
+        if (Drop->GetItem().Kind == BTB::Salvage::ECargoKind::Coins)
+        {
+            continue;
+        }
         float Width = 0.0f;
         float Height = 0.0f;
         UFont* Font = GEngine->GetSmallFont();

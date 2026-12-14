@@ -8,9 +8,68 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/FileManager.h"
+#include "Power/PowerNetwork.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Siege/BTBStructureActor.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDemoServiceTest, "BTB.Editor.DemoServices",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FDemoServiceTest::RunTest(const FString&)
+{
+    using namespace BTB::Power;
+    BTB::Design::FDesignCatalog Catalog;
+    FString Error;
+    if (!BTB::Design::LoadPartCatalog(Catalog, Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    for (const auto* Folder : {TEXT("Buildings"), TEXT("Bases")})
+    {
+        const FString Root = FPaths::ProjectContentDir() / TEXT("Demo") / Folder;
+        TArray<FString> Files;
+        IFileManager::Get().FindFiles(Files, *(Root / TEXT("*.json")), true, false);
+        TestTrue(Folder, !Files.IsEmpty());
+        for (const auto& File : Files)
+        {
+            BTB::Design::FDesignDocument Design;
+            TArray<FPowerNode> Nodes;
+            if (!BTB::Design::FDesignStore::Load(Root / File, Catalog, Design, Error) ||
+                !FPowerNetwork::BuildNodes(Design, Catalog, Nodes, Error))
+            {
+                AddError(File + TEXT(" ") + Error);
+                continue;
+            }
+            int32 Turrets = 0;
+            int32 Repair = 0;
+            int32 Collection = 0;
+            for (auto& Node : Nodes)
+            {
+                Node.bWorkRequested = Node.Role == EPowerRole::Load;
+                const auto& Part = Design.Parts[Node.PartIndex];
+                Turrets += Part.bTurret;
+                Repair += Part.ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"));
+                Collection += Part.ResourcePath.EndsWith(TEXT("/CollectionBotContainer.prefab"));
+            }
+            FPowerNetwork Grid;
+            Grid.Rebuild(Nodes);
+            for (int32 Index = 0; Index < Nodes.Num(); ++Index)
+            {
+                if (Nodes[Index].bWorkRequested && (!Grid.GetState(Index).bWorking || Grid.GetState(Index).SupplyEfficiency < 0.999f))
+                {
+                    AddError(File + TEXT(" insufficient power at ") + Design.Parts[Nodes[Index].PartIndex].Id);
+                }
+            }
+            const int32 Minimum = FString(Folder) == TEXT("Bases") ? 24 : 6;
+            AddInfo(FString::Printf(TEXT("%s turrets=%d repair=%d collection=%d"), *File, Turrets, Repair, Collection));
+            TestTrue(File, FMath::Min3(Turrets, Repair, Collection) >= Minimum);
+        }
+    }
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBStructureBudgetTest, "BTB.Editor.StructureBudget",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

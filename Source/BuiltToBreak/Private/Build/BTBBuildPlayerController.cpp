@@ -21,6 +21,7 @@
 #include "GameFramework/SpectatorPawn.h"
 #include "InputCoreTypes.h"
 #include "UI/BTBBuildWidget.h"
+#include "UI/Settings/BTBSettingsWidget.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBTBBuildInput, Log, All);
 
@@ -91,13 +92,51 @@ void ABTBBuildPlayerController::EnsureWidget()
     // Panels stay clickable while empty world areas keep sending clicks to the controller.
     BuildWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     BuildWidget->Refresh();
+    RestoreWorkshopInput();
+}
 
+void ABTBBuildPlayerController::RestoreWorkshopInput()
+{
     bShowMouseCursor = true;
     FInputModeGameAndUI InputMode;
     InputMode.SetWidgetToFocus(BuildWidget->TakeWidget());
     InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
     InputMode.SetHideCursorDuringCapture(false);
     SetInputMode(InputMode);
+}
+
+void ABTBBuildPlayerController::OpenSettings()
+{
+    if (!BuildWidget || SettingsPage)
+    {
+        return;
+    }
+    SettingsPage = CreateWidget<UBTBSettingsWidget>(this);
+    if (!SettingsPage)
+    {
+        return;
+    }
+    BuildWidget->SetVisibility(ESlateVisibility::Hidden);
+    SettingsPage->ShowModal([this, OldLanguage = BTB::UI::Language()]()
+    {
+        SettingsPage = nullptr;
+        MouseSensitivity = UBTBGameSettings::LoadOrCreate()->MouseSensitivity;
+        if (OldLanguage != BTB::UI::Language())
+        {
+            // Rebuild translated controls without rebuilding the workshop or dropping unsaved edits.
+            const FString Name = BuildWidget->GetNameInput();
+            BuildWidget->RemoveFromParent();
+            BuildWidget = nullptr;
+            EnsureWidget();
+            if (BuildWidget)
+            {
+                BuildWidget->RestorePause(Name);
+            }
+            return;
+        }
+        BuildWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+        RestoreWorkshopInput();
+    });
 }
 
 void ABTBBuildPlayerController::SetupInputComponent()
@@ -130,6 +169,10 @@ void ABTBBuildPlayerController::SetupInputComponent()
 void ABTBBuildPlayerController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
+    if (SettingsPage)
+    {
+        return;
+    }
     ABTBBuildGameMode* Mode = GetBuildMode();
     if (!Mode || !Mode->IsReady())
     {
@@ -617,6 +660,11 @@ void ABTBBuildPlayerController::UseHotbar(int32 Index)
 void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 Index)
 {
     CancelAxisDrag();
+    if (Intent == TEXT("Settings"))
+    {
+        OpenSettings();
+        return;
+    }
     ABTBBuildGameMode* Mode = GetBuildMode();
     ABTBBuildStage* Stage = GetStage();
     if (!Mode || !Mode->GetWorkshop() || !Stage)

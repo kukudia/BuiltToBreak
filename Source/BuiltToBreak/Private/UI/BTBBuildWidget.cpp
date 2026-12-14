@@ -452,13 +452,16 @@ void UBTBBuildWidget::BuildLayout()
     PausePanel = MakeBuildPanel(WidgetTree, TEXT("WorkshopPause"), Style.PanelColor, 12.0f);
     UVerticalBox* PauseActions = WidgetTree->ConstructWidget<UVerticalBox>();
     PausePanel->SetContent(PauseActions);
-    for (const TCHAR* Action : { TEXT("Resume"), TEXT("Back to Menu") })
+    auto AddPauseAction = [this, PauseActions, &Style](const TCHAR* Action, const TCHAR* Label)
     {
-        UBTBBuildEntryButton* Button = MakeEntry(TEXT("PauseAction"), Action, FString(Action) == TEXT("Resume") ? BTB_LABEL("Build.Resume") : BTB_LABEL("Build.BackToMenu"), Style.PanelColor, 16);
+        UBTBBuildEntryButton* Button = MakeEntry(FString(TEXT("PauseAction")) + Action, Action, Label, Style.PanelColor, 16);
         Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
         AddBuildColumnRow(PauseActions, Button);
-    }
-    PlacePanel(RootCanvas, PausePanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 280, 128), FVector2D(0.5f, 0.5f));
+    };
+    AddPauseAction(TEXT("Resume"), BTB_LABEL("Build.Resume"));
+    AddPauseAction(TEXT("Settings"), BTB_LABEL("MainMenu.Settings"));
+    AddPauseAction(TEXT("Back to Menu"), BTB_LABEL("Build.BackToMenu"));
+    PlacePanel(RootCanvas, PausePanel, FAnchors(0.5f, 0.5f), FMargin(0, 0, 280, 184), FVector2D(0.5f, 0.5f));
     PausePanel->SetVisibility(ESlateVisibility::Collapsed);
     BuildOutpostPanel();
 
@@ -1155,6 +1158,12 @@ void UBTBBuildWidget::Back()
         return;
     }
     PausePanel->SetVisibility(PausePanel->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+}
+
+void UBTBBuildWidget::RestorePause(const FString& DraftName)
+{
+    NameInput->SetText(FText::FromString(DraftName));
+    PausePanel->SetVisibility(ESlateVisibility::Visible);
 }
 
 bool UBTBBuildWidget::BlocksWorldInput() const

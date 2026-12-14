@@ -1,4 +1,4 @@
-// Builds the main menu and maps each visible Design choice to its validated file.
+// Select one launch mode and present its saved Design in a single full-screen viewport.
 #include "UI/BTBMainMenuWidget.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBTypography.h"
@@ -9,7 +9,6 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "BTBAudioSubsystem.h"
-#include "Components/Border.h"
 #include "Design/DesignStore.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
@@ -18,21 +17,17 @@
 #include "Components/TextBlock.h"
 #include "Components/SizeBox.h"
 #include "UI/BTBMenuDesignPreview.h"
-#include "UI/BTBHorizon.h"
+#include "Components/Spacer.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/ScaleBox.h"
-#include "Components/ScrollBox.h"
 #include "UI/Settings/BTBSettingsWidget.h"
-#include "GameFramework/GameUserSettings.h"
-#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Siege/BaseDesign.h"
-#include "Styling/CoreStyle.h"
 #include "UI/BTBUIStyle.h"
 #include "Components/ButtonSlot.h"
 
@@ -236,18 +231,12 @@ void UBTBMainMenuWidget::RefreshDesignOptions()
     }
     const bool bHasDesign = !DesignPaths.IsEmpty();
     DesignCombo->SetIsEnabled(bHasDesign);
-    if (!bHasDesign)
+    if (bHasDesign)
     {
-        DesignPreview->Clear();
-        LaunchButton->SetIsEnabled(false);
-        SiegeButton->SetIsEnabled(false);
-        TrialButton->SetIsEnabled(false);
-        StatusText->SetText(FText::FromString(BTB_LABEL("MainMenu.NoReadableDesignOpenTheWorkshopTo")));
-        return;
+        const int32 Index = FMath::Max(0, DesignPaths.IndexOfByKey(SelectedDesignPath));
+        DesignCombo->SetSelectedIndex(Index);
     }
-    const int32 Index = FMath::Max(0, DesignPaths.IndexOfByKey(SelectedDesignPath));
-    DesignCombo->SetSelectedIndex(Index);
-    HandleDesignChanged(DesignLabels[Index], ESelectInfo::Direct);
+    RefreshPreview();
 }
 
 void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
@@ -257,7 +246,7 @@ void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::
         PlayUiClick(this);
     }
     const int32 Index = DesignCombo ? DesignCombo->FindOptionIndex(SelectedItem) : INDEX_NONE;
-    if (DesignPaths.IsValidIndex(Index))
+    if (DesignPaths.IsValidIndex(Index) && SelectedDesignPath != DesignPaths[Index])
     {
         SelectedDesignPath = DesignPaths[Index];
         RefreshPreview();
@@ -267,11 +256,12 @@ void UBTBMainMenuWidget::HandleDesignChanged(FString SelectedItem, ESelectInfo::
 void UBTBMainMenuWidget::HandleBaseChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
 {
     const int32 Index = BaseCombo->FindOptionIndex(SelectedItem);
-    SelectedBasePath = BasePaths.IsValidIndex(Index) ? BasePaths[Index] : FString();
-    if (SiegeButton && LaunchButton)
+    if (!BasePaths.IsValidIndex(Index) || SelectedBasePath == BasePaths[Index])
     {
-        RefreshPreview();
+        return;
     }
+    SelectedBasePath = BasePaths[Index];
+    RefreshPreview();
     if (SelectionType != ESelectInfo::Direct)
     {
         PlayUiClick(this);
@@ -280,6 +270,10 @@ void UBTBMainMenuWidget::HandleBaseChanged(FString SelectedItem, ESelectInfo::Ty
 
 void UBTBMainMenuWidget::SelectExploration()
 {
+    if (!bSiege)
+    {
+        return;
+    }
     PlayUiClick(this);
     bSiege = false;
     RefreshPreview();
@@ -287,6 +281,10 @@ void UBTBMainMenuWidget::SelectExploration()
 
 void UBTBMainMenuWidget::SelectSiege()
 {
+    if (bSiege)
+    {
+        return;
+    }
     PlayUiClick(this);
     bSiege = true;
     RefreshPreview();
@@ -303,12 +301,35 @@ void UBTBMainMenuWidget::RefreshPreview()
     const auto Hidden = ESlateVisibility::Collapsed;
     LaunchButton->SetVisibility(bSiege ? Hidden : Visible);
     SiegeButton->SetVisibility(bSiege ? Visible : Hidden);
+    DesignCombo->SetVisibility(bSiege ? Hidden : Visible);
+    GetWidgetFromName(TEXT("DesignLabel"))->SetVisibility(bSiege ? Hidden : Visible);
+    TrialButton->SetVisibility(bSiege ? Hidden : Visible);
     BaseCombo->SetVisibility(bSiege ? Visible : Hidden);
     GetWidgetFromName(TEXT("BaseLabel"))->SetVisibility(bSiege ? Visible : Hidden);
+    const auto& Style = UBTBUISettings::Get();
+    auto Highlight = [this, &Style](FName Name, bool bSelected)
+    {
+        auto* Button = CastChecked<UButton>(GetWidgetFromName(Name));
+        FButtonStyle ButtonStyle = UBTBUISettings::ButtonStyle();
+        if (bSelected)
+        {
+            ButtonStyle.SetNormal(ButtonStyle.Hovered);
+        }
+        Button->SetStyle(ButtonStyle);
+        CastChecked<UTextBlock>(Button->GetContent())->SetColorAndOpacity(bSelected ? Style.AccentColor : Style.TextColor);
+    };
+    Highlight(TEXT("ExplorationMode"), !bSiege);
+    Highlight(TEXT("SiegeMode"), bSiege);
+    // Siege still needs the last chosen vehicle for its defender, but only displays the base.
     const bool bReadable = DesignPreview->LoadDesign(bSiege ? SelectedBasePath : SelectedDesignPath);
     LaunchButton->SetIsEnabled(!SelectedDesignPath.IsEmpty() && (bSiege || bReadable));
     TrialButton->SetIsEnabled(LaunchButton->GetIsEnabled());
     SiegeButton->SetIsEnabled(LaunchButton->GetIsEnabled() && !SelectedBasePath.IsEmpty() && (!bSiege || bReadable));
+    if (SelectedDesignPath.IsEmpty())
+    {
+        StatusText->SetText(FText::FromString(BTB_LABEL("MainMenu.NoReadableDesignOpenTheWorkshopTo")));
+        return;
+    }
     StatusText->SetText(FText::FromString(bReadable
         ? (bSiege ? BTB_LABEL("MainMenu.Base") : BTB_LABEL("MainMenu.Vehicle")) + FString::Format(BTB_LABEL("MainMenu.Parts"), {FString::Printf(TEXT("%d"), DesignPreview->GetPartCount())})
         : FString(BTB_LABEL("MainMenu.CouldNotPreviewThisDesignCheckThe"))));
@@ -378,6 +399,11 @@ void UBTBMainMenuWidget::NativeConstruct()
 {
     Super::NativeConstruct();
     EntranceTime = 0.0f;
+    if (DesignPreview && DesignPreview->GetPartCount() == 0)
+    {
+        // Reopening after a trial creates a fresh preview world for the same selections.
+        RefreshPreview();
+    }
 }
 
 void UBTBMainMenuWidget::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
@@ -406,6 +432,10 @@ void UBTBMainMenuWidget::NativeTick(const FGeometry& Geometry, float DeltaSecond
 
 void UBTBMainMenuWidget::NativeDestruct()
 {
+    if (DesignPreview)
+    {
+        DesignPreview->Clear();
+    }
     if (SettingsPage)
     {
         SettingsPage->RemoveFromParent();
@@ -421,9 +451,10 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         SetIsFocusable(true);
         RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("MenuRoot"));
         WidgetTree->RootWidget = RootCanvas;
-        auto* Backdrop = CreateWidget<UBTBHorizon>(GetOwningPlayer());
-        Backdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
-        auto* BackgroundSlot = RootCanvas->AddChildToCanvas(Backdrop);
+        DesignPreview = WidgetTree->ConstructWidget<UBTBMenuDesignPreview>(UBTBMenuDesignPreview::StaticClass(), TEXT("SelectedDesignPreview"));
+        DesignPreview->EnableMenuOrbit();
+        DesignPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+        auto* BackgroundSlot = RootCanvas->AddChildToCanvas(DesignPreview);
         BackgroundSlot->SetAnchors(FAnchors(0, 0, 1, 1));
         BackgroundSlot->SetOffsets(FMargin(0));
 
@@ -447,13 +478,17 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         auto* Body = WidgetTree->ConstructWidget<UHorizontalBox>();
         AddMenuRow(Layout, Body)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         auto* ModeColumn = WidgetTree->ConstructWidget<UVerticalBox>();
-        Body->AddChildToHorizontalBox(ModeColumn)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        auto* ModeWidth = WidgetTree->ConstructWidget<USizeBox>();
+        ModeWidth->SetWidthOverride(370);
+        ModeWidth->SetContent(ModeColumn);
+        Body->AddChildToHorizontalBox(ModeWidth);
+        Body->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         auto* Title = MakeMenuText(WidgetTree, TEXT("MenuTitle"), 61, Style.TextColor);
         Title->SetFont(BTB::UI::Font("Bold", 61));
         Title->SetText(FText::FromString(TEXT("BUILT TO\nBREAK")));
         AddMenuRow(ModeColumn, Title, 10);
         ModeText = MakeMenuText(WidgetTree, TEXT("ModeText"), 13, Style.MutedColor);
-        AddMenuRow(ModeColumn, ModeText, 30);
+        AddMenuRow(ModeColumn, ModeText, 16);
         auto AddAction = [&](const TCHAR* Name, const TCHAR* Label, const TCHAR* Hint)
         {
             auto* Button = MakeMenuButton(WidgetTree, Name, Label, Style.TextColor, 21);
@@ -464,7 +499,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
             AddMenuRow(ModeColumn, Size, 7);
             auto* Description = MakeMenuText(WidgetTree, *FString::Printf(TEXT("%sHint"), Name), 12, Style.MutedColor);
             Description->SetText(FText::FromString(Hint));
-            AddMenuRow(ModeColumn, Description, 18)->SetPadding(FMargin(16, 0, 0, 18));
+            AddMenuRow(ModeColumn, Description, 12)->SetPadding(FMargin(16, 0, 0, 12));
             return Button;
         };
         auto* Workshop = AddAction(TEXT("WorkshopButton"), BTB_LABEL("MainMenu.01BuildWorkshop"), BTB_LABEL("MainMenu.CreateOrEditADesign"));
@@ -489,28 +524,18 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         ResumeButton->SetVisibility(ESlateVisibility::Collapsed);
         AddMenuRow(ModeColumn, ResumeButton);
 
-        auto* Panel = WidgetTree->ConstructWidget<UBorder>();
-        UBTBUISettings::StylePanel(Panel);
-        Panel->SetBrushColor(FLinearColor::Transparent);
-        Panel->SetPadding(FMargin(4, 16));
-        auto* PanelSlot = Body->AddChildToHorizontalBox(Panel);
-        PanelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-        PanelSlot->SetPadding(FMargin(64, 0, 0, 0));
+        auto* Panel = WidgetTree->ConstructWidget<USizeBox>();
+        Panel->SetWidthOverride(440);
+        Body->AddChildToHorizontalBox(Panel);
         auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
         Panel->SetContent(Column);
         auto* DesignLabel = MakeMenuText(WidgetTree, TEXT("DesignLabel"), 12, Style.AccentColor);
         DesignLabel->SetText(FText::FromString(BTB_LABEL("MainMenu.ActiveDesign")));
-        AddMenuRow(Column, DesignLabel, 20);
+        AddMenuRow(Column, DesignLabel, 10);
         DesignCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("DesignCombo"));
         DesignCombo->SetMaxListHeight(320);
         DesignCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleDesignChanged);
         AddMenuRow(Column, DesignCombo, 14);
-        DesignPreview = WidgetTree->ConstructWidget<UBTBMenuDesignPreview>(UBTBMenuDesignPreview::StaticClass(), TEXT("SelectedDesignPreview"));
-        DesignPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
-        AddMenuRow(Column, DesignPreview, 18)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-        StatusText = MakeMenuText(WidgetTree, TEXT("MenuStatus"), 13, Style.MutedColor);
-        StatusText->SetAutoWrapText(true);
-        AddMenuRow(Column, StatusText, 26);
         auto* BaseLabel = MakeMenuText(WidgetTree, TEXT("BaseLabel"), 12, Style.AccentColor);
         BaseLabel->SetText(FText::FromString(BTB_LABEL("MainMenu.SiegeHomeBase")));
         AddMenuRow(Column, BaseLabel, 10);
@@ -518,15 +543,16 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         BaseCombo->SetMaxListHeight(280);
         BaseCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleBaseChanged);
         AddMenuRow(Column, BaseCombo, 14);
+        AddMenuRow(Column, WidgetTree->ConstructWidget<USpacer>(), 0)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        StatusText = MakeMenuText(WidgetTree, TEXT("MenuStatus"), 13, Style.MutedColor);
+        StatusText->SetAutoWrapText(true);
+        AddMenuRow(Column, StatusText, 12);
         LaunchButton = MakeMenuButton(WidgetTree, TEXT("LaunchButton"), BTB_LABEL("MainMenu.StartExploration"), Style.AccentColor, 16);
         LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
         AddMenuRow(Column, LaunchButton, 0);
         SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), BTB_LABEL("MainMenu.StartSiege"), Style.AccentColor, 16);
         SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
         AddMenuRow(Column, SiegeButton, 0);
-        auto* Footer = MakeMenuText(WidgetTree, TEXT("MenuFooter"), 12, Style.MutedColor);
-        Footer->SetText(FText::FromString(TEXT("")));
-        AddMenuRow(Layout, Footer, 0);
         SetDesignLibrary(DesignPaths);
         SetPaused(bPaused);
     }

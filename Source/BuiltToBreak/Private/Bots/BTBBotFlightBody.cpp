@@ -93,8 +93,9 @@ void UBTBBotFlightBody::Steer(const FVector& Target, const FVector& ReferenceVel
     const FVector Velocity = GetPhysicsLinearVelocity() - ReferenceVelocity;
     // Braking speed is measured relative to the target point. Close in gently to settle without overshoot.
     const double BrakingSpeed = FMath::Sqrt(2.0 * MaxAcceleration * Distance) * 0.8;
-    const double SpeedLimit = DockRotation ? FBotNavigationPolicy::DockingPositionSpeedCmPerSec : 4500.0;
-    const FVector Desired = Delta.GetSafeNormal() * FMath::Min3(BrakingSpeed, Distance * 3.0, SpeedLimit);
+    const double SpeedLimit = DockRotation ? FBotNavigationPolicy::DockingPositionSpeedCmPerSec : CruiseSpeedCmPerSec;
+    const double ApproachRate = DockRotation ? 3.0 : 4.5;
+    const FVector Desired = Delta.GetSafeNormal() * FMath::Min3(BrakingSpeed, Distance * ApproachRate, SpeedLimit);
     const FVector Thrust = ConstrainAcceleration((Desired - Velocity) / VelocityResponseSeconds,
         Velocity, MaxAcceleration);
     AddForce(Thrust + ReferenceVelocity * GetLinearDamping(), NAME_None, true);

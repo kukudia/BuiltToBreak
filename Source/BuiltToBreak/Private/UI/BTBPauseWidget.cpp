@@ -1,4 +1,4 @@
-// In-session controls retain keyboard focus and update the active player immediately.
+// Pause actions stay in the controller; translated labels follow changes made in Settings.
 #include "UI/BTBPauseWidget.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBTypography.h"
@@ -9,7 +9,6 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
-#include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -21,30 +20,13 @@ UBTBPauseWidget::UBTBPauseWidget(const FObjectInitializer& ObjectInitializer)
     SetIsFocusable(true);
 }
 
-void UBTBPauseWidget::SetActions(TFunction<void()> InResume, TFunction<void()> InRestart, TFunction<void()> InMainMenu)
+void UBTBPauseWidget::SetActions(TFunction<void()> InResume, TFunction<void()> InRestart,
+    TFunction<void()> InMainMenu, TFunction<void()> InSettings)
 {
     ResumeAction = MoveTemp(InResume);
     RestartAction = MoveTemp(InRestart);
     MainMenuAction = MoveTemp(InMainMenu);
-}
-
-void UBTBPauseWidget::SetSettingsActions(TFunction<void(float)> InVolume, TFunction<void(float)> InSensitivity,
-    TFunction<FString()> InReadout, TFunction<float()> InVolumeValue, TFunction<float()> InSensitivityValue)
-{
-    VolumeAction = MoveTemp(InVolume);
-    SensitivityAction = MoveTemp(InSensitivity);
-    SettingsReadout = MoveTemp(InReadout);
-    VolumeValue = MoveTemp(InVolumeValue);
-    SensitivityValue = MoveTemp(InSensitivityValue);
-    RefreshSettings();
-}
-
-void UBTBPauseWidget::RefreshSettings()
-{
-    if (SettingsText.IsValid() && SettingsReadout)
-    {
-        SettingsText->SetText(FText::FromString(SettingsReadout()));
-    }
+    SettingsAction = MoveTemp(InSettings);
 }
 
 FReply UBTBPauseWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
@@ -62,7 +44,7 @@ FReply UBTBPauseWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyE
 
 TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
 {
-    const auto MakeButton = [](const FText& Label, TFunction<void()> Action)
+    const auto MakeButton = [](const TCHAR* Key, TFunction<void()> Action)
     {
         return SNew(SButton)
             .ButtonStyle(&UBTBUISettings::ButtonStyle())
@@ -77,7 +59,7 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             })
             [
                 SNew(STextBlock)
-                .Text(Label)
+                .Text_Lambda([Key]() { return FText::FromString(BTB::UI::Label(Key)); })
                 .Justification(ETextJustify::Center)
                 .Font(BTB::UI::Font("Bold", 18))
             ];
@@ -99,110 +81,17 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
             [
                 SNew(STextBlock)
                 .ColorAndOpacity(UBTBUISettings::Get().AccentColor)
-                .Text(FText::FromString(BTB_LABEL("Pause.Paused")))
+                .Text_Lambda([]() { return FText::FromString(BTB_LABEL("Pause.Paused")); })
                 .Font(BTB::UI::Font("Bold", 28))
             ]
-            + SVerticalBox::Slot()
-            .AutoHeight()
-            .Padding(0.0, 0.0, 0.0, 8.0)
-            [
-                MakeButton(FText::FromString(BTB_LABEL("Pause.Resume")), [this]()
-                {
-                    if (ResumeAction)
-                    {
-                        ResumeAction();
-                    }
-                })
-            ]
-            + SVerticalBox::Slot()
-            .AutoHeight()
-            .Padding(0.0, 0.0, 0.0, 8.0)
-            [
-                MakeButton(FText::FromString(BTB_LABEL("Pause.Restart")), [this]()
-                {
-                    if (RestartAction)
-                    {
-                        RestartAction();
-                    }
-                })
-            ]
-            + SVerticalBox::Slot()
-            .AutoHeight()
-            [
-                MakeButton(FText::FromString(BTB_LABEL("Pause.MainMenu")), [this]()
-                {
-                    if (MainMenuAction)
-                    {
-                        MainMenuAction();
-                    }
-                })
-            ]
-            + SVerticalBox::Slot()
-            .AutoHeight()
-            .Padding(0.0, 18.0, 0.0, 4.0)
-            [
-                SAssignNew(SettingsText, STextBlock)
-                .Text(FText::FromString(SettingsReadout ? SettingsReadout() : FString()))
-                .Font(BTB::UI::Font("Regular", 12))
-            ]
-            + SVerticalBox::Slot()
-            .AutoHeight()
-            .Padding(0.0, 4.0)
-            [
-                SNew(SHorizontalBox)
-                + SHorizontalBox::Slot()
-                .FillWidth(0.34f)
-                .Padding(4.0)
-                [
-                    SNew(STextBlock)
-                    .Text(FText::FromString(BTB_LABEL("Pause.Volume")))
-                    .Font(BTB::UI::Font("Regular", 12))
-                ]
-                + SHorizontalBox::Slot()
-                .FillWidth(1.0f)
-                .Padding(8.0)
-                [
-                    SAssignNew(VolumeSlider, SSlider)
-                    .Value(VolumeValue ? VolumeValue() : 1.0f)
-                    .OnValueChanged_Lambda([this](float Value)
-                    {
-                        if (VolumeAction)
-                        {
-                            VolumeAction(Value);
-                        }
-                        RefreshSettings();
-                    })
-                ]
-            ]
-            + SVerticalBox::Slot()
-            .AutoHeight()
-            .Padding(0.0, 4.0)
-            [
-                SNew(SHorizontalBox)
-                + SHorizontalBox::Slot()
-                .FillWidth(0.34f)
-                .Padding(4.0)
-                [
-                    SNew(STextBlock)
-                    .Text(FText::FromString(BTB_LABEL("Pause.Sensitivity")))
-                    .Font(BTB::UI::Font("Regular", 12))
-                ]
-                + SHorizontalBox::Slot()
-                .FillWidth(1.0f)
-                .Padding(8.0)
-                [
-                    SAssignNew(SensitivitySlider, SSlider)
-                    .Value(SensitivityValue ? SensitivityValue() : 1.0f)
-                    .OnValueChanged_Lambda([this](float Value)
-                    {
-                        if (SensitivityAction)
-                        {
-                            SensitivityAction(Value);
-                        }
-                        RefreshSettings();
-                    })
-                ]
-            ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+            [MakeButton(TEXT("Pause.Resume"), ResumeAction)]
+            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+            [MakeButton(TEXT("MainMenu.Settings"), SettingsAction)]
+            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+            [MakeButton(TEXT("Pause.Restart"), RestartAction)]
+            + SVerticalBox::Slot().AutoHeight()
+            [MakeButton(TEXT("Pause.MainMenu"), MainMenuAction)]
             ]]
         ];
 }

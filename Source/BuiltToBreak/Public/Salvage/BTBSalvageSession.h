@@ -43,6 +43,8 @@ public:
     bool IsOwnerOperational() const;
     const FString& GetOwnerId() const { return OwnerId; }
     bool IsBotPowered(const FString& BotId) const;
+    bool HasCollectorHome(const FString& BotId) const;
+    void RetireCollector(ABTBCollectionBot& Bot);
     bool AreBotsIdle() const;
     // Return deadline recovery preserves stored cargo and releases undelivered loot in the world.
     void FinishRecovery();
@@ -74,6 +76,8 @@ private:
     ABTBLootDrop* FindLootDrop(const FString& DropId) const;
     static int32 FindPowerNode(const ABTBVehicle& Vehicle, int32 PartIndex);
     bool HasBotPowerSupply(const FString& BotId) const;
+    void SpawnMissingCollectors();
+    void RemoveLostCollectors(int32 PartIndex, const FString& Path, const FVector& Position);
 
     struct FHoldBinding
     {
@@ -89,7 +93,8 @@ private:
         int32 PartIndex = INDEX_NONE;
         TWeakObjectPtr<UStaticMeshComponent> Gauge;
         TWeakObjectPtr<UStaticMeshComponent> Lamp;
-        TWeakObjectPtr<UInstancedStaticMeshComponent> SpecialModels;
+        TWeakObjectPtr<UInstancedStaticMeshComponent> CoinStacks;
+        TArray<TWeakObjectPtr<UStaticMeshComponent>> Contents;
         TWeakObjectPtr<UMaterialInstanceDynamic> GaugeMaterial;
         TWeakObjectPtr<UMaterialInstanceDynamic> LampMaterial;
         int32 LastRevision = -1;

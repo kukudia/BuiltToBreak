@@ -96,10 +96,12 @@ void FCollectionMission::Tick(const FCollectionMissionInput& Input, FCollectionM
         Hold = Input.Holds.FindByPredicate([this](const FBotHoldView& View) { return View.Id == DestinationHoldId; });
         if (!Loot || !Hold || IsMissionInvalid(Input, *Loot, *Hold))
         {
+            // The caller releases all reservations held by this bot after Tick.
+            // Claiming another packet here would lose the new reservation as well.
             OutOutput.bAbandoned = true;
+            OutOutput.Command = EBotCommand::ReturnHome;
             Reset();
-            Loot = nullptr;
-            Hold = nullptr;
+            return;
         }
     }
 

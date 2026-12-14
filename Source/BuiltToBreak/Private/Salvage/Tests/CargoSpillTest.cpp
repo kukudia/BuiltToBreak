@@ -154,6 +154,7 @@ bool FCheckCargoSpill::Update()
         auto* Pending = Session->SpawnDrop(SpecialA, Ship->GetActorLocation() + FVector(300, 0, 0));
         Test->TestTrue(TEXT("The collector can reserve a pending special part"), Session->TryClaimLoot(
             Pending->GetDropId(), Design.Parts[CargoIndex].Id, Collector->GetBotId()));
+        Test->TestFalse(TEXT("Reserved packets cannot merge"), Pending->TryStack(SpecialA));
         Session->CarryLoot(Pending->GetDropId(), Collector);
         Session->FinishRecovery();
         Test->TestTrue(TEXT("Deadline recovery makes all collectors idle"), Session->AreBotsIdle() && Collector->IsDocked());
@@ -196,6 +197,9 @@ bool FCheckCargoSpill::Update()
         Session->FinishRecovery();
         Test->TestTrue(TEXT("Recovery also releases claims orphaned by destroyed collectors"), Pending->IsAvailable());
         Session->ResumeCollection();
+        Test->TestFalse(TEXT("Different parts remain separate"), Pending->TryStack(SpecialB));
+        Test->TestTrue(TEXT("Unclaimed identical parts preserve their combined amount"),
+            Pending->TryStack(SpecialA) && Pending->GetItem().Amount == 2);
         Pending->Destroy();
     }
 

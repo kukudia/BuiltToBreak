@@ -131,6 +131,62 @@ bool FCheckExplorationTerrainFire::Update()
     return true;
 }
 
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckExplorationShipFire, FAutomationTestBase*, Test,
+    TSharedRef<TWeakObjectPtr<ABTBVehicle>>, Target);
+
+bool FCheckExplorationShipFire::Update()
+{
+    if (FPlatformTime::Seconds() - StartTime > 18)
+    {
+        Test->AddError(TEXT("Exploration trigger did not damage the hostile ship"));
+        return true;
+    }
+    const auto* Context = GEditor->GetPIEWorldContext();
+    auto* World = Context ? Context->World() : nullptr;
+    auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
+    auto* Player = Mode ? Mode->GetPlayerVehicle() : nullptr;
+    auto* Stage = Mode ? Mode->GetStage() : nullptr;
+    if (!Player || !Stage)
+    {
+        return false;
+    }
+    const FVector Origin(0, 0, 40000);
+    if (!Target->IsValid())
+    {
+        World->GetFirstPlayerController()->SetActorTickEnabled(false);
+        Player->GetHull()->SetSimulatePhysics(false);
+        Player->SetActorLocationAndRotation(Origin, FRotator::ZeroRotator);
+        FActorSpawnParameters Params;
+        Params.Owner = Stage;
+        auto* Ship = World->SpawnActor<ABTBVehicle>(Origin + FVector(3500, 0, 250), FRotator::ZeroRotator, Params);
+        FString Error;
+        if (!Ship || !Ship->InitializeFromDesign(Player->GetDesign(), Player->GetCatalog(), Error))
+        {
+            Test->AddError(TEXT("Cannot assemble target ") + Error);
+            return true;
+        }
+        Ship->bIsPlayerVehicle = false;
+        Ship->GetHull()->SetSimulatePhysics(false);
+        *Target = Ship;
+    }
+    auto* Enemy = Target->Get();
+    const FVector Eye = Origin + FVector(-3200, 0, 1200);
+    Stage->FireExplorationTurrets(*Player, Eye, (Enemy->GetCockpitLocation() - Eye).GetSafeNormal(), true);
+    const auto& Damage = Enemy->GetDamageModel();
+    return Damage.GetTotalDurability() < Damage.GetTotalMaxDurability();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FExplorationShipFire, "BTB.Editor.ExplorationShipFire",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FExplorationShipFire::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_Exploration")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckExplorationShipFire(this, MakeShared<TWeakObjectPtr<ABTBVehicle>>()));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBExplorationTerrainFireTest, "BTB.Editor.ExplorationTerrainFire",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

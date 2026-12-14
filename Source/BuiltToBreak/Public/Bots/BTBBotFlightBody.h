@@ -24,10 +24,13 @@ private:
     void Steer(const FVector& Target, const FVector& ReferenceVelocity, const FQuat* DockRotation);
 
     UPROPERTY(EditDefaultsOnly, Category = "Flight", meta = (ClampMin = "1", Units = "cm/s^2"))
-    float MaxAcceleration = 4800.f;
+    float MaxAcceleration = 9600.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Flight", meta = (ClampMin = "1", Units = "cm/s"))
+    float CruiseSpeedCmPerSec = 7200.f;
 
     UPROPERTY(EditDefaultsOnly, Category = "Flight", meta = (ClampMin = "0.05", Units = "s"))
-    float VelocityResponseSeconds = 0.24f;
+    float VelocityResponseSeconds = 0.14f;
 
     UPROPERTY(EditDefaultsOnly, Category = "Flight", meta = (ClampMin = "0.1"))
     float MaxTurnRateRadPerSec = 5.f;

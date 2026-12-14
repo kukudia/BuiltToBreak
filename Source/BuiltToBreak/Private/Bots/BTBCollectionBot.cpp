@@ -31,19 +31,24 @@ ABTBCollectionBot::ABTBCollectionBot()
 }
 
 void ABTBCollectionBot::Initialize(UBTBSalvageSession* InSalvage, AActor* InHome, const FVector& InHomeOffsetLocal,
-    const FCollectionBotConfig& InConfig, const FString& InBotId)
+    const FCollectionBotConfig& InConfig, const FString& InBotId, const FQuat& InDockRotation)
 {
     Salvage = InSalvage;
     Home = InHome;
     HomeOffsetLocal = InHomeOffsetLocal;
+    DockRotationLocal = InDockRotation;
     BotId = InBotId;
     Mission = FCollectionMission(InConfig);
-    if (InHome)
+    RecoverAtDock();
+}
+
+void ABTBCollectionBot::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (auto* Session = Salvage.Get())
     {
-        const FVector HomePosition = InHome->GetActorTransform().TransformPosition(HomeOffsetLocal);
-        Body->HoldAtDock(HomePosition, InHome->GetActorQuat());
+        Session->RetireCollector(*this);
     }
-    bDocked = true;
+    Super::EndPlay(EndPlayReason);
 }
 
 void ABTBCollectionBot::RecoverAtDock()
@@ -53,7 +58,8 @@ void ABTBCollectionBot::RecoverAtDock()
     bDocked = true;
     if (const AActor* Carrier = Home.Get())
     {
-        Body->HoldAtDock(Carrier->GetActorTransform().TransformPosition(HomeOffsetLocal), Carrier->GetActorQuat());
+        Body->HoldAtDock(Carrier->GetActorTransform().TransformPosition(HomeOffsetLocal),
+            Carrier->GetActorQuat() * DockRotationLocal);
     }
 }
 
@@ -82,14 +88,16 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     AActor* HomeActor = Home.Get();
     UBTBSalvageSession* Session = Salvage.Get();
-    if (!HomeActor || !Session)
+    // Check the actual bay before following the carrier, including paused collection.
+    if (!HomeActor || !Session || !Session->HasCollectorHome(BotId))
     {
+        Destroy();
         return;
     }
 
     const FTransform HomeTransform = HomeActor->GetActorTransform();
     const FVector HomePosition = HomeTransform.TransformPosition(HomeOffsetLocal);
-    const FTransform Dock(HomeTransform.GetRotation(), HomePosition);
+    const FTransform Dock(HomeTransform.GetRotation() * DockRotationLocal, HomePosition);
     if (bDocked)
     {
         Body->HoldAtDock(HomePosition, Dock.GetRotation());
@@ -99,6 +107,11 @@ void ABTBCollectionBot::Tick(float DeltaSeconds)
         return;
     }
     const double Now = GetWorld()->GetTimeSeconds();
+    if (!Mission.NeedsSnapshot(Now))
+    {
+        ReturnToDock(*HomeActor, Dock);
+        return;
+    }
 
     FCollectionMissionInput Input;
     Input.TimeSeconds = Now;

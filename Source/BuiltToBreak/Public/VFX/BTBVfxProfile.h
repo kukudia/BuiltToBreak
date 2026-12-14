@@ -72,6 +72,9 @@ public:
     UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", Units="cm"))
     float LaserContactDiameter = 52.0f;
 
+    UPROPERTY(EditAnywhere, Category="Weapons|Laser")
+    bool bShowHitEffects = false;
+
     UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", ClampMax="256"))
     int32 LaserPoolBudget = 64;
 

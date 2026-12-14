@@ -11,6 +11,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "UI/BTBPauseWidget.h"
+#include "UI/Settings/BTBSettingsWidget.h"
 
 namespace
 {
@@ -61,16 +63,29 @@ bool FCheckPauseMenu::Update()
         {
             const float OldVolume = Original->MasterVolume;
             const float OldSensitivity = Original->MouseSensitivity;
-            Controller->AdjustMasterVolume(0.1f);
-            Controller->AdjustMouseSensitivity(0.25f);
+            Controller->OpenSettings();
+            auto* Settings = Controller->SettingsPage.Get();
+            if (!Test->TestNotNull(TEXT("Pause opens shared settings"), Settings))
+            {
+                return true;
+            }
+            Test->TestTrue(TEXT("Settings replace the overlay while paused"), Settings->IsInViewport() &&
+                !Controller->PauseWidget->IsVisible() && UGameplayStatics::IsGamePaused(World));
+            Settings->DraftVolume = OldVolume > 0.5f ? 0.25f : 0.75f;
+            Settings->DraftSensitivity = OldSensitivity > 1.0f ? 0.5f : 2.0f;
+            Settings->ApplyChanges();
+            if (Settings->IsAwaitingConfirmation())
+            {
+                Settings->ConfirmChanges();
+            }
+            Controller->TogglePause();
+            Test->TestTrue(TEXT("Back returns to pause, keeping the world paused"),
+                !Controller->SettingsPage && Controller->PauseWidget->IsVisible() && UGameplayStatics::IsGamePaused(World));
             UBTBGameSettings* Updated = UBTBGameSettings::LoadOrCreate();
             Test->TestTrue(TEXT("The master volume persists"),
-                Updated && FMath::IsNearlyEqual(Updated->MasterVolume, FMath::Clamp(OldVolume + 0.1f, 0.0f, 1.0f), 0.001f));
+                Updated && FMath::IsNearlyEqual(Updated->MasterVolume, Settings->DraftVolume, 0.001f));
             Test->TestTrue(TEXT("The look sensitivity persists"),
-                Updated && FMath::IsNearlyEqual(Updated->MouseSensitivity,
-                    FMath::Clamp(OldSensitivity + 0.25f, 0.25f, 4.0f), 0.001f));
-            Test->TestTrue(TEXT("The pause readout matches the saved settings"),
-                Controller->GetSettingsReadout().Contains(TEXT("VOL ")));
+                Updated && FMath::IsNearlyEqual(Updated->MouseSensitivity, Settings->DraftSensitivity, 0.001f));
             Test->TestTrue(TEXT("The controller applies the saved sensitivity"),
                 Updated && FMath::IsNearlyEqual(Controller->GetMouseSensitivity(), Updated->MouseSensitivity, 0.001f));
             UBTBAudioSubsystem* Audio = World->GetGameInstance()
@@ -78,9 +93,8 @@ bool FCheckPauseMenu::Update()
             Test->TestTrue(TEXT("The master audio bus follows the saved volume"),
                 Audio && Updated && FMath::IsNearlyEqual(Audio->GetMixer().GetBusGain(BTB::Audio::EAudioBus::Master),
                     Updated->MasterVolume, 0.001f));
-            Original->MasterVolume = OldVolume;
-            Original->MouseSensitivity = OldSensitivity;
             Original->Save();
+            Original->Apply(World);
         }
 
         Controller->ResumeGame();

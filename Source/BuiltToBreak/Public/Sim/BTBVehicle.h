@@ -99,6 +99,7 @@ public:
     FBTBPartDestroyed OnPartDestroyed;
     FBTBFragmentSpawned OnFragmentSpawned;
     bool IsPartAlive(int32 PartIndex) const;
+    bool IsBotBayAlive(int32 PartIndex) const;
     int32 GetRetainedPartCount() const;
     int32 GetFragmentCount() const;
     const TArray<TWeakObjectPtr<ABTBFragment>>& GetSpawnedFragments() const { return SpawnedFragments; }

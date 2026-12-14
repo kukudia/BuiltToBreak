@@ -85,6 +85,7 @@ public:
     void Reset();
 
     bool HasTarget() const { return !TargetDropId.IsEmpty(); }
+    bool NeedsSnapshot(double TimeSeconds) const { return HasTarget() || TimeSeconds >= NextScanAt; }
     const FString& GetTargetDropId() const { return TargetDropId; }
     const FString& GetDestinationHoldId() const { return DestinationHoldId; }
     double GetMissionStartTime() const { return MissionStartedAt; }

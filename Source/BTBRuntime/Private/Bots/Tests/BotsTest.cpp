@@ -206,6 +206,7 @@ bool FBTBCollectionMissionTest::RunTest(const FString& Parameters)
         }
         Abandoning.Tick(Input, Output);
         TestTrue(TEXT("The invalid mission is abandoned"), Output.bAbandoned);
+        TestFalse(TEXT("No replacement claim before releasing the old one"), Abandoning.HasTarget());
     }
 
     // Power gates only the launch from home.

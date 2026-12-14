@@ -16,6 +16,7 @@ class BUILTTOBREAK_API UBTBSettingsWidget : public UUserWidget
 public:
     UBTBSettingsWidget(const FObjectInitializer& ObjectInitializer);
     TFunction<void()> OnClose;
+    void ShowModal(TFunction<void()> InReturn);
     void Open();
     void ApplyChanges();
     void ConfirmChanges();
@@ -32,7 +33,12 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FBTBSettingsTransactionTest;
     friend class FCheckBilingualMenu;
+    friend class FCheckPauseMenu;
 #endif
+    enum class ECategory : uint8 { Display, Audio, Controls, General };
+    ECategory Category = ECategory::Display;
+    TSharedRef<SWidget> MakeNavigation();
+    TSharedRef<SWidget> MakeSlider(bool bVolume);
     void RevertVideo();
     void SavePreferences();
     TSharedRef<SWidget> MakeChoice(const TArray<TSharedPtr<FString>>& Options, int32 Index,

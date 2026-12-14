@@ -51,6 +51,18 @@ void ABTBLootDrop::Initialize(const BTB::Salvage::FCargoItem& InItem, const FVec
     Mesh->SetRelativeScale3D(FVector(Scale));
 }
 
+bool ABTBLootDrop::TryStack(const BTB::Salvage::FCargoItem& Other)
+{
+    if (!IsAvailable() || !Other.IsValid() || Item.Kind != Other.Kind ||
+        Item.ResourcePath != Other.ResourcePath || Other.Amount > MAX_int32 - Item.Amount)
+    {
+        return false;
+    }
+    Item.Amount += Other.Amount;
+    RefreshLabel();
+    return true;
+}
+
 void ABTBLootDrop::RefreshLabel()
 {
     using BTB::Salvage::ECargoKind;

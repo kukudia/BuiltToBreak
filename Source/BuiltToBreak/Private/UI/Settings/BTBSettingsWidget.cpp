@@ -5,6 +5,7 @@
 
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
+#include "GameFramework/PlayerController.h"
 #include "Gameplay/BTBGameSettings.h"
 #include "InputCoreTypes.h"
 #include "RHI.h"
@@ -19,8 +20,6 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
-#define LOCTEXT_NAMESPACE "BTBSettings"
-
 UBTBSettingsWidget::UBTBSettingsWidget(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {
@@ -30,6 +29,7 @@ UBTBSettingsWidget::UBTBSettingsWidget(const FObjectInitializer& ObjectInitializ
 void UBTBSettingsWidget::Open()
 {
     RevertVideo();
+    Category = ECategory::Display;
     Preferences = UBTBGameSettings::LoadOrCreate();
     DraftVolume = Preferences->MasterVolume;
     DraftSensitivity = Preferences->MouseSensitivity;
@@ -76,6 +76,87 @@ void UBTBSettingsWidget::Open()
     }
 }
 
+void UBTBSettingsWidget::ShowModal(TFunction<void()> InReturn)
+{
+    Open();
+    OnClose = [this, Return = MoveTemp(InReturn)]()
+    {
+        RemoveFromParent();
+        Return();
+    };
+    AddToViewport(300);
+    FInputModeUIOnly Mode;
+    Mode.SetWidgetToFocus(TakeWidget());
+    Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+    GetOwningPlayer()->SetInputMode(Mode);
+    SetKeyboardFocus();
+}
+
+TSharedRef<SWidget> UBTBSettingsWidget::MakeNavigation()
+{
+    auto Bar = SNew(SHorizontalBox).IsEnabled_Lambda([this]() { return !IsAwaitingConfirmation(); });
+    auto AddTab = [this, &Bar](ECategory Tab, const TCHAR* Label)
+    {
+        Bar->AddSlot().FillWidth(1).Padding(3, 0)
+        [
+            SNew(SButton).ButtonStyle(&UBTBUISettings::ButtonStyle()).HAlign(HAlign_Center)
+            .ContentPadding(FMargin(6, 5))
+            .OnClicked_Lambda([this, Tab]()
+            {
+                Category = Tab;
+                return FReply::Handled();
+            })
+            [
+                SNew(STextBlock).Font(BTB::UI::Font("Bold", 15)).Text(FText::FromString(Label))
+                .ColorAndOpacity_Lambda([this, Tab]()
+                {
+                    const auto& Style = UBTBUISettings::Get();
+                    return FSlateColor(Tab == Category ? Style.AccentColor : Style.MutedColor);
+                })
+            ]
+        ];
+    };
+    AddTab(ECategory::Display, BTB_LABEL("Settings.Display"));
+    AddTab(ECategory::Audio, BTB_LABEL("Settings.Audio"));
+    AddTab(ECategory::Controls, BTB_LABEL("Settings.Controls"));
+    AddTab(ECategory::General, BTB_LABEL("Settings.General"));
+    return Bar;
+}
+
+TSharedRef<SWidget> UBTBSettingsWidget::MakeSlider(bool bVolume)
+{
+    const auto& Style = UBTBUISettings::Get();
+    return SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+        [
+            SNew(SSlider).SliderBarColor(Style.MutedColor).SliderHandleColor(Style.AccentColor)
+            .Value(bVolume ? DraftVolume : (DraftSensitivity - 0.25f) / 3.75f)
+            .OnValueChanged_Lambda([this, bVolume](float Value)
+            {
+                if (bVolume)
+                {
+                    DraftVolume = Value;
+                }
+                else
+                {
+                    DraftSensitivity = 0.25f + Value * 3.75f;
+                }
+            })
+        ]
+        + SHorizontalBox::Slot().AutoWidth().Padding(12, 0)
+        [
+            SNew(SBox).WidthOverride(70).HAlign(HAlign_Right)
+            [
+                SNew(STextBlock).Font(BTB::UI::Font("Bold", 16)).ColorAndOpacity(Style.AccentColor)
+                .Text_Lambda([this, bVolume]()
+                {
+                    return FText::FromString(bVolume ? FString::Printf(TEXT("%.0f%%"), DraftVolume * 100.0f)
+                        : FString::Printf(TEXT("%.2f×"), DraftSensitivity));
+                })
+            ]
+        ];
+}
+
 TSharedRef<SWidget> UBTBSettingsWidget::MakeChoice(const TArray<TSharedPtr<FString>>& Options,
     int32 Index, TFunction<void(int32)> Changed)
 {
@@ -114,37 +195,37 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
     }
     const auto& Style = UBTBUISettings::Get();
     auto Rows = SNew(SVerticalBox).IsEnabled_Lambda([this]() { return !IsAwaitingConfirmation(); });
-    auto AddRow = [&Rows, &Style](FText Label, TSharedRef<SWidget> Control)
+    // Keep controls mounted so switching categories preserves pending edits until Apply.
+    auto AddRow = [this, &Rows, &Style](ECategory Tab, FText Label, TSharedRef<SWidget> Control)
     {
         Rows->AddSlot().AutoHeight().Padding(0, 6)
         [
             SNew(SHorizontalBox)
+            .Visibility_Lambda([this, Tab]() { return Tab == Category ? EVisibility::Visible : EVisibility::Collapsed; })
             + SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)
             [SNew(STextBlock).Text(Label).ColorAndOpacity(Style.TextColor)
                 .Font(BTB::UI::Font("Regular", 16))]
             + SHorizontalBox::Slot().FillWidth(0.55f)[Control]
         ];
     };
-    AddRow(FText::FromString(BTB_LABEL("Settings.DisplayMode")), MakeChoice(Modes, static_cast<int32>(DraftMode),
+    AddRow(ECategory::Display, FText::FromString(BTB_LABEL("Settings.DisplayMode")), MakeChoice(Modes, static_cast<int32>(DraftMode),
         [this](int32 Index) { DraftMode = static_cast<EWindowMode::Type>(Index); }));
-    AddRow(FText::FromString(BTB_LABEL("Settings.Resolution")), MakeChoice(ResolutionLabels, Resolutions.IndexOfByKey(DraftResolution),
+    AddRow(ECategory::Display, FText::FromString(BTB_LABEL("Settings.Resolution")), MakeChoice(ResolutionLabels, Resolutions.IndexOfByKey(DraftResolution),
         [this](int32 Index) { DraftResolution = Resolutions[Index]; }));
-    AddRow(FText::FromString(BTB_LABEL("Settings.GraphicsQuality")), MakeChoice(Qualities, DraftQuality,
+    AddRow(ECategory::Display, FText::FromString(BTB_LABEL("Settings.GraphicsQuality")), MakeChoice(Qualities, DraftQuality,
         [this](int32 Index) { DraftQuality = Index; }));
-    AddRow(FText::FromString(BTB_LABEL("Settings.Language")), MakeChoice(Languages, BTB::UI::Languages().IndexOfByKey(DraftLanguage),
+    AddRow(ECategory::General, FText::FromString(BTB_LABEL("Settings.Language")), MakeChoice(Languages, BTB::UI::Languages().IndexOfByKey(DraftLanguage),
         [this](int32 Index) { DraftLanguage = BTB::UI::Languages()[Index]; }));
-    AddRow(FText::FromString(BTB_LABEL("Settings.MasterVolume")), SNew(SSlider).SliderBarColor(Style.MutedColor).SliderHandleColor(Style.AccentColor).Value(DraftVolume)
-        .OnValueChanged_Lambda([this](float Value) { DraftVolume = Value; }));
-    AddRow(FText::FromString(BTB_LABEL("Settings.MouseSensitivity")), SNew(SSlider).SliderBarColor(Style.MutedColor).SliderHandleColor(Style.AccentColor).Value((DraftSensitivity - 0.25f) / 3.75f)
-        .OnValueChanged_Lambda([this](float Value) { DraftSensitivity = 0.25f + Value * 3.75f; }));
+    AddRow(ECategory::Audio, FText::FromString(BTB_LABEL("Settings.MasterVolume")), MakeSlider(true));
+    AddRow(ECategory::Controls, FText::FromString(BTB_LABEL("Settings.MouseSensitivity")), MakeSlider(false));
 
     return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-        .BorderBackgroundColor(FLinearColor(0.008f, 0.01f, 0.012f, 0.92f))
-        .Padding(72)
+        .BorderBackgroundColor(FLinearColor(0.008f, 0.014f, 0.021f, 0.985f))
+        .Padding(40)
         [
             SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Center).VAlign(VAlign_Center)
             [
-                SNew(SBox).WidthOverride(660)
+                SNew(SBox).WidthOverride(720)
                 [
                     SNew(SVerticalBox)
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
@@ -153,13 +234,19 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 28)
                     [SNew(STextBlock).Text(FText::FromString(BTB_LABEL("Settings.Settings")))
                         .ColorAndOpacity(Style.TextColor).Font(BTB::UI::Font("Bold", 36))]
-                    + SVerticalBox::Slot().AutoHeight()[Rows]
-                    + SVerticalBox::Slot().AutoHeight().Padding(0, 18)
-                    [SNew(STextBlock).Font(BTB::UI::Font("Regular", 12)).Text(FText::FromString(BTB_LABEL("Settings.LanguageChangesApplyWhenSaved")))
-                        .AutoWrapText(true).ColorAndOpacity(Style.MutedColor)]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 18)[MakeNavigation()]
+                    + SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(180)[Rows]]
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)
                     [SAssignNew(Feedback, STextBlock).Font(BTB::UI::Font("Regular", 13)).AutoWrapText(true).ColorAndOpacity(Style.AccentColor)
-                        .Text(FText::FromString(BTB_LABEL("Settings.DisplayChangesCanBeRevertedBeforeSaving")))]
+                        .Text_Lambda([this]()
+                        {
+                            if (Category == ECategory::General)
+                            {
+                                return FText::FromString(BTB_LABEL("Settings.LanguageChangesApplyWhenSaved"));
+                            }
+                            return Category == ECategory::Display
+                                ? FText::FromString(BTB_LABEL("Settings.DisplayChangesCanBeRevertedBeforeSaving")) : FText::GetEmpty();
+                        })]
                     + SVerticalBox::Slot().AutoHeight()
                     [
                         SNew(SHorizontalBox)
@@ -223,8 +310,6 @@ void UBTBSettingsWidget::SavePreferences()
     }
     Video->ApplyNonResolutionSettings();
     Video->SaveSettings();
-    // Reload before merging so pause-menu volume edits cannot overwrite the selected language.
-    Preferences = UBTBGameSettings::LoadOrCreate();
     Preferences->MasterVolume = DraftVolume;
     Preferences->MouseSensitivity = DraftSensitivity;
     Preferences->Language = DraftLanguage;
@@ -316,5 +401,3 @@ void UBTBSettingsWidget::NativeDestruct()
     RevertVideo();
     Super::NativeDestruct();
 }
-
-#undef LOCTEXT_NAMESPACE

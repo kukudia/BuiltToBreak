@@ -122,18 +122,23 @@ void UBTBLaserEffects::Present(FBTBLaserPresentation& Shot) const
     const bool bVisible = Shot.Remaining > 0;
     const float LostFade = Shot.LostRemaining < 0 ? 1 : FMath::Clamp(Shot.LostRemaining / 0.045f, 0.0f, 1.0f);
     Shot.Beam->SetVisibility(bVisible);
-    Shot.Contact->SetVisibility(bVisible && Shot.bHit && Shot.Age < 0.14f);
-    Shot.Sparks->SetVisibility(bVisible && Shot.bHit && Shot.Age < 0.16f);
+    const bool bContact = bVisible && Shot.bHit && Profile && Profile->bShowHitEffects;
+    Shot.Contact->SetVisibility(bContact && Shot.Age < 0.14f);
+    Shot.Sparks->SetVisibility(bContact && Shot.Age < 0.16f);
     if (!bVisible || !Profile)
     {
         return;
     }
     const float Fade = FMath::Clamp(Shot.Remaining / 0.05f, 0.0f, 1.0f) * LostFade;
     Shot.BeamMaterial->SetScalarParameterValue(TEXT("Intensity"), Fade);
+    SetBeamPose(*Shot.Beam, Shot.Start, Shot.End, Profile->LaserWidth);
+    if (!bContact)
+    {
+        return;
+    }
     Shot.ContactMaterial->SetScalarParameterValue(TEXT("Intensity"),
         Fade * FMath::Lerp(1.0f, 0.08f, FMath::Clamp(Shot.Age / 0.05f, 0.0f, 1.0f)));
     Shot.SparkMaterial->SetScalarParameterValue(TEXT("Intensity"), Fade * FMath::Clamp(1 - Shot.Age / 0.16f, 0.0f, 1.0f));
-    SetBeamPose(*Shot.Beam, Shot.Start, Shot.End, Profile->LaserWidth);
     const FQuat ContactRotation = Shot.Normal.Rotation().Quaternion();
     Shot.Contact->SetWorldTransform(FTransform(ContactRotation, Shot.End + Shot.Normal * 1.8f,
         FVector(Profile->LaserContactDiameter / 100)));

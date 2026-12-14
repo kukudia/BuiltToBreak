@@ -165,8 +165,7 @@ void ABTBRepairBot::Tick(float DeltaSeconds)
     ABTBVehicle* Vehicle = Carrier.Get();
     ABTBStructureActor* Base = Structure.Get();
     const bool bBayAlive = Vehicle
-        ? Vehicle->IsPartAlive(BayIndex) && !Vehicle->GetDamageModel().IsDestroyed(BayIndex) &&
-            !Vehicle->IsCockpitDestroyed()
+        ? Vehicle->IsBotBayAlive(BayIndex)
         : Base && Base->IsModuleAlive(BayIndex);
     if (!bBayAlive)
     {

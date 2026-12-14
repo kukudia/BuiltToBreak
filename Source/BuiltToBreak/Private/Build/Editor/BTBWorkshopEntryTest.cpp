@@ -5,6 +5,7 @@
 #include "Build/BTBBuildPlayerController.h"
 #include "Build/BTBBuildStage.h"
 #include "Blueprint/WidgetTree.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
 #include "Components/EditableTextBox.h"
@@ -29,6 +30,7 @@
 #include "UI/BTBBuildWidget.h"
 #include "UI/BTBBuildEntryButton.h"
 #include "UI/BTBMainMenuWidget.h"
+#include "UI/Settings/BTBSettingsWidget.h"
 
 namespace
 {
@@ -144,6 +146,22 @@ bool FCheckWorkshopWorld::Update()
         Test->TestTrue(TEXT("Workshop HUD is shown"), Widget->IsInViewport());
         const UWidget* Library = Widget->GetWidgetFromName(TEXT("BuildLibraryPanel"));
         Test->TestTrue(TEXT("Library stays visible during editing"), Library && Library->IsVisible());
+        Widget->Back();
+        auto* SettingsAction = FindEntry(*Widget, TEXT("PauseActionSettings"));
+        if (Test->TestNotNull(TEXT("Workshop pause offers settings"), SettingsAction))
+        {
+            SettingsAction->OnClicked.Broadcast();
+            TArray<UUserWidget*> Pages;
+            UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Pages, UBTBSettingsWidget::StaticClass(), true);
+            if (Test->TestEqual(TEXT("Workshop opened one settings page"), Pages.Num(), 1))
+            {
+                CastChecked<UBTBSettingsWidget>(Pages[0])->CancelChanges();
+                const auto* Pause = Widget->GetWidgetFromName(TEXT("WorkshopPause"));
+                Test->TestTrue(TEXT("Back returns to the workshop pause panel"), Widget->IsVisible() &&
+                    Pause && Pause->IsVisible() && Widget->BlocksWorldInput() && !Pages[0]->IsInViewport());
+                Widget->Back();
+            }
+        }
     }
     return true;
 }

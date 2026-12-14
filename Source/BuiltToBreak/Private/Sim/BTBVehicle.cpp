@@ -644,6 +644,13 @@ bool ABTBVehicle::IsPartAlive(int32 PartIndex) const
     return bPartAlive.IsValidIndex(PartIndex) && bPartAlive[PartIndex];
 }
 
+bool ABTBVehicle::IsBotBayAlive(int32 PartIndex) const
+{
+    // A severed bay may retain durability on its fragment. Neither loss of power nor
+    // a docked ship, however, invalidates a home still attached to its live carrier.
+    return IsPartAlive(PartIndex) && !Damage.IsDestroyed(PartIndex) && !IsCockpitDestroyed();
+}
+
 int32 ABTBVehicle::GetRetainedPartCount() const
 {
     int32 Count = 0;
@@ -1331,6 +1338,14 @@ bool ABTBVehicle::FractureDestroyedParts()
     }
     Damage.ClearNewlyDestroyed();
     bOwnedPartsConnected = true;
+
+    for (const auto& Bot : RepairBots)
+    {
+        if (Bot.IsValid() && !IsBotBayAlive(Bot->GetBayIndex()))
+        {
+            Bot->Destroy();
+        }
+    }
 
     for (const int32 PartIndex : Destroyed)
     {

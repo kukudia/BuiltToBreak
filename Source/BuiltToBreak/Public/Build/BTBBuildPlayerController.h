@@ -9,6 +9,7 @@
 class ABTBBuildGameMode;
 class ABTBBuildStage;
 class UBTBBuildWidget;
+class UBTBSettingsWidget;
 
 UCLASS()
 class BUILTTOBREAK_API ABTBBuildPlayerController : public APlayerController
@@ -26,6 +27,8 @@ public:
 
 private:
     void EnsureWidget();
+    void RestoreWorkshopInput();
+    void OpenSettings();
     ABTBBuildGameMode* GetBuildMode() const;
     ABTBBuildStage* GetStage() const;
     void ShowError(const FString& Error);
@@ -78,6 +81,9 @@ private:
 
     UPROPERTY()
     TObjectPtr<UBTBBuildWidget> BuildWidget;
+
+    UPROPERTY()
+    TObjectPtr<UBTBSettingsWidget> SettingsPage;
 
     float CameraYaw = -45.0f;
     float CameraPitch = -20.0f;

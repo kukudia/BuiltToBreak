@@ -1,6 +1,26 @@
 
 # BuiltToBreak UE 开发说明
 
+## 试玩版 V4
+
+[主菜单](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp) 切换模式时复用一个[预览场景](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp)。探索选择载具，攻城选择基地并保留上次载具。工坊预览不运镜。[设置](Source/BuiltToBreak/Private/UI/Settings/BTBSettingsWidget.cpp) 可从暂停页进入，画质在显示分类。验证 BilingualMenu、PauseMenu、WorkshopEntry、SettingsTransaction 时使用隔离目录。
+
+[回收](Source/BuiltToBreak/Private/Salvage/BTBSalvageSession.cpp) 按容器生命周期释放预约。残骸转换只合并 6.5 米内同类、同资源且可用的掉落；货舱溢出仍独立处理。CoinHold 按 5×5×4 显示库存，CargoHold 按 2×2×2 展示实物。固定设施回收沿用牵引服务。六座建筑各 7–8 个 Turret、7 个维修舱和 7 个回收舱；三座基地各为 32、28、28。DemoServices 验证九份示例全部负载同时申请供电。
+
+[推力控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) 在玩家持续给出方向时请求满推力，保留变化率、供电、对齐、制动与 AI 速度控制。DemoFleet 同时前进和上升 6.5 秒检查每台推进器实际输出。探索允许转动镜头时开火，Alt 操作界面后需释放左键。VfxProfile 的 bShowHitEffects 默认关闭接触光斑和火花。
+
+```mermaid
+flowchart LR
+    SelectSiege --> DesignPreview
+    DesignPreview --> Assemble
+    NativeTick --> SetViewLocation
+    ConvertModule --> TryStack
+    TryStack -->|没有匹配| SpawnDrop
+    UpdateCollection --> UpdateCargoVisuals
+    ApplyInputFrame --> SetReferenceVelocityCmPerSec
+    Evaluate --> ScaleThrustByPower --> StepThrustRateLimit
+```
+
 ## 试玩版 V3
 
 [故障复盘与验收步骤](Docs/DemoV3-Foundation.md) 记录随包载具、建筑模型和语言表的验证范围。中文界面保留 Design。

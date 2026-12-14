@@ -21,6 +21,7 @@ public:
 
     void Initialize(const BTB::Salvage::FCargoItem& InItem, const FVector& InPosition, int32 InIndex);
     const BTB::Salvage::FCargoItem& GetItem() const { return Item; }
+    bool TryStack(const BTB::Salvage::FCargoItem& Other);
     const FString& GetLabel() const { return Label; }
     FLinearColor GetBeaconColor() const;
     float GetBeaconFlash() const;
