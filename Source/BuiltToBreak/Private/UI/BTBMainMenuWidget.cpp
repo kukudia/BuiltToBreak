@@ -242,7 +242,7 @@ void UBTBMainMenuWidget::RefreshDesignOptions()
         LaunchButton->SetIsEnabled(false);
         SiegeButton->SetIsEnabled(false);
         TrialButton->SetIsEnabled(false);
-        StatusText->SetText(FText::FromString(BTB_TEXT("No readable Design. Open the Workshop to create or import one.", "没有可用构型，请先在工坊创建或导入。")));
+        StatusText->SetText(FText::FromString(BTB_TEXT("No readable Design. Open the Workshop to create or import one.", "没有可用Design，请先在工坊创建或导入。")));
         return;
     }
     const int32 Index = FMath::Max(0, DesignPaths.IndexOfByKey(SelectedDesignPath));
@@ -311,7 +311,7 @@ void UBTBMainMenuWidget::RefreshPreview()
     SiegeButton->SetIsEnabled(LaunchButton->GetIsEnabled() && !SelectedBasePath.IsEmpty() && (!bSiege || bReadable));
     StatusText->SetText(FText::FromString(bReadable
         ? (bSiege ? BTB_TEXT("BASE  /  ", "基地  /  ") : BTB_TEXT("VEHICLE  /  ", "载具  /  ")) + BTB_FORMAT("%d parts", "%d 个部件", DesignPreview->GetPartCount())
-        : FString(BTB_TEXT("Could not preview this Design. Check the file and reopen the menu.", "无法预览构型，请检查文件后重新打开菜单。"))));
+        : FString(BTB_TEXT("Could not preview this Design. Check the file and reopen the menu.", "无法预览Design，请检查文件后重新打开菜单。"))));
 }
 
 void UBTBMainMenuWidget::HandleLaunchClicked()
@@ -467,7 +467,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
             AddMenuRow(ModeColumn, Description, 18)->SetPadding(FMargin(16, 0, 0, 18));
             return Button;
         };
-        auto* Workshop = AddAction(TEXT("WorkshopButton"), BTB_TEXT("01   BUILD WORKSHOP", "01   建造工坊"), BTB_TEXT("Create or edit a design", "创建或编辑构型"));
+        auto* Workshop = AddAction(TEXT("WorkshopButton"), BTB_TEXT("01   BUILD WORKSHOP", "01   建造工坊"), BTB_TEXT("Create or edit a design", "创建或编辑Design"));
         Workshop->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleWorkshopClicked);
         auto* Explore = AddAction(TEXT("ExplorationMode"), BTB_TEXT("02   EXPLORATION", "02   探索"), BTB_TEXT("Explore islands and recover supplies", "探索群岛，回收物资"));
         Explore->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::SelectExploration);

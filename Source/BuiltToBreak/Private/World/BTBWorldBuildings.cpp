@@ -247,6 +247,14 @@ void ABTBWorldStage::TickStreamedBuildings(FIntVector FocusColumn)
         {
             UE_LOG(LogTemp, Warning, TEXT("Exploration building support could not be prepared: %s"), *Error);
         }
+        if (Actor->ConfigureRepairBays(Design, BuildingCatalog, nullptr, Error))
+        {
+            Actor->SetRepairActive(true);
+        }
+        else
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Building power: %s"), *Error);
+        }
         Next->bReady = true;
     }
 }

@@ -1,7 +1,21 @@
 
 # BuiltToBreak UE 开发说明
 
-## 试玩版 V1
+## 试玩版 V2
+
+Harbor、Citadel、Crown 的非机库模块分别为 1307、1898、2457。主机库向左右开放，四库增加前后出口，六库再增加两处顶开机库。塔顶服务站需要发电和输电，维修机器人按需用电，回收将未认领的掉落送向载具，最终入库仍由载具负责。
+
+[建筑服务](Source/BuiltToBreak/Private/Siege/BTBStructureServices.cpp) 和 [飞控](Source/BTBRuntime/Private/Sim/BTBSimulationSubsystem.cpp) 的主要调用：
+
+```mermaid
+flowchart LR
+    TickOutposts --> ServiceModules
+    ServiceModules --> RefreshGrid --> Rebuild
+    SubmitSimulationInput --> ManualLift --> ScaleThrustByPower --> StepThrustRateLimit
+    UpdateDefenderShipAI --> ApplyAutonomousFlight
+```
+
+推进器最大推力在 Data/Parts/Definitions 编辑。手动升降释放时以当前高度重新定高。Connector 数组只保存有效连接点，比较 Unity 时仅统计 canConnect 为真的项。
 
 随包构型源文件在 [Content/Demo](Content/Demo)，由 BuiltToBreak.Build.cs 作为 NonUFS 文件发布。Vehicles 为 Swift、Vanguard（默认）、Atlas，Bases 为 Harbor、Citadel、Crown（2/4/6 机库），Buildings 提供六份建筑，其中三份带驻军。工坊有有效建筑时优先使用玩家库。旧迁移夹具不作为主菜单示例。新建结构块使用部件默认属性，旧存档保留原属性。
 

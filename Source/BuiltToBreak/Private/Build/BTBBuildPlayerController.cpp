@@ -648,7 +648,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         const FString Name = Value.TrimStartAndEnd();
         if (Name.IsEmpty())
         {
-            Error = BTB_TEXT("Type a name in the design field first.", "请先输入构型名称。");
+            Error = BTB_TEXT("Type a name in the design field first.", "请先输入Design名称。");
             bHandled = false;
         }
         else
@@ -694,7 +694,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         bHandled = !Stage->IsRevealingDesign() && Workshop->SelectAll();
         if (!bHandled)
         {
-            Error = BTB_TEXT("Open a non-empty design first.", "请先打开非空构型。");
+            Error = BTB_TEXT("Open a non-empty design first.", "请先打开非空Design。");
         }
     }
     else if (Intent == TEXT("Tool"))

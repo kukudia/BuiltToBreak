@@ -302,7 +302,7 @@ bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FS
     }
     if (Kind == EBuildTargetKind::Count)
     {
-        OutError = BTB_TEXT("Unknown build target kind.", "未知构型类型。");
+        OutError = BTB_TEXT("Unknown build target kind.", "未知Design类型。");
         return false;
     }
     if (Target.Kind == Kind && Target.Name.Equals(Name, ESearchCase::CaseSensitive))
@@ -366,7 +366,7 @@ bool FBuildWorkshop::NewTarget(EBuildTargetKind Kind, const FString& Name, FStri
 {
     if (Target.Kind == Kind && Target.Name.Equals(Name, ESearchCase::CaseSensitive))
     {
-        OutError = BTB_TEXT("That design is already open. Rename or duplicate it instead.", "构型已打开，请重命名或复制。");
+        OutError = BTB_TEXT("That design is already open. Rename or duplicate it instead.", "Design已打开，请重命名或复制。");
         return false;
     }
     if (!Library.Create(Kind, Name, false, OutError))
@@ -381,7 +381,7 @@ bool FBuildWorkshop::ReloadTarget(FString& OutError)
     const FBuildTargetContext Saved = Target;
     if (!Saved.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开构型。");
+        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
         return false;
     }
     Target = FBuildTargetContext();
@@ -397,7 +397,7 @@ bool FBuildWorkshop::SaveInternal(FString& OutError, bool bGeometryEdited)
 {
     if (!Target.IsValid() || !Session.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开构型。");
+        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
         return false;
     }
     Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
@@ -444,7 +444,7 @@ bool FBuildWorkshop::SaveOutpost(Design::FOutpostDefinition Definition, bool bEn
 {
     if (Target.Kind != EBuildTargetKind::BuildingDesign || Session->GetBlockCount() == 0)
     {
-        OutError = BTB_TEXT("Place at least one module in a building design before editing its garrison.", "请先在建筑构型中放置至少一个模块。");
+        OutError = BTB_TEXT("Place at least one module in a building design before editing its garrison.", "请先在建筑Design中放置至少一个模块。");
         return false;
     }
     Design::FDesignDocument Document = Session->ExportDesign(Target.Name);
@@ -536,7 +536,7 @@ bool FBuildWorkshop::RenameTarget(const FString& NewName, FString& OutError)
 {
     if (!Target.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开构型。");
+        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
         return false;
     }
     const FString Trimmed = NewName.TrimStartAndEnd();
@@ -559,7 +559,7 @@ bool FBuildWorkshop::RenameTarget(const FString& NewName, FString& OutError)
         {
             return false;
         }
-        Status = BTB_FORMAT("Renamed design to '%s'", "构型已重命名为“%s”", *Target.Name);
+        Status = BTB_FORMAT("Renamed design to '%s'", "Design已重命名为“%s”", *Target.Name);
         Broadcast(EBuildAction::Saved, INDEX_NONE);
         return true;
     }
@@ -569,7 +569,7 @@ bool FBuildWorkshop::RenameTarget(const FString& NewName, FString& OutError)
     }
     Target.Name = Trimmed;
     NameForKind(Target.Kind) = Target.Name;
-    Status = BTB_FORMAT("Renamed design to '%s'", "构型已重命名为“%s”", *Target.Name);
+    Status = BTB_FORMAT("Renamed design to '%s'", "Design已重命名为“%s”", *Target.Name);
     Broadcast(EBuildAction::Saved, INDEX_NONE);
     return true;
 }
@@ -578,7 +578,7 @@ bool FBuildWorkshop::DuplicateTarget(FString& OutDuplicateName, FString& OutErro
 {
     if (!Target.IsValid())
     {
-        OutError = BTB_TEXT("No design is open.", "尚未打开构型。");
+        OutError = BTB_TEXT("No design is open.", "尚未打开Design。");
         return false;
     }
     // An empty structure may not have been written yet; persist it first so the copy has real content.
@@ -613,7 +613,7 @@ bool FBuildWorkshop::DeleteTarget(EBuildTargetKind Kind, const FString& Name, FS
             OutError.Reset();
             return true;
         }
-        OutError = BTB_FORMAT("Design not found: %s", "找不到构型：%s", *Name);
+        OutError = BTB_FORMAT("Design not found: %s", "找不到Design：%s", *Name);
         return false;
     }
     if (!Library.Delete(Kind, Name, OutError))
@@ -861,7 +861,7 @@ bool FBuildWorkshop::PreviewAt(const FVector& RayOrigin, const FVector& RayDirec
     }
     if (!Session.IsValid())
     {
-        OutPreview.Reason = BTB_TEXT("No design is open.", "尚未打开构型。");
+        OutPreview.Reason = BTB_TEXT("No design is open.", "尚未打开Design。");
         return false;
     }
     // Unity CanCreateBlock: buildings use ground support and cannot contain a Cockpit.

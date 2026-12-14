@@ -741,7 +741,7 @@ bool FCheckBTBExplorationCargo::Update()
 namespace
 {
 // Sample the apron away from the hangars and other authored collision.
-const FVector MeridianCraterOffset(1450, 50, 0);
+const FVector MeridianCraterOffset(2450, 50, 0);
 
 bool TraceSiegeGround(const ABTBSiegeStage& Stage, FHitResult& Hit)
 {
@@ -906,7 +906,7 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
         Test->TestEqual(TEXT("The Meridian match uses the source starting balance"), Stage->GetMatch().GetCoins(), 6000LL);
         const TActorIterator<ABTBStructureActor> Base(World);
-        int32 ExpectedBaseModules = 164;
+        int32 ExpectedBaseModules = 1307;
         for (TActorIterator<ABTBSiegeHangar> Hangar(World); Hangar; ++Hangar)
         {
             if (Base && Hangar->GetShellStructure() == *Base)

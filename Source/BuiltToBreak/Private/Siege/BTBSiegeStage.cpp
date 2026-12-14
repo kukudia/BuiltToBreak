@@ -1210,6 +1210,7 @@ void ABTBSiegeStage::RemoveDockedDefender(FHangarBay& Bay)
     Bay.Defender.Reset();
     Bay.PurchasePrice = 0;
     Bay.bLaunchedThisWave = false;
+    Bay.PursuitTarget.Reset();
     Bay.TurretTargets.Reset();
     Bay.NextTurretSearchAt.Reset();
 }
@@ -2179,7 +2180,16 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
             return Mount.bSearch;
         });
     }
-    UpdateDefenderShipAI(Candidates);
+    UpdateDefenderShipAI();
+    if (auto* Base = DeployedBase.Get())
+    {
+        TArray<ABTBVehicle*> Hostiles;
+        for (const auto& Candidate : Candidates)
+        {
+            Hostiles.Add(Attackers[Candidate.UnitId].Vehicle);
+        }
+        Base->ServiceModules(Now, Hostiles, *Salvage);
+    }
 
     // Damage and line of sight can change after a laser hit. Keep the original resolution order.
     for (const FDefenderCombatMount& Mount : DefenderCombatMounts)
@@ -2336,7 +2346,7 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
     }
 }
 
-void ABTBSiegeStage::UpdateDefenderShipAI(TConstArrayView<BTB::Combat::FTurretCandidate> AttackerCandidates)
+void ABTBSiegeStage::UpdateDefenderShipAI()
 {
     if (!bDefenderShipAIEnabled)
     {
@@ -2352,17 +2362,26 @@ void ABTBSiegeStage::UpdateDefenderShipAI(TConstArrayView<BTB::Combat::FTurretCa
         {
             continue;
         }
-        ABTBVehicle* Target = nullptr;
-        double BestDistanceSquared = TNumericLimits<double>::Max();
-        if (FVector::DistSquared2D(Ship->GetActorLocation(), Guard) <= FMath::Square(GuardRadiusCm))
-        {
-            for (const BTB::Combat::FTurretCandidate& Candidate : AttackerCandidates)
+        // Retain a live pursuit through momentary occlusion and minor boundary excursions.
+        ABTBVehicle* Target = Bay.PursuitTarget.Get();
+        const double HomeDistance = FVector::DistSquared2D(Ship->GetActorLocation(), Guard);
+        if (!IsValid(Target) || Target->IsCockpitDestroyed() ||
+            HomeDistance > FMath::Square(GuardRadiusCm * 1.4) ||
+            FVector::DistSquared2D(Target->GetActorLocation(), Guard) > FMath::Square(GuardRadiusCm * 1.25) ||
+            !Attackers.ContainsByPredicate([Target](const auto& Candidate)
             {
-                if (!Attackers.IsValidIndex(Candidate.UnitId))
-                {
-                    continue;
-                }
-                ABTBVehicle* Attacker = Attackers[Candidate.UnitId].Vehicle;
+                return Candidate.Vehicle == Target;
+            }))
+        {
+            Target = nullptr;
+        }
+        double BestDistanceSquared = Target ? 0.49 * FVector::DistSquared2D(Ship->GetActorLocation(),
+            Target->GetActorLocation()) : TNumericLimits<double>::Max();
+        if (HomeDistance <= FMath::Square(GuardRadiusCm))
+        {
+            for (const auto& Candidate : Attackers)
+            {
+                ABTBVehicle* Attacker = Candidate.Vehicle;
                 if (!IsValid(Attacker) || Attacker->IsCockpitDestroyed() ||
                     FVector::DistSquared2D(Attacker->GetActorLocation(), Guard) > FMath::Square(GuardRadiusCm))
                 {
@@ -2378,6 +2397,7 @@ void ABTBSiegeStage::UpdateDefenderShipAI(TConstArrayView<BTB::Combat::FTurretCa
             }
         }
 
+        Bay.PursuitTarget = Target;
         FHitResult Sight;
         const FCollisionQueryParams Query(SCENE_QUERY_STAT(SiegeFriendlySight), false, Ship);
         const bool bVisible = Target && GetWorld()->LineTraceSingleByChannel(Sight, Ship->GetCockpitLocation(),

@@ -90,11 +90,9 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
     bool bEnabled, const FString& Detail, FLinearColor Fill, int32 Priority)
 {
     const float Height = Detail.IsEmpty() ? 26.0f : 41.0f;
-    float MouseX = -1.0f;
-    float MouseY = -1.0f;
+    // Use the same viewport-relative hit list that dispatches clicks, including DPI and view offsets.
     const bool bHovered = PlayerOwner && PlayerOwner->bShowMouseCursor &&
-        PlayerOwner->GetMousePosition(MouseX, MouseY) &&
-        FBox2D(Position, Position + FVector2D(Width, Height)).IsInside(FVector2D(MouseX, MouseY));
+        HitBoxesOver.Contains(Name);
     const auto& Theme = UBTBUISettings::Get();
     if (bEnabled)
     {
@@ -990,7 +988,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const int32 DesignIndex = bShowDesign ? Stage.GetHangarDesignIndex(Slot) : INDEX_NONE;
     const FString DesignName = Stage.GetDefenderOptionName(DesignIndex);
     const int32 Price = Stage.GetDefenderOptionPrice(DesignIndex);
-    DrawText(BTB_TEXT("SHIP BLUEPRINT", "载具构型"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
+    DrawText(BTB_TEXT("SHIP BLUEPRINT", "载具Design"), FLinearColor(0.70f, 0.82f, 0.90f), X + 14.0f, Y + 42.0f,
         GEngine->GetSmallFont(), 0.95f);
     if (bShowDesign)
     {
@@ -1034,7 +1032,7 @@ void ABTBSiegeHUD::DrawShipActionsCard(const ABTBSiegeStage& Stage)
     const float ListTop = Y + 128.0f;
     const float ListHeight = 6.0f * 27.0f + 34.0f + (Pages > 1 ? 30.0f : 0.0f);
     DrawRect(FLinearColor(0.012f, 0.025f, 0.040f, 0.99f), X + 8.0f, ListTop, Width - 16.0f, ListHeight);
-    DrawText(BTB_FORMAT("SELECT SHIP BLUEPRINT   %d / %d", "选择载具构型   %d / %d", PreviewDesignPage + 1, Pages),
+    DrawText(BTB_FORMAT("SELECT SHIP BLUEPRINT   %d / %d", "选择载具Design   %d / %d", PreviewDesignPage + 1, Pages),
         UBTBUISettings::Get().AccentColor, X + 18.0f, ListTop + 6.0f, GEngine->GetSmallFont(), 0.95f);
     for (int32 Row = 0; Row < DeployDesignsPerPage; ++Row)
     {

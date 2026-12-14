@@ -122,6 +122,27 @@ bool ABTBStructureActor::ConfigureRepairBays(const BTB::Design::FDesignDocument&
     {
         return false;
     }
+    GridNodes = Nodes;
+    for (auto& Node : GridNodes)
+    {
+        const auto& Part = Modules.Parts[Node.PartIndex];
+        bRelayGrid |= Node.Role == EPowerRole::Relay;
+        if (Part.bTurret)
+        {
+            Emplacements.Add(Node.PartIndex);
+        }
+        else if (Part.ResourcePath.EndsWith(TEXT("/CollectionBotContainer.prefab")))
+        {
+            Collectors.Add(Node.PartIndex);
+        }
+        else if (Part.ResourcePath.EndsWith(TEXT("Hold.prefab")))
+        {
+            Storage.Add(Node.PartIndex, FPaths::GetBaseFilename(Part.ResourcePath));
+        }
+        Node.bWorkRequested = Node.Role == EPowerRole::Load &&
+            !Part.ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"));
+    }
+    RefreshGrid();
     RepairBotClass = BotClass ? BotClass.Get() : ABTBRepairBot::StaticClass();
     for (const auto& Node : Nodes)
     {
@@ -189,6 +210,11 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
         return false;
     }
 
+    if (bRelayGrid)
+    {
+        RefreshGrid();
+        return SupplyFor(BayIndex) > 0;
+    }
     const float Fraction = GetRepairSupplyFraction();
     return Fraction > 0.0f && Fraction * FMath::Max3(0.0f, Bay->Load.MinWorkingPower, Bay->Load.StandardWorkingPower)
         >= Bay->Load.MinWorkingPower;
@@ -226,6 +252,18 @@ float ABTBStructureActor::GetRepairSupplyFraction() const
 
 void ABTBStructureActor::GatherRepairPowerShortfalls(TMap<int32, bool>& OutWorkingByPart) const
 {
+    if (bRelayGrid)
+    {
+        for (int32 Index = 0; Index < GridNodes.Num(); ++Index)
+        {
+            const auto& Node = GridNodes[Index];
+            if (Node.bEnabled && Node.bWorkRequested && !Grid.GetState(Index).bWorking)
+            {
+                OutWorkingByPart.Add(Node.PartIndex, false);
+            }
+        }
+        return;
+    }
     if (!bRepairActive || RepairBays.IsEmpty())
     {
         return;

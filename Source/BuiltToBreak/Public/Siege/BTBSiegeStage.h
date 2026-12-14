@@ -317,6 +317,7 @@ private:
         double RecoveryDisabledSeconds = 0.0;
         bool bLaunchedThisWave = false;
         TArray<double> NextTurretSearchAt;
+        TWeakObjectPtr<ABTBVehicle> PursuitTarget;
         TArray<TWeakObjectPtr<ABTBVehicle>> TurretTargets;
         TArray<BTB::Combat::FTurretTargetSelector> TurretSelectors;
     };
@@ -355,7 +356,7 @@ private:
     void InitializeSalvage(ABTBVehicle* Defender);
     void SpawnWreckLoot(ABTBVehicle* Attacker);
     void UpdateDefenderAI(float DeltaSeconds);
-    void UpdateDefenderShipAI(TConstArrayView<BTB::Combat::FTurretCandidate> Attackers);
+    void UpdateDefenderShipAI();
     bool UpdateHangarRoutes(float DeltaSeconds, bool bReturningToBase);
     bool IsDefenderDocked(const FHangarBay& Bay) const;
     FString RepairFleetBetweenWaves();

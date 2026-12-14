@@ -19,6 +19,11 @@ class BTBRUNTIME_API FHoverControlSolver
 public:
     // Clears the height integral and heading memory when control output stops or ownership changes.
     void Reset();
+    void ResetHeight()
+    {
+        HeightIntegral = 0.0f;
+        LastHeightError = 0.0f;
+    }
 
     // Height PID. Distances are centimeters and the result is a force command, not an acceleration.
     float StepHeight(float HeightErrorCm, float ProportionalGain, float IntegralGain, float DerivativeGain,

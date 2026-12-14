@@ -245,14 +245,14 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The small hover part resolves the original prefab ID and carries its flight and power settings"),
         Hover && Hover->Id == TEXT("29eb1bce55e48f44d806a223863d6e14") &&
         Hover->GridSizeCells == FIntVector(1, 1, 1) && Hover->Thrust.IsSet() &&
-        Hover->Thrust->Kind == BTB::Flight::EThrusterKind::Hover && Hover->Thrust->MaxThrustN == 200.0f &&
+        Hover->Thrust->Kind == BTB::Flight::EThrusterKind::Hover && Hover->Thrust->MaxThrustN == 400.0f &&
         Hover->Thrust->MaxThrustChangeRateNPerSec == 75.0f && Hover->Power.IsSet() &&
         Hover->Power->MinWorkingPower == 50.0f && Hover->Power->StandardWorkingPower == 100.0f);
     TestTrue(TEXT("Small main thruster retains its pinned force and power load"), Main && Main->Thrust.IsSet() &&
-        Main->Thrust->Kind == BTB::Flight::EThrusterKind::Main && Main->Thrust->MaxThrustN == 500.0f &&
+        Main->Thrust->Kind == BTB::Flight::EThrusterKind::Main && Main->Thrust->MaxThrustN == 1000.0f &&
         Main->Power.IsSet() && Main->Power->Role == EPowerRole::Load && Main->Power->MinWorkingPower == 50.0f);
     TestTrue(TEXT("Large main thruster retains its pinned force and power load"), MainBig && MainBig->Thrust.IsSet() &&
-        MainBig->Thrust->Kind == BTB::Flight::EThrusterKind::Main && MainBig->Thrust->MaxThrustN == 4000.0f &&
+        MainBig->Thrust->Kind == BTB::Flight::EThrusterKind::Main && MainBig->Thrust->MaxThrustN == 8000.0f &&
         MainBig->Power.IsSet() && MainBig->Power->Role == EPowerRole::Load);
 
     // Salvage modules are ordinary power loads exported from the same pinned prefabs.

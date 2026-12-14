@@ -404,7 +404,11 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
     const FHoverSettings& Settings = Unit.HoverSettings;
     const FVector Up = Input.WorldRotation.GetUpVector();
     const FVector Forward = Input.WorldRotation.GetForwardVector();
-    const float HeightForce = Unit.HoverSolver.StepHeight(Input.HeightErrorCm, Settings.HeightP, Settings.HeightI,
+    if (Input.ManualLift != 0)
+    {
+        Unit.HoverSolver.ResetHeight();
+    }
+    const float HeightForce = Input.ManualLift != 0 ? 0.0f : Unit.HoverSolver.StepHeight(Input.HeightErrorCm, Settings.HeightP, Settings.HeightI,
         Settings.HeightD, DeltaTime);
     const float GravityForce = FHoverControlSolver::CalculateGravityCompensation(Input.MassKg,
         Input.GravityMagnitudeCmPerSecSquared, Settings.GravityCompensation, FMath::Abs(Input.HeightErrorCm),
@@ -431,7 +435,9 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
     {
         const FHoverThrusterBinding& Thruster = Unit.Thrusters[Index];
         const FPowerNodeState& Supply = Unit.PowerNetwork.GetState(Thruster.PowerNodeIndex);
-        const float Target = ScaleThrustByPower(Unit.DesiredForces[Index],
+        const float Requested = Input.ManualLift == 0 ? Unit.DesiredForces[Index] :
+            (Input.ManualLift > 0 ? Thruster.MaxForce : 0.0f);
+        const float Target = ScaleThrustByPower(Requested,
             Supply.bWorking ? Supply.SupplyEfficiency : 0.0f, Thruster.MaxForce);
         float& LastForce = Unit.Output.HoverForces[Index];
         LastForce = StepThrustRateLimit(LastForce, HoverScratch[Index].bActive ? Target : 0.0f,

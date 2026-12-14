@@ -228,7 +228,7 @@ void UBTBBuildWidget::BuildLayout()
 
     NameInput = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(),
         TEXT("BuildNameInput"));
-    NameInput->SetHintText(FText::FromString(BTB_TEXT("design name", "构型名称")));
+    NameInput->SetHintText(FText::FromString(BTB_TEXT("design name", "Design名称")));
     NameInput->SetForegroundColor(Style.TextColor);
     auto NameStyle = NameInput->GetWidgetStyle();
     const FButtonStyle& Field = UBTBUISettings::ButtonStyle();
@@ -270,7 +270,7 @@ void UBTBBuildWidget::BuildLayout()
     LibraryPreviewStatus->SetAutoWrapText(true);
     AddBuildColumnRow(LeftColumn, LibraryPreviewStatus, 4.0f);
     UTextBlock* ListLabel = MakeBuildText(WidgetTree, TEXT("LibraryListLabel"), 13, Style.MutedColor);
-    ListLabel->SetText(FText::FromString(BTB_TEXT("SAVED DESIGNS  /  CLICK TO OPEN", "已存构型  /  单击打开")));
+    ListLabel->SetText(FText::FromString(BTB_TEXT("SAVED DESIGNS  /  CLICK TO OPEN", "已存Design  /  单击打开")));
     AddBuildColumnRow(LeftColumn, ListLabel, 4.0f);
 
     DesignList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("BuildDesignList"));
@@ -396,7 +396,7 @@ void UBTBBuildWidget::BuildLayout()
     DebugPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("BuildDiagnostics"));
     AddBuildColumnRow(DebugPanel, DebugRow, 6.0f);
     auto* DiagnosticHint = MakeBuildText(WidgetTree, TEXT("BuildDiagnosticHint"), 11, Style.MutedColor);
-    DiagnosticHint->SetText(FText::FromString(BTB_TEXT("Design preview / all loads requested", "构型预览 / 所有设备满载")));
+    DiagnosticHint->SetText(FText::FromString(BTB_TEXT("Design preview / all loads requested", "Design预览 / 所有设备满载")));
     AddBuildColumnRow(DebugPanel, DiagnosticHint, 3.0f);
     DiagnosticButtons.Reset();
     for (int32 Index = 0; Index < static_cast<int32>(EBTBWorkshopDiagnostic::Count); ++Index)
@@ -863,7 +863,7 @@ void UBTBBuildWidget::Refresh()
     const BTB::Build::FBuildActionCounts& Counts = Workshop->GetActionCounts();
     TargetText->SetText(FText::FromString(FString::Printf(TEXT("%s  /  %s"), Workshop->GetTarget().GetDisplayName(),
         *Workshop->GetCurrentName())));
-    LibraryHeaderText->SetText(FText::FromString(BTB_FORMAT("LIBRARY  /  %s", "构型库  /  %s",
+    LibraryHeaderText->SetText(FText::FromString(BTB_FORMAT("LIBRARY  /  %s", "Design库  /  %s",
         Workshop->GetTarget().GetDisplayName())));
     CountsText->SetText(FText::FromString(BTB_FORMAT("ACTIONS %d  C%d D%d M%d R%d   UNDO %d   REDO %d", "操作 %d  建%d 删%d 移%d 转%d   撤销 %d   重做 %d", Counts.Total, Counts.Created, Counts.Deleted,
         Counts.Moved, Counts.Rotated, Workshop->GetSession().GetUndoCount(), Workshop->GetSession().GetRedoCount())));
@@ -978,7 +978,7 @@ void UBTBBuildWidget::SelectLibraryDesign(FString Name)
     else
     {
         LibraryPreview->Clear();
-        LibraryPreviewStatus->SetText(FText::FromString(Name.IsEmpty() ? BTB_TEXT("Select a saved target.", "请选择已存构型。")
+        LibraryPreviewStatus->SetText(FText::FromString(Name.IsEmpty() ? BTB_TEXT("Select a saved target.", "请选择已存Design。")
             : FString::Printf(TEXT("%s  |  %s"), *Name, *Error)));
     }
 }

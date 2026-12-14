@@ -438,6 +438,11 @@ void ABTBWorldStage::TickOutposts(double Now)
     for (const FIntPoint Column : OutpostColumns)
     {
         auto& Entry = StreamedBuildings.FindChecked(Column);
+        if (Entry.bReady && Entry.Actor.IsValid())
+        {
+            ABTBVehicle* Hostiles[] = {Player};
+            Entry.Actor->ServiceModules(Now, Hostiles, *Salvage);
+        }
         const auto& Definition = *BuildingLibrary.GetTemplates()[Entry.Site.TemplateIndex].Design.Outpost;
         const double SiteDistance = FVector::DistSquared(Focus, Entry.Site.BuildingToWorld.GetLocation());
         for (int32 Index = 0; Index < Entry.Garrison.Num(); ++Index)

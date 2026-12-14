@@ -54,6 +54,7 @@ struct FUnitInput
     bool bGuidedLiftRequested = false;
     float GuidedLiftFraction = 0.0f;
     float HeightErrorCm = 0.0f;
+    int8 ManualLift = 0; // -1 coast down, 0 hold altitude, +1 maximum available lift
     float MassKg = 0.0f;
     float GravityMagnitudeCmPerSecSquared = 980.0f;
     FVector LocalCenterOfMassCm = FVector::ZeroVector;

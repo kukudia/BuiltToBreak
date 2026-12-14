@@ -1549,6 +1549,12 @@ void ABTBVehicle::SubmitSimulationInput()
         !bHangarGuidance && Hull->IsSimulatingPhysics();
     Input.bGuidedLiftRequested = bHangarGuidance && Hull->IsGravityEnabled();
     Input.GuidedLiftFraction = HangarLiftFraction;
+    Input.ManualLift = bLiftUp ? 1 : (bLiftDown ? -1 : 0);
+    if (bLiftWasHeld && Input.ManualLift == 0 && Input.bHoverRequested)
+    {
+        TargetHeightCm = static_cast<float>(Location.Z);
+    }
+    bLiftWasHeld = Input.bHoverRequested && Input.ManualLift != 0;
     Input.HeightErrorCm = TargetHeightCm - static_cast<float>(Location.Z);
     Input.MassKg = GetHullMassKg();
     Input.GravityMagnitudeCmPerSecSquared = FMath::Abs(GetWorld()->GetGravityZ());
@@ -1676,19 +1682,7 @@ void ABTBVehicle::Tick(float DeltaSeconds)
     {
         const uint64 ElapsedSteps = Steps - LastSimulationStep;
         LastSimulationStep = Steps;
-        // Unity changes the target by 20 cm every 0.02 s. Keep the same rate at UE's step size.
-        const bool bLiftHeld = bLiftUp || bLiftDown;
-        if (bLiftHeld)
-        {
-            constexpr float LiftRateCmPerSec = 1000.0f;
-            const float TravelCm = LiftRateCmPerSec * UBTBSimulationSubsystem::FixedStepSeconds * ElapsedSteps;
-            AdjustTargetHeightCm(bLiftUp ? TravelCm : -TravelCm);
-        }
-        else if (bLiftWasHeld)
-        {
-            TargetHeightCm = Hull->GetComponentLocation().Z;
-        }
-        bLiftWasHeld = bLiftHeld;
+
         // Chaos consumes a force over the frame, so evaluate propulsion once even after catch-up.
         const float ElapsedSimSeconds = ElapsedSteps * UBTBSimulationSubsystem::FixedStepSeconds;
         if (bHangarGuidance && Hull->IsSimulatingPhysics() && !IsCockpitDestroyed())

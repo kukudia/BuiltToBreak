@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Assembly/ShipAssembly.h"
 #include "GameFramework/Actor.h"
+#include "Power/PowerNetwork.h"
 #include "BTBStructureActor.generated.h"
 
 class UStaticMesh;
@@ -12,6 +13,8 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 class ABTBSiegeIsland;
 class ABTBRepairBot;
+class ABTBVehicle;
+class UBTBSalvageSession;
 class AActor;
 DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBStructureModuleDestroyed, int32, const FVector&);
 
@@ -56,6 +59,7 @@ public:
     bool ConfigureRepairBays(const BTB::Design::FDesignDocument& Modules,
         const BTB::Design::FDesignCatalog& Catalog, TSubclassOf<ABTBRepairBot> BotClass, FString& OutError);
     void SetRepairActive(bool bActive);
+    void ServiceModules(double Now, TConstArrayView<ABTBVehicle*> Hostiles, UBTBSalvageSession& Salvage);
     bool RequestRepairPower(int32 BayIndex, bool bRequested);
     bool IsRepairPowerRequested(int32 BayIndex) const;
     int64 GetRepairQuote(float CoinsPerHealth, int64 ReplacementValue, int32 ReferenceModuleCount) const;
@@ -103,6 +107,15 @@ private:
     };
     TArray<FRepairBay> RepairBays;
     TArray<BTB::Power::FPowerNode> RepairGenerators;
+    TArray<BTB::Power::FPowerNode> GridNodes;
+    BTB::Power::FPowerNetwork Grid;
+    TArray<int32> Emplacements;
+    TArray<int32> Collectors;
+    TMap<int32, FString> Storage;
+    double NextService = 0;
+    bool bRelayGrid = false;
+    void RefreshGrid();
+    float SupplyFor(int32 PartIndex) const;
     UPROPERTY(Transient)
     TSubclassOf<ABTBRepairBot> RepairBotClass;
     bool bRepairActive = false;
