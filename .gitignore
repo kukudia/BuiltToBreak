@@ -4,6 +4,8 @@ DerivedDataCache/
 Intermediate/
 Saved/
 /LocalArtifacts/
+__pycache__/
+*.pyc
 /Content/MigrationBackups/
 /Builds/
 /Build/*/FileOpenOrder/*.log

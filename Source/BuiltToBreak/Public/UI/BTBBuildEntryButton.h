@@ -23,9 +23,18 @@ public:
     void SetLabel(const FString& InLabel);
     void SetIcon(UTexture2D* Texture);
     void SetSelected(bool bSelected);
+    // Library rows highlight the hover-previewed Design while the loaded Design keeps a persistent
+    // marker (accent text/border plus a leading dot). Other lists only use SetSelected.
+    void SetState(bool bSelected, bool bLoaded);
+    bool IsSelected() const { return bSelected; }
+    bool IsLoaded() const { return bLoaded; }
+    FString GetDisplayedLabel() const;
 
     UPROPERTY(BlueprintAssignable)
     FBTBBuildEntryClicked OnEntryHovered;
+
+    UPROPERTY(BlueprintAssignable)
+    FBTBBuildEntryClicked OnEntryUnhovered;
 
     UPROPERTY(BlueprintAssignable)
     FBTBBuildEntryClicked OnEntryClicked;
@@ -38,9 +47,19 @@ private:
     void HandleClicked();
     UFUNCTION()
     void HandleHovered();
+    UFUNCTION()
+    void HandleUnhovered();
+    void ApplyVisualState();
 
     UPROPERTY()
     FString Payload;
+
+    UPROPERTY()
+    FString BaseLabel;
+
+    FLinearColor RowTint = FLinearColor(0.05f, 0.10f, 0.14f, 0.95f);
+    bool bSelected = false;
+    bool bLoaded = false;
 
     UPROPERTY()
     TObjectPtr<UTextBlock> LabelText;

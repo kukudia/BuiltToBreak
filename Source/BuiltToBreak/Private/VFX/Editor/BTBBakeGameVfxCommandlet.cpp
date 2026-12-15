@@ -20,6 +20,7 @@
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
 #include "VFX/BTBVfxProfile.h"
+#include "VFX/Editor/BTBBakeDebrisSmoke.h"
 
 namespace
 {
@@ -147,7 +148,7 @@ bool ValidateArt(IAssetRegistry& Registry)
     }
     const auto* Profile = LoadObject<UBTBVfxProfile>(nullptr, UBTBVfxProfile::ObjectPath);
     if (!Profile || !Profile->BeamMesh || !Profile->CannonMuzzle.System || !Profile->LaserMuzzle.System ||
-        !Profile->CockpitExplosion.System || !Profile->LocalExplosion.System)
+        !Profile->CockpitExplosion.System || !Profile->LocalExplosion.System || !Profile->DebrisSmokeMesh)
     {
         return false;
     }
@@ -163,6 +164,32 @@ bool ValidateArt(IAssetRegistry& Registry)
     }
     UE_LOG(LogTemp, Display, TEXT("Validated the profile and %d independent VFX packages."), Assets.Num());
     return true;
+}
+
+bool UpgradeDebrisSmokeProfile(UBTBVfxProfile& Profile)
+{
+    bool bChanged = false;
+    const auto UpgradeFloat = [&bChanged](float& Value, float Old, float New)
+    {
+        if (FMath::IsNearlyEqual(Value, Old))
+        {
+            Value = New;
+            bChanged = true;
+        }
+    };
+    // Migrate only the stock V3 numbers (header defaults 26/110 and the manually saved 50/200 tuning);
+    // custom rates and diameters stay untouched and re-running the bake never compounds the change.
+    UpgradeFloat(Profile.DebrisSmokeRate, 26.0f, 100.0f);
+    UpgradeFloat(Profile.DebrisSmokeRate, 50.0f, 100.0f);
+    UpgradeFloat(Profile.DebrisSmokeDiameter, 110.0f, 400.0f);
+    UpgradeFloat(Profile.DebrisSmokeDiameter, 200.0f, 400.0f);
+    // 64 was the stock laser pool before staggered base emplacements; 256 is the new default.
+    if (Profile.LaserPoolBudget == 64)
+    {
+        Profile.LaserPoolBudget = 256;
+        bChanged = true;
+    }
+    return bChanged;
 }
 
 UNiagaraSystem* PrepareMuzzle(const TCHAR* Source)
@@ -438,7 +465,20 @@ int32 UBTBBakeGameVfxCommandlet::Main(const FString& Params)
     if (FPackageName::DoesPackageExist(ProfilePath))
     {
         auto* Profile = LoadObject<UBTBVfxProfile>(nullptr, UBTBVfxProfile::ObjectPath);
-        return Profile && EnsureLaserAssets(*Profile) && EnsureDebrisAssets(*Profile) && ValidateArt(Registry) ? 0 : 1;
+        if (!Profile || !EnsureLaserAssets(*Profile) || !EnsureDebrisAssets(*Profile))
+        {
+            return 1;
+        }
+        if (UpgradeDebrisSmokeProfile(*Profile) && !SaveVfxAsset(*Profile))
+        {
+            return 1;
+        }
+        // One-time upgrade of the legacy fade-only smoke material to fade + per-instance brightness.
+        if (!BakeBTBDebrisSmoke())
+        {
+            return 1;
+        }
+        return ValidateArt(Registry) ? 0 : 1;
     }
     Registry.ScanPathsSynchronous({TEXT("/Game/WeaponBulletVFX"), TEXT("/Game/NiagaraExplosion01")}, true);
     if (!CopyArt(Registry))
@@ -461,7 +501,9 @@ int32 UBTBBakeGameVfxCommandlet::Main(const FString& Params)
     Profile->CockpitExplosion = {AirSystem, 3.5f};
     Profile->LocalExplosion = {AirSystem, 1.4f};
     Profile->BeamMesh = Mesh;
-    return EnsureLaserAssets(*Profile) && EnsureDebrisAssets(*Profile) && SaveVfxAsset(*Profile) && ValidateArt(Registry) ? 0 : 1;
+    Profile->DebrisSmokeMesh = BakeBTBDebrisSmoke();
+    return Profile->DebrisSmokeMesh && EnsureLaserAssets(*Profile) && EnsureDebrisAssets(*Profile) &&
+        SaveVfxAsset(*Profile) && ValidateArt(Registry) ? 0 : 1;
 #else
     return 1;
 #endif

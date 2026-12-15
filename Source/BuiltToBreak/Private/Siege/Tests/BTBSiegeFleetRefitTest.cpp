@@ -68,7 +68,7 @@ bool FRunBTBSiegeFleetRefit::Update()
         {
             return false;
         }
-        Base->SetSelectedOption(TEXT("Meridian Airworks  [Example]"));
+        Base->SetSelectedOption(TEXT("Citadel  |  4 bays"));
         const FString Sample = FPaths::ProjectDir() / TEXT("Docs/Migration/Fixtures/SalvageFinch.design.json");
         Probe->SavePath = FPaths::ProjectSavedDir() / TEXT("BTB/FleetRefitTest") /
             FGuid::NewGuid().ToString() / TEXT("SalvageFinch.design.json");

@@ -90,10 +90,16 @@ bool ABTBRepairBot::IsTargetValid(int32 PartIndex, const FVector& Home) const
 
 int32 ABTBRepairBot::FindTarget(const FVector& Home) const
 {
+    if (const ABTBStructureActor* Base = Structure.Get())
+    {
+        // Structures keep a cached repairable-module set; a base can own thousands of modules and
+        // hundreds of bays, so idle bots must not scan the whole structure every second.
+        return Base->FindRepairTarget(Home, GetActorLocation(), SearchRadiusCm);
+    }
     int32 Nearest = INDEX_NONE;
     double BestDistance = TNumericLimits<double>::Max();
     const auto* Vehicle = Carrier.Get();
-    const int32 Count = Vehicle ? Vehicle->GetDesign().Parts.Num() : Structure->GetModuleCount();
+    const int32 Count = Vehicle ? Vehicle->GetDesign().Parts.Num() : 0;
     for (int32 Part = 0; Part < Count; ++Part)
     {
         if (!IsTargetValid(Part, Home))

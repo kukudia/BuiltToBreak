@@ -1,4 +1,5 @@
-// Deterministic editor recipe for the original smoke card and material; preserves existing authored assets.
+// Deterministic editor recipe for the smoke card and fade + per-instance brightness material; upgrades
+// the legacy fade-only material once and preserves existing authored assets.
 #pragma once
 
 #if WITH_EDITOR

@@ -38,6 +38,7 @@ struct FBTBLaserPresentation
     FVector Start = FVector::ZeroVector;
     FVector End = FVector::ZeroVector;
     FVector Normal = FVector::UpVector;
+    FVector LocalStart = FVector::ZeroVector;
     FVector LocalEnd = FVector::ZeroVector;
     FVector LocalNormal = FVector::UpVector;
     float Age = 0;
@@ -45,6 +46,7 @@ struct FBTBLaserPresentation
     float LostRemaining = -1;
     bool bHit = false;
     bool bTrackSurface = false;
+    bool bTrackStart = false;
 };
 
 UCLASS()

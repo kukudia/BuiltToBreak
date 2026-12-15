@@ -1,5 +1,6 @@
 // Assemble catalog art in an isolated preview scene, without flight or physics components.
 #include "UI/BTBMenuDesignPreview.h"
+#include "UI/BTBMenuPreviewMath.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Build/PartArt.h"
@@ -91,8 +92,20 @@ void UBTBMenuDesignPreview::Assemble()
     ModelBounds.Init();
     for (const auto& Part : Pending->Parts)
     {
-        ModelBounds += FBox(FVector(-50), FVector(50)).TransformBy(Part.LocalTransform);
         const bool bHangar = HangarTypes.Contains(Part.TypeId);
+        if (bHangar)
+        {
+            // The open shell tiles are 1.96 m thick, so the hangar's visual footprint extends ~0.48 m
+            // beyond the authored cell box in width/height/depth. Include it so the fit never clips a roof.
+            const FVector Scale = Part.LocalTransform.GetScale3D();
+            const FVector HalfExtent(50.0 * Scale.X, 50.0 * Scale.Y + 48.0, 50.0 * Scale.Z + 48.0);
+            ModelBounds += FBox(-HalfExtent, HalfExtent).TransformBy(
+                FTransform(Part.LocalTransform.GetRotation(), Part.LocalTransform.GetLocation()));
+        }
+        else
+        {
+            ModelBounds += FBox(FVector(-50), FVector(50)).TransformBy(Part.LocalTransform);
+        }
         auto*& Batch = Batches.FindOrAdd(Part.TypeId + TEXT(":") + Part.MaterialId);
         if (!Batch)
         {
@@ -159,24 +172,20 @@ void UBTBMenuDesignPreview::NativeTick(const FGeometry& Geometry, float DeltaSec
     if (bMenuOrbit)
     {
         OrbitSeconds += FMath::Min(DeltaSeconds, 0.1f);
-        const FRotator Orbit(-23.0 + 6 * FMath::Sin(OrbitSeconds * 0.17), 135.0 + OrbitSeconds * 3.0, 0);
-        // UViewport projects a 90-degree 4:3 camera with MaintainYFOV. Keep the subject
-        // inside the open space between the mode rail, picker and launch button.
-        const double Aspect = Size.X / Size.Y;
-        const double FrameWidth = FMath::Min(Aspect, 1.78);
-        const double Offset = 0.75 * FrameWidth * 0.33;
-        const double HalfWidth = 0.75 * FrameWidth * 0.586;
-        const double HalfHeight = 0.75 * 0.636;
-        double Radius = 100;
-        for (int32 I = 0; I < 8; ++I)
+        // Look down over the whole Design from above (steeper than the old -23 degree beauty shot) while
+        // yawing slowly with a gentle pitch breath. Re-fit every frame from the authored bounds so much
+        // larger/taller Base designs stay inside the clean gap between the mode rail and picker column.
+        const FRotator Orbit = BTB::UI::MenuPreviewOrbit(OrbitSeconds);
+        const FBox2D SafeArea = BTB::UI::MenuPreviewSafeArea(Size);
+        FBox FitBounds = Bounds;
+        if (!FitBounds.IsValid || FitBounds.GetSize().GetMax() < 1.0)
         {
-            const FVector Point = Orbit.UnrotateVector(Bounds.GetExtent() *
-                FVector(I & 1 ? 1 : -1, I & 2 ? 1 : -1, I & 4 ? 1 : -1));
-            const double Width = FMath::Abs(Point.Y - Offset * Point.X) / HalfWidth;
-            Radius = FMath::Max(Radius, FMath::Max(Width, FMath::Abs(Point.Z) / HalfHeight) - Point.X);
+            FitBounds = FBox(FVector(-100.0), FVector(100.0));
         }
-        Viewport->SetViewRotation(Orbit);
-        Viewport->SetViewLocation(Bounds.GetCenter() - Orbit.RotateVector(FVector(Radius, Radius * Offset, 0)));
+        const BTB::UI::FMenuPreviewCamera Camera =
+            BTB::UI::FitMenuPreviewCamera(FitBounds, SafeArea, Size, Orbit);
+        Viewport->SetViewRotation(Camera.Rotation);
+        Viewport->SetViewLocation(Camera.Location);
         return;
     }
     const FRotator View(-27, 135, 0);

@@ -28,8 +28,13 @@ bool ABTBSiegeIsland::Initialize(const FBox& Bounds, int32 Seed, float MinimumWi
     const FIntPoint HalfCells(FMath::Clamp(FMath::CeilToInt(Span.X / Cell * 0.5), 8, 64),
         FMath::Clamp(FMath::CeilToInt(Span.Y / Cell * 0.5), 8, 64));
     const FVector2D Half(HalfCells.X - 2.0, HalfCells.Y - 2.0);
-    const FVector2D Plateau(FMath::Min(Half.X - 1.0, (Size.X * 0.5 + 800.0) / Cell),
-        FMath::Min(Half.Y - 1.0, (Size.Y * 0.5 + 800.0) / Cell));
+    // Keep the apron flat well beyond the base foundation: V4 front bays place their approach point
+    // 16 m outside the hangar mouth, up to ~10 m past the foundation edge. With only 8 m of flat
+    // margin the 2 m rim cells rose under large hulls (Finch/SalvageFinch/Atlas) at the approach,
+    // blocking launch and return. 24 m of flat margin covers every approach footprint and leaves a
+    // short 4 m ramp before the island edge.
+    const FVector2D Plateau(FMath::Min(Half.X - 1.0, (Size.X * 0.5 + 2400.0) / Cell),
+        FMath::Min(Half.Y - 1.0, (Size.Y * 0.5 + 2400.0) / Cell));
     const int32 Depth = FMath::Clamp(FMath::RoundToInt(DepthCm / Cell), 2, Surface - 2);
     const BTB::World::FTerrainNoise Noise = BTB::World::FTerrainNoise::FromSeed(Seed);
     Session = MakeUnique<BTB::World::FWorldSession>(Settings, Seed,
@@ -113,13 +118,16 @@ void ABTBSiegeIsland::EndPlay(EEndPlayReason::Type Reason)
 
 bool ABTBSiegeIsland::SupportsAnchor(const FVector& WorldPoint) const
 {
-    if (!Session || WorldPoint.X < FoundationBounds.Min.X || WorldPoint.X >= FoundationBounds.Max.X ||
-        WorldPoint.Y < FoundationBounds.Min.Y || WorldPoint.Y >= FoundationBounds.Max.Y ||
-        !FMath::IsNearlyEqual(WorldPoint.Z, FoundationBounds.Max.Z, 25.0))
+    // The whole flat playable island anchors structures on its surface; the authored base still only
+    // occupies its foundation footprint, while detached fixtures/columns can stand on the apron.
+    if (!Session || !Playable.IsValid() ||
+        FMath::Abs(WorldPoint.X - Playable.CenterCm.X) > Playable.HalfCm.X ||
+        FMath::Abs(WorldPoint.Y - Playable.CenterCm.Y) > Playable.HalfCm.Y ||
+        !FMath::IsNearlyEqual(WorldPoint.Z, Playable.CenterCm.Z, 25.0))
     {
         return false;
     }
-    const FVector Cell = (FVector(WorldPoint.X, WorldPoint.Y, FoundationBounds.Max.Z - 5.0) -
+    const FVector Cell = (FVector(WorldPoint.X, WorldPoint.Y, Playable.CenterCm.Z - 5.0) -
         GetActorLocation()) / GetCellSizeCm();
     return Session->GetCell(FIntVector(FMath::FloorToInt(Cell.X), FMath::FloorToInt(Cell.Y),
         FMath::FloorToInt(Cell.Z))) != 0;
@@ -136,12 +144,15 @@ int32 ABTBSiegeIsland::DamageSphere(const FVector& WorldPoint, double RadiusCm, 
     TMap<FIntVector, uint8> Previous;
     const auto Removed = Session->DamageSphere(WorldPoint - Origin, RadiusCm, Energy, &Previous);
     TSet<FIntVector> Dirty;
+    // Track every crater on the playable island, not only inside the base foundation: meteor or
+    // cockpit blasts on the apron must also report NeedsGroundRepair and be restorable. Base support
+    // (SupportsAnchor) still only reads the foundation footprint.
     for (const FIntVector& Cell : Removed)
     {
         Dirty.Add(Cell);
         const FVector Center = Origin + (FVector(Cell) + FVector(0.5)) * CellSize;
-        if (Center.X >= FoundationBounds.Min.X && Center.X < FoundationBounds.Max.X &&
-            Center.Y >= FoundationBounds.Min.Y && Center.Y < FoundationBounds.Max.Y &&
+        if (FMath::Abs(Center.X - Playable.CenterCm.X) <= Playable.HalfCm.X &&
+            FMath::Abs(Center.Y - Playable.CenterCm.Y) <= Playable.HalfCm.Y &&
             Center.Z < FoundationBounds.Max.Z)
         {
             DamagedFoundation.Add(Cell, Previous.FindChecked(Cell));

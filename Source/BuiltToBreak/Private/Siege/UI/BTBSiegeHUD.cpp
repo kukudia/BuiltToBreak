@@ -1,10 +1,12 @@
 // Draws the production exploration HUD and the siege deployment and wave feedback.
 #include "Siege/UI/BTBSiegeHUD.h"
+#include "Siege/UI/BTBSiegeHudAnimation.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBUIStyle.h"
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -1157,16 +1159,60 @@ void ABTBSiegeHUD::DrawWaveClear(const ABTBSiegeStage& Stage)
     {
         return;
     }
-    const float Alpha = FMath::Clamp((1.8f - Age) * 2.0f, 0.0f, 1.0f);
-    const float Scale = FMath::Lerp(2.5f, 2.0f, FMath::Clamp(Age * 4.0f, 0.0f, 1.0f));
+    const FVector2D CanvasSize(Canvas->SizeX, Canvas->SizeY);
+    const FString Label = BTB_LABEL("SiegeHUD.Clear");
+    UFont* const Font = GEngine->GetMediumFont();
+    float UnitWidth = 0.0f;
+    float UnitHeight = 0.0f;
+    GetTextSize(Label, UnitWidth, UnitHeight, Font, 1.0f);
+    const float BaseScale = BTB::Siege::UI::WaveClearFontScale(CanvasSize, FVector2D(UnitWidth, UnitHeight));
+    const BTB::Siege::UI::FWaveClearPose Pose = BTB::Siege::UI::EvaluateWaveClear(Age);
+    const float Scale = BaseScale * Pose.Scale;
     float Width = 0.0f;
     float Height = 0.0f;
-    GetTextSize(BTB_LABEL("SiegeHUD.Clear"), Width, Height, GEngine->GetMediumFont(), Scale);
-    const FVector2D Position((Canvas->SizeX - Width) * 0.5f, Canvas->SizeY * 0.40f - Height * 0.5f);
-    DrawRect(FLinearColor(0.018f, 0.035f, 0.055f, Alpha * 0.86f),
-        Position.X - 24.0f, Position.Y - 10.0f, Width + 48.0f, Height + 20.0f);
-    DrawText(BTB_LABEL("SiegeHUD.Clear"), FLinearColor(0.53f, 0.96f, 0.74f, Alpha),
-        Position.X, Position.Y, GEngine->GetMediumFont(), Scale);
+    GetTextSize(Label, Width, Height, Font, Scale);
+    // Like the HY-Sandbox banner, the word floats over the scene: no box, just a soft halo and an
+    // accent rule that grows under it while the text punches in, rises and fades.
+    const float CenterX = CanvasSize.X * 0.5f;
+    const float CenterY = CanvasSize.Y * (0.42f - 0.03f * Pose.Rise);
+    const float X = CenterX - Width * 0.5f;
+    const float Y = CenterY - Height * 0.5f;
+    const FLinearColor Mint(0.53f, 0.96f, 0.74f, 1.0f);
+    if (Pose.Glow > 0.001f)
+    {
+        // A soft dark backing keeps the pale mint legible over a bright sky without adding a box.
+        const float ShadowScale = BaseScale * Pose.Scale * 1.04f;
+        float ShadowWidth = 0.0f;
+        float ShadowHeight = 0.0f;
+        GetTextSize(Label, ShadowWidth, ShadowHeight, Font, ShadowScale);
+        DrawText(Label, FLinearColor(0.012f, 0.09f, 0.08f, Pose.Alpha * Pose.Glow * 0.62f),
+            CenterX - ShadowWidth * 0.5f + 2.0f, CenterY - ShadowHeight * 0.5f + 4.0f, Font, ShadowScale);
+        const float HaloAlpha = Pose.Alpha * Pose.Glow;
+        const FLinearColor HaloColor(0.32f, 0.92f, 0.71f);
+        const float Halos[] = {1.03f, 1.08f};
+        for (const float Halo : Halos)
+        {
+            const float HaloScale = BaseScale * Pose.Scale * Halo;
+            float HaloWidth = 0.0f;
+            float HaloHeight = 0.0f;
+            GetTextSize(Label, HaloWidth, HaloHeight, Font, HaloScale);
+            DrawText(Label, HaloColor.CopyWithNewOpacity(HaloAlpha * (Halo < 1.05f ? 0.16f : 0.07f)),
+                CenterX - HaloWidth * 0.5f, CenterY - HaloHeight * 0.5f, Font, HaloScale);
+        }
+    }
+    DrawText(Label, Mint.CopyWithNewOpacity(Pose.Alpha), X, Y, Font, Scale);
+    if (Pose.Alpha > 0.001f)
+    {
+        const float RuleWidth = FMath::Clamp(Width * (0.2f + 0.55f * Pose.Rise), 20.0f, Width * 0.75f);
+        const float RuleHeight = FMath::Max(2.0f, CanvasSize.Y * 0.0035f);
+        const float RuleY = Y + Height + CanvasSize.Y * 0.012f;
+        const FLinearColor RuleColor = UBTBUISettings::Get().AccentColor;
+        const float RuleAlpha = Pose.Alpha * Pose.Glow;
+        DrawRect(RuleColor.CopyWithNewOpacity(RuleAlpha * 0.85f), CenterX - RuleWidth * 0.5f, RuleY, RuleWidth, RuleHeight);
+        const float TickWidth = FMath::Max(8.0f, RuleWidth * 0.12f);
+        DrawRect(RuleColor.CopyWithNewOpacity(RuleAlpha), CenterX - RuleWidth * 0.5f - 10.0f - TickWidth, RuleY - RuleHeight, TickWidth, RuleHeight * 3.0f);
+        DrawRect(RuleColor.CopyWithNewOpacity(RuleAlpha), CenterX + RuleWidth * 0.5f + 10.0f, RuleY - RuleHeight, TickWidth, RuleHeight * 3.0f);
+    }
 }
 
 void ABTBSiegeHUD::DrawPlayerKillNotice(const FBTBPlayerKillNotices& Notices)

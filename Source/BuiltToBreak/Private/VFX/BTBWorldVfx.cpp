@@ -1,4 +1,5 @@
-// Presents configured effects on the game thread. World-owned shots survive shooter removal.
+// Presents configured effects on the game thread. World-owned shots and muzzle bursts survive shooter
+// removal; muzzle bursts follow the live firing muzzle while they are visible.
 #include "VFX/BTBWorldVfx.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -11,12 +12,17 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Sim/BTBHullBody.h"
+#include "Sim/BTBVehicle.h"
 #include "TimerManager.h"
 #include "VFX/BTBVfxProfile.h"
 #include "VFX/BTBLaserEffects.h"
 
 namespace
 {
+// Muzzle systems normally complete much sooner; the cap bounds systems that never report completion.
+constexpr float MuzzleBurstMaxSeconds = 2.0f;
+
 // Keep exclusive ownership until expiry, even if the system completes early.
 void FinishBurst(UNiagaraComponent& Effect)
 {
@@ -41,6 +47,86 @@ void UBTBWorldVfx::PostInitialize()
 {
     Super::PostInitialize();
     Profile = LoadObject<UBTBVfxProfile>(nullptr, UBTBVfxProfile::ObjectPath);
+}
+
+TStatId UBTBWorldVfx::GetStatId() const
+{
+    RETURN_QUICK_DECLARE_CYCLE_STAT(UBTBWorldVfx, STATGROUP_Tickables);
+}
+
+void UBTBWorldVfx::Deinitialize()
+{
+    for (FBTBMuzzleBurst& Burst : MuzzleBursts)
+    {
+        if (IsValid(Burst.Effect))
+        {
+            FinishBurst(*Burst.Effect);
+        }
+    }
+    MuzzleBursts.Reset();
+    Super::Deinitialize();
+}
+
+const UNiagaraComponent* UBTBWorldVfx::GetMuzzleBurst(int32 Index) const
+{
+    return MuzzleBursts.IsValidIndex(Index) ? MuzzleBursts[Index].Effect.Get() : nullptr;
+}
+
+void UBTBWorldVfx::Tick(float DeltaTime)
+{
+    for (int32 Index = MuzzleBursts.Num() - 1; Index >= 0; --Index)
+    {
+        FBTBMuzzleBurst& Burst = MuzzleBursts[Index];
+        Burst.Age += DeltaTime;
+        auto* Effect = Burst.Effect.Get();
+        // IsComplete turns true once Niagara finishes. The small age floor keeps a freshly activated
+        // burst from being released before its first simulation step.
+        const bool bFinished = Effect && Effect->IsComplete() && Burst.Age > 0.05f;
+        if (!Effect || !Profile || !Profile->bShowMuzzleEffects || bFinished ||
+            Burst.Age >= MuzzleBurstMaxSeconds)
+        {
+            if (IsValid(Effect))
+            {
+                FinishBurst(*Effect);
+            }
+            MuzzleBursts.RemoveAtSwap(Index);
+            continue;
+        }
+        FTransform Pose = Burst.WorldPose;
+        bool bTracked = false;
+        if (auto* Shooter = Burst.Shooter.Get())
+        {
+            if (Burst.Mount != INDEX_NONE)
+            {
+                BTB::Presentation::FTurretMuzzlePoses Muzzles;
+                if (Shooter->TryGetTurretMuzzles(Burst.Mount, Muzzles) && !Muzzles.IsEmpty())
+                {
+                    Pose = Muzzles[0];
+                    bTracked = true;
+                }
+            }
+            // Cockpit-origin shots and temporarily unresolvable mounts follow the hull-local spawn pose.
+            if (!bTracked)
+            {
+                if (const auto* Hull = Shooter->GetHull())
+                {
+                    const FTransform HullPose = Hull->GetComponentTransform();
+                    Pose = FTransform(HullPose.GetRotation() * Burst.LocalRotation,
+                        HullPose.TransformPosition(Burst.LocalStart));
+                    bTracked = true;
+                }
+            }
+        }
+        if (bTracked)
+        {
+            Burst.WorldPose = Pose;
+        }
+        if (!Effect->GetComponentLocation().Equals(Burst.WorldPose.GetLocation(), 0.01) ||
+            !Effect->GetComponentQuat().Equals(Burst.WorldPose.GetRotation(), 0.001))
+        {
+            Effect->SetWorldLocationAndRotation(Burst.WorldPose.GetLocation(), Burst.WorldPose.GetRotation());
+        }
+    }
 }
 
 void UBTBWorldVfx::OnWorldBeginPlay(UWorld& InWorld)
@@ -110,6 +196,60 @@ UNiagaraComponent* UBTBWorldVfx::SpawnBurst(const FBTBVfxBurst& Effect, const FV
     return Component;
 }
 
+UNiagaraComponent* UBTBWorldVfx::SpawnTrackedMuzzle(const FBTBVfxBurst& Effect, const FVector& Start,
+    const FRotator& Rotation, const FLinearColor* Color, ABTBVehicle* Shooter, int32 Mount) const
+{
+    if (!Profile || !Profile->bShowMuzzleEffects || !Effect.System || !FApp::CanEverRender() ||
+        GetWorld()->IsNetMode(NM_DedicatedServer))
+    {
+        return nullptr;
+    }
+    const int32 Budget = FMath::Clamp(Profile->MuzzleEffectBudget, 1, 256);
+    while (MuzzleBursts.Num() >= Budget)
+    {
+        // Drop the oldest flash when a large volley exceeds the pool; the rest keep tracking.
+        int32 Oldest = 0;
+        for (int32 Index = 1; Index < MuzzleBursts.Num(); ++Index)
+        {
+            if (MuzzleBursts[Index].Age > MuzzleBursts[Oldest].Age)
+            {
+                Oldest = Index;
+            }
+        }
+        if (IsValid(MuzzleBursts[Oldest].Effect))
+        {
+            FinishBurst(*MuzzleBursts[Oldest].Effect);
+        }
+        MuzzleBursts.RemoveAtSwap(Oldest);
+    }
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SpawnMuzzle);
+    auto* Component = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), Effect.System, Start, Rotation,
+        FVector(Effect.Scale), false, false, ENCPoolMethod::ManualRelease, false);
+    if (!Component)
+    {
+        return nullptr;
+    }
+    if (Color)
+    {
+        Component->SetVariableLinearColor(TEXT("User.Color01"), *Color);
+        Component->SetVariableLinearColor(TEXT("User.Color02"), *Color);
+    }
+    Component->Activate();
+    FBTBMuzzleBurst Burst;
+    Burst.Effect = Component;
+    Burst.Shooter = Shooter;
+    Burst.Mount = Mount;
+    Burst.WorldPose = FTransform(Rotation, Start);
+    if (Shooter && Shooter->GetHull())
+    {
+        const FTransform HullPose = Shooter->GetHull()->GetComponentTransform();
+        Burst.LocalStart = HullPose.InverseTransformPosition(Start);
+        Burst.LocalRotation = HullPose.GetRotation().Inverse() * Rotation.Quaternion();
+    }
+    MuzzleBursts.Add(Burst);
+    return Component;
+}
+
 UNiagaraComponent* UBTBWorldVfx::PlayExplosion(const FVector& Center, bool bCockpit) const
 {
     return Profile ? SpawnBurst(bCockpit ? Profile->CockpitExplosion : Profile->LocalExplosion, Center,
@@ -148,19 +288,22 @@ void UBTBWorldVfx::PlayLaser(const FVector& Start, const FVector& End, FLinearCo
 {
     if (Profile)
     {
-        SpawnBurst(Profile->LaserMuzzle, Start, (End - Start).Rotation(), &Color);
-        GetWorld()->GetSubsystem<UBTBLaserEffects>()->Play(Start, End, Color, Hit, Shooter, Mount);
+        SpawnTrackedMuzzle(Profile->LaserMuzzle, Start, (End - Start).Rotation(), &Color, Shooter, Mount);
+        if (auto* Effects = GetWorld()->GetSubsystem<UBTBLaserEffects>())
+        {
+            Effects->Play(Start, End, Color, Hit, Shooter, Mount);
+        }
     }
 }
 
 UStaticMeshComponent* UBTBWorldVfx::StartShell(const FVector& Position, const FVector& Direction,
-    FLinearColor Color) const
+    FLinearColor Color, ABTBVehicle* Shooter, int32 Mount) const
 {
     if (!Profile)
     {
         return nullptr;
     }
-    SpawnBurst(Profile->CannonMuzzle, Position, Direction.Rotation(), &Color);
+    SpawnTrackedMuzzle(Profile->CannonMuzzle, Position, Direction.Rotation(), &Color, Shooter, Mount);
     auto* Tracer = CreateBeam(*GetWorld()->GetWorldSettings(), Color);
     if (Tracer)
     {

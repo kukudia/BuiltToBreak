@@ -147,6 +147,10 @@ public:
     // Fixture-only last-resort dock assist for the short siege smoke's scripted wave clear.
     void SetRecoveryDockAssistEnabled(bool bEnabled) { bRecoveryDockAssist = bEnabled; }
     bool IsRecoveryDockAssistEnabled() const { return bRecoveryDockAssist; }
+    // Smoke-only placement: seat every waiting defender on its launch station so the short economy /
+    // CLEAR fixture does not depend on the heavy hull's powered-guidance launch time. Regular play
+    // (and PIE launch tests) still fly the full hangar corridor.
+    void ForceLaunchForSmoke();
     void SetReturnDesignPath(const FString& Path) { ReturnDesignPath.FilePath = Path; }
     const FString& GetReturnCargoFailure() const { return ReturnCargoFailure; }
     const FString& GetReturnCargoDetail() const { return ReturnCargoDetail; }
@@ -170,6 +174,20 @@ public:
     void TeleportAttackersForSalvageTest(const FVector& Center, float RadiusCm, float HeightCm);
     // Test/smoke helper: moves every live defender without changing its guidance or damage state.
     void TeleportDefendersForTest(const FVector& Location);
+#if WITH_DEV_AUTOMATION_TESTS
+    // Recovery route fixture readouts: berth, approach, entrance direction and route state per bay.
+    FVector GetBayDockForTest(int32 Slot) const;
+    FVector GetBayApproachForTest(int32 Slot) const;
+    FVector GetBayOutwardForTest(int32 Slot) const;
+    bool IsBayRoofEntranceForTest(int32 Slot) const;
+    int32 GetBayRouteLegForTest(int32 Slot) const;
+    double GetBayCruiseZForTest(int32 Slot) const;
+    double GetBayHangarRoofZForTest(int32 Slot) const;
+    int32 GetBayRecoveryPlanCountForTest(int32 Slot) const;
+    TArray<FVector> GetBayRouteForTest(int32 Slot) const;
+    ABTBVehicle* GetBayDefenderForTest(int32 Slot) const;
+    bool TeleportDefenderForTest(int32 Slot, const FVector& Location);
+#endif
     // Test/smoke helper: places one authored packet through the normal drop/claim/deliver path.
     void SpawnSalvageDropForTest(const FVector& Position, bool bSpecialPart);
 
@@ -270,6 +288,10 @@ public:
 
     UPROPERTY(EditAnywhere, Category = "Siege")
     float AttackerFireRangeCm = 9000.0f;
+    // Attackers hold this world altitude. It clears the whole base skyline so their 70 m standoff ring
+    // cannot hover in front of the front hangar doors or collide with launch/return columns; larger
+    // V4 bases would otherwise place the ring inside their footprint at the old 14 m spawn height.
+    float AttackerCruiseHeightCm = 1400.0f;
 
     // Salvage is opt-in so the existing siege smoke keeps its exact economy and timing.
     UPROPERTY(EditAnywhere, Category = "Siege")
@@ -310,8 +332,15 @@ private:
         int64 PurchasePrice = 0;
         FTransform Dock = FTransform::Identity;
         FVector Approach = FVector::ZeroVector;
-        FVector RecoveryCruiseStart = FVector::ZeroVector;
-        FVector RecoveryCruiseEnd = FVector::ZeroVector;
+        // Planned 3D return waypoints from the current position to Approach (RouteLeg 4 follows them).
+        TArray<FVector> RecoveryRoute;
+        FVector RecoveryProgressAnchor = FVector::ZeroVector;
+        double RecoveryProgressSeconds = 0.0;
+        double RecoveryReplanAt = 0.0;
+        double RecoveryCruiseZ = 0.0;
+        int32 RecoveryWaypoint = 0;
+        int32 RecoveryCruiseLayer = 0;
+        int32 RecoveryPlanCount = 0;
         int32 RouteLeg = 0;
         double RecoveryElapsedSeconds = 0.0;
         double RecoveryDisabledSeconds = 0.0;
@@ -362,6 +391,13 @@ private:
     FString RepairFleetBetweenWaves();
     static FVector GetServiceWaypoint(const FHangarBay& Bay, bool bReturning);
     bool AdvanceHangarFlight(FHangarBay& Bay, float DeltaSeconds, bool bReturning);
+    // Builds and stores a swept 3D return route from the ship's current position to Bay.Approach.
+    bool PlanReturnRoute(FHangarBay& Bay, double Now, bool bReplan);
+    // Legacy straight-line cruise kept as a last resort when no swept route can be proven.
+    void BuildFallbackReturnRoute(FHangarBay& Bay, ABTBVehicle& Defender, double Now);
+    void BuildRecoveryTraffic(const FHangarBay& Bay, TArray<FBox>& OutHullBoxes, TArray<FBox>& OutReserved) const;
+    FVector GetBayEntranceOutward(const FHangarBay& Bay) const;
+    static void ClearRecoveryRoute(FHangarBay& Bay);
     void TickRecoveryClock(float DeltaSeconds);
     void UpdateAttackerAI(float DeltaSeconds);
     void BuildSnapshots(TArray<BTB::Siege::FAttackerSnapshot>& Out) const;
@@ -370,7 +406,8 @@ private:
     bool SpawnAttacker(const BTB::Siege::FAttackerSpawnRequest& Request);
     void DestroyAttackerAt(int32 Index);
     void FinalizeDestroyedShip(ABTBVehicle& Vehicle);
-    void PlayShotFeedback(const FVector& Start, const FVector& End);
+    void PlayShotFeedback(const FVector& Start, const FVector& End, ABTBVehicle* Shooter = nullptr,
+        const FHitResult* Hit = nullptr);
     BTB::Combat::FTurretFire DefenderFire;
     struct FDefenderCombatMount
     {

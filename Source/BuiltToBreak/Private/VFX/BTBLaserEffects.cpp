@@ -2,9 +2,12 @@
 #include "VFX/BTBLaserEffects.h"
 #include "Algo/Count.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "GameFramework/WorldSettings.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Sim/BTBHullBody.h"
 #include "Sim/BTBVehicle.h"
 #include "VFX/BTBVfxProfile.h"
 #include "VFX/BTBWorldVfx.h"
@@ -49,7 +52,10 @@ void UBTBLaserEffects::Play(const FVector& Start, const FVector& End, FLinearCol
     {
         return;
     }
-    FBTBLaserPresentation* Shot = Shooter ? Shots.FindByPredicate([=](const auto& Entry)
+    // Vehicle turrets match (Shooter, Mount); structure emplacements pass a stable Mount key with a
+    // null Shooter; coordinate-only feedback always takes a free slot.
+    const bool bMatchMount = Shooter != nullptr || Mount != INDEX_NONE;
+    FBTBLaserPresentation* Shot = bMatchMount ? Shots.FindByPredicate([=](const auto& Entry)
         { return Entry.Shooter == Shooter && Entry.Mount == Mount; }) : nullptr;
     if (!Shot)
     {
@@ -95,18 +101,43 @@ void UBTBLaserEffects::Play(const FVector& Start, const FVector& End, FLinearCol
     Shot->Mount = Mount;
     Shot->Start = Start;
     Shot->End = End;
+    // Shooter-attached starts follow the hull (turret muzzles override this per tick when a mount resolves);
+    // structure shots pass a null Shooter and keep their given world start.
+    Shot->bTrackStart = false;
+    if (Shooter && Shooter->GetHull())
+    {
+        Shot->LocalStart = Shooter->GetHull()->GetComponentTransform().InverseTransformPosition(Start);
+        Shot->bTrackStart = true;
+    }
     Shot->Age = 0;
     Shot->Remaining = FMath::Max(0.01f, Profile->LaserLifetime);
     Shot->LostRemaining = -1;
-    Shot->bHit = Hit && Hit->bBlockingHit;
-    Shot->Surface = Shot->bHit ? Hit->GetComponent() : nullptr;
-    Shot->bTrackSurface = Shot->Surface.IsValid();
-    Shot->Normal = Shot->bHit ? Hit->ImpactNormal.GetSafeNormal() : FVector::UpVector;
-    if (auto* Surface = Shot->Surface.Get())
+    Shot->bHit = false;
+    Shot->Surface = nullptr;
+    Shot->bTrackSurface = false;
+    Shot->Normal = FVector::UpVector;
+    if (Hit && (Hit->bBlockingHit || Hit->GetComponent() || Hit->GetActor()))
     {
-        const auto& Pose = Surface->GetComponentTransform();
-        Shot->LocalEnd = Pose.InverseTransformPosition(End);
-        Shot->LocalNormal = LocalNormal(Pose, Shot->Normal);
+        UPrimitiveComponent* Surface = Hit->GetComponent();
+        if (!Surface)
+        {
+            if (const AActor* HitActor = Hit->GetActor())
+            {
+                Surface = Cast<UPrimitiveComponent>(HitActor->GetRootComponent());
+            }
+        }
+        Shot->bHit = true;
+        Shot->Normal = Hit->ImpactNormal.IsNearlyZero() ? FVector::UpVector : Hit->ImpactNormal.GetSafeNormal();
+        if (Surface)
+        {
+            // Anchor contact and sparks to the hit component in its local space so moving, rotating and
+            // nonuniformly/negatively scaled targets keep the flash on the struck surface.
+            const FTransform Pose = Surface->GetComponentTransform();
+            Shot->Surface = Surface;
+            Shot->bTrackSurface = true;
+            Shot->LocalEnd = Pose.InverseTransformPosition(End);
+            Shot->LocalNormal = LocalNormal(Pose, Shot->Normal);
+        }
     }
     for (auto* Material : {Shot->BeamMaterial.Get(), Shot->ContactMaterial.Get(), Shot->SparkMaterial.Get()})
     {
@@ -132,13 +163,15 @@ void UBTBLaserEffects::Present(FBTBLaserPresentation& Shot) const
     const float Fade = FMath::Clamp(Shot.Remaining / 0.05f, 0.0f, 1.0f) * LostFade;
     Shot.BeamMaterial->SetScalarParameterValue(TEXT("Intensity"), Fade);
     SetBeamPose(*Shot.Beam, Shot.Start, Shot.End, Profile->LaserWidth);
-    if (!bContact)
+    if (!Shot.bHit)
     {
         return;
     }
     Shot.ContactMaterial->SetScalarParameterValue(TEXT("Intensity"),
         Fade * FMath::Lerp(1.0f, 0.08f, FMath::Clamp(Shot.Age / 0.05f, 0.0f, 1.0f)));
     Shot.SparkMaterial->SetScalarParameterValue(TEXT("Intensity"), Fade * FMath::Clamp(1 - Shot.Age / 0.16f, 0.0f, 1.0f));
+    // Position the contact and sparks from the tracked surface pose every tick even while the hit
+    // toggle hides them, so enabling bShowHitEffects never reveals a stale world-space flash.
     const FQuat ContactRotation = Shot.Normal.Rotation().Quaternion();
     Shot.Contact->SetWorldTransform(FTransform(ContactRotation, Shot.End + Shot.Normal * 1.8f,
         FVector(Profile->LaserContactDiameter / 100)));
@@ -165,16 +198,29 @@ void UBTBLaserEffects::Tick(float DeltaTime)
         Shot.Remaining = FMath::Max(0.0f, Shot.Remaining - DeltaTime);
         if (auto* Shooter = Shot.Shooter.Get())
         {
-            BTB::Presentation::FTurretMuzzlePoses Muzzles;
-            if (Shooter->TryGetTurretMuzzles(Shot.Mount, Muzzles) && !Muzzles.IsEmpty())
+            bool bResolvedMuzzle = false;
+            if (Shot.Mount != INDEX_NONE)
             {
-                Shot.Start = Muzzles[0].GetLocation();
+                BTB::Presentation::FTurretMuzzlePoses Muzzles;
+                if (Shooter->TryGetTurretMuzzles(Shot.Mount, Muzzles) && !Muzzles.IsEmpty())
+                {
+                    Shot.Start = Muzzles[0].GetLocation();
+                    bResolvedMuzzle = true;
+                }
+            }
+            // Cockpit-origin shots (no turret mount) and unresolvable mounts follow the hull-local start.
+            if (!bResolvedMuzzle && Shot.bTrackStart)
+            {
+                if (const auto* Hull = Shooter->GetHull())
+                {
+                    Shot.Start = Hull->GetComponentTransform().TransformPosition(Shot.LocalStart);
+                }
             }
         }
         if (Shot.bTrackSurface)
         {
             auto* Surface = Shot.Surface.Get();
-            if (Shot.LostRemaining < 0 && Surface && Surface->IsRegistered() && Surface->IsCollisionEnabled())
+            if (Shot.LostRemaining < 0 && IsValid(Surface) && Surface->IsRegistered() && Surface->IsCollisionEnabled())
             {
                 Shot.End = Surface->GetComponentTransform().TransformPosition(Shot.LocalEnd);
                 Shot.Normal = WorldNormal(Surface->GetComponentTransform(), Shot.LocalNormal);

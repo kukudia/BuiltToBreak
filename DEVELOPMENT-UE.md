@@ -7,7 +7,7 @@
 
 [回收](Source/BuiltToBreak/Private/Salvage/BTBSalvageSession.cpp) 按容器生命周期释放预约。残骸转换只合并 6.5 米内同类、同资源且可用的掉落；货舱溢出仍独立处理。CoinHold 按 5×5×4 显示库存，CargoHold 按 2×2×2 展示实物。固定设施回收沿用牵引服务。六座建筑各 7–8 个 Turret、7 个维修舱和 7 个回收舱；三座基地各为 32、28、28。DemoServices 验证九份示例全部负载同时申请供电。
 
-[推力控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) 在玩家持续给出方向时请求满推力，保留变化率、供电、对齐、制动与 AI 速度控制。DemoFleet 同时前进和上升 6.5 秒检查每台推进器实际输出。探索允许转动镜头时开火，Alt 操作界面后需释放左键。VfxProfile 的 bShowHitEffects 默认关闭接触光斑和火花。
+[推力控制](Source/BTBRuntime/Private/Flight/PropulsionControl.cpp) 在玩家持续给出方向时请求满推力，保留变化率、供电、对齐、制动与 AI 速度控制。DemoFleet 同时前进和上升 6.5 秒检查每台推进器实际输出。探索允许转动镜头时开火，Alt 操作界面后需释放左键。V4 构建在 `DA_GameVFX` 关闭 `bShowMuzzleEffects`（枪口爆闪）与 `bShowHitEffects`（接触光斑和火花），光束、实弹尾迹、维修束与爆炸保持显示；两者在代码中都已改为跟随真实炮口/命中表面，测试可临时打开开关验证。
 
 ```mermaid
 flowchart LR
@@ -105,7 +105,7 @@ Meridian 舰队的正式返航由 [机库返航](Source/BuiltToBreak/Private/Sie
 
 在 Content Browser 打开 [DA_PhysicsDebug](Content/BTB/Data/Physics/DA_PhysicsDebug.uasset) 调整世界重力、舰体和碎片阻尼，以及 Chaos 的位置/速度迭代。修改并保存后重新开始 PIE。适用范围、复现和函数图见 [探索、Siege 镜头和物理调试](Docs/Migration/PhysicsDebug.md)。
 
-在 Content Browser 打开 [DA_GameVFX](Content/BTB/Art/VFX/DA_GameVFX.uasset) 调整枪口火光、激光、弹迹、维修束及爆炸。资产来源、烘焙和验证见 [游戏特效](Docs/GameVFX.md)。
+在 Content Browser 打开 [DA_GameVFX](Content/BTB/Art/VFX/DA_GameVFX.uasset) 调整枪口火光、激光、弹迹、维修束、爆炸、残骸烟迹以及枪口/命中光开关。资产来源、烘焙和验证见 [游戏特效](Docs/GameVFX.md)。
 
 ## 建造工坊（BuildManager / SaveManager）
 
@@ -857,7 +857,7 @@ Meridian 交战中单击出库盟友接管飞行。WASD 平移，Q/E 调高和�
 
 激光表现、真实资产制作入口、资源上限和源码函数图见 [游戏特效](Docs/GameVFX.md#激光命中端与资源边界2026-12-12)。`BTB.Sim.FragmentGcRefit` 重复 20 次断裂→碎片销毁→强制 GC→维修，覆盖此前 616 秒崩溃堆栈中的 `GetDockRefitQuote`。载具和机库壳的碎片列表保存弱引用，并在新碎片产生时剔除失效项；完整载具存活不会阻止废弃碎片回收。
 
-[BTBMemProbeSubsystem](Source/BuiltToBreak/Private/Diag/BTBMemProbeSubsystem.cpp) 的 `objectCount` 现在是分配槽数减空闲槽数，而非历史槽位高水位；每 30 行追加 CSV 后清空缓冲，不在内存中永久保留采样历史。`BTB.VFX.PieGcSoak -BTBVfxSoakSeconds=900` 提供带真实渲染的 PIE/GC/特效负载；进程内存包含编辑器、资产缓存和渲染资源，应结合暖机后趋势、活动特效排空和 GC 判断，不能只用峰值判定泄漏。
+[BTBMemProbeSubsystem](Source/BuiltToBreak/Private/Diag/BTBMemProbeSubsystem.cpp) 的 `objectCount` 现在是分配槽数减空闲槽数，而非历史槽位高水位；每 30 行追加 CSV 后清空缓冲，不在内存中永久保留采样历史。`BTB.VFX.PieGcSoak -BTBVfxSoakSeconds=900` 提供带真实渲染的 PIE/GC/特效负载；进程内存包含编辑器、资产缓存和渲染资源，应结合暖机后趋势、活动特效排空和 GC 判断，不能只用峰值判定泄漏。`-BTBVfxCapture` 的抓帧与 `-BTBSmokeCapture` 的烟迹样帧写到 `LocalArtifacts/v4-work/vfx/`；`-BTBVfxShowFlashes` 仅在诊断测试里临时打开枪口/命中光开关，不改变 DataAsset。
 
 
 ### 残骸清场、返航收尾与预览输入（2026-12-12）
@@ -887,7 +887,7 @@ flowchart TD
 
 ### Z 轴烟迹与机库物理破坏（2026-12-12）
 
-[烟迹](Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 用世界 Z 轴点速度绝对值映射发射率，不设发射器寿命，不因首次触地永久移除；单团保留淡出寿命并共享有界预算。现有 DataAsset 配置保留。[规格及生命周期图](Docs/GameVFX.md)。
+[烟迹](Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 在 V3 用世界 Z 轴点速度绝对值映射发射率，不设发射器寿命，不因首次触地永久移除；单团保留淡出寿命并共享有界预算。2026-12-15 起改为按点速度大小映射（水平/竖直/斜向均发烟），并增厚、增加逐团随机深浅，见[游戏特效](Docs/GameVFX.md#烟迹全向速度增厚与枪口命中跟踪2026-12-15)。
 
 [机库](Source/BuiltToBreak/Private/Siege/Hangars/BTBSiegeHangar.cpp) 只负责布局、编辑预览和门。部署时 AppendShellModules 把砖块展开为普通 Base 模块，再由同一个 ABTBStructureActor 建立连接图；关卡旧预览组件保留序列化身份，但不再参与运行时碰撞、耐久或支撑计算。基地与机库共用金属材料属性、逐模块物理碰撞、维修报价、碎片及 F2 状态查询。
 
@@ -912,3 +912,29 @@ flowchart TD
 源码入口：[环境爆炸分发](Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp)、[探索建筑](Source/BuiltToBreak/Private/World/BTBWorldBuildings.cpp)、[共同断裂规则](Source/BTBRuntime/Public/Combat/ExplosionSeparation.h)、[载具爆炸](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)。
 
 回归入口 BTB.Editor.UnifiedStructure 验证普通 Base 砖支撑整座机库、跨边界拆除和修复，并以 Building 消费者验证同一规则；BTB.Editor.HangarEnvironmentDamage 经正式 Meridian 入口验证状态图标、概率断裂、真实落石和正式陨石。[专项记录](Docs/Migration/Results/2026-12-12-unified-base-hangar.md)。
+
+### V4 烟迹全向速度、增厚与枪口/命中跟踪（2026-12-15）
+
+[烟迹](Source/BuiltToBreak/Private/VFX/BTBDebrisSmoke.cpp) 按点速度大小 70–800 cm/s 映射发射率，`DA_GameVFX` 当前 100 团/秒、直径 400 cm、寿命 1.8 秒、预算 2048；每个烟团生成时在 0.65–1.25 随机深浅，写入共享 ISM 自定义数据 1，`M_DebrisSmoke` 用 `SmokeColor × PerInstanceCustomData[1]` 输出自发光。`BTBBakeGameVfx` 仅迁移库存值 50→100、200→400、激光池 64→256，并一次性升级只读淡出的旧材质；手工参数、材质节点与开关不覆盖。
+
+[BTBWorldVfx](Source/BuiltToBreak/Private/VFX/BTBWorldVfx.cpp) 改为可 Tick 子系统：`LaserMuzzle`/`CannonMuzzle` 爆发在 `MuzzleEffectBudget=128` 的有界池内独占池化组件，每帧跟随 `TryGetTurretMuzzles` 的真实炮口（座舱起点跟随船体局部位姿）；`IsComplete`、2 秒上限、关闭 `bShowMuzzleEffects` 或 `Deinitialize` 时归还。`FTurretFire` 与试炼射击传入射手；结构炮塔仍以 `Shooter=nullptr + 稳定 Mount` 调用 `PlayLaser`，共享 256 槽激光池。命中接触与 8 火花继续按 `FHitResult` 表面局部空间跟踪，隐藏时也刷新组件位姿，目标销毁后 45 ms 内消退。
+
+本构建 `bShowMuzzleEffects=false`、`bShowHitEffects=false`，光束/尾迹/维修束/爆炸保持显示。2026-12-15 DX12 验证：`BTB.VFX.DebrisSmoke`、`BTB.VFX.LaserEndpoints`、`BTB.VFX.DebrisDissolve`、`BTB.Sim.TurretFire` 4/4 Success，`BTB.Editor.BurstLifetime` PIE Success，`BTB.VFX.PieGcSoak` 8 秒两次 Success；`DA_GameVFX` 与 `M_DebrisSmoke` 烘焙回读 40 项通过，重复烘焙无写盘、手工值不被覆盖。复跑需独占编辑器：与另一 DX12 编辑器并行时 PIE 游戏时间落后墙钟，排空断言会误报。规格、制作源与证据见[游戏特效](Docs/GameVFX.md#烟迹全向速度增厚与枪口命中跟踪2026-12-15)及 `LocalArtifacts/v4-work/vfx/RESULTS.md`。
+
+### V4 攻城 CLEAR、预览镜头与指针高亮（2026-12-15）
+
+[CLEAR 横幅](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHUD.cpp) 不再使用背景框：按 `Canvas->SizeY` 的 13.5% 拟合字高（最宽 70% 画布，长翻译不溢出），1.28→1.0 回弹、0.12 秒淡入到全亮、末 0.55 秒淡出并上浮，配柔光与顶部/底部强调线，加一层深色柔和衬底保证亮天空下可读；`SiegeHUD.Clear` 中文修正为“肃清”。纯规则在 [BTBSiegeHudAnimation.h](Source/BuiltToBreak/Private/Siege/UI/BTBSiegeHudAnimation.h)，由 `BTB.UI.WaveClear` 验证 1280×720、1600×977、3200×2000；实机画面见 [V4 记录](Docs/Migration/Results/2026-12-15-v4-siege-ui/index.md)。
+
+[主菜单预览](Source/BuiltToBreak/Private/UI/BTBMenuDesignPreview.cpp) 在预览间隙（左模式栏 370 与右选择列 440 之间）内按实际包围盒（含机库壳体）自适应取景，从 Design 上方环绕俯瞰：俯仰 −52°±3.5°，偏航 135°+3°/s，整个 Design 不裁切；布局常量与取景数学在 [BTBMenuPreviewMath.h](Source/BuiltToBreak/Private/UI/BTBMenuPreviewMath.h)。运行 `-BTBShot=Menu` / `-BTBShot=SiegeMenu` 可在 1280×720 与 1600×977 复现；`-BTBChinese` 生成中文界面。
+
+鼠标与高亮：打包版 `8a4c363` 的 HUD 悬停用原始 `GetMousePosition` 与 Canvas 比框，而点击走 AHUD；当前 HUD 的悬停与点击都使用同一个 AHUD `HitBoxesOver`/`AddHitBox` 视口像素空间，`BTB.UI.HudPointer` 在 1600×977 与 1280×720 PIE 窗口下验证光标、`GetHitBoxAtCoordinates`、悬停集合与点击一致（窗口边框会把 1600×977 裁成 1594×973）。可复现的高亮错位来自工坊库：悬停另一行只切换预览、`SetSelected` 仍停在已加载行，且 `Tint` 被忽略；现在高亮跟随悬停预览行，已加载行保留强调边框、文字与圆点，移开后恢复；主菜单模式悬停只位移文字，不再移动按钮命中区（整块按钮右移 12 px 会让高亮条偏离光标）。实机验证见 `BTB.UI.MenuLibraryPointer`（真实 Slate 点击/悬停）与 `BTB.UI.HudPointer`。注意 HUD 仍以物理像素绘制，小号固定像素文字在 200% DPI 下显示为逻辑尺寸的一半；CLEAR 已按画布高度缩放，不受影响。
+
+### V4 返航避障、结构与设计示例（2026-12-15）
+
+[返航路由](Source/BuiltToBreak/Private/Siege/BTBSiegeRecoveryRoute.cpp) 从真实世界碰撞包围盒取障碍：安全巡航高度 = 扫掠走廊内最高障碍顶 + 船体底部偏移 + 150 cm + 每船 16 m 分层；爬升 → 水平（直线或 2D 网格绕行其他船、泊位进近柱与计划航段）→ 在 Approach 或进近侧/外扩/侧向 gate 下降 → Approach，再交给原 5 cm 进近/泊位对准；起点被遮时走 3D 逃逸，下降段用真实部件 Hull 再校验，空 AABB 角落不再误拒有效下降。`BTBSiegeRecovery.cpp` 以 3 秒无进展看门狗重规划（2 秒节流），仅在确实无解时回退旧直线巡航；`BTB.Editor.SiegeRecoveryAvoidance` 在 Citadel 前湾布置 60 m 阻挡塔 + 进近柱上方悬挑，验证 4 航点、6545 cm 巡航、900 cm 内移 gate、无 stalled/abort/assist、正常停泊与结算。
+
+[攻城岛](Source/BuiltToBreak/Private/Siege/BTBSiegeIsland.cpp) 的平坦台地从基础外扩 8 m 增至 24 m，覆盖 V4 前机库门外的 16 m 进近点与大型船体，避免 +2 m 边缘地形卡住 Finch/SalvageFinch/Atlas 的出击与返航；陨石/爆炸坑改在整个可玩岛面登记与修复。攻击机现在在基地最高点上方 18 m 巡航（`AttackerCruiseHeightCm`），70 m 环绕不再贴在机库门口挡住出击。脚本化烟测/测试用 `BaseWeaponDamage=0` 同时关闭结构炮塔；`-BTBSiegeSmoke` 用 `ForceLaunchForSmoke` 把两艘防守舰摆到发射位，仅用于短烟测的 CLEAR/返还/经济链路，常规出击仍走完整机库通道。
+
+[结构炮塔](Source/BuiltToBreak/Private/Siege/BTBStructureEmplacements.cpp) 与载具共用 `FBTBTurretWeapon` 与 `UBTBWorldVfx::PlayLaser`（真实命中 `FHitResult`）：建筑/基地统一由 `ABTBStructureActor::ServiceModules` 驱动，基地为友军青色、敌对建筑为橙红；六座建筑各 50–66 门、三座基地各 192 门，全部 9 个示例在 `BTB.Editor.StructureEmplacementExamples` 注册完整。探索流送建筑（含无驻军示例）全部参与防御，`BTB.Editor.ExplorationBuildingDefense` 用 Dry Dock 验证玩家被实际炮击。`RefreshGrid` 改为 O(nodes+bays)，维修供电请求最多每帧重建一次；维修机器人用缓存受损模块集（`FindRepairTarget`），避免每帧全量扫描。结构命中判定与载具一致，忽略自身结构，因此悬挑正下方的炮塔可能隔着自己的结构开火。
+
+设计示例由 `Tools/Design/demo_buildings.py` / `demo_bases.py` 生成并可重复运行，设计说明在 [Buildings-Design.md](Tools/Design/Buildings-Design.md) 与 [Bases-Design.md](Tools/Design/Bases-Design.md)，指标与验证见 [V4 记录](Docs/Migration/Results/2026-12-15-v4-siege-ui/index.md)。建造/基地的 `BTBMigrateDesign` 回读、攻防与资源验证分别由 `BTB.Editor.DemoDesignRequirements`、`BTB.Editor.StructureEmplacementExamples`、`BTB.Editor.StructureEmplacementDefense/Pool`、`BTB.Editor.DemoServices` 与 `BTB.Editor.WorldEntry` 覆盖。

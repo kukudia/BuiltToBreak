@@ -64,7 +64,7 @@ bool FCheckRecoveryDeadline::Update()
             return true;
         }
         Menu->SetDesignLibrary({Probe->Save});
-        Base->SetSelectedOption(TEXT("Meridian Airworks  [Example]"));
+        Base->SetSelectedOption(TEXT("Citadel  |  4 bays"));
         Entry->OnClicked.Broadcast();
         ++Probe->Step;
         return false;

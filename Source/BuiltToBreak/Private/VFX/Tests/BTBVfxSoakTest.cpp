@@ -118,7 +118,7 @@ public:
                 Camera->SetActorLocation(Eye);
                 Camera->SetActorRotation((FVector(750, 0, 101100) - Eye).Rotation());
                 World->GetFirstPlayerController()->SetViewTarget(Camera);
-                IFileManager::Get().MakeDirectory(*(FPaths::ProjectDir() / TEXT("LocalArtifacts/VFX")), true);
+                IFileManager::Get().MakeDirectory(*(FPaths::ProjectDir() / TEXT("LocalArtifacts/v4-work/vfx")), true);
             }
             if (FParse::Param(FCommandLine::Get(), TEXT("BTBSmokeCapture")))
             {
@@ -141,7 +141,21 @@ public:
                 Mesh->SetPhysicsLinearVelocity(FVector(0, 0, 800));
                 World->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Mesh);
                 SmokeProbe = Probe;
-                IFileManager::Get().MakeDirectory(*(FPaths::ProjectDir() / TEXT("LocalArtifacts/VFX")), true);
+                // A second probe moves only horizontally: total-speed emission should produce a matching plume.
+                auto* SideProbe = World->SpawnActor<AActor>();
+                auto* SideMesh = NewObject<UStaticMeshComponent>(SideProbe);
+                SideProbe->SetRootComponent(SideMesh);
+                SideProbe->AddInstanceComponent(SideMesh);
+                SideMesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+                SideMesh->SetWorldLocation(FVector(700, 0, 101000));
+                SideMesh->RegisterComponent();
+                SideMesh->SetSimulatePhysics(true);
+                SideMesh->SetEnableGravity(false);
+                SideMesh->SetLinearDamping(0);
+                SideMesh->SetPhysicsLinearVelocity(FVector(800, 0, 0));
+                World->GetSubsystem<UBTBDebrisSmoke>()->Attach(*SideMesh);
+                SmokeSideProbe = SideProbe;
+                IFileManager::Get().MakeDirectory(*(FPaths::ProjectDir() / TEXT("LocalArtifacts/v4-work/vfx")), true);
             }
             World->GetSubsystem<UBTBMemProbeSubsystem>()->Start(
                 FPaths::ProjectSavedDir() / TEXT("BTBBench/vfx-pie-mem.csv"), 1);
@@ -150,7 +164,16 @@ public:
             Test.AddInfo(FString::Printf(TEXT("PIE VFX/GC soak started for %.0f wall seconds"), Duration));
         }
         auto* Effects = World->GetSubsystem<UBTBLaserEffects>();
+        auto* WorldVfx = World->GetSubsystem<UBTBWorldVfx>();
         const auto* Profile = World->GetSubsystem<UBTBWorldVfx>()->GetProfile();
+        // Diagnostic only: the shipped DataAsset hides muzzle and hit flashes for this build.
+        if (Profile && !bForcedFlashes && FParse::Param(FCommandLine::Get(), TEXT("BTBVfxShowFlashes")))
+        {
+            bForcedFlashes = true;
+            auto* EditableProfile = const_cast<UBTBVfxProfile*>(Profile);
+            EditableProfile->bShowHitEffects = true;
+            EditableProfile->bShowMuzzleEffects = true;
+        }
         const double Elapsed = Now - Started;
         if (FParse::Param(FCommandLine::Get(), TEXT("BTBVfxCapture")))
         {
@@ -174,7 +197,7 @@ public:
             {
                 bDissolveCaptured = true;
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() /
-                    TEXT("LocalArtifacts/VFX/DebrisDissolve.png"), false, false);
+                    TEXT("LocalArtifacts/v4-work/vfx/DebrisDissolve.png"), false, false);
             }
         }
         if (SmokeProbe.IsValid())
@@ -182,11 +205,15 @@ public:
             if (SmokeCaptures < 3 && Elapsed > 2.0 + SmokeCaptures * 0.5)
             {
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() /
-                    FString::Printf(TEXT("LocalArtifacts/VFX/VerticalSmoke%d.png"), ++SmokeCaptures), false, false);
+                    FString::Printf(TEXT("LocalArtifacts/v4-work/vfx/SmokeTotalSpeed%d.png"), ++SmokeCaptures), false, false);
             }
             if (Elapsed > 4)
             {
                 SmokeProbe->Destroy();
+                if (SmokeSideProbe.IsValid())
+                {
+                    SmokeSideProbe->Destroy();
+                }
             }
         }
         const bool bDrain = Elapsed >= Duration - FMath::Min(15.0f, Duration * 0.25f);
@@ -215,7 +242,7 @@ public:
                 if (Elapsed > 3 && !bCaptured && Shots % 2 == 1)
                 {
                     bCaptured = true;
-                    FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("LocalArtifacts/VFX/LaserEndpoints.png"), false, false);
+                    FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("LocalArtifacts/v4-work/vfx/LaserEndpoints.png"), false, false);
                 }
             }
         }
@@ -268,6 +295,16 @@ public:
         Test.TestTrue(TEXT("Laser pool stays bounded"), Effects->GetPoolSize() <= Profile->LaserPoolBudget);
         Test.TestEqual(TEXT("Drained laser pool has no active shots"), Effects->GetActiveCount(), 0);
         Test.TestEqual(TEXT("Drained smoke has no remaining particles"), World->GetSubsystem<UBTBDebrisSmoke>()->GetParticleCount(), 0);
+        Test.TestTrue(TEXT("Muzzle bursts stay within the configured budget"),
+            WorldVfx->GetMuzzleBurstCount() <= Profile->MuzzleEffectBudget);
+        if (bForcedFlashes)
+        {
+            Test.TestEqual(TEXT("Diagnostic muzzle bursts drain with the shots"), WorldVfx->GetMuzzleBurstCount(), 0);
+        }
+        else
+        {
+            Test.TestEqual(TEXT("Shipped toggles spawn no muzzle bursts"), WorldVfx->GetMuzzleBurstCount(), 0);
+        }
         Vehicle->Destroy();
         Surface->GetOwner()->Destroy();
         CollectGarbage(RF_NoFlags, true);
@@ -280,6 +317,8 @@ private:
     TWeakObjectPtr<ABTBVehicle> Vehicle;
     TWeakObjectPtr<UStaticMeshComponent> Surface;
     TWeakObjectPtr<AActor> SmokeProbe;
+    TWeakObjectPtr<AActor> SmokeSideProbe;
+    bool bForcedFlashes = false;
     int32 SmokeCaptures = 0;
     double AwaitStarted = 0;
     double Started = 0;

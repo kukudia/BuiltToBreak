@@ -165,7 +165,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
         {
             return bTimedOut ? !Test->TestTrue(TEXT("Siege menu controls are available"), false) : false;
         }
-        Base->SetSelectedOption(TEXT("Meridian Airworks  [Example]"));
+        Base->SetSelectedOption(TEXT("Citadel  |  4 bays"));
         Design->SetSelectedOption(TEXT("Finch  [Sample]"));
         Entry->OnClicked.Broadcast();
         bOpened = true;

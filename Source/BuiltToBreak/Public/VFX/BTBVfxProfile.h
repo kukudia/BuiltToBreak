@@ -34,6 +34,15 @@ public:
     UPROPERTY(EditAnywhere, Category="Weapons")
     FBTBVfxBurst LaserMuzzle;
 
+    // Muzzle bursts follow the live firing muzzle while visible. Temporarily hidden for this build;
+    // enable together with bShowHitEffects once muzzle tracking has been accepted in game.
+    UPROPERTY(EditAnywhere, Category="Weapons")
+    bool bShowMuzzleEffects = false;
+
+    // Bounded world-owned pool of concurrent muzzle bursts; each slot reuses one pooled Niagara component.
+    UPROPERTY(EditAnywhere, Category="Weapons", meta=(ClampMin="1", ClampMax="256"))
+    int32 MuzzleEffectBudget = 128;
+
     UPROPERTY(EditAnywhere, Category="Destruction")
     FBTBVfxBurst CockpitExplosion;
 
@@ -72,38 +81,49 @@ public:
     UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", Units="cm"))
     float LaserContactDiameter = 52.0f;
 
+    // Contact disc and sparks stay on the hit surface in target-local space while visible.
     UPROPERTY(EditAnywhere, Category="Weapons|Laser")
     bool bShowHitEffects = false;
 
+    // Covers staggered emplacements on large bases together with vehicle turrets; slots allocate lazily.
     UPROPERTY(EditAnywhere, Category="Weapons|Laser", meta=(ClampMin="1", ClampMax="256"))
-    int32 LaserPoolBudget = 64;
+    int32 LaserPoolBudget = 256;
 
     // World-space, camera-facing puffs. The subsystem owns particles after the source body disappears.
     UPROPERTY(EditAnywhere, Category="Debris")
     TObjectPtr<UStaticMesh> DebrisSmokeMesh;
 
-    // Serialized legacy input only; emission has no duration cap and follows absolute world Z velocity.
+    // Serialized legacy input only; emission has no duration cap and follows total anchor speed.
     UPROPERTY()
     float DebrisSmokeDuration = 6.0f;
 
-    // Speed thresholds use absolute world Z velocity; horizontal motion does not emit smoke.
+    // Speed thresholds compare the anchor's total world-space speed magnitude, so horizontal, vertical
+    // and diagonal motion all emit smoke.
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", Units="cm/s"))
     float DebrisSmokeMinimumSpeed = 70.0f;
 
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", Units="cm/s"))
     float DebrisSmokeFullSpeed = 800.0f;
 
-    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", ClampMax="60"))
-    float DebrisSmokeRate = 26.0f;
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0", ClampMax="120"))
+    float DebrisSmokeRate = 100.0f;
 
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0.1", Units="s"))
     float DebrisSmokeParticleLifetime = 1.8f;
 
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", Units="cm"))
-    float DebrisSmokeDiameter = 110.0f;
+    float DebrisSmokeDiameter = 400.0f;
 
     UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="1", ClampMax="4096"))
     int32 DebrisSmokeParticleBudget = 2048;
+
+    // Each puff picks a brightness multiplier in this range when it is emitted; the material reads it
+    // from per-instance custom data 1 so neighbouring puffs vary from darker to lighter.
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0.05", ClampMax="4"))
+    float DebrisSmokeBrightnessMin = 0.65f;
+
+    UPROPERTY(EditAnywhere, Category="Debris", meta=(ClampMin="0.05", ClampMax="4"))
+    float DebrisSmokeBrightnessMax = 1.25f;
 
     UPROPERTY(EditAnywhere, Category="Debris|Cleanup")
     TObjectPtr<UMaterialInterface> DebrisDissolveMaterial;

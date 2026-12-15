@@ -17,6 +17,7 @@
 #include "Components/TextBlock.h"
 #include "Components/SizeBox.h"
 #include "UI/BTBMenuDesignPreview.h"
+#include "UI/BTBMenuPreviewMath.h"
 #include "Components/Spacer.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -30,6 +31,7 @@
 #include "Siege/BaseDesign.h"
 #include "UI/BTBUIStyle.h"
 #include "Components/ButtonSlot.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 
 namespace
 {
@@ -313,7 +315,10 @@ void UBTBMainMenuWidget::RefreshPreview()
         FButtonStyle ButtonStyle = UBTBUISettings::ButtonStyle();
         if (bSelected)
         {
-            ButtonStyle.SetNormal(ButtonStyle.Hovered);
+            // Selected keeps a stronger, persistent fill than the hover brush so a hovered-but-not-selected
+            // mode can never look like the active selection.
+            ButtonStyle.SetNormal(FSlateRoundedBoxBrush(Style.AccentColor.CopyWithNewOpacity(0.28f), 4.f,
+                Style.AccentColor, 1.5f));
         }
         Button->SetStyle(ButtonStyle);
         CastChecked<UTextBlock>(Button->GetContent())->SetColorAndOpacity(bSelected ? Style.AccentColor : Style.TextColor);
@@ -414,9 +419,18 @@ void UBTBMainMenuWidget::NativeTick(const FGeometry& Geometry, float DeltaSecond
         if (auto* Button = Weak.Get())
         {
             const bool bActive = Button->GetIsEnabled() && (Button->IsHovered() || Button->HasKeyboardFocus());
-            const float X = FMath::FInterpTo(float(Button->GetRenderTransform().Translation.X),
+            UTextBlock* Label = Cast<UTextBlock>(Button->GetContent());
+            // The button itself stays put; the label carries the hover displacement. Interpolate from
+            // the label's current offset, otherwise every tick restarts from zero and only crawls.
+            const float Current = Label ? static_cast<float>(Label->GetRenderTransform().Translation.X) : 0.0f;
+            const float X = FMath::FInterpTo(Current,
                 bActive ? 12.f : 0.f, DeltaSeconds, 15.f);
-            Button->SetRenderTranslation(FVector2D(X, 0));
+            // Nudge the label, not the pill: translating the whole button moves its Slate hit region
+            // with it, which offsets the highlighted control from the cursor and makes edge hover flicker.
+            if (Label)
+            {
+                Label->SetRenderTranslation(FVector2D(X, 0));
+            }
             Button->SetRenderOpacity(Button->GetIsEnabled() ? 1.f : 0.4f);
         }
     }
@@ -463,10 +477,10 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         Scale->SetStretch(EStretch::ScaleToFit);
         auto* ScaleSlot = RootCanvas->AddChildToCanvas(Scale);
         ScaleSlot->SetAnchors(FAnchors(0, 0, 1, 1));
-        ScaleSlot->SetOffsets(FMargin(48));
+        ScaleSlot->SetOffsets(FMargin(BTB::UI::MenuLayout::Margin));
         auto* Frame = WidgetTree->ConstructWidget<USizeBox>();
-        Frame->SetWidthOverride(1180);
-        Frame->SetHeightOverride(690);
+        Frame->SetWidthOverride(BTB::UI::MenuLayout::FrameWidth);
+        Frame->SetHeightOverride(BTB::UI::MenuLayout::FrameHeight);
         Scale->SetContent(Frame);
         auto* Layout = WidgetTree->ConstructWidget<UVerticalBox>();
         Frame->SetContent(Layout);
@@ -479,7 +493,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         AddMenuRow(Layout, Body)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         auto* ModeColumn = WidgetTree->ConstructWidget<UVerticalBox>();
         auto* ModeWidth = WidgetTree->ConstructWidget<USizeBox>();
-        ModeWidth->SetWidthOverride(370);
+        ModeWidth->SetWidthOverride(BTB::UI::MenuLayout::RailWidth);
         ModeWidth->SetContent(ModeColumn);
         Body->AddChildToHorizontalBox(ModeWidth);
         Body->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -525,7 +539,7 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         AddMenuRow(ModeColumn, ResumeButton);
 
         auto* Panel = WidgetTree->ConstructWidget<USizeBox>();
-        Panel->SetWidthOverride(440);
+        Panel->SetWidthOverride(BTB::UI::MenuLayout::PanelWidth);
         Body->AddChildToHorizontalBox(Panel);
         auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
         Panel->SetContent(Column);

@@ -66,7 +66,7 @@ bool FCheckHangarEnvironmentDamage::Update()
         {
             return false;
         }
-        Base->SetSelectedOption(TEXT("Meridian Airworks  [Example]"));
+        Base->SetSelectedOption(TEXT("Citadel  |  4 bays"));
         Entry->OnClicked.Broadcast();
         ++Probe->Step;
         return false;

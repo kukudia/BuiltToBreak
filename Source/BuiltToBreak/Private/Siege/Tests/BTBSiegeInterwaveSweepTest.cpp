@@ -72,7 +72,7 @@ bool FCheckSiegeInterwaveSweep::Update()
         {
             return false;
         }
-        Base->SetSelectedOption(TEXT("Meridian Airworks  [Example]"));
+        Base->SetSelectedOption(TEXT("Citadel  |  4 bays"));
         if (!Test->TestTrue(TEXT("The formal Meridian siege entry is available"), Entry->GetIsEnabled()))
         {
             return true;

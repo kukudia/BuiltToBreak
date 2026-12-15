@@ -30,6 +30,11 @@ public:
     void SetPaused(bool bInPaused);
     FString GetSelectedDesignPath() const;
     const FString& GetSelectedBasePath() const { return SelectedBasePath; }
+    // Selection is a persistent mode highlight; hover only nudges the label. Both live under the pointer.
+    bool IsModeSelected(FName ButtonName) const
+    {
+        return ButtonName == TEXT("SiegeMode") ? bSiege : ButtonName == TEXT("ExplorationMode") ? !bSiege : false;
+    }
 
     UPROPERTY(BlueprintAssignable)
     FBTBMenuLaunchRequested OnLaunchRequested;

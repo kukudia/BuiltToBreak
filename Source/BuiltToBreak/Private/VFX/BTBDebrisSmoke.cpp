@@ -1,8 +1,10 @@
-// Shares one instanced smoke batch across vehicle and structural debris; source destruction stops emission only.
+// Shares one instanced smoke batch across vehicle and structural debris; emission follows total anchor speed
+// and each puff keeps its own fade and brightness until it expires.
 #include "VFX/BTBDebrisSmoke.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Containers/ArrayView.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
@@ -51,11 +53,14 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Batch->SetCanEverAffectNavigation(false);
         Batch->SetCastShadow(false);
-        Batch->SetNumCustomDataFloats(1);
+        // Custom data 0 carries fade and 1 carries the per-puff brightness multiplier read by M_DebrisSmoke.
+        Batch->SetNumCustomDataFloats(2);
         Batch->RegisterComponent();
     }
     const float Lifetime = FMath::Max(0.1f, Profile->DebrisSmokeParticleLifetime);
     const int32 Budget = FMath::Max(1, Profile->DebrisSmokeParticleBudget);
+    const float BrightnessMin = FMath::Clamp(Profile->DebrisSmokeBrightnessMin, 0.05f, 4.0f);
+    const float BrightnessMax = FMath::Max(BrightnessMin, FMath::Clamp(Profile->DebrisSmokeBrightnessMax, 0.05f, 4.0f));
     for (auto& Puff : Puffs)
     {
         Puff.Age += DeltaTime;
@@ -78,7 +83,7 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
         }
         Source.Anchor = Body->GetComponentTransform().TransformPosition(Source.LocalAnchor);
         Source.Velocity = Body->GetPhysicsLinearVelocityAtPoint(Source.Anchor);
-        const float SpeedRatio = FMath::Clamp((static_cast<float>(FMath::Abs(Source.Velocity.Z)) - Profile->DebrisSmokeMinimumSpeed) /
+        const float SpeedRatio = FMath::Clamp((static_cast<float>(Source.Velocity.Size()) - Profile->DebrisSmokeMinimumSpeed) /
             FMath::Max(1.0f, Profile->DebrisSmokeFullSpeed - Profile->DebrisSmokeMinimumSpeed), 0.0f, 1.0f);
         Source.Rate = SpeedRatio * Source.Intensity * FMath::Max(0.0f, Profile->DebrisSmokeRate);
         TotalRate += Source.Rate;
@@ -99,7 +104,7 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
             const float Phase = Step > 0.0f ? FMath::Clamp((PuffIndex + 1.0f - Before) / Step, 0.0f, 1.0f) : 1.0f;
             const FVector Position = FMath::Lerp(Source.PreviousAnchor, Source.Anchor, Phase);
             const FPuff Puff{Position, FVector(0, 0, 42) + Source.Velocity * 0.04f, 0.0f,
-                FMath::FRandRange(0.65f, 1.15f)};
+                FMath::FRandRange(0.65f, 1.15f), FMath::FRandRange(BrightnessMin, BrightnessMax)};
             if (Puffs.Num() < Budget)
             {
                 Puffs.Add(Puff);
@@ -133,7 +138,8 @@ void UBTBDebrisSmoke::Tick(float DeltaTime)
     for (int32 Index = 0; Index < Puffs.Num(); ++Index)
     {
         const float Age = Puffs[Index].Age / Lifetime;
-        Batch->SetCustomDataValue(Index, 0, FMath::Min(1.0f, Age * 12.0f) * FMath::Square(1.0f - Age), false);
+        const float Data[] = {FMath::Min(1.0f, Age * 12.0f) * FMath::Square(1.0f - Age), Puffs[Index].Brightness};
+        Batch->SetCustomData(Index, MakeArrayView(Data), false);
     }
     Batch->MarkRenderStateDirty();
 }

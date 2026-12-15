@@ -54,7 +54,7 @@ bool FTurretFire::Fire(ABTBVehicle& Shooter, int32 Mount, double Now, FLinearCol
                 Muzzle.GetUnitAxis(EAxis::X) * Shell->SpeedCmPerSecond;
             const double Speed = Velocity.Size();
             const FVector Direction = Speed > UE_SMALL_NUMBER ? Velocity / Speed : FVector::ZeroVector;
-            auto* Tracer = Vfx ? Vfx->StartShell(Start, Direction, Color) : nullptr;
+            auto* Tracer = Vfx ? Vfx->StartShell(Start, Direction, Color, &Shooter, Mount) : nullptr;
             Shells.Add({&Shooter, Start, Direction,
                 Speed, Now, Now + Shell->Lifetime, Range, Shell->RadiusCm,
                 Damage, Shell->ImpulseNs * Efficiency * 100.0f, Tracer, OnImpact});

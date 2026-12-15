@@ -18,16 +18,19 @@ void UBTBBuildEntryButton::Configure(const FString& InPayload, const FString& In
     int32 FontSize)
 {
     Payload = InPayload;
+    BaseLabel = InLabel;
+    RowTint = Tint;
     if (!LabelText)
     {
         LabelText = NewObject<UTextBlock>(this, TEXT("EntryLabel"));
         LabelText->SetFont(BTB::UI::Font("Regular", FontSize));
         SetContent(LabelText);
     }
-    LabelText->SetText(FText::FromString(InLabel));
-    LabelText->SetColorAndOpacity(FSlateColor(UBTBUISettings::Get().TextColor));
-    LabelText->SetJustification(ETextJustify::Left);
     UBTBUISettings::StyleButton(this);
+    bSelected = false;
+    bLoaded = false;
+    ApplyVisualState();
+    LabelText->SetJustification(ETextJustify::Left);
     SetToolTipText(FText::FromString(InLabel));
 }
 
@@ -37,6 +40,7 @@ TSharedRef<SWidget> UBTBBuildEntryButton::RebuildWidget()
     {
         OnClicked.AddDynamic(this, &UBTBBuildEntryButton::HandleClicked);
         OnHovered.AddDynamic(this, &UBTBBuildEntryButton::HandleHovered);
+        OnUnhovered.AddDynamic(this, &UBTBBuildEntryButton::HandleUnhovered);
     }
     return Super::RebuildWidget();
 }
@@ -47,10 +51,8 @@ void UBTBBuildEntryButton::HandleClicked()
 }
 void UBTBBuildEntryButton::SetLabel(const FString& InLabel)
 {
-    if (LabelText)
-    {
-        LabelText->SetText(FText::FromString(InLabel));
-    }
+    BaseLabel = InLabel;
+    ApplyVisualState();
 }
 
 void UBTBBuildEntryButton::SetIcon(UTexture2D* Texture)
@@ -82,17 +84,54 @@ void UBTBBuildEntryButton::HandleHovered()
     OnEntryHovered.Broadcast(Payload);
 }
 
-void UBTBBuildEntryButton::SetSelected(bool bSelected)
+void UBTBBuildEntryButton::HandleUnhovered()
 {
+    OnEntryUnhovered.Broadcast(Payload);
+}
+
+void UBTBBuildEntryButton::SetSelected(bool bInSelected)
+{
+    SetState(bInSelected, bLoaded);
+}
+
+void UBTBBuildEntryButton::SetState(bool bInSelected, bool bInLoaded)
+{
+    bSelected = bInSelected;
+    bLoaded = bInLoaded;
+    ApplyVisualState();
+}
+
+FString UBTBBuildEntryButton::GetDisplayedLabel() const
+{
+    return LabelText ? LabelText->GetText().ToString() : BaseLabel;
+}
+
+void UBTBBuildEntryButton::ApplyVisualState()
+{
+    const auto& Settings = UBTBUISettings::Get();
     FButtonStyle Style = UBTBUISettings::ButtonStyle();
+    // Configure() gives every row its own base tint; selection and loaded markers sit on top of it.
+    FSlateRoundedBoxBrush Normal(RowTint, 4.f, Settings.MutedColor.CopyWithNewOpacity(0.44f), 1.f);
     if (bSelected)
     {
-        Style.SetNormal(FSlateRoundedBoxBrush(UBTBUISettings::Get().AccentColor.CopyWithNewOpacity(0.17f), 4.f,
-            UBTBUISettings::Get().AccentColor, 1.f));
+        Normal = FSlateRoundedBoxBrush(Settings.AccentColor.CopyWithNewOpacity(0.2f), 4.f, Settings.AccentColor, 1.25f);
     }
-    if (LabelText)
+    else if (bLoaded)
     {
-        LabelText->SetColorAndOpacity(bSelected ? UBTBUISettings::Get().AccentColor : UBTBUISettings::Get().TextColor);
+        // The loaded Design stays recognisable when the pointer previews another row.
+        Normal = FSlateRoundedBoxBrush(RowTint, 4.f, Settings.AccentColor.CopyWithNewOpacity(0.85f), 1.25f);
+    }
+    Style.SetNormal(Normal);
+    if (bSelected || bLoaded)
+    {
+        Style.SetHovered(FSlateRoundedBoxBrush(Settings.AccentColor.CopyWithNewOpacity(0.24f), 4.f,
+            Settings.AccentColor, 1.25f));
     }
     SetStyle(Style);
+    if (LabelText)
+    {
+        const bool bAccent = bSelected || bLoaded;
+        LabelText->SetText(FText::FromString((bLoaded ? FString(TEXT("\u25CF ")) : FString()) + BaseLabel));
+        LabelText->SetColorAndOpacity(bAccent ? Settings.AccentColor : Settings.TextColor);
+    }
 }

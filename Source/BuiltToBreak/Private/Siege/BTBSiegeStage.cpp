@@ -612,6 +612,14 @@ bool ABTBSiegeStage::InitializeStage(FString& OutError)
         Status = OutError;
         return false;
     }
+    if (const ABTBStructureActor* Base = DeployedBase.Get())
+    {
+        const FBox BaseBounds = Base->GetComponentsBoundingBox(true);
+        if (BaseBounds.IsValid)
+        {
+            AttackerCruiseHeightCm = FMath::Max(1400.0f, static_cast<float>(BaseBounds.Max.Z) + 1800.0f);
+        }
+    }
     StartedAt = NowSeconds();
     bInitializedOk = true;
     if (DefenderDisplayName.IsEmpty())
@@ -947,6 +955,8 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
     }
 
     DeployedBase = Base;
+    // Deployed base emplacements defend the player's fleet with the defender laser colour.
+    Base->SetEmplacementFriendly(true);
     FString DesignName;
     if (!Design.SourceFields || !Design.SourceFields->TryGetStringField(TEXT("displayName"), DesignName) ||
         DesignName.TrimStartAndEnd().IsEmpty())
@@ -1066,6 +1076,8 @@ bool ABTBSiegeStage::ReadBaseLayout(const BTB::Design::FDesignCatalog& Catalog, 
     CoreActor->SetActorHiddenInGame(true);
     CoreActor->SetActorEnableCollision(false);
     DeployedBase = Base;
+    // Deployed base emplacements defend the player's fleet with the defender laser colour.
+    Base->SetEmplacementFriendly(true);
     BaseReferenceModuleCount = Base->GetModuleCount();
     BaseReplacementValue = BaseReferenceModuleCount * DeploymentCoinsPerBlock;
     return true;
@@ -1743,15 +1755,19 @@ bool ABTBSiegeStage::SpawnAttacker(const BTB::Siege::FAttackerSpawnRequest& Requ
     const FVector Location = Island.IsValid()
         ? Island->GetPlayableBounds().SpawnPositionCm(Angle, Request.RadiusM * 100.0f)
         : GetActorLocation() + Offset * (Request.RadiusM * 100.0f) + FVector(0.0, 0.0, 1200.0);
+    // Approach and hold above the base skyline: a 70 m ring around a large V4 base's core would sit on
+    // the front apron at the old spawn height and block launch/return columns.
+    const FVector CruiseLocation(Location.X, Location.Y, FMath::Max(Location.Z, AttackerCruiseHeightCm));
     const FRotator Rotation = (-Offset).Rotation();
 
     FString Error;
-    ABTBVehicle* Vehicle = SpawnShip(Option.DesignPath, Location, Rotation, Error);
+    ABTBVehicle* Vehicle = SpawnShip(Option.DesignPath, CruiseLocation, Rotation, Error);
     if (!Vehicle)
     {
         Status = Error;
         return false;
     }
+    Vehicle->SetTargetHeightCm(CruiseLocation.Z);
 
     const FString Id = FString::Printf(TEXT("%s-%d-%d"), *Option.DisplayName, Match.GetWave(), ++SpawnSerial);
     if (!Waves.RegisterSpawned(Id, Option.DisplayName, true, Match))
@@ -1807,11 +1823,13 @@ void ABTBSiegeStage::DestroyAttackerAt(int32 Index)
     Attackers.RemoveAt(Index);
 }
 
-void ABTBSiegeStage::PlayShotFeedback(const FVector& Start, const FVector& End)
+void ABTBSiegeStage::PlayShotFeedback(const FVector& Start, const FVector& End, ABTBVehicle* Shooter,
+    const FHitResult* Hit)
 {
     if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
     {
-        Vfx->PlayLaser(Start, End, FLinearColor(1.0f, 0.32f, 0.10f));
+        // Track the attacker hull and the real impact point so muzzle/contact flashes follow them.
+        Vfx->PlayLaser(Start, End, FLinearColor(1.0f, 0.32f, 0.10f), Hit, Shooter);
     }
     if (UBTBAudioSubsystem* Audio = FindCombatAudio(*GetWorld()))
     {
@@ -2184,9 +2202,15 @@ void ABTBSiegeStage::UpdateDefenderAI(float DeltaSeconds)
     if (auto* Base = DeployedBase.Get())
     {
         TArray<ABTBVehicle*> Hostiles;
-        for (const auto& Candidate : Candidates)
+        // BaseWeaponDamage is the stage's base-fire switch: 0 disables the legacy core gun and, for
+        // scripted smoke/test fixtures, the structure emplacements too so choreographed attackers stay
+        // alive until the script kills them. Live play keeps the default 600 and every emplacement fires.
+        if (BaseWeaponDamage > 0.0f)
         {
-            Hostiles.Add(Attackers[Candidate.UnitId].Vehicle);
+            for (const auto& Candidate : Candidates)
+            {
+                Hostiles.Add(Attackers[Candidate.UnitId].Vehicle);
+            }
         }
         Base->ServiceModules(Now, Hostiles, *Salvage);
     }
@@ -2424,11 +2448,9 @@ FVector ABTBSiegeStage::GetServiceWaypoint(const FHangarBay& Bay, bool bReturnin
     {
         if (Bay.RouteLeg == 4)
         {
-            return Bay.RecoveryCruiseStart;
-        }
-        if (Bay.RouteLeg == 3)
-        {
-            return Bay.RecoveryCruiseEnd;
+            // RouteLeg 4 follows the swept 3D return route; the final waypoint is Approach.
+            return Bay.RecoveryRoute.IsValidIndex(Bay.RecoveryWaypoint)
+                ? Bay.RecoveryRoute[Bay.RecoveryWaypoint] : Bay.Approach;
         }
         return Bay.RouteLeg == 2 ? Bay.Approach : Bay.Dock.GetLocation();
     }
@@ -2467,6 +2489,13 @@ void ABTBSiegeStage::TickRecoveryClock(float DeltaSeconds)
             FHangarBay& Bay = Bays[Ship.Id];
             if (ABTBVehicle* Defender = Bay.Defender.Get())
             {
+                const FVector Position = Defender->GetActorLocation();
+                UE_LOG(LogTemp, Display,
+                    TEXT("BTBSiegeStage: %s stall sample at (%.0f,%.0f,%.0f) leg %d dock=(%.0f,%.0f,%.0f) "
+                        "approach=(%.0f,%.0f,%.0f) elapsed=%.1f"),
+                    *Bay.Placement.Id, Position.X, Position.Y, Position.Z, Bay.RouteLeg, Bay.Dock.GetLocation().X,
+                    Bay.Dock.GetLocation().Y, Bay.Dock.GetLocation().Z, Bay.Approach.X, Bay.Approach.Y,
+                    Bay.Approach.Z, Bay.RecoveryElapsedSeconds);
                 MarkMilestone(FString::Printf(TEXT("Recovery %s in %s"), Failure.ShipId == INDEX_NONE
                     ? TEXT("time limit exceeded") : TEXT("stalled"), *Bay.Placement.Id));
                 Defender->Destroy();
@@ -2585,13 +2614,13 @@ void ABTBSiegeStage::UpdateAttackerAI(float DeltaSeconds)
                 if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Target, ECC_Visibility, Query))
                 {
                     ApplySiegeImpact(Hit, BaseWeaponDamage, FVector::ZeroVector);
-                    PlayShotFeedback(Start, Hit.ImpactPoint);
+                    PlayShotFeedback(Start, Hit.ImpactPoint, Vehicle, &Hit);
                 }
             }
             else
             {
                 ApplyBaseDamage(BaseWeaponDamage);
-                PlayShotFeedback(Start, Target);
+                PlayShotFeedback(Start, Target, Vehicle);
             }
             // Temporary tuning: attackers press the core less often; turret combat is unaffected.
             Attacker.NextShotAt = Now + FMath::Max(0.2f,
@@ -2994,31 +3023,51 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
         {
             bReturning = true;
             ReturningStartedAt = Now;
+            int32 NextCruiseLayer = 0;
             for (FHangarBay& Bay : Bays)
             {
                 Bay.RecoveryElapsedSeconds = 0.0;
                 Bay.RecoveryDisabledSeconds = 0.0;
+                Bay.RecoveryProgressAnchor = FVector::ZeroVector;
+                Bay.RecoveryProgressSeconds = 0.0;
+                Bay.RecoveryReplanAt = 0.0;
+                Bay.RecoveryCruiseLayer = 0;
                 if (ABTBVehicle* Defender = Bay.Defender.Get())
                 {
-                    if (Bay.RouteLeg == 2 && FVector::DistSquared2D(Defender->GetActorLocation(), Bay.Approach) >
-                        FMath::Square(100.0))
+                    const FVector Position = Defender->GetActorLocation();
+                    // A ship still in launch (RouteLeg 0/1) returns through the existing corridor legs:
+                    // leg 1 docks straight back down the approach column it was climbing, which is the
+                    // same path the source used before swept return routes existed.
+                    if (Bay.RouteLeg == 2)
                     {
-                        const FVector Position = Defender->GetActorLocation();
-                        const FVector Dimensions(Bay.Placement.Size.ToDesignGrid());
-                        const ABTBSiegeHangar* Hangar = Bay.Hangar.Get();
-                        const FBox HullBounds = Defender->GetComponentsBoundingBox(true);
-                        const double RoofZ = Hangar ? Hangar->GetActorLocation().Z + Dimensions.Z * 50.0 :
-                            Bay.Approach.Z;
-                        const double CruiseZ = FMath::Max3(Position.Z, Bay.Approach.Z,
-                            RoofZ + FMath::Max(0.0, HullBounds.IsValid ? Position.Z - HullBounds.Min.Z : 0.0) + 400.0);
-                        Bay.RecoveryCruiseStart = FVector(Position.X, Position.Y, CruiseZ);
-                        Bay.RecoveryCruiseEnd = FVector(Bay.Approach.X, Bay.Approach.Y, CruiseZ);
-                        Bay.RouteLeg = 4;
+                        // The column above the approach is the same airspace the launch just cleared.
+                        if (FVector::DistSquared2D(Position, Bay.Approach) <= FMath::Square(100.0))
+                        {
+                            ClearRecoveryRoute(Bay);
+                        }
+                        else
+                        {
+                            Bay.RecoveryCruiseLayer = NextCruiseLayer++;
+                            Bay.RecoveryProgressAnchor = Position;
+                            if (!PlanReturnRoute(Bay, Now, false))
+                            {
+                                BuildFallbackReturnRoute(Bay, *Defender, Now);
+                            }
+                        }
+                    }
+                    else if (Bay.RouteLeg != 4)
+                    {
+                        ClearRecoveryRoute(Bay);
                     }
                     for (int32 Mount = 0; Mount < Defender->GetTurretMountsLocal().Num(); ++Mount)
                     {
                         Defender->SetTurretTargetAvailable(Mount, false);
                     }
+                }
+                else
+                {
+                    ClearRecoveryRoute(Bay);
+                    Bay.RouteLeg = 0;
                 }
             }
             Status = TEXT("Wave cleared; ships returning to their bays.");

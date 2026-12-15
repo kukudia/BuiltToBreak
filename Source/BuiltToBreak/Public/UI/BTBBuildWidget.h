@@ -52,6 +52,7 @@ public:
     FString GetStatsLabel() const;
     FString GetToastLabel() const;
     FString GetHintLabel() const;
+    FString GetPreviewedDesignName() const { return PreviewedDesign; }
     bool ReadOutpostFields(FVector& DeploymentCm, double& Yaw, double& RangeCm, FString& Error) const;
 
     UPROPERTY(BlueprintAssignable)
@@ -69,6 +70,12 @@ private:
     void HandleWorkshopAction(BTB::Build::EBuildAction Action, int32 BlockId);
     UFUNCTION()
     void SelectLibraryDesign(FString Name);
+    UFUNCTION()
+    void HandleDesignEntryHovered(FString Name);
+    UFUNCTION()
+    void HandleDesignEntryUnhovered(FString Name);
+    // Moves the library highlight to the hover-previewed row while the loaded row keeps its marker.
+    void ApplyLibraryHighlight();
     void RebuildPartPalette();
     void RefreshToolButtons();
     // Saves one slot as "part|material" (the source stores both in its preference blob).
@@ -211,6 +218,11 @@ private:
     TObjectPtr<UScrollBox> DesignList;
 
     UPROPERTY()
+    TArray<TObjectPtr<UBTBBuildEntryButton>> DesignEntries;
+
+    TArray<FString> DesignEntryNames;
+
+    UPROPERTY()
     TObjectPtr<UBTBMenuDesignPreview> LibraryPreview;
 
     UPROPERTY()
@@ -244,6 +256,8 @@ private:
     FString DisplayedTargetName;
     FString PreviewedDesign;
     TOptional<BTB::Build::EBuildTargetKind> PreviewedKind;
+    bool bLibraryHoverPreview = false;
+    bool bLibraryHoverLeft = false;
     TArray<FString> HotbarParts;
     // Parallel to HotbarParts: the structural finish pinned with the slot, empty for fixed modules.
     TArray<FString> HotbarMaterials;

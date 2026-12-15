@@ -5,6 +5,7 @@
 #include "Assembly/ShipAssembly.h"
 #include "GameFramework/Actor.h"
 #include "Power/PowerNetwork.h"
+#include "Sim/TurretFire.h"
 #include "BTBStructureActor.generated.h"
 
 class UStaticMesh;
@@ -17,6 +18,16 @@ class ABTBVehicle;
 class UBTBSalvageSession;
 class AActor;
 DECLARE_MULTICAST_DELEGATE_TwoParams(FBTBStructureModuleDestroyed, int32, const FVector&);
+
+// One fixed-emplacement volley, kept for HUD diagnostics and automation.
+struct FBTBEmplacementShot
+{
+    FVector Muzzle = FVector::ZeroVector;
+    FVector ImpactPoint = FVector::ZeroVector;
+    FLinearColor Color = FLinearColor::White;
+    float Damage = 0.0f;
+    TWeakObjectPtr<AActor> Target;
+};
 
 UCLASS()
 class BUILTTOBREAK_API ABTBStructureActor : public AActor
@@ -53,6 +64,10 @@ public:
     float SafeCollisionSpeed = 200.0f;
     UPROPERTY(EditAnywhere, Category="Structure|Impact", meta=(ClampMin="0"))
     float CollisionDamagePerJoule = 0.1f;
+    // Shared laser weapon profile for powered Turret emplacements. Defaults keep vehicle laser damage
+    // with the fixed-defense 65 m range and 0.5 s volley cadence (see BTBStructureEmplacements.h).
+    UPROPERTY(EditAnywhere, Category="Structure|Defense")
+    FBTBTurretWeapon EmplacementWeapon;
     bool IsModuleRepairable(int32 Index) const;
     FTransform GetModuleWorldTransform(int32 Index) const;
     bool GetLiveModuleCondition(int32 Index, bool bCheckConnections, FVector& OutPosition,
@@ -62,6 +77,20 @@ public:
     bool ConfigureRepairBays(const BTB::Design::FDesignDocument& Modules,
         const BTB::Design::FDesignCatalog& Catalog, TSubclassOf<ABTBRepairBot> BotClass, FString& OutError);
     void SetRepairActive(bool bActive);
+    // Fixed emplacements present the shared vehicle laser. Exploration buildings stay hostile
+    // (orange-red) by default; the deployed player base marks its own emplacements friendly (cyan).
+    void SetEmplacementFriendly(bool bFriendly);
+    bool IsEmplacementFriendly() const { return bEmplacementFriendly; }
+    FLinearColor GetEmplacementLaserColor() const;
+    int32 GetEmplacementCount() const { return Emplacements.Num(); }
+    FVector GetEmplacementMuzzle(int32 EmplacementIndex) const;
+    int32 GetEmplacementVolleyCount() const { return EmplacementVolleyCount; }
+    const FBTBEmplacementShot& GetLastEmplacementShot() const { return LastEmplacementShot; }
+    // Repair bots search damaged modules. Only currently repairable modules are visited, and
+    // Home/SearchFrom match ABTBRepairBot::FindTarget semantics (inside Radius of Home, nearest to
+    // SearchFrom). Ties prefer the lower module index.
+    int32 FindRepairTarget(const FVector& Home, const FVector& SearchFrom, double SearchRadiusCm) const;
+    int32 GetRepairableModuleCount() const { return RepairableModules.Num(); }
     void ServiceModules(double Now, TConstArrayView<ABTBVehicle*> Hostiles, UBTBSalvageSession& Salvage);
     bool RequestRepairPower(int32 BayIndex, bool bRequested);
     bool IsRepairPowerRequested(int32 BayIndex) const;
@@ -110,19 +139,40 @@ private:
     struct FRepairBay
     {
         BTB::Power::FPowerNode Load;
+        // Index into GridNodes, so repair power requests update their node without scanning the grid.
+        int32 NodeIndex = INDEX_NONE;
         TWeakObjectPtr<ABTBRepairBot> Bot;
     };
     TArray<FRepairBay> RepairBays;
     TArray<BTB::Power::FPowerNode> RepairGenerators;
     TArray<BTB::Power::FPowerNode> GridNodes;
     BTB::Power::FPowerNetwork Grid;
-    TArray<int32> Emplacements;
+    struct FEmplacement
+    {
+        int32 PartIndex = INDEX_NONE;
+        // Stable slot identity for the shared laser pool; see BTB::Defense::AllocateStructureKeyBase.
+        int32 LaserSlotKey = 0;
+        double NextFire = 0.0;
+    };
+    TArray<FEmplacement> Emplacements;
     TArray<int32> Collectors;
     TMap<int32, FString> Storage;
     double NextService = 0;
+    uint64 LastGridRebuildFrame = MAX_uint64;
+    // Cached damaged-module set for repair bots: PartIndex list with O(1) swap removal via positions.
+    mutable TArray<int32> RepairableModules;
+    mutable TArray<int32> RepairablePositions;
+    void UpdateRepairableModule(int32 PartIndex) const;
+    void RebuildRepairableModules() const;
     bool bRelayGrid = false;
+    bool bEmplacementFriendly = false;
+    int32 EmplacementKeyBase = 0;
+    int32 EmplacementVolleyCount = 0;
+    FBTBEmplacementShot LastEmplacementShot;
     void RefreshGrid();
     float SupplyFor(int32 PartIndex) const;
+    void InitializeEmplacementSchedule(double Now);
+    void ServiceEmplacements(double Now, TConstArrayView<ABTBVehicle*> Hostiles);
     UPROPERTY(Transient)
     TSubclassOf<ABTBRepairBot> RepairBotClass;
     bool bRepairActive = false;

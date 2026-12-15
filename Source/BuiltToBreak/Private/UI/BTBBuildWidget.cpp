@@ -751,6 +751,8 @@ void UBTBBuildWidget::HandleWorkshopAction(BTB::Build::EBuildAction Action, int3
     {
         PendingDeleteName.Reset();
         PreviewedKind.Reset();
+        bLibraryHoverPreview = false;
+        bLibraryHoverLeft = false;
         RefreshLibrary();
         return;
     }
@@ -766,6 +768,8 @@ void UBTBBuildWidget::RefreshLibrary()
         return;
     }
     DesignList->ClearChildren();
+    DesignEntries.Reset();
+    DesignEntryNames.Reset();
     const auto Kind = Workshop->GetTargetKind();
     const TArray<FString> Names = Workshop->ListTargets(Kind);
     if (!PreviewedKind.IsSet() || PreviewedKind.GetValue() != Kind || !Names.Contains(PreviewedDesign))
@@ -775,18 +779,21 @@ void UBTBBuildWidget::RefreshLibrary()
     }
     for (const FString& Name : Names)
     {
-        const bool bActive = Name.Equals(PreviewedDesign, ESearchCase::CaseSensitive);
         const FString Label = FString::Printf(TEXT("%s\n%s"), *Name,
             *BTB::Build::FBuildLibrary::FormatSize(Workshop->GetLibrary().GetSizeBytes(Workshop->GetTargetKind(),
                 Name)));
-        const FLinearColor Tint = bActive ? FLinearColor(0.06f, 0.3f, 0.46f, 0.98f)
-                                          : FLinearColor(0.05f, 0.1f, 0.14f, 0.95f);
+        // State brushes (preview highlight, loaded marker) are driven by SetState so hover can move the
+        // highlight without rebuilding the list; the base tint stays neutral.
+        const FLinearColor Tint(0.05f, 0.1f, 0.14f, 0.95f);
         UBTBBuildEntryButton* Entry = MakeEntry(TEXT("DesignEntry"), Name, Label, Tint, 13);
         Entry->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleDesignEntryClicked);
-        Entry->OnEntryHovered.AddDynamic(this, &UBTBBuildWidget::SelectLibraryDesign);
-        Entry->SetSelected(Name == Workshop->GetCurrentName());
+        Entry->OnEntryHovered.AddDynamic(this, &UBTBBuildWidget::HandleDesignEntryHovered);
+        Entry->OnEntryUnhovered.AddDynamic(this, &UBTBBuildWidget::HandleDesignEntryUnhovered);
+        DesignEntries.Add(Entry);
+        DesignEntryNames.Add(Name);
         DesignList->AddChild(Entry);
     }
+    ApplyLibraryHighlight();
 }
 
 void UBTBBuildWidget::RefreshToolButtons()
@@ -965,14 +972,49 @@ void UBTBBuildWidget::EmitIntent(FName Intent, const FString& Value, int32 Index
 void UBTBBuildWidget::HandleDesignEntryClicked(FString Payload)
 {
     PendingDeleteName.Reset();
+    bLibraryHoverPreview = false;
+    bLibraryHoverLeft = false;
     // The controller validates before replacing the current session, so broken files remain recoverable.
     EmitIntent(TEXT("LoadDesign"), Payload);
+}
+
+void UBTBBuildWidget::HandleDesignEntryHovered(FString Name)
+{
+    bLibraryHoverPreview = true;
+    bLibraryHoverLeft = false;
+    SelectLibraryDesign(Name);
+}
+
+void UBTBBuildWidget::HandleDesignEntryUnhovered(FString Name)
+{
+    bLibraryHoverLeft = true;
+}
+
+void UBTBBuildWidget::ApplyLibraryHighlight()
+{
+    if (!Workshop)
+    {
+        return;
+    }
+    const FString Current = Workshop->GetCurrentName();
+    for (int32 Index = 0; Index < DesignEntries.Num() && Index < DesignEntryNames.Num(); ++Index)
+    {
+        UBTBBuildEntryButton* Entry = DesignEntries[Index];
+        if (!Entry)
+        {
+            continue;
+        }
+        const FString& Name = DesignEntryNames[Index];
+        Entry->SetState(Name.Equals(PreviewedDesign, ESearchCase::CaseSensitive),
+            Name.Equals(Current, ESearchCase::CaseSensitive));
+    }
 }
 
 void UBTBBuildWidget::SelectLibraryDesign(FString Name)
 {
     PreviewedDesign = Name;
     PreviewedKind = Workshop->GetTargetKind();
+    ApplyLibraryHighlight();
     BTB::Design::FDesignDocument Design;
     FString Error;
     const bool bReadable = !Name.IsEmpty() && Workshop->GetLibrary().Load(PreviewedKind.GetValue(),
@@ -1351,6 +1393,35 @@ void UBTBBuildWidget::NativeDestruct()
 void UBTBBuildWidget::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
 {
     Super::NativeTick(Geometry, DeltaSeconds);
+    // Hover previews a library row until the pointer leaves the list; restore the loaded Design and its
+    // highlight once no row is under the cursor. Skipped while a modal panel covers the library.
+    const bool bLibraryUsable = Workshop && DesignList && LibraryPanel && LibraryPanel->IsVisible() &&
+        !(PausePanel && PausePanel->IsVisible()) && !(OutpostPanel && OutpostPanel->IsVisible());
+    if (bLibraryHoverLeft && bLibraryUsable)
+    {
+        bool bRowStillHovered = false;
+        for (const UBTBBuildEntryButton* Entry : DesignEntries)
+        {
+            if (Entry && Entry->IsHovered())
+            {
+                bRowStillHovered = true;
+                break;
+            }
+        }
+        if (!bRowStillHovered)
+        {
+            bLibraryHoverLeft = false;
+            bLibraryHoverPreview = false;
+            const FString Current = Workshop->GetCurrentName();
+            const TArray<FString> Names = Workshop->ListTargets(Workshop->GetTargetKind());
+            const FString Target = Names.Contains(Current) ? Current : FString();
+            if (!PreviewedDesign.Equals(Target, ESearchCase::CaseSensitive) ||
+                !PreviewedKind.IsSet() || PreviewedKind.GetValue() != Workshop->GetTargetKind())
+            {
+                SelectLibraryDesign(Target);
+            }
+        }
+    }
     if (LibraryRefreshDelay >= 0.f && (LibraryRefreshDelay -= DeltaSeconds) <= 0.f)
     {
         if (Workshop && PreviewedDesign == Workshop->GetCurrentName())

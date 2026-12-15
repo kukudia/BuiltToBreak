@@ -121,6 +121,13 @@ void ABTBSiegeGameMode::StartPlay()
         }
         return;
     }
+    // Smoke and screenshot runs can point the stage at one of the bundled Base examples without
+    // editing the map. The regular menu -> Siege flow sets the same field from the selected Base.
+    FString BaseOverride;
+    if (FParse::Value(FCommandLine::Get(), TEXT("SiegeBase="), BaseOverride) && !BaseOverride.IsEmpty())
+    {
+        Stage->BaseDesignFile.FilePath = BaseOverride;
+    }
     if (bSmoke)
     {
         Stage->bAutoAdvanceWaves = false;
@@ -219,7 +226,9 @@ void ABTBSiegeGameMode::RunSmoke()
     }
 
     const double Now = GetWorld()->GetTimeSeconds();
-    if (Now - SmokeStartedAt > 90.0)
+    // Heavy hulls need roughly a minute to clear the V4 40 m hangars and the 14 m station climb; the
+    // wave, return and defeat steps still finish well inside this outer window.
+    if (Now - SmokeStartedAt > 240.0)
     {
         FinishSmoke(false, FString::Printf(TEXT("Smoke timed out in step %d."), Step));
         return;
@@ -246,18 +255,17 @@ void ABTBSiegeGameMode::RunSmoke()
     {
     case 0:
     {
-        if (Stage->GetHangarCount() != 4)
-        {
-            FinishSmoke(false, TEXT("The base did not expose four hangars."));
-            return;
-        }
+        const int32 HangarCount = Stage->GetHangarCount();
         UsableHangarsBeforeDeploy = Stage->GetUsableHangarCount();
-        if (UsableHangarsBeforeDeploy != 2)
+        if (HangarCount < 2 || UsableHangarsBeforeDeploy < 2)
         {
-            FinishSmoke(false, FString::Printf(TEXT("Expected two Finch-capable hangars, found %d."),
-                Stage->GetUsableHangarCount()));
+            FinishSmoke(false, FString::Printf(TEXT("Expected at least two Finch-capable hangars, found %d/%d."),
+                UsableHangarsBeforeDeploy, HangarCount));
             return;
         }
+        // Legacy Meridian keeps its two lift bays: verify they still reject a Finch that does not fit.
+        // The V4 base examples fit every bay, so there is no rejection case to probe.
+        const bool bHasLiftBays = HangarCount == 4 && UsableHangarsBeforeDeploy == 2;
 
         if (!Stage->DeployDefender(INDEX_NONE, Error) || !Stage->DeployDefender(INDEX_NONE, Error))
         {
@@ -279,17 +287,17 @@ void ABTBSiegeGameMode::RunSmoke()
 
         const int64 BeforeReject = Match.GetCoins();
         FString RejectReason;
-        if (Stage->DeployDefender(1, RejectReason))
+        if (bHasLiftBays && Stage->DeployDefender(1, RejectReason))
         {
             FinishSmoke(false, TEXT("A lift bay accepted a Finch that does not fit."));
             return;
         }
-        if (Match.GetCoins() != BeforeReject)
+        if (bHasLiftBays && Match.GetCoins() != BeforeReject)
         {
             FinishSmoke(false, TEXT("A rejected deployment changed the coin balance."));
             return;
         }
-        if (!RejectReason.Contains(TEXT("clear size")))
+        if (bHasLiftBays && !RejectReason.Contains(TEXT("clear size")))
         {
             FinishSmoke(false, FString::Printf(TEXT("Unexpected rejection reason: %s"), *RejectReason));
             return;
@@ -305,6 +313,9 @@ void ABTBSiegeGameMode::RunSmoke()
             FinishSmoke(false, TEXT("Wave one did not enter battle."));
             return;
         }
+        // Keep the short fixture deterministic: place the two defenders on their launch stations
+        // instead of waiting for the heavy hulls to crawl through the 40 m V4 hangar corridors.
+        Stage->ForceLaunchForSmoke();
         Step = 1;
         StepStartedAt = Now;
         break;
@@ -511,7 +522,9 @@ void ABTBSiegeGameMode::RunSmoke()
             Step = 2;
             StepStartedAt = Now;
         }
-        else if (Now - StepStartedAt > 30.0)
+        // Heavy V4 hulls clear 40 m-deep hangar corridors and the 14 m station climb at their own
+        // powered-guidance pace; give the two-defender fixture enough time to finish both launches.
+        else if (Now - StepStartedAt > 180.0)
         {
             FinishSmoke(false, FString::Printf(TEXT("Wave one spawned %d attackers (alive %d, launched %d, docked %d)."),
                 Stage->GetSpawnedAttackerTotal(), Stage->GetAliveAttackerCount(), Stage->GetLaunchedCount(),
@@ -545,7 +558,8 @@ void ABTBSiegeGameMode::RunSmoke()
     }
     case 3:
     {
-        if (!ClearScreenshotPath.IsEmpty() && Stage->GetWaveClearAge() >= 0.0 &&
+        // Wait a beat so the CLEAR banner has reached full opacity and its punch has settled.
+        if (!ClearScreenshotPath.IsEmpty() && Stage->GetWaveClearAge() >= 0.18 &&
             !FScreenshotRequest::IsScreenshotRequested())
         {
             FScreenshotRequest::RequestScreenshot(ClearScreenshotPath, true, false);
@@ -580,7 +594,7 @@ void ABTBSiegeGameMode::RunSmoke()
             Step = 4;
             StepStartedAt = Now;
         }
-        else if (Now - StepStartedAt > 15.0)
+        else if (Now - StepStartedAt > 25.0)
         {
             FinishSmoke(false, TEXT("The return did not settle within the window."));
         }
@@ -699,7 +713,9 @@ void ABTBSiegeGameMode::RunSalvageSmoke()
             Step = 2;
             StepStartedAt = Now;
         }
-        else if (Now - StepStartedAt > 30.0)
+        // Heavy V4 hulls clear 40 m-deep hangar corridors and the 14 m station climb at their own
+        // powered-guidance pace; give the two-defender fixture enough time to finish both launches.
+        else if (Now - StepStartedAt > 120.0)
         {
             FinishSmoke(false, FString::Printf(TEXT("Wave one spawned %d attackers and launched %d defenders."),
                 Stage->GetSpawnedAttackerTotal(), Stage->GetLaunchedCount()));

@@ -21,6 +21,8 @@ public:
     bool IsPropulsionOpen() const { return bPropulsionOpen; }
     bool IsDiagnosticsOpen() const { return bDiagnosticsOpen; }
     bool AreToolsOpen() const { return bPropulsionOpen || bDiagnosticsOpen; }
+    // The hover set AHUD derives from the same viewport-relative mouse position that dispatches clicks.
+    bool IsHitBoxHovered(FName InName) const { return HitBoxesOver.Contains(InName); }
     void TogglePropulsion();
     void ToggleDiagnostics();
     void CloseTools();

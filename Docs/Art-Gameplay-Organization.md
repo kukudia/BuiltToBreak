@@ -40,8 +40,8 @@ flowchart TD
     Rate --> Force["ApplyThrusterForce / IUnitBody::ApplyHoverThrust / Hull::AddForce"]
     Rate --> View["GatherThrusterReadings → UpdateThrusterJets"]
     Debris["ABTBFragment::InitializeFragment / ABTBStructureActor 结构断裂"] --> Attach["UBTBDebrisSmoke::Attach"]
-    Attach --> Tick["Tick: abs(点速度.Z) → 发射率 · 预算比例分配"]
-    Tick --> Batch["共享 ISM: 世界空间烟团、面向相机、自然变大淡出"]
+    Attach --> Tick["Tick: |点速度| → 发射率 · 预算比例分配"]
+    Tick --> Batch["共享 ISM: 世界空间烟团、面向相机、自然变大淡出、逐团随机深浅"]
     End["源刚体销毁 / 停止物理"] --> Stop["移除发射源，已发射烟继续存活"]
     Stop --> Batch
     Batch --> Cleanup["粒子寿命到期 / Deinitialize → 清理"]
@@ -49,9 +49,9 @@ flowchart TD
 
 ## 特效规格与制作
 
-面向 UE 5.9 Win64 跟随及攻城镜头，一个世界共享最多 2048 烟团，每团 2 三角形；当前手工配置 50 团/秒、单团 1.8 秒。发射器不设寿命；世界 Z 轴点速度绝对值 70–800 cm/s 映射为 0–1 发射率，上升和下落均发射，静止与纯水平运动不发射，重新竖直移动会恢复。所有源按总发射需求比例分配预算，避免部分源占满后周期性停发；保留 10% 淡出余量并沿移动线段插值。无额外碰撞、灯光或每粒子组件。
+面向 UE 5.9 Win64 跟随及攻城镜头，一个世界共享最多 2048 烟团，每团 2 三角形；当前配置 100 团/秒、单团 1.8 秒。发射器不设寿命；点速度大小 70–800 cm/s 映射为 0–1 发射率，上升、下落、水平与斜向运动均发射，静止或低于门限不发烟，重新运动即恢复。每个烟团初始化时在 0.65–1.25 范围随机深浅，经 ISM 自定义数据 1 传入材质。所有源按总发射需求比例分配预算，避免部分源占满后周期性停发；保留 10% 淡出余量并沿移动线段插值。无额外碰撞、灯光或每粒子组件。
 
-烟团直径初值 110 cm（当前手工配置 200 cm），可在 DA_GameVFX 调整速度门限、寿命、发射率与预算。源文件为 `BTBBakeDebrisSmoke.cpp` 的确定性网格/材质配方，材质是项目原创程序化软烟轮廓，无外部贴图。真实 `SM_DebrisSmoke`、`M_DebrisSmoke` 可在 Editor 编辑；已有资产不覆写。
+烟团直径 400 cm（初始 110 cm），可在 DA_GameVFX 调整速度门限、寿命、发射率、直径、深浅范围与预算。源文件为 `BTBBakeDebrisSmoke.cpp` 的确定性网格/材质配方，材质是项目原创程序化软烟轮廓，无外部贴图；自定义数据 0 为淡出、1 为深浅倍率，乘在 `SmokeColor` 上。真实 `SM_DebrisSmoke`、`M_DebrisSmoke` 可在 Editor 编辑；Bake 只做一次旧图升级与库存数值迁移，不覆盖已有手工参数。
 
 本轮默认增强：驾驶舱爆炸 2→3.5，局部爆炸 0.7→1.4，炮口 1.25→2，激光口 1→1.5；炮弹迹 115×20→300×45 cm，激光宽 27→65 cm，持续 0.16→0.24 秒。伤害、射程与弹速不随视觉尺寸改变。
 

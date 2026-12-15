@@ -1,6 +1,7 @@
 // Owns modular building damage/support, detached debris and powered repair presentation.
 #include "Siege/BTBStructureActor.h"
 
+#include "Siege/BTBStructureEmplacements.h"
 #include "Build/PartArt.h"
 #include "VFX/BTBDebrisSmoke.h"
 #include "VFX/BTBDebrisDissolve.h"
@@ -21,6 +22,12 @@
 ABTBStructureActor::ABTBStructureActor()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("FoundationOrigin")));
+    // Structures fire the same FBTBTurretWeapon laser profile as vehicles, keeping fixed-defense
+    // range and cadence (see BTBStructureEmplacements.h for the tuning rationale).
+    EmplacementWeapon.RangeCm = BTB::Defense::StructureLaserRangeCm;
+    EmplacementWeapon.Damage = BTB::Defense::StructureLaserDamage;
+    EmplacementWeapon.Interval = BTB::Defense::StructureLaserIntervalSeconds;
+    EmplacementKeyBase = BTB::Defense::AllocateStructureKeyBase();
 }
 
 void ABTBStructureActor::AddDesignModule(const BTB::Design::FDesignPart& Part,
@@ -134,6 +141,8 @@ void ABTBStructureActor::RepairLiveModule(int32 Index, float Amount)
     {
         auto& Health = ModuleHealth.FindChecked(OrderedModules[Index]);
         Health.Current = FMath::Min(Health.Current + Amount, Health.Maximum);
+        // Repaired modules leave the bot target cache as soon as they reach full health.
+        UpdateRepairableModule(Index);
     }
 }
 
@@ -150,10 +159,17 @@ bool ABTBStructureActor::ConfigureRepairBays(const BTB::Design::FDesignDocument&
     for (auto& Node : GridNodes)
     {
         const auto& Part = Modules.Parts[Node.PartIndex];
-        bRelayGrid |= Node.Role == EPowerRole::Relay;
-        if (Part.bTurret)
+        const auto* Definition = Catalog.FindByPredicate([&Part](const auto& Entry)
         {
-            Emplacements.Add(Node.PartIndex);
+            return Entry.Id.Equals(Part.TypeId, ESearchCase::CaseSensitive);
+        });
+        bRelayGrid |= Node.Role == EPowerRole::Relay;
+        // Designs loaded through FDesignStore set Part.bTurret. Derive it from the catalog too so a
+        // hand-built design or fixture cannot silently register a Turret as an ordinary load.
+        if (Part.bTurret || (Definition && Definition->bTurret))
+        {
+            FEmplacement& Emplacement = Emplacements.AddDefaulted_GetRef();
+            Emplacement.PartIndex = Node.PartIndex;
         }
         else if (Part.ResourcePath.EndsWith(TEXT("/CollectionBotContainer.prefab")))
         {
@@ -168,8 +184,9 @@ bool ABTBStructureActor::ConfigureRepairBays(const BTB::Design::FDesignDocument&
     }
     RefreshGrid();
     RepairBotClass = BotClass ? BotClass.Get() : ABTBRepairBot::StaticClass();
-    for (const auto& Node : Nodes)
+    for (int32 NodeIndex = 0; NodeIndex < Nodes.Num(); ++NodeIndex)
     {
+        const auto& Node = Nodes[NodeIndex];
         if (Node.Role == EPowerRole::Generator)
         {
             RepairGenerators.Add(Node);
@@ -177,10 +194,13 @@ bool ABTBStructureActor::ConfigureRepairBays(const BTB::Design::FDesignDocument&
         else if (Node.Role == EPowerRole::Load &&
             Modules.Parts[Node.PartIndex].ResourcePath.EndsWith(TEXT("/RepairBotContianer.prefab"), ESearchCase::IgnoreCase))
         {
-            RepairBays.Add({Node, nullptr});
+            FRepairBay& Bay = RepairBays.AddDefaulted_GetRef();
+            Bay.Load = Node;
+            Bay.NodeIndex = NodeIndex;
         }
     }
     SpawnMissingRepairBots();
+    InitializeEmplacementSchedule(GetWorld() ? static_cast<double>(GetWorld()->GetTimeSeconds()) : 0.0);
     return true;
 }
 
@@ -229,6 +249,11 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
         return false;
     }
     Bay->Load.bWorkRequested = bRequested && bRepairActive && IsModuleAlive(BayIndex);
+    if (GridNodes.IsValidIndex(Bay->NodeIndex))
+    {
+        // Keep the grid node's request in sync in O(1); this is the only state RequestRepairPower changes.
+        GridNodes[Bay->NodeIndex].bWorkRequested = Bay->Load.bWorkRequested;
+    }
     if (!Bay->Load.bWorkRequested)
     {
         return false;
@@ -236,7 +261,13 @@ bool ABTBStructureActor::RequestRepairPower(int32 BayIndex, bool bRequested)
 
     if (bRelayGrid)
     {
-        RefreshGrid();
+        // Repair bots request power every tick. Rebuild the power grid at most once per frame so dozens
+        // of active bots cannot stall the game thread; a request made after this frame's rebuild is
+        // picked up by the next frame's rebuild while the docked bot keeps retrying.
+        if (LastGridRebuildFrame != GFrameCounter)
+        {
+            RefreshGrid();
+        }
         return SupplyFor(BayIndex) > 0;
     }
     const float Fraction = GetRepairSupplyFraction();
@@ -322,6 +353,7 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
         return false;
     }
     Health->Current = FMath::Max(0.0f, Health->Current - Damage);
+    UpdateRepairableModule(Health->Index);
     if (Health->Current == 0.0f)
     {
         SetModulePresent(*CastChecked<UStaticMeshComponent>(&Component), Health->Index, false);
@@ -535,6 +567,7 @@ void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
         State.Current = FMath::Clamp(Health[Index], 0.0f, State.Maximum);
         SetModulePresent(*Module, Index, State.Current > 0.0f);
     }
+    RebuildRepairableModules();
     SpawnMissingRepairBots();
 }
 
@@ -701,6 +734,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
         Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Visual->RegisterComponent();
         ModuleHealth.FindChecked(Original).Current = 0.0f;
+        UpdateRepairableModule(Index);
         SetModulePresent(*Original, Index, false);
     }
     Hull->SetSimulatePhysics(true);
@@ -821,5 +855,6 @@ void ABTBStructureActor::RestoreModules()
         }
         Health.Current = Health.Maximum;
     }
+    RebuildRepairableModules();
     SpawnMissingRepairBots();
 }

@@ -22,6 +22,9 @@ public:
     float GetCellSizeCm() const { return Session ? Session->GetSettings().CellSizeCm : 0.0f; }
     bool IsGenerated() const { return Session.IsValid() && !Columns.IsEmpty(); }
     const BTB::Siege::FIslandBounds& GetPlayableBounds() const { return Playable; }
+    // The authored base footprint. Only this rectangle anchors modules; craters are tracked anywhere
+    // on the playable island (see DamageSphere).
+    const FBox& GetFoundationBounds() const { return FoundationBounds; }
     // Units outside the finite island are retired; the source tests the same limits every tick.
     bool BeyondRecovery(const FVector& WorldPoint) const { return IsGenerated() && Playable.BeyondRecovery(WorldPoint); }
     bool SupportsAnchor(const FVector& WorldPoint) const;
