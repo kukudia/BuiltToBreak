@@ -28,6 +28,12 @@
 3. [安装与 Git 环境配置](#3-安装与-git-环境配置)
 4. [克隆仓库与检查 Git LFS](#4-克隆仓库与检查-git-lfs)
 5. [第一次打开 Unreal 项目](#5-第一次打开-unreal-项目)
+   - [5.1 首次打开与构建](#51-首次打开与构建)
+   - [5.2 编辑器偏好](#52-编辑器偏好)
+   - [5.3 项目设置](#53-项目设置)
+   - [5.4 插件设置](#54-插件设置)
+   - [5.5 Unreal MCP（可选）](#55-unreal-mcp可选)
+   - [5.6 打开和编辑时的约定](#56-打开和编辑时的约定)
 6. [GitHub Desktop 日常使用](#6-github-desktop-日常使用)
 7. [多人协作工作流](#7-多人协作工作流)
 8. [项目规则与安全边界](#8-项目规则与安全边界)
@@ -207,7 +213,7 @@ git lfs status
 请把路径换成你的实际位置。正常情况下：
 
 - `git status` 显示 `On branch main` 和 `nothing to commit, working tree clean`；
-- `git lfs ls-files` 会列出大量 `.uasset`、`.umap`、图片和音频等 LFS 文件（本文更新时约有 251 个，之后数量会变化）；
+- `git lfs ls-files` 会列出大量 `.uasset`、`.umap`、图片和音频等 LFS 文件（本文更新时约有 250 个，之后数量会变化）；
 - `git lfs status` 不会报错，且没有需要你手动处理的未完成对象。
 
 如果 `git lfs ls-files` 没有输出、模型贴图缺失，或 `.uasset` 只有几 KB，先执行：
@@ -243,6 +249,8 @@ Commit subject must begin with Summary: followed by a description.
 
 ## 5. 第一次打开 Unreal 项目
 
+### 5.1 首次打开与构建
+
 1. 确认本机安装的是 **UE 5.9.0 正式版（CL 61469031）**，版本与团队一致。
 2. 在资源管理器中双击 [BuiltToBreak.uproject](../BuiltToBreak.uproject)。
 3. 如果 UE 提示找不到引擎版本，或询问是否升级工程，**不要升级**。先关闭提示并安装/选择正确的 5.9.0。
@@ -250,7 +258,120 @@ Commit subject must begin with Summary: followed by a description.
 5. 如果自动编译没有进行，可在 `.uproject` 上使用 **Generate Visual Studio project files**，打开生成的 `.sln`，编译 `BuiltToBreakEditor` 的 `Development Editor` 配置。生成的 `.sln` 和编译输出不要提交。
 6. 进入编辑器后，先打开主菜单，确认建造工坊、探索和 Meridian 攻城等入口能正常进入。完成后再开始改自己的任务。
 
-### 打开和编辑时的约定
+> [!TIP]
+> **Visual Studio 组件不全？** 项目根目录的 [.vsconfig](../.vsconfig) 是推荐的组件清单。可以在 Visual Studio Installer 中选择“更多 → 导入配置”，再选择它；装完后重启 Visual Studio 和 UE。
+
+如果编译失败，请保存完整报错（至少包含第一个错误和 `Saved/Logs/` 中对应日志），连同 UE 版本、Visual Studio 版本和刚执行的操作一起发给维护者。不要只发最后一行“Build failed”。
+
+> [!TIP]
+> **推荐先用 AI 助手读一遍编译日志。** 让它先指出“第一个错误”和可能缺少的组件，再给出一次一步的检查方法。安装依赖、修改引擎或项目配置前，仍要和维护者确认；不要直接照搬 AI 给出的安装命令。
+
+### 5.2 编辑器偏好
+
+先分清三类容易混淆的设置：
+
+| 入口 | 作用范围 | 是否提交到 Git |
+|---|---|---|
+| **Edit → Editor Preferences** | 你这台电脑上的编辑器偏好 | 不提交，属于本机个人设置 |
+| **Edit → Project Settings** | 项目级设置，团队共享 | 会导致 `Config/Default*.ini` 等共享配置变化 |
+| **Edit → Plugins** | 项目启用的插件 | 项目级开关会写进 [.uproject](../BuiltToBreak.uproject) |
+
+打开 **Edit → Editor Preferences**，在设置页顶部搜索关键词，找到需要的选项即可。下表中的项目值得先检查，但都可以按自己的习惯调整：
+
+| 设置 | 建议 | 说明 |
+|---|---|---|
+| **Auto Save** | 保持开启，间隔 5–10 分钟 | 减少崩溃丢失；自动保存不是 Git 提交，切换分支前仍要保存并关闭 UE |
+| **Source Code Editor** | Visual Studio | 双击编译错误时可以跳到对应的 IDE；VS Code 不是 C++ 编译器 |
+| **Play In Editor** | 选择自己顺手的窗口模式 | `Selected Viewport` 和 `New Editor Window (PIE)` 都可以；验证仍要进入真实游戏入口 |
+| **Editor Language**（如有） | 按个人习惯选择 | 只改变编辑器界面语言，不改变游戏内的中英文文本 |
+
+- 编辑器偏好只在本机生效。队友的编辑器看起来和你不一样是正常的。
+- 如果你为了排查 bug 或复现画面偏离了这些设置，报告时请说明实际使用值。
+- 不要为了“让编辑器快一点”复制网上的随机优化设置；涉及渲染、编译或资产的设置，先和任务要求核对。
+- 项目当前没有在 UE 内连接 Perforce、Plastic 等其他版本控制服务。日常 Git 操作请使用 GitHub Desktop 或 Git 命令；如果编辑器提示连接源码管理，先取消并确认。
+
+### 5.3 项目设置
+
+**Project Settings** 是团队共享的设置。当前比较常用的入口：
+
+| 位置 | 当前内容或用途 | 注意 |
+|---|---|---|
+| **Maps & Modes → Editor Startup Map / Game Default Map** | 当前指向 `/Game/BTB/Maps/L_FinchPreview` | 不要为了自己测试方便修改默认地图；用 **File → Open Level** 直接打开目标地图 |
+| **Game → BTB UI** | 项目 UI 主题和共用视觉设置 | 修改会影响游戏界面，改完要检查实际菜单和布局 |
+| **Engine → Input** | 使用 Enhanced Input | 不要在没有任务要求时关闭输入插件或删除输入配置 |
+| **Packaging** | `MapsToCook` 和 Cook 目录集合 | 不要随手删除地图或目录，否则打包后可能缺内容 |
+| **Agentic Workflows → Model Context Protocol** | 可选的 MCP 客户端说明 | 项目级设置；改动会共享，详见 5.5 节 |
+
+- 可在 Project Settings 顶部搜索设置名。找不到某个设置时，先确认是否在 **Editor Preferences**，或者它其实是 `/Game` 资产里的参数。
+- 常用地图在 Content Browser 的 `/Game/BTB/Maps` 下：`L_FinchPreview`、`L_Exploration`、`L_ExplorationOutpost`、`L_MeridianSiege`、`L_BuildWorkshop`。用 **File → Open Level** 或双击打开即可，不需要修改默认地图。
+- 大量项目设置保存在 `Config/Default*.ini` 中，这些文件受 Git 管理；在 GitHub Desktop 里看到它们的变化时，先读清楚再决定是否提交。
+- `Config/User*.ini` 是本机本地配置，已被忽略，不属于团队共享内容。
+- 只为了个人使用习惯改的东西放 **Editor Preferences**；会改变玩法、界面或打包结果的设置才放进 **Project Settings**。
+- 修改项目设置后先确认影响范围，再按 [8.4 节验证](#84-验证) 或任务要求验证。
+
+### 5.4 插件设置
+
+打开 **Edit → Plugins**，可以搜索、启用或禁用插件。插件状态分两类：
+
+| 插件 | 项目状态 | 作用 | 注意 |
+|---|---|---|---|
+| `EnhancedInput` | 已启用 | 输入系统 | 运行时必需，不要关闭 |
+| `ModelingToolsEditorMode` | 已启用，仅 Editor | 建模工具模式 | 保留项目设置，不要为了省内存随手禁用 |
+| `ProceduralMeshComponent` | 已启用 | 运行时程序化网格 | 运行时依赖，不要关闭 |
+| `Niagara` | 已启用 | 特效系统 | 运行时依赖，不要关闭 |
+| `Fab` | **已禁用** | Epic 资产生态集成 | 项目有意关闭；见下方警告，不要为了下载素材重新启用 |
+
+> [!WARNING]
+> **重点：不要把 Fab 重新启用。** 本项目默认禁用 Fab，是为了避免本机插件二进制与 UE 构建版本不匹配时阻断编辑器启动。需要第三方素材时先联系维护者，不要从 Fab 或其他插件市场直接往项目里装。
+
+- 项目和插件列表保存在 [.uproject](../BuiltToBreak.uproject) 中。启用或禁用插件后，如果 GitHub Desktop 显示 `.uproject` 变化，说明这是项目级改动，提交前先和维护者确认。
+- 不要直接手改 `.uproject` 的插件数组；通过 Edit → Plugins 操作。
+- 插件状态变化通常要求重启 Editor。操作前先保存全部资产并关闭不需要的 PIE 窗口。
+- 插件缺失或不兼容时不要随意下载“兼容版本”。先确认 UE 版本是 5.9.0，再把完整提示发给维护者。
+- 外部插件还涉及许可证和团队构建环境，不要在未确认时引入新插件。
+- UE 5.9 引擎自带的 **Unreal MCP**、**All Toolsets** 等实验性插件不在项目 `.uproject` 列表中。它们只在需要 AI 连接编辑器时才可能用到，见 5.5 节。
+
+### 5.5 Unreal MCP（可选）
+
+> [!NOTE]
+> 这里说的是 **UE 5.9 引擎自带的 Unreal MCP**（插件内部名 `ModelContextProtocol`），不是第三方 UnrealMCP 插件。当前 [AGENTS](../AGENTS.md) 写明日常验证不依赖 MCP；它不是打开项目、提交代码或验收的必要条件。
+
+Unreal MCP 在编辑器里运行一个本地 MCP 服务器，让 Claude Code、Codex、Cursor、Gemini CLI、带 GitHub Copilot 的 VS Code 等支持 MCP 的 AI 客户端连接。连接后，AI 可以查询编辑器状态、选择对象、查看工具集并调用编辑器工具。通常说的“UE5 MCP”就是指这个功能。
+
+**如果你只需要让 AI 看报错，不需要安装 MCP。** 直接用第 9 节的 AI 提示词即可。MCP 适合“希望 AI 直接查看或操作当前编辑器”的进阶场景。
+
+设置步骤：
+
+1. 打开项目，进入 **Edit → Plugins**，搜索 **Unreal MCP** 并确认已启用。需要内置工具集时同时确认 **All Toolsets**；改变插件后按提示重启 Editor。
+2. 进入 **Edit → Editor Preferences**，搜索 **Model Context Protocol**。确认 **Auto Start Server** 处于开启状态，并查看 **Status**。服务器运行时通常会显示形如 `Running - http://127.0.0.1:<端口>/mcp` 的地址。
+3. 如果没有运行，点击 **Start Server**，或在编辑器控制台执行：
+
+   ```text
+   ModelContextProtocol.StartServer
+   ```
+
+   需要指定端口时执行 `ModelContextProtocol.StartServer 18590`。UE 5.9 的默认端口是 `8000`，默认路径是 `/mcp`。
+4. 在 **MCP Client** 区域选择自己的客户端，然后点击 **Generate Client Config**。安装版引擎通常把配置文件写到项目根目录（例如 `.mcp.json`）；以编辑器 Output Log 显示的路径为准。修改端口或切换客户端后需要重新生成，并从包含该配置文件的目录启动 AI 客户端。
+5. 用简单问题测试连接，例如“编辑器当前打开了哪个项目？”或“现在选中了哪些 Actor？”。如果工具列表为空，先在客户端重新连接。
+
+本项目的 [P0 环境说明](Migration/P0-Runbook.md) 历史记录使用端口 `18590`；新安装的 UE 默认是 `8000`。端口是 **Editor Preferences 里的本机设置**，不会随仓库同步，所以一定要让编辑器里的端口和 AI 客户端配置的 URL 一致。
+
+> [!CAUTION]
+> **Unreal MCP 是实验性功能，而且默认没有登录鉴权。** 它只应监听本机回环地址；不要把端口暴露到局域网或公网，也不要随意增加“其他允许的源”。任何能访问该本地端口的程序或允许来源的浏览器页面都能调用编辑器工具。
+
+使用 MCP 时还要注意：
+
+- 让 AI 修改工程前，先保存并提交当前工作，或使用任务分支；这样能看到它改了哪些文件，也能回退。
+- 插件和工具集变化后可以执行 `ModelContextProtocol.RefreshTools`；新增 C++ 工具函数通常需要重启编辑器。
+- 同一台机器同时开多个 Editor 时，每个 Editor 使用不同端口，并分别配置客户端。
+- 项目级说明可以写在 **Project Settings → Agentic Workflows → Model Context Protocol → Instructions**，它会影响所有使用该项目的人；个人临时说明放在 **Editor Preferences → Model Context Protocol → Instructions**。
+- 生成的 MCP 客户端配置（如 `.mcp.json`）默认按本机环境处理；除非维护者决定统一提交，否则不要顺手提交。
+- 服务器没有运行时，先看 Output Log 中的 `LogModelContextProtocol`；端口被占用时换一个端口。客户端看不到工具时，确认服务器先启动、客户端从配置文件所在目录启动、工具集插件已启用，然后重新连接。
+- MCP 只是 AI 辅助工具，不能代替编辑器保存/重开、真实入口和 PIE 验证；保持项目对 MCP 的“可选”定位。
+
+官方说明：[Unreal MCP in Unreal Editor](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?lang=zh-CN)（可切换中文）。
+
+### 5.6 打开和编辑时的约定
 
 > [!CAUTION]
 > **重点：先保存并关闭 UE 编辑器，再切换分支、拉取或合并。** 编辑器打开资产时可能占用文件，也可能在你切换分支后写入旧内容。
@@ -260,11 +381,6 @@ Commit subject must begin with Summary: followed by a description.
 - 玩家本机的存档、设置和日志通常在 `Saved/` 下，这些目录被 Git 忽略，不用于团队同步。`Content/Demo/` 里的示例构型才是随项目维护的共享内容。
 - `.gitignore` 有意排除了 `Binaries/`、`Intermediate/`、`DerivedDataCache/`、`Saved/`、`.vs/`、`*.sln` 等本地生成内容。这些文件出现在硬盘上是正常的，**不要为了让它们消失而修改规则或强制提交**。
 - 仓库的 `.gitignore` 还排除了部分商业或本地美术资源。新克隆后若某些模型、图标缺失，**不一定是 Git 或 LFS 出错**；先确认 LFS，再联系维护者获取按许可分发的资源。不要自行寻找同名素材补上，也不要把未授权素材提交到公开仓库。
-
-如果编译失败，请保存完整报错（至少包含第一个错误和 `Saved/Logs/` 中对应日志），连同 UE 版本、Visual Studio 版本和刚执行的操作一起发给维护者。不要只发最后一行“Build failed”。
-
-> [!TIP]
-> **推荐先用 AI 助手读一遍编译日志。** 让它先指出“第一个错误”和可能缺少的组件，再给出一次一步的检查方法。安装依赖、修改引擎或项目配置前，仍要和维护者确认；不要直接照搬 AI 给出的安装命令。
 
 ---
 
@@ -516,6 +632,8 @@ A 合并后，B 从新的 main 同步，再更新自己的 PR。
 
 新手最常见的卡点——看不懂 LFS 报错、权限提示、合并冲突、`Push rejected`、编译日志，或者不知道该点哪个按钮——都很适合先让 AI 助手帮你分析。**推荐把 AI 当作“第一响应者”：先让它解释发生了什么，再决定下一步。**
 
+如果希望 AI 直接查看或操作当前编辑器，可以选择配置第 5.5 节的 Unreal MCP；没有连接 MCP 也完全可以用 AI 分析报错、日志和操作步骤。
+
 先把这些信息准备好：
 
 - 完整报错或提示（优先复制文字，截图也可以）
@@ -600,6 +718,7 @@ AI 给出的建议 / 已执行的结果：
 - [ ] `git status` 干净，`git lfs ls-files` 能列出资产。
 - [ ] 已按第 4.3 节启用提交标题检查 hook（推荐）。
 - [ ] 已用 UE 5.9.0 打开工程，能看到主菜单和游戏入口。
+- [ ] 知道 **Editor Preferences** 是本机设置、**Project Settings / Plugins** 是共享设置；没有改动 Fab 或提交本机生成配置。
 - [ ] 已读过 [AGENTS](../AGENTS.md)、[协作与规范手册](BuiltToBreak-Collaboration-Standards.md) 和 [UE 开发说明](../DEVELOPMENT-UE.md) 的当前部分。
 - [ ] 知道不许使用 Download ZIP、网页上传 UE 资产、强制推送和 **Discard all changes**。
 - [ ] 已从最新 `main` 开始工作，知道如何提交、推送 `main` 或创建 PR。
@@ -626,6 +745,10 @@ AI 给出的建议 / 已执行的结果：
 - [Git LFS 简介](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-git-large-file-storage)
 - [Git for Windows 下载](https://git-scm.com/downloads/win)
 - [Git LFS 官网](https://git-lfs.com/)
+
+### Unreal Engine 官方资料
+
+- [Unreal MCP in Unreal Editor](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?lang=zh-CN)：UE 5.9 自带的 Unreal MCP，含插件、服务器、客户端配置和安全说明。
 
 ---
 

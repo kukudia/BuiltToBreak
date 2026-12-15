@@ -15,7 +15,7 @@ Built to Break 是一款以**模块化方块建造**为核心的太空舰船与�
 
 项目早期以 Unity 原型验证玩法，现已迁移到 **Unreal Engine 5.9**，并继续在 UE 中迭代。本仓库是当前主线源码、资产、文档和验证工具的入口。
 
-> **第一次参与？** 请先阅读 [新成员协作指南](Docs/BuiltToBreak-Onboarding.md)。里面从 Git / Git LFS 安装、GitHub Desktop 克隆、提交与推送、可选 PR，到冲突处理和 AI 辅助排错都有逐步说明。
+> **第一次参与？** 请先阅读 [新成员协作指南](Docs/BuiltToBreak-Onboarding.md)。里面从 Git / Git LFS 安装、GitHub Desktop 克隆、提交与推送、可选 PR、UE 编辑器偏好与插件、Unreal MCP，到冲突处理和 AI 辅助排错都有逐步说明。
 
 ## 目前可以做什么
 
@@ -99,7 +99,7 @@ git lfs pull
 
 | 文档 | 用途 |
 |---|---|
-| [新成员协作指南](Docs/BuiltToBreak-Onboarding.md) | Git / Git LFS 安装、GitHub Desktop 使用、克隆、提交与推送、分支/PR（可选）、AI 辅助排错 |
+| [新成员协作指南](Docs/BuiltToBreak-Onboarding.md) | Git / Git LFS 安装、GitHub Desktop 使用、克隆、提交与推送、分支/PR（可选）、UE 编辑器偏好与插件、Unreal MCP、AI 辅助排错 |
 | [UE 开发说明](DEVELOPMENT-UE.md) | 当前玩法与系统、工坊、探索、攻城和验证入口 |
 | [协作与规范手册](Docs/BuiltToBreak-Collaboration-Standards.md) | 提交、分支、LFS、资产、命名、验证和交付规范 |
 | [构型数据格式](Docs/Migration/DesignFormat.md) | Design 的读取、保存和交换格式 |
