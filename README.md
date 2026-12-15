@@ -113,7 +113,7 @@ git lfs pull
 
 项目目前以小团队方式开发。协作者请先读 [新成员协作指南](Docs/BuiltToBreak-Onboarding.md)，再按 [协作与规范手册](Docs/BuiltToBreak-Collaboration-Standards.md) 工作：
 
-- 从最新 `main` 建立 `codex/...` 任务分支；新协作者和大改动建议通过 Pull Request 合并，项目也允许按维护者安排直接推送 `main`。
+- 从最新 `main` 建立 `codex/...` 任务分支，然后通过 Pull Request 合并；当前仓库规则禁止直接推送 `main`。
 - 提交标题必须以 `Summary: ` 开头，正文写清改动和实际验证范围。
 - 二进制资产（`.uasset`、`.umap`、图片、模型等）同一时间只让一个人修改，避免 Git 无法合并的冲突。
 - 不提交 `Binaries/`、`Intermediate/`、`Saved/` 等生成内容，不强制推送或改写已发布历史。
