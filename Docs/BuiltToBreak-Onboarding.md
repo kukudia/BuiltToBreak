@@ -82,6 +82,8 @@
 
 当前有效的开发规则主要看 [AGENTS](../AGENTS.md)、[UE 开发说明](../DEVELOPMENT-UE.md) 和 [协作与规范手册](BuiltToBreak-Collaboration-Standards.md)。`Docs/Migration/` 下的很多内容是 Unity 到 UE 迁移阶段的历史记录，保留了当时的命令和结果；不要把其中的旧门槛当成现在的日常要求。
 
+游戏内默认键鼠操作速查见 [游戏控制与操作](Gameplay/Controls-and-Operations.md)。
+
 ---
 
 ## 2. Git 与 GitHub 五分钟入门

@@ -100,6 +100,7 @@ git lfs pull
 | 文档 | 用途 |
 |---|---|
 | [新成员协作指南](Docs/BuiltToBreak-Onboarding.md) | Git / Git LFS 安装、GitHub Desktop 使用、克隆、提交与推送、分支/PR（可选）、UE 编辑器偏好与插件、Unreal MCP、AI 辅助排错 |
+| [游戏控制与操作](Docs/Gameplay/Controls-and-Operations.md) | 主菜单、建造工坊、探索、Meridian 攻城和飞行试炼的默认键鼠操作 |
 | [UE 开发说明](DEVELOPMENT-UE.md) | 当前玩法与系统、工坊、探索、攻城和验证入口 |
 | [协作与规范手册](Docs/BuiltToBreak-Collaboration-Standards.md) | 提交、分支、LFS、资产、命名、验证和交付规范 |
 | [构型数据格式](Docs/Migration/DesignFormat.md) | Design 的读取、保存和交换格式 |
