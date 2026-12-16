@@ -1,5 +1,7 @@
 // Owns drops, powered holds and collection drones for the current playable carrier.
 #include "Salvage/BTBSalvageSession.h"
+#include "BTBAudioSubsystem.h"
+#include "Engine/GameInstance.h"
 
 #include "Bots/BTBCollectionBot.h"
 #include "Build/PartArt.h"
@@ -736,6 +738,7 @@ void UBTBSalvageSession::UpdateCollection(float DeltaSeconds)
             if (Stored > 0)
             {
                 Best->Hold->ReleaseReservation(Drop->GetDropId());
+                UBTBAudioSubsystem::Notify(this, BTB::Audio::EBTBSfx::Cargo);
                 Drop->DeliverPartial(Drop->GetItem().Amount - Stored);
                 if (Drop->IsConsumed())
                 {
@@ -1043,6 +1046,7 @@ int32 UBTBSalvageSession::DeliverBotCargo(const FString& DropId, const FString& 
         return 0;
     }
 
+    UBTBAudioSubsystem::Notify(this, BTB::Audio::EBTBSfx::Cargo);
     const int32 Remaining = Drop->GetItem().Amount - Stored;
     if (Remaining > 0)
     {

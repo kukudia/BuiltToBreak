@@ -1,14 +1,14 @@
+// PlaySfx owns bounded components. Scene changes share the same limiter and live volume controls.
 #include "BTBAudioSubsystem.h"
 
-#include "BTBDynamicSubmix.h"
-#include "BTBSynthWave.h"
+#include "Sound/SoundWave.h"
 #include "Components/AudioComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundGroups.h"
-#include "Sound/SoundSubmix.h"
+
 #include "Stats/Stats.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBTBAudio, Log, All);
@@ -25,6 +25,12 @@ BTB::Audio::EAudioCategory CategoryFor(BTB::Audio::EBTBSfx Sfx)
     case BTB::Audio::EBTBSfx::Hit: return BTB::Audio::EAudioCategory::Hit;
     case BTB::Audio::EBTBSfx::Explosion: return BTB::Audio::EAudioCategory::Explosion;
     case BTB::Audio::EBTBSfx::UI: return BTB::Audio::EAudioCategory::UI;
+    case BTB::Audio::EBTBSfx::Menu:
+    case BTB::Audio::EBTBSfx::Explore:
+    case BTB::Audio::EBTBSfx::Battle: return BTB::Audio::EAudioCategory::Music;
+    case BTB::Audio::EBTBSfx::Wind:
+    case BTB::Audio::EBTBSfx::Hangar:
+    case BTB::Audio::EBTBSfx::Engine:
     case BTB::Audio::EBTBSfx::Hover: return BTB::Audio::EAudioCategory::Ambience;
     // Workshop feedback is UI-bus audio so it stays audible while the build HUD owns the cursor.
     case BTB::Audio::EBTBSfx::BuildPlace:
@@ -55,85 +61,11 @@ float PriorityFor(BTB::Audio::EBTBSfx Sfx)
 void UBTBAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
-    SynthWaves.SetNum(BTB::Audio::FSynth::GetSfxCount());
-    for (int32 Index = 0; Index < SynthWaves.Num(); ++Index)
+    Playbacks.Reserve(MaxLivePlaybacks);
+    for (int32 Index = 0; Index < static_cast<int32>(BTB::Audio::EBTBSfx::Count); ++Index)
     {
-        SynthWaves[Index] = BTB::Audio::FSynth::Generate(static_cast<BTB::Audio::EBTBSfx>(Index));
+        Waves.Add(BTB::Audio::LoadWave(static_cast<BTB::Audio::EBTBSfx>(Index)));
     }
-    EnsureBuses();
-    UE_LOG(LogBTBAudio, Display, TEXT("BTBAudio initialized: %d synth waves, %d live playback limit, 48 kHz"),
-        SynthWaves.Num(), MaxLivePlaybacks);
-}
-
-void UBTBAudioSubsystem::Deinitialize()
-{
-    for (FPlayback& Playback : Playbacks)
-    {
-        if (UAudioComponent* Component = Playback.Component.Get())
-        {
-            Component->Stop();
-        }
-    }
-    Playbacks.Reset();
-
-    // Runtime submixes are rooted by the audio device while registered. They must not be
-    // outered to the PIE GameInstance: PIE teardown marks every GameInstance child as garbage
-    // and asserts on rooted objects. They live in the transient package instead, and are
-    // unrooted here so the next session can collect them.
-    const auto ReleaseSubmix = [](USoundSubmix* Submix)
-    {
-        if (Submix && Submix->IsRooted())
-        {
-            Submix->RemoveFromRoot();
-        }
-    };
-    ReleaseSubmix(MasterSubmix);
-    for (const TObjectPtr<UBTBDynamicSubmix>& Submix : DynamicBusSubmixes)
-    {
-        ReleaseSubmix(Submix);
-    }
-    DynamicBusSubmixes.Reset();
-    MasterSubmix = nullptr;
-    SFXSubmix = nullptr;
-    UISubmix = nullptr;
-    MusicSubmix = nullptr;
-    AmbienceSubmix = nullptr;
-    VoiceSubmix = nullptr;
-    SynthWaves.Reset();
-    Super::Deinitialize();
-}
-
-void UBTBAudioSubsystem::EnsureBuses()
-{
-    if (bBusesBuilt)
-    {
-        return;
-    }
-    DynamicMasterSubmix = NewObject<UBTBDynamicSubmix>(GetTransientPackage(), NAME_None, RF_Transient);
-    MasterSubmix = DynamicMasterSubmix;
-    DynamicBusSubmixes.Reset();
-    for (int32 BusIndex = 0; BusIndex < 5; ++BusIndex)
-    {
-        UBTBDynamicSubmix* Submix = NewObject<UBTBDynamicSubmix>(GetTransientPackage(), NAME_None, RF_Transient);
-        DynamicBusSubmixes.Add(Submix);
-    }
-    SFXSubmix = DynamicBusSubmixes[0];
-    UISubmix = DynamicBusSubmixes[1];
-    MusicSubmix = DynamicBusSubmixes[2];
-    AmbienceSubmix = DynamicBusSubmixes[3];
-    VoiceSubmix = DynamicBusSubmixes[4];
-
-    for (USoundSubmix* Submix : {SFXSubmix.Get(), UISubmix.Get(), MusicSubmix.Get(), AmbienceSubmix.Get(),
-        VoiceSubmix.Get()})
-    {
-        if (Submix)
-        {
-            // Set the parent directly. DynamicConnect requires a live audio device, which is not
-            // guaranteed during subsystem initialization (it is created later in engine startup).
-            Submix->SetParentSubmix(MasterSubmix, false);
-        }
-    }
-
     Attenuation = NewObject<USoundAttenuation>(this, TEXT("BTBSfxAttenuation"));
     if (Attenuation)
     {
@@ -141,43 +73,45 @@ void UBTBAudioSubsystem::EnsureBuses()
         Attenuation->Attenuation.FalloffDistance = 6000.0f;
         Attenuation->Attenuation.AttenuationShapeExtents = FVector(400.0f, 0.0f, 0.0f);
     }
-    bBusesBuilt = true;
-    ApplyBusGains();
 }
 
-USoundSubmix* UBTBAudioSubsystem::GetSubmixForCategory(BTB::Audio::EAudioCategory Category) const
+void UBTBAudioSubsystem::StopAll()
 {
-    switch (BTB::Audio::GetBusForCategory(Category))
+    for (const FPlayback& Playback : Playbacks)
     {
-    case BTB::Audio::EAudioBus::SFX: return SFXSubmix;
-    case BTB::Audio::EAudioBus::UI: return UISubmix;
-    case BTB::Audio::EAudioBus::Music: return MusicSubmix;
-    case BTB::Audio::EAudioBus::Ambience: return AmbienceSubmix;
-    case BTB::Audio::EAudioBus::Voice: return VoiceSubmix;
-    default: return MasterSubmix;
+        if (auto* Component = Playback.Component.Get())
+        {
+            Component->Stop();
+        }
+        Limiter.Release(Playback.VoiceId);
     }
+    Playbacks.Reset();
+    CurrentScene.Reset();
+}
+
+void UBTBAudioSubsystem::Deinitialize()
+{
+    StopAll();
+    Waves.Reset();
+    Super::Deinitialize();
+}
+
+// Sound Waves are shared between PIE worlds. Never mutate their submix or volume per session.
+float UBTBAudioSubsystem::GainFor(BTB::Audio::EBTBSfx Sound, float Volume) const
+{
+    return Volume * Mixer.GetBusGain(BTB::Audio::EAudioBus::Master)
+        * Mixer.GetBusGain(BTB::Audio::GetBusForCategory(CategoryFor(Sound)));
 }
 
 void UBTBAudioSubsystem::ApplyBusGains()
 {
-    UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
-    if (!World)
+    for (const FPlayback& Playback : Playbacks)
     {
-        return;
-    }
-    const auto Apply = [World, this](USoundSubmix* Submix, BTB::Audio::EAudioBus Bus)
-    {
-        if (Submix)
+        if (auto* Component = Playback.Component.Get())
         {
-            Submix->SetSubmixOutputVolume(World, Mixer.GetBusGain(Bus));
+            Component->SetVolumeMultiplier(GainFor(Playback.Sound, Playback.Volume));
         }
-    };
-    Apply(MasterSubmix, BTB::Audio::EAudioBus::Master);
-    Apply(SFXSubmix, BTB::Audio::EAudioBus::SFX);
-    Apply(UISubmix, BTB::Audio::EAudioBus::UI);
-    Apply(MusicSubmix, BTB::Audio::EAudioBus::Music);
-    Apply(AmbienceSubmix, BTB::Audio::EAudioBus::Ambience);
-    Apply(VoiceSubmix, BTB::Audio::EAudioBus::Voice);
+    }
 }
 
 double UBTBAudioSubsystem::NowSeconds() const
@@ -221,15 +155,23 @@ void UBTBAudioSubsystem::RecordAudit(double StartSeconds)
 bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Location, bool b2D, float Volume)
 {
     const double AuditStart = bAuditEnabled ? FPlatformTime::Seconds() : 0.0;
+    if (Sfx == BTB::Audio::EBTBSfx::Cargo)
+    {
+        if (NowSeconds() - LastCargoTime < 0.35)
+        {
+            return false;
+        }
+        LastCargoTime = NowSeconds();
+    }
     const int32 SfxIndex = static_cast<int32>(Sfx);
-    if (!SynthWaves.IsValidIndex(SfxIndex) || SynthWaves[SfxIndex].Samples.IsEmpty() ||
+    if (!Waves.IsValidIndex(SfxIndex) || !Waves[SfxIndex] ||
         Playbacks.Num() >= MaxLivePlaybacks)
     {
         ++CulledCount;
         RecordAudit(AuditStart);
         return false;
     }
-    EnsureBuses();
+
     const double Now = NowSeconds();
     const BTB::Audio::EAudioCategory Category = CategoryFor(Sfx);
     const int32 VoiceId = Limiter.Request(Category, PriorityFor(Sfx), Now);
@@ -238,15 +180,9 @@ bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Locatio
         RecordAudit(AuditStart);
         return false;
     }
-    // Stop is asynchronous. A wave belongs to one playback so the mixer can finish
-    // draining it without a new voice rewriting its PCM or cursor.
-    UBTBSynthWave* Wave = NewObject<UBTBSynthWave>(this);
-    const BTB::Audio::FSynthWave& Synth = SynthWaves[SfxIndex];
-    Wave->SetSamples(Synth.Samples, Synth.SampleRate);
-    Wave->SoundSubmixObject = GetSubmixForCategory(Category);
-    Wave->bEnableBaseSubmix = true;
-
-    const float Gain = FMath::Max(0.0f, Volume) * Mixer.GetBusGain(BTB::Audio::GetBusForCategory(Category));
+    USoundWave* Wave = Waves[SfxIndex];
+    Volume = FMath::Max(0.0f, Volume);
+    const float Gain = GainFor(Sfx, Volume);
     UAudioComponent* Component = nullptr;
     if (b2D)
     {
@@ -262,18 +198,18 @@ bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Locatio
         // Short 3D sounds outside every listener's attenuation range are culled by design.
         ++CulledCount;
         UE_LOG(LogBTBAudio, Verbose, TEXT("BTBAudio skipped %s at %s (out of range or no device)"),
-            BTB::Audio::FSynth::GetName(Sfx), *Location.ToCompactString());
+            BTB::Audio::GetName(Sfx), *Location.ToCompactString());
         Limiter.Release(VoiceId);
         RecordAudit(AuditStart);
         return false;
     }
 
-    Playbacks.Add({VoiceId, Now + Synth.DurationSeconds, Component});
-    if (PlayedCount < 24)
+    Playbacks.Add({VoiceId, Sfx, Volume, Component});
+    if (PlayedCount < 24 && UE_LOG_ACTIVE(LogBTBAudio, Verbose))
     {
         ++PlayedCount;
-        UE_LOG(LogBTBAudio, Display, TEXT("Played %s voice=%d active=%d virtual=%d dropped=%d"),
-            BTB::Audio::FSynth::GetName(Sfx), VoiceId, Limiter.GetActiveCount(), Limiter.GetVirtualCount(),
+        UE_LOG(LogBTBAudio, Verbose, TEXT("Played %s voice=%d active=%d virtual=%d dropped=%d"),
+            BTB::Audio::GetName(Sfx), VoiceId, Limiter.GetActiveCount(), Limiter.GetVirtualCount(),
             Limiter.GetDroppedCount());
     }
     RecordAudit(AuditStart);
@@ -289,6 +225,7 @@ void UBTBAudioSubsystem::SetCombatIntensity(float Intensity)
 void UBTBAudioSubsystem::SetBusGain(BTB::Audio::EAudioBus Bus, float Gain)
 {
     Mixer.SetBaseGain(Bus, Gain);
+    Mixer.Update(Mixer.GetCombatIntensity());
     ApplyBusGains();
 }
 
@@ -298,12 +235,8 @@ void UBTBAudioSubsystem::Tick(float DeltaTime)
     for (int32 Index = Playbacks.Num() - 1; Index >= 0; --Index)
     {
         FPlayback& Playback = Playbacks[Index];
-        if (Now >= Playback.EndTimeSeconds)
+        if (!Playback.Component.IsValid() || !Playback.Component->IsPlaying())
         {
-            if (UAudioComponent* Component = Playback.Component.Get())
-            {
-                Component->Stop();
-            }
             Limiter.Release(Playback.VoiceId);
             Playbacks.RemoveAt(Index);
         }
@@ -319,4 +252,88 @@ void UBTBAudioSubsystem::Tick(float DeltaTime)
 TStatId UBTBAudioSubsystem::GetStatId() const
 {
     RETURN_QUICK_DECLARE_CYCLE_STAT(UBTBAudioSubsystem, STATGROUP_Tickables);
+}
+
+void UBTBAudioSubsystem::Notify(const UObject* Context, BTB::Audio::EBTBSfx Sfx)
+{
+    if (auto* Instance = UGameplayStatics::GetGameInstance(Context))
+    {
+        if (auto* Audio = Instance->GetSubsystem<UBTBAudioSubsystem>())
+        {
+            Audio->PlaySfx(Sfx, FVector::ZeroVector, true);
+        }
+    }
+}
+
+void UBTBAudioSubsystem::SetScene(BTB::Audio::EScene Scene, float SpeedCmPerSec)
+{
+    using namespace BTB::Audio;
+    if (SceneWorld.Get() != GetWorld())
+    {
+        StopAll();
+        SceneWorld = GetWorld();
+    }
+    const bool bBattle = Scene == EScene::Battle;
+    const bool bIndoor = Scene == EScene::Menu || Scene == EScene::Workshop;
+    const EBTBSfx Music = bBattle ? EBTBSfx::Battle : bIndoor ? EBTBSfx::Menu : EBTBSfx::Explore;
+    const EBTBSfx Room = bIndoor ? EBTBSfx::Hangar : EBTBSfx::Wind;
+    const bool bEngine = SpeedCmPerSec >= 0.0f;
+    const float Speed = FMath::Clamp(SpeedCmPerSec / 4500.0f, 0.0f, 1.0f);
+    if (!CurrentScene.IsSet() || CurrentScene.GetValue() != Scene)
+    {
+        UE_LOG(LogBTBAudio, Display, TEXT("Scene %d: %s / %s"), static_cast<int32>(Scene),
+            BTB::Audio::GetName(Music), BTB::Audio::GetName(Room));
+        CurrentScene = Scene;
+        SetCombatIntensity(bBattle ? 0.75f : 0.0f);
+        if (bBattle || Scene == EScene::Victory || Scene == EScene::Defeat || Scene == EScene::Returning)
+        {
+            PlaySfx(bBattle ? EBTBSfx::Launch : Scene == EScene::Defeat ? EBTBSfx::Defeat :
+                EBTBSfx::Victory, FVector::ZeroVector, true);
+        }
+    }
+
+    // Preserve the playhead when two scenes share a layer. One-shots can finish across transitions.
+    bool bHasMusic = false;
+    bool bHasRoom = false;
+    bool bHasEngine = false;
+    for (int32 Index = Playbacks.Num() - 1; Index >= 0; --Index)
+    {
+        FPlayback& P = Playbacks[Index];
+        if (P.Sound < EBTBSfx::Menu)
+        {
+            continue;
+        }
+        auto* C = P.Component.Get();
+        if (!C || (P.Sound != Music && P.Sound != Room && !(bEngine && P.Sound == EBTBSfx::Engine)))
+        {
+            if (C)
+            {
+                C->FadeOut(0.25f, 0.0f);
+            }
+            Limiter.Release(P.VoiceId);
+            Playbacks.RemoveAtSwap(Index);
+            continue;
+        }
+        bHasMusic |= P.Sound == Music;
+        bHasRoom |= P.Sound == Room;
+        if (P.Sound == EBTBSfx::Engine)
+        {
+            bHasEngine = true;
+            P.Volume = 0.13f + Speed * 0.32f;
+            C->SetVolumeMultiplier(GainFor(P.Sound, P.Volume));
+            C->SetPitchMultiplier(0.8f + Speed * 0.65f);
+        }
+    }
+    if (!bHasMusic)
+    {
+        PlaySfx(Music, FVector::ZeroVector, true, 0.48f);
+    }
+    if (!bHasRoom)
+    {
+        PlaySfx(Room, FVector::ZeroVector, true, 0.24f);
+    }
+    if (bEngine && !bHasEngine)
+    {
+        PlaySfx(EBTBSfx::Engine, FVector::ZeroVector, true, 0.13f);
+    }
 }

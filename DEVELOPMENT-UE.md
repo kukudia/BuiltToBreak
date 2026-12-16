@@ -739,7 +739,7 @@ flowchart LR
 ```text
 Source/
 ├── BTBRuntime/                 # 纯逻辑：输入帧、AI、炮塔索敌、避障、结构支撑、簇构建、确定性、音频策略
-├── BTBAudio/                   # 六总线、voice 限流、CombatIntensity 混音、48 kHz 合成 SFX
+├── BTBAudio/                   # 六总线、voice 限流、CombatIntensity 混音、48 kHz Sound Wave 音频库
 └── BuiltToBreak/
     ├── Gameplay/               # Menu/Playing/Won/Lost、UMG 菜单/HUD、demo
     ├── Sim/                    # 载具统一输入、碰撞伤害、运行时断裂、碎片 Actor、避障适配
@@ -938,3 +938,34 @@ flowchart TD
 [结构炮塔](Source/BuiltToBreak/Private/Siege/BTBStructureEmplacements.cpp) 与载具共用 `FBTBTurretWeapon` 与 `UBTBWorldVfx::PlayLaser`（真实命中 `FHitResult`）：建筑/基地统一由 `ABTBStructureActor::ServiceModules` 驱动，基地为友军青色、敌对建筑为橙红；六座建筑各 50–66 门、三座基地各 192 门，全部 9 个示例在 `BTB.Editor.StructureEmplacementExamples` 注册完整。探索流送建筑（含无驻军示例）全部参与防御，`BTB.Editor.ExplorationBuildingDefense` 用 Dry Dock 验证玩家被实际炮击。`RefreshGrid` 改为 O(nodes+bays)，维修供电请求最多每帧重建一次；维修机器人用缓存受损模块集（`FindRepairTarget`），避免每帧全量扫描。结构命中判定与载具一致，忽略自身结构，因此悬挑正下方的炮塔可能隔着自己的结构开火。
 
 设计示例由 `Tools/Design/demo_buildings.py` / `demo_bases.py` 生成并可重复运行，设计说明在 [Buildings-Design.md](Tools/Design/Buildings-Design.md) 与 [Bases-Design.md](Tools/Design/Bases-Design.md)，指标与验证见 [V4 记录](Docs/Migration/Results/2026-12-15-v4-siege-ui/index.md)。建造/基地的 `BTBMigrateDesign` 回读、攻防与资源验证分别由 `BTB.Editor.DemoDesignRequirements`、`BTB.Editor.StructureEmplacementExamples`、`BTB.Editor.StructureEmplacementDefense/Pool`、`BTB.Editor.DemoServices` 与 `BTB.Editor.WorldEntry` 覆盖。
+
+## 音频制作与运行入口
+
+```text
+Source/BTBAudio/
+├── Public/BTBAudioTypes.h          # 稳定事件 ID 和场景
+└── Private/
+    ├── BTBAudioBank.cpp            # 解析 S_ 资源名
+    ├── BTBAudioSubsystem.cpp       # 播放、限流、场景切换与增益
+    └── Tests/BTBAudioTest.cpp      # 重载和声道/循环检查
+```
+
+[音频子系统](Source/BTBAudio/Private/BTBAudioSubsystem.cpp)读取[音库](Source/BTBAudio/Private/BTBAudioBank.cpp)。
+[围城](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)和[探索](Source/BuiltToBreak/Private/Gameplay/BTBWorldGameMode.cpp)使用船体速度（cm/s）。相同循环保留播放位置；不再使用的层淡出。总音量和分类增益只在组件上乘一次。
+
+```mermaid
+flowchart LR
+    Initialize --> LoadWave
+    Tick["GameMode / SiegeStage Tick"] --> SetScene
+    SetScene --> SetCombatIntensity --> ApplyBusGains
+    SetScene --> PlaySfx
+    Notify --> PlaySfx --> Request["FVoiceLimiter::Request"]
+    Request -->|许可| Spawn["SpawnSound2D / SpawnSoundAtLocation"]
+    Request -->|超限| Drop["拒绝或虚拟化"]
+    Spawn -.播放结束.-> Cleanup["UBTBAudioSubsystem::Tick"] --> Release
+    Deinitialize --> StopAll --> Release
+```
+
+Win64 / UE 5.9：运行 `python Tools/Audio/render.py`（numpy、scipy、soundfile），从桌面 GreatSFX 读取原素材，重建 BuiltToBreak 子目录同名 WAV 和 [清单](Tools/Audio/bank.json)。固定种子 61469031；48 kHz PCM16，音乐为立体声，其余单声道。循环区间为完整文件，清单记录帧数、峰值和 RMS（dBFS）。original 为脚本合成，其余五个源文件为用户本地素材，未附可核实的再分发许可。重做前保留手调母带。
+
+用 UnrealEditor-Cmd 加项目路径及 `-EnablePlugins=PythonScriptPlugin -run=pythonscript -script=<绝对路径>/Tools/Audio/import_bank.py -unattended -nullrhi -SCCProvider=None` 重导同名资源。可在 /Game/BTB/Art/Audio 试听和调整 Sound Wave；改名须同步音库。验证：BTB.Audio、BTB.Editor.PauseMenu、Tools/Migration/run-p3-audio.ps1。人工复核菜单、工坊、试飞、探索、围城切换与静音，检查 Cook 后的循环接缝。

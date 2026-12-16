@@ -1,5 +1,7 @@
 // Exploration world hosting, player spawn and the streaming/edit smoke.
 #include "Gameplay/BTBWorldGameMode.h"
+#include "BTBAudioSubsystem.h"
+#include "Engine/GameInstance.h"
 
 #include "Camera/CameraActor.h"
 #include "Build/BuildLibrary.h"
@@ -1100,6 +1102,10 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
     if (!bSmoke && !bExplorationLost && IsValid(PlayerVehicle) && PlayerVehicle->IsCockpitDestroyed())
     {
         bExplorationLost = true;
+        if (auto* Audio = GetGameInstance()->GetSubsystem<UBTBAudioSubsystem>())
+        {
+            Audio->SetScene(BTB::Audio::EScene::Defeat);
+        }
         CommandStatus.Reset();
         PlayerVehicle->ReleaseDestroyedHull();
         PlayerVehicle->SetActorHiddenInGame(true);
@@ -1123,6 +1129,10 @@ void ABTBWorldGameMode::Tick(float DeltaSeconds)
         UBTBHullBody* Hull = PlayerVehicle->GetHull();
         const FVector Position = PlayerVehicle->GetActorLocation();
         const FVector Velocity = Hull ? Hull->GetPhysicsLinearVelocity() : FVector::ZeroVector;
+        if (auto* Audio = GetGameInstance()->GetSubsystem<UBTBAudioSubsystem>())
+        {
+            Audio->SetScene(BTB::Audio::EScene::Exploration, Velocity.Size());
+        }
         const FBox Bounds = PlayerVehicle->GetAssembly().BoundsCm;
         const FVector Extents = Bounds.IsValid ? Bounds.GetExtent() : FVector(400.0f, 400.0f, 300.0f);
 
@@ -1224,7 +1234,11 @@ bool ABTBWorldGameMode::EditTerrainAtVehicle(bool bBuild)
         return false;
     }
     const FVector Aim = PlayerVehicle->GetActorLocation() + PlayerVehicle->GetActorForwardVector() * 1400.0f;
-    return Stage->EditTerrainAt(Aim, 1, bBuild ? 1 : -1) > 0;
+    const bool bEdited = Stage->EditTerrainAt(Aim, 1, bBuild ? 1 : -1) > 0;
+    using BTB::Audio::EBTBSfx;
+    UBTBAudioSubsystem::Notify(this, !bEdited ? EBTBSfx::BuildError :
+        bBuild ? EBTBSfx::BuildPlace : EBTBSfx::BuildDelete);
+    return bEdited;
 }
 
 void ABTBWorldGameMode::RunM9Smoke()

@@ -1,4 +1,4 @@
-// Declares the BTBAudio runtime module: bus routing, voice limiting and synthesized one-shot SFX.
+// Declares the BTBAudio runtime module: bus routing, voice limiting and Sound Wave playback.
 using UnrealBuildTool;
 
 public class BTBAudio : ModuleRules

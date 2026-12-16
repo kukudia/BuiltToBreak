@@ -1,0 +1,170 @@
+{
+  "S_BuildError": {
+    "source": "Interact/Invalid/invalid.mp3",
+    "loop": false,
+    "frames": 10080,
+    "channels": 1,
+    "peak_db": -9.12,
+    "rms_db": -21.97
+  },
+  "S_BuildPlace": {
+    "source": "snap-hit-sfx.mp3",
+    "loop": false,
+    "frames": 13920,
+    "channels": 1,
+    "peak_db": -7.53,
+    "rms_db": -28.03
+  },
+  "S_BuildDelete": {
+    "source": "Interact/Door/sfx-heavy-door-open.mp3",
+    "loop": false,
+    "frames": 17280,
+    "channels": 1,
+    "peak_db": -7.53,
+    "rms_db": -19.75
+  },
+  "S_BuildRotate": {
+    "source": "Interact/Door/sfx-heavy-door-close.mp3",
+    "loop": false,
+    "frames": 7680,
+    "channels": 1,
+    "peak_db": -7.53,
+    "rms_db": -19.41
+  },
+  "S_Hit": {
+    "source": "hit-sfx.mp3",
+    "loop": false,
+    "frames": 22080,
+    "channels": 1,
+    "peak_db": -7.54,
+    "rms_db": -23.48
+  },
+  "S_UI": {
+    "source": "original",
+    "loop": false,
+    "frames": 6528,
+    "channels": 1,
+    "peak_db": -13.15,
+    "rms_db": -25.48
+  },
+  "S_Victory": {
+    "source": "original",
+    "loop": false,
+    "frames": 47040,
+    "channels": 1,
+    "peak_db": -10.75,
+    "rms_db": -22.58
+  },
+  "S_Defeat": {
+    "source": "original",
+    "loop": false,
+    "frames": 60480,
+    "channels": 1,
+    "peak_db": -10.75,
+    "rms_db": -22.86
+  },
+  "S_Cargo": {
+    "source": "original",
+    "loop": false,
+    "frames": 14400,
+    "channels": 1,
+    "peak_db": -10.75,
+    "rms_db": -23.67
+  },
+  "S_Warning": {
+    "source": "original",
+    "loop": false,
+    "frames": 44640,
+    "channels": 1,
+    "peak_db": -10.75,
+    "rms_db": -22.45
+  },
+  "S_Repair": {
+    "source": "original",
+    "loop": false,
+    "frames": 21600,
+    "channels": 1,
+    "peak_db": -10.75,
+    "rms_db": -22.56
+  },
+  "S_Launch": {
+    "source": "original",
+    "loop": false,
+    "frames": 30240,
+    "channels": 1,
+    "peak_db": -10.75,
+    "rms_db": -22.42
+  },
+  "S_Fire": {
+    "source": "original",
+    "loop": false,
+    "frames": 18240,
+    "channels": 1,
+    "peak_db": -6.74,
+    "rms_db": -17.62
+  },
+  "S_Explosion": {
+    "source": "original",
+    "loop": false,
+    "frames": 100800,
+    "channels": 1,
+    "peak_db": -3.35,
+    "rms_db": -13.77
+  },
+  "S_Hover": {
+    "source": "original",
+    "loop": false,
+    "frames": 29760,
+    "channels": 1,
+    "peak_db": -6.74,
+    "rms_db": -17.23
+  },
+  "S_Wind": {
+    "source": "original",
+    "loop": true,
+    "frames": 384000,
+    "channels": 1,
+    "peak_db": -9.9,
+    "rms_db": -25.33
+  },
+  "S_Engine": {
+    "source": "original",
+    "loop": true,
+    "frames": 384000,
+    "channels": 1,
+    "peak_db": -9.9,
+    "rms_db": -23.24
+  },
+  "S_Hangar": {
+    "source": "original",
+    "loop": true,
+    "frames": 384000,
+    "channels": 1,
+    "peak_db": -9.9,
+    "rms_db": -21.81
+  },
+  "S_Menu": {
+    "source": "original",
+    "loop": true,
+    "frames": 2304000,
+    "channels": 2,
+    "peak_db": -8.87,
+    "rms_db": -21.39
+  },
+  "S_Explore": {
+    "source": "original",
+    "loop": true,
+    "frames": 1920000,
+    "channels": 2,
+    "peak_db": -8.87,
+    "rms_db": -23.38
+  },
+  "S_Battle": {
+    "source": "original",
+    "loop": true,
+    "frames": 1536000,
+    "channels": 2,
+    "peak_db": -8.87,
+    "rms_db": -22.57
+  }
+}

@@ -1,5 +1,7 @@
 // Instantiates the weather director's requests in the owning level and retires them at event end.
 #include "Weather/WeatherPresentation.h"
+#include "BTBAudioSubsystem.h"
+#include "Engine/GameInstance.h"
 
 #include "Engine/World.h"
 #include "Weather/BTBMeteor.h"
@@ -46,6 +48,10 @@ void FWeatherPresentation::Apply(AActor& Owner, const FWeatherDirector& Director
     // Canvas reads cached text; localization and formatting only run on a countdown or phase change.
     if (WarningSeconds != Frame.WarningSeconds)
     {
+        if (WarningSeconds <= 0 && Frame.WarningSeconds > 0)
+        {
+            UBTBAudioSubsystem::Notify(&Owner, BTB::Audio::EBTBSfx::Warning);
+        }
         WarningSeconds = Frame.WarningSeconds;
         const FText Name = Director.GetCurrentEvent() == EWeatherEvent::Tornado
             ? LOCTEXT("Tornado", "TORNADO") : LOCTEXT("MeteorShower", "METEOR SHOWER");

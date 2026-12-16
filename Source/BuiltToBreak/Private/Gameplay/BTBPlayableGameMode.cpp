@@ -300,7 +300,10 @@ void ABTBPlayableGameMode::SetFlow(EBTBGameFlow NewFlow)
     Flow = NewFlow;
     if (UBTBAudioSubsystem* Audio = GetAudio())
     {
-        Audio->SetCombatIntensity(NewFlow == EBTBGameFlow::Playing ? 0.35f : 0.0f);
+        using BTB::Audio::EScene;
+        Audio->SetScene(NewFlow == EBTBGameFlow::Playing ? EScene::Battle :
+            NewFlow == EBTBGameFlow::Won ? EScene::Victory :
+            NewFlow == EBTBGameFlow::Lost ? EScene::Defeat : EScene::Menu);
     }
 }
 
@@ -437,6 +440,13 @@ void ABTBPlayableGameMode::FinishDemo()
 void ABTBPlayableGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (Flow == EBTBGameFlow::Playing && IsValid(PlayerVehicle) && PlayerVehicle->GetHull())
+    {
+        if (auto* Audio = GetAudio())
+        {
+            Audio->SetScene(BTB::Audio::EScene::Battle, PlayerVehicle->GetHull()->GetPhysicsLinearVelocity().Size());
+        }
+    }
     if (Flow == EBTBGameFlow::Playing)
     {
         if (!IsValid(PlayerVehicle) || PlayerVehicle->IsCockpitDestroyed())

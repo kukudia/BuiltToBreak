@@ -1,5 +1,7 @@
 // Workshop game mode and the `-BTBBuildSmoke` end-to-end flow.
 #include "Build/BTBBuildGameMode.h"
+#include "BTBAudioSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Gameplay/BTBGameSettings.h"
 
 #include "Build/BTBBuildPlayerController.h"
@@ -55,6 +57,10 @@ void ABTBBuildGameMode::StartPlay()
 {
     UBTBGameSettings::LoadOrCreate()->Apply(GetWorld());
     Super::StartPlay();
+    if (auto* Audio = GetGameInstance()->GetSubsystem<UBTBAudioSubsystem>())
+    {
+        Audio->SetScene(BTB::Audio::EScene::Workshop);
+    }
 
     bSmoke = FParse::Param(FCommandLine::Get(), TEXT("BTBBuildSmoke"));
     WorkshopRoot = FPaths::ProjectSavedDir() / TEXT("BTB/Workshop");

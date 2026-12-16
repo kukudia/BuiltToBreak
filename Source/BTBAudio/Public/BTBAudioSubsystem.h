@@ -1,5 +1,4 @@
-// Ports the P2 audio deliverable: six buses, per-category voice limits/preemption/virtualization, a
-// CombatIntensity mix and a 48 kHz SFX synthesizer. Audio never writes simulation state.
+// GameInstance playback and live bus gains. SetScene drives persistent layers, PlaySfx handles events.
 #pragma once
 
 #include "Audio/AudioMix.h"
@@ -11,8 +10,7 @@
 
 class UAudioComponent;
 class USoundAttenuation;
-class USoundSubmix;
-class UBTBDynamicSubmix;
+
 
 UCLASS()
 class BTBAUDIO_API UBTBAudioSubsystem : public UGameInstanceSubsystem, public FTickableGameObject
@@ -32,6 +30,8 @@ public:
     // Location is ignored for 2D events. Returns false when the voice limiter dropped the request.
     bool PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Location = FVector::ZeroVector, bool b2D = false,
         float Volume = 1.0f);
+    void SetScene(BTB::Audio::EScene Scene, float SpeedCmPerSec = -1.0f);
+    static void Notify(const UObject* Context, BTB::Audio::EBTBSfx Sfx);
     void SetCombatIntensity(float Intensity);
     float GetCombatIntensity() const { return Mixer.GetCombatIntensity(); }
     void SetBusGain(BTB::Audio::EAudioBus Bus, float Gain);
@@ -57,30 +57,25 @@ private:
     struct FPlayback
     {
         int32 VoiceId = INDEX_NONE;
-        double EndTimeSeconds = 0.0;
+        BTB::Audio::EBTBSfx Sound;
+        float Volume;
         TWeakObjectPtr<UAudioComponent> Component;
     };
 
-    void EnsureBuses();
     void ApplyBusGains();
+    float GainFor(BTB::Audio::EBTBSfx Sound, float Volume) const;
     double NowSeconds() const;
     void RecordAudit(double StartSeconds);
-    class USoundSubmix* GetSubmixForCategory(BTB::Audio::EAudioCategory Category) const;
+    void StopAll();
 
     BTB::Audio::FVoiceLimiter Limiter;
     BTB::Audio::FCombatMixer Mixer;
-    TArray<BTB::Audio::FSynthWave> SynthWaves;
-    UPROPERTY() TObjectPtr<USoundSubmix> MasterSubmix;
-    UPROPERTY() TObjectPtr<USoundSubmix> SFXSubmix;
-    UPROPERTY() TObjectPtr<USoundSubmix> UISubmix;
-    UPROPERTY() TObjectPtr<USoundSubmix> MusicSubmix;
-    UPROPERTY() TObjectPtr<USoundSubmix> AmbienceSubmix;
-    UPROPERTY() TObjectPtr<USoundSubmix> VoiceSubmix;
-    UPROPERTY() TObjectPtr<UBTBDynamicSubmix> DynamicMasterSubmix;
-    UPROPERTY() TArray<TObjectPtr<UBTBDynamicSubmix>> DynamicBusSubmixes;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> Waves;
+    TWeakObjectPtr<UWorld> SceneWorld;
+    TOptional<BTB::Audio::EScene> CurrentScene;
+    double LastCargoTime = -1.0;
     UPROPERTY() TObjectPtr<USoundAttenuation> Attenuation;
     TArray<FPlayback> Playbacks;
-    bool bBusesBuilt = false;
     int32 PlayedCount = 0;
     bool bAuditEnabled = false;
     int32 PeakActiveVoices = 0;

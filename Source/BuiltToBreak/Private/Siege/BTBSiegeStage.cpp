@@ -764,6 +764,7 @@ bool ABTBSiegeStage::RepairBase(FString& OutStatus)
     {
         Ground->RepairGround();
     }
+    UBTBAudioSubsystem::Notify(this, BTB::Audio::EBTBSfx::Repair);
     OutStatus = Price > 0 ? FString::Printf(TEXT("Base repaired for %lld coins."), Price)
         : TEXT("Foundation ground restored.");
     MarkMilestone(OutStatus);
@@ -2912,6 +2913,17 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     if (!bInitializedOk)
     {
         return;
+    }
+    if (auto* Audio = FindCombatAudio(*GetWorld()))
+    {
+        using BTB::Audio::EScene;
+        using BTB::Siege::EPhase;
+        const auto AudioPhase = Match.GetPhase();
+        const auto* Pilot = GetPilotedShip();
+        Audio->SetScene(AudioPhase == EPhase::Battle ? EScene::Battle :
+            AudioPhase == EPhase::Returning ? EScene::Returning :
+            AudioPhase == EPhase::Defeat ? EScene::Defeat : EScene::Deployment,
+            Pilot && Pilot->GetHull() ? Pilot->GetHull()->GetPhysicsLinearVelocity().Size() : -1.0f);
     }
     if (auto* Base = DeployedBase.Get(); Base && Island.IsValid())
     {

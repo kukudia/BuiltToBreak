@@ -1,7 +1,9 @@
-// SFX identifiers and the deterministic PCM synthesizer shared by runtime audio and automation tests.
+// SFX identifiers and loop identifiers shared by runtime audio and automation tests.
 #pragma once
 
 #include "CoreMinimal.h"
+
+class USoundWave;
 
 namespace BTB::Audio
 {
@@ -18,24 +20,26 @@ enum class EBTBSfx : uint8
     BuildDelete,
     BuildRotate,
     BuildError,
+    Victory,
+    Defeat,
+    Cargo,
+    Warning,
+    Repair,
+    Launch,
+    Menu,
+    Explore,
+    Battle,
+    Wind,
+    Hangar,
+    Engine,
     Count,
 };
 
-struct BTBAUDIO_API FSynthWave
+enum class EScene : uint8
 {
-    TArray<int16> Samples;
-    int32 SampleRate = 48000;
-    float DurationSeconds = 0.0f;
+    Menu, Workshop, Exploration, Deployment, Battle, Returning, Victory, Defeat
 };
 
-// Generates a mono 16-bit wave at 48 kHz. Deterministic for a fixed SFX id.
-class BTBAUDIO_API FSynth
-{
-public:
-    static constexpr int32 DefaultSampleRate = 48000;
-
-    static FSynthWave Generate(EBTBSfx Sfx, int32 SampleRate = DefaultSampleRate);
-    static const TCHAR* GetName(EBTBSfx Sfx);
-    static int32 GetSfxCount() { return static_cast<int32>(EBTBSfx::Count); }
-};
+BTBAUDIO_API const TCHAR* GetName(EBTBSfx Sfx);
+BTBAUDIO_API USoundWave* LoadWave(EBTBSfx Sfx);
 }
