@@ -21,7 +21,6 @@ using namespace Build;
 using Power::EPowerRole;
 
 enum class ESlot : uint8 { Cockpit, Spine, Controller, Hover, Forward, Turret, Generator, Relay };
-constexpr int32 MaxTurrets = 4;
 constexpr int32 BeamWidth = 24;
 constexpr int32 MaxPerParent = 6;
 constexpr int32 MaxGraphChecks = 18000;
@@ -438,10 +437,10 @@ FVehicleResult GenerateVehicle(const FVehicleRequest& Request, const FDesignCata
     });
     R.CatalogFingerprint = Fingerprint(Catalog);
     const int32 ClassIndex = static_cast<int32>(Request.Class);
-    if (Request.TurretCount < 0 || Request.TurretCount > MaxTurrets || ClassIndex > 2)
+    if (Request.TurretCount < 0 || Request.TurretCount > MaxVehicleTurrets || ClassIndex > 2)
     {
         R.Code = TEXT("invalid_request");
-        R.Detail = FString::Printf(TEXT("Use Light, Medium or Heavy and TurretCount in [0, %d]."), MaxTurrets);
+        R.Detail = FString::Printf(TEXT("Use Light, Medium or Heavy and TurretCount in [0, %d]."), MaxVehicleTurrets);
         return Result;
     }
     for (int32 I = 0; I < Catalog.Num(); ++I)

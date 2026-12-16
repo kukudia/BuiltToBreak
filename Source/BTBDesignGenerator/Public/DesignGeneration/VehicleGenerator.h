@@ -7,6 +7,7 @@ namespace BTB::DesignGeneration
 {
 inline constexpr int32 GeneratorVersion = 2;
 inline constexpr int32 ReportVersion = 2;
+inline constexpr int32 MaxVehicleTurrets = 4;
 
 enum class EVehicleClass : uint8 { Light, Medium, Heavy };
 

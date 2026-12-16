@@ -309,10 +309,43 @@ bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FS
         return false;
     }
 
+    CommitTarget(Context, MoveTemp(Candidate));
+    OutError.Reset();
+    return true;
+}
+
+bool FBuildWorkshop::CreateAndOpenVehicle(const FString& Name, const Design::FDesignDocument& Document, FString& OutError)
+{
+    if (!bInitialized || (Target.Kind != EBuildTargetKind::PlayerDesign && Target.Kind != EBuildTargetKind::EnemyDesign))
+    {
+        OutError = BTB_LABEL("Build.Generation.Unavailable");
+        return false;
+    }
+    const FBuildTargetContext Context(Target.Kind, Name.TrimStartAndEnd());
+    if (!FBuildLibrary::IsValidName(Context.Name, OutError)) { return false; }
+    // Also protects a same-name in-memory draft for which there is not yet a file collision.
+    if (Target.Name.Equals(Context.Name, ESearchCase::IgnoreCase))
+    {
+        OutError = BTB_LABEL("Build.Generation.Exists");
+        return false;
+    }
+    TUniquePtr<FBuildSession> Candidate = MakeUnique<FBuildSession>(Catalog, GridSizeCm);
+    if (!Candidate->ImportDesign(Document, OutError) ||
+        !Library.CreateVehicle(Context.Kind, Context.Name, Catalog, Document, OutError))
+    {
+        return false;
+    }
+    CommitTarget(Context, MoveTemp(Candidate));
+    OutError.Reset();
+    return true;
+}
+
+void FBuildWorkshop::CommitTarget(const FBuildTargetContext& Context, TUniquePtr<FBuildSession> Candidate)
+{
     bPortsDirty = true;
     Session = MoveTemp(Candidate);
     Target = Context;
-    NameForKind(Kind) = Context.Name;
+    NameForKind(Context.Kind) = Context.Name;
     bAllSelected = false;
     SelectedBlockId = INDEX_NONE;
     LastError.Reset();
@@ -320,9 +353,7 @@ bool FBuildWorkshop::SwitchTarget(EBuildTargetKind Kind, const FString& Name, FS
     Status = FString::Format(BTB_LABEL("BuildWorkshop.EditingBlocks"), {FString::Printf(TEXT("%s"), Context.GetDisplayName()),
             FString::Printf(TEXT("%s"), *Context.Name),
             FString::Printf(TEXT("%d"), Session->GetBlockCount())});
-    OutError.Reset();
     Broadcast(EBuildAction::TargetChanged, INDEX_NONE);
-    return true;
 }
 
 bool FBuildWorkshop::SwitchTargetKind(EBuildTargetKind Kind, FString& OutError)

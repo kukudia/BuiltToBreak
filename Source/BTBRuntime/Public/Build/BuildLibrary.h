@@ -36,6 +36,10 @@ public:
     bool Save(EBuildTargetKind Kind, const FString& Name, const Design::FDesignCatalog& Catalog,
         const Design::FDesignDocument& Design, FString& OutError) const;
 
+    // Creates a validated, nonempty vehicle file without ever replacing a library entry.
+    bool CreateVehicle(EBuildTargetKind Kind, const FString& Name, const Design::FDesignCatalog& Catalog,
+        const Design::FDesignDocument& Document, FString& OutError) const;
+
     bool Rename(EBuildTargetKind Kind, const FString& OldName, const FString& NewName, FString& OutError) const;
     // Copies to "<name> Copy" then "<name> Copy 2"; never overwrites an existing target.
     bool Duplicate(EBuildTargetKind Kind, const FString& Name, FString& OutDuplicateName, FString& OutError) const;

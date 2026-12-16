@@ -53,6 +53,7 @@ public:
     FString GetToastLabel() const;
     FString GetHintLabel() const;
     FString GetPreviewedDesignName() const { return PreviewedDesign; }
+    bool ReadVehicleGenerationForm(FString& Name, FString& Seed, FString& Turrets, int32& ClassIndex) const;
     bool ReadOutpostFields(FVector& DeploymentCm, double& Yaw, double& RangeCm, FString& Error) const;
 
     UPROPERTY(BlueprintAssignable)
@@ -82,6 +83,8 @@ private:
     void PersistHotbarSlot(int32 Index);
     void HandleWorkshopChanged();
     void RefreshHotbar();
+    void BuildVehicleGeneration(UVerticalBox* Column);
+    void RefreshVehicleGeneration();
     void BuildOutpostPanel();
     void SetOutpostOpen(bool bOpen);
     void RefreshOutpostPanel();
@@ -213,6 +216,17 @@ private:
 
     UPROPERTY()
     TObjectPtr<UEditableTextBox> NameInput;
+
+    UPROPERTY() TObjectPtr<UVerticalBox> GenerationPanel;
+    UPROPERTY() TObjectPtr<UBTBBuildEntryButton> GenerationToggle;
+    UPROPERTY() TObjectPtr<UBTBBuildEntryButton> GenerationSubmit;
+    UPROPERTY() TObjectPtr<UComboBoxString> GenerationClass;
+    UPROPERTY() TObjectPtr<UEditableTextBox> GenerationName;
+    UPROPERTY() TObjectPtr<UEditableTextBox> GenerationSeed;
+    UPROPERTY() TObjectPtr<UEditableTextBox> GenerationTurrets;
+    UPROPERTY() TObjectPtr<UTextBlock> GenerationSeedLabel;
+    UPROPERTY() TObjectPtr<UTextBlock> GenerationTurretsLabel;
+    FString GenerationLanguage;
 
     UPROPERTY()
     TObjectPtr<UScrollBox> DesignList;

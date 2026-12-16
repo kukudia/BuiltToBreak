@@ -1,6 +1,7 @@
 // Translates the workshop's keys and cursor into build-core calls. UI intents and world input share the
 // same target/selection state, so a toolbar click and a keyboard shortcut cannot diverge.
 #include "Build/BTBBuildPlayerController.h"
+#include "DesignGeneration/VehicleGenerator.h"
 #include "UI/BTBLanguage.h"
 #include "Gameplay/Input/BTBInputProfile.h"
 
@@ -603,7 +604,8 @@ void ABTBBuildPlayerController::RedoKey()
 
 void ABTBBuildPlayerController::SaveKey()
 {
-    if (!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl))
+    if ((BuildWidget && BuildWidget->IsTextInputFocused()) ||
+        (!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl)))
     {
         return;
     }
@@ -676,6 +678,7 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     bool bHandled = true;
     bool bRefocus = false;
     bool bReveal = false;
+    FString GenerationToast;
 
     if (Intent == TEXT("TargetKind"))
     {
@@ -689,6 +692,63 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
         const bool bChanged = !Workshop->GetTarget().Name.Equals(Value.TrimStartAndEnd(), ESearchCase::CaseSensitive);
         bHandled = Workshop->SwitchTarget(Workshop->GetTargetKind(), Value, Error);
         bReveal = bHandled && bChanged;
+    }
+    else if (Intent == TEXT("GenerateVehicle"))
+    {
+        using namespace BTB::DesignGeneration;
+        using BTB::Build::EBuildTargetKind;
+        const EBuildTargetKind Kind = Workshop->GetTargetKind();
+        FVehicleRequest Request;
+        FString Name, Seed, Turrets, DetailedError;
+        int32 ClassIndex = INDEX_NONE;
+        bHandled = false;
+        if (Kind != EBuildTargetKind::PlayerDesign && Kind != EBuildTargetKind::EnemyDesign)
+        {
+            Error = BTB_LABEL("Build.Generation.Unavailable");
+        }
+        else if (!BuildWidget || !BuildWidget->ReadVehicleGenerationForm(Name, Seed, Turrets, ClassIndex) ||
+            ClassIndex < 0 || ClassIndex > 2 || !ParseGenerationInteger(Seed, Request.Seed) ||
+            !ParseGenerationInteger(Turrets, Request.TurretCount) || Request.TurretCount < 0 ||
+            Request.TurretCount > MaxVehicleTurrets ||
+            !BTB::Build::FBuildLibrary::IsValidName(Name, DetailedError))
+        {
+            Error = BTB_LABEL("Build.Generation.Invalid");
+        }
+        else if (Workshop->GetLibrary().Exists(Kind, Name) ||
+            Name.Equals(Workshop->GetCurrentName(), ESearchCase::IgnoreCase))
+        {
+            Error = BTB_LABEL("Build.Generation.Exists");
+        }
+        else
+        {
+            Request.Class = static_cast<EVehicleClass>(ClassIndex);
+            auto Result = GenerateVehicle(Request, Workshop->GetCatalog());
+            if (!Result.Design.IsSet())
+            {
+                UE_LOG(LogBTBBuildInput, Warning, TEXT("Vehicle generation: %s: %s"),
+                    *Result.Report.Code, *Result.Report.Detail);
+                Error = BTB_LABEL("Build.Generation.SearchFailed");
+            }
+            else if (!Workshop->CreateAndOpenVehicle(Name, *Result.Design, DetailedError))
+            {
+                UE_LOG(LogBTBBuildInput, Warning, TEXT("Vehicle generation publication: %s"), *DetailedError);
+                Error = Workshop->GetLibrary().Exists(Kind, Name)
+                    ? BTB_LABEL("Build.Generation.Exists") : BTB_LABEL("Build.Generation.SaveFailed");
+            }
+            else
+            {
+                const auto& R = Result.Report;
+                GenerationToast = FString::Format(BTB_LABEL("Build.Generation.Saved"), {*Name,
+                    FString::FromInt(R.PartCount), FString::FromInt(R.TurretCount),
+                    FString::Printf(TEXT("%.1f"), R.MassKg), FString::Printf(TEXT("%.0f"), R.DeliveredPower),
+                    FString::Printf(TEXT("%.0f"), R.RequestedPower)});
+                Workshop->SetStatus(GenerationToast);
+                bHandled = true;
+                bRefocus = true;
+                BuildWidget->SetUserFocus(this);
+                Stage->FocusCameraOnConstruct(GetPawn());
+            }
+        }
     }
     else if (Intent == TEXT("New"))
     {
@@ -833,7 +893,8 @@ void ABTBBuildPlayerController::HandleIntent(FName Intent, FString Value, int32 
     }
     if (BuildWidget)
     {
-        BuildWidget->ClearToast();
+        if (GenerationToast.IsEmpty()) { BuildWidget->ClearToast(); }
+        else { BuildWidget->SetToast(GenerationToast, false); }
         BuildWidget->Refresh();
     }
 }

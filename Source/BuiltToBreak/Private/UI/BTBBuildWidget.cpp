@@ -251,6 +251,7 @@ void UBTBBuildWidget::BuildLayout()
         AddBuildRow(FileRow, Button, 3.0f, true);
     }
     AddBuildColumnRow(LeftColumn, FileRow, 10.0f);
+    BuildVehicleGeneration(LeftColumn);
     USizeBox* PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
         TEXT("BuildLibraryPreviewBox"));
     PreviewBox->SetHeightOverride(104.0f);
@@ -483,6 +484,89 @@ void UBTBBuildWidget::BuildLayout()
         RefreshLibrary();
         Refresh();
     }
+}
+
+void UBTBBuildWidget::BuildVehicleGeneration(UVerticalBox* Column)
+{
+    const auto& Style = UBTBUISettings::Get();
+    GenerationToggle = MakeEntry(TEXT("VehicleGenerationToggle"), TEXT("ToggleVehicleGeneration"),
+        BTB_LABEL("Build.Generation.Open"), Style.PanelColor, 13);
+    GenerationToggle->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    GenerationToggle->SetVisibility(ESlateVisibility::Collapsed);
+    AddBuildColumnRow(Column, GenerationToggle, 5.0f);
+
+    GenerationPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("VehicleGenerationPanel"));
+    AddBuildColumnRow(Column, GenerationPanel, 6.0f);
+    GenerationPanel->SetVisibility(ESlateVisibility::Collapsed);
+
+    const auto AddField = [&](UHorizontalBox* Row, const TCHAR* Name, const TCHAR* DefaultText)
+    {
+        auto* Field = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), FName(Name));
+        auto FieldStyle = NameInput->GetWidgetStyle();
+        FieldStyle.SetPadding(FMargin(5, 3));
+        Field->SetWidgetStyle(FieldStyle);
+        Field->SetText(FText::FromString(DefaultText));
+        if (Row) { AddBuildRow(Row, Field, 3.0f, true); }
+        else { AddBuildColumnRow(GenerationPanel, Field, 3.0f); }
+        return Field;
+    };
+
+    GenerationName = AddField(nullptr, TEXT("VehicleName"), TEXT(""));
+    auto* Labels = WidgetTree->ConstructWidget<UHorizontalBox>();
+    GenerationSeedLabel = MakeBuildText(WidgetTree, TEXT("VehicleSeedLabel"), 11, Style.MutedColor);
+    GenerationTurretsLabel = MakeBuildText(WidgetTree, TEXT("VehicleTurretsLabel"), 11, Style.MutedColor);
+    AddBuildRow(Labels, GenerationSeedLabel, 3.0f, true);
+    AddBuildRow(Labels, GenerationTurretsLabel, 3.0f, true);
+    AddBuildColumnRow(GenerationPanel, Labels, 0.0f);
+    auto* NumberRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+    GenerationSeed = AddField(NumberRow, TEXT("VehicleSeed"), TEXT("42"));
+    GenerationTurrets = AddField(NumberRow, TEXT("VehicleTurrets"), TEXT("2"));
+    AddBuildColumnRow(GenerationPanel, NumberRow, 4.0f);
+
+    auto* ActionRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+    GenerationClass = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("VehicleClass"));
+    GenerationClass->SetMaxListHeight(120.0f);
+    AddBuildRow(ActionRow, GenerationClass, 5.0f, true);
+    GenerationSubmit = MakeEntry(TEXT("GenerateVehicle"), TEXT("GenerateVehicle"),
+        BTB_LABEL("Build.Generation.Submit"), FLinearColor(0.12f, 0.30f, 0.24f, 0.95f), 12);
+    GenerationSubmit->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
+    AddBuildRow(ActionRow, GenerationSubmit, 0.0f, true);
+    AddBuildColumnRow(GenerationPanel, ActionRow, 0.0f);
+    RefreshVehicleGeneration();
+}
+
+void UBTBBuildWidget::RefreshVehicleGeneration()
+{
+    if (!GenerationPanel) { return; }
+    const bool bAllowed = Workshop &&
+        (Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::PlayerDesign ||
+         Workshop->GetTargetKind() == BTB::Build::EBuildTargetKind::EnemyDesign);
+    GenerationToggle->SetVisibility(bAllowed ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    if (!bAllowed) { GenerationPanel->SetVisibility(ESlateVisibility::Collapsed); }
+    const FString Lang = BTB::UI::Language();
+    if (GenerationLanguage == Lang) { return; }
+    GenerationLanguage = Lang;
+    GenerationToggle->SetLabel(BTB_LABEL("Build.Generation.Open"));
+    GenerationSubmit->SetLabel(BTB_LABEL("Build.Generation.Submit"));
+    GenerationName->SetHintText(FText::FromString(BTB_LABEL("Build.Generation.Name")));
+    GenerationSeedLabel->SetText(FText::FromString(BTB_LABEL("Build.Generation.Seed")));
+    GenerationTurretsLabel->SetText(FText::FromString(BTB_LABEL("Build.Generation.Turrets")));
+    const int32 PreferredIndex = GenerationClass->GetSelectedIndex();
+    GenerationClass->ClearOptions();
+    GenerationClass->AddOption(BTB_LABEL("Build.Generation.Light"));
+    GenerationClass->AddOption(BTB_LABEL("Build.Generation.Medium"));
+    GenerationClass->AddOption(BTB_LABEL("Build.Generation.Heavy"));
+    GenerationClass->SetSelectedIndex(PreferredIndex == INDEX_NONE ? 1 : PreferredIndex);
+}
+
+bool UBTBBuildWidget::ReadVehicleGenerationForm(FString& Name, FString& Seed, FString& Turrets, int32& ClassIndex) const
+{
+    if (!GenerationPanel || !GenerationPanel->IsVisible()) { return false; }
+    Name = GenerationName->GetText().ToString().TrimStartAndEnd();
+    Seed = GenerationSeed->GetText().ToString().TrimStartAndEnd();
+    Turrets = GenerationTurrets->GetText().ToString().TrimStartAndEnd();
+    ClassIndex = GenerationClass->GetSelectedIndex();
+    return true;
 }
 
 void UBTBBuildWidget::BuildOutpostPanel()
@@ -866,6 +950,7 @@ void UBTBBuildWidget::RefreshStats()
 
 void UBTBBuildWidget::Refresh()
 {
+    RefreshVehicleGeneration();
     if (!Workshop || !RootCanvas)
     {
         return;
@@ -1096,6 +1181,14 @@ void UBTBBuildWidget::HandleCommandEntryClicked(FString Payload)
         EmitIntent(TEXT("HangarDoor"));
         return;
     }
+    if (Payload == TEXT("ToggleVehicleGeneration"))
+    {
+        if (GenerationToggle->IsVisible())
+        {
+            GenerationPanel->SetVisibility(GenerationPanel->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+        }
+        return;
+    }
     if (Payload == TEXT("OpenOutpost") || Payload == TEXT("CloseOutpost"))
     {
         SetOutpostOpen(Payload == TEXT("OpenOutpost"));
@@ -1175,6 +1268,15 @@ FString UBTBBuildWidget::GetNameInput() const
 
 bool UBTBBuildWidget::IsTextInputFocused() const
 {
+    if (GenerationPanel && GenerationPanel->IsVisible())
+    {
+        for (const UEditableTextBox* Field : {GenerationName.Get(), GenerationSeed.Get(), GenerationTurrets.Get()})
+        {
+            if (Field->HasKeyboardFocus() || Field->HasFocusedDescendants()) { return true; }
+        }
+        if (GenerationClass->HasKeyboardFocus() || GenerationClass->HasFocusedDescendants() || GenerationClass->IsOpen())
+        { return true; }
+    }
     for (const UEditableTextBox* Field : OutpostFields)
     {
         if (Field->HasKeyboardFocus() || Field->HasFocusedDescendants())
@@ -1187,6 +1289,11 @@ bool UBTBBuildWidget::IsTextInputFocused() const
 
 void UBTBBuildWidget::Back()
 {
+    if (GenerationPanel && GenerationPanel->IsVisible())
+    {
+        GenerationPanel->SetVisibility(ESlateVisibility::Collapsed);
+        return;
+    }
     if (OutpostPanel && OutpostPanel->IsVisible())
     {
         SetOutpostOpen(false);

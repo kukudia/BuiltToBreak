@@ -180,6 +180,25 @@ bool FBuildLibrary::Save(EBuildTargetKind Kind, const FString& Name, const Desig
     return Design::FDesignStore::Save(GetPath(Kind, Name), Catalog, Named, OutError, true);
 }
 
+bool FBuildLibrary::CreateVehicle(EBuildTargetKind Kind, const FString& Name, const Design::FDesignCatalog& Catalog,
+    const Design::FDesignDocument& Document, FString& OutError) const
+{
+    if (Kind != EBuildTargetKind::PlayerDesign && Kind != EBuildTargetKind::EnemyDesign)
+    {
+        OutError = BTB_LABEL("Build.Generation.Unavailable");
+        return false;
+    }
+    const FString Trimmed = Name.TrimStartAndEnd();
+    if (!IsValidName(Trimmed, OutError) || !EnsureDirectory(Kind, OutError) ||
+        !Design::ValidateNonBaseParts(Document, Catalog, OutError))
+    {
+        return false;
+    }
+    Design::FDesignDocument Named = Document;
+    Named.Id = Trimmed;
+    return Design::FDesignStore::SaveNew(GetPath(Kind, Trimmed), Catalog, Named, OutError);
+}
+
 bool FBuildLibrary::Rename(EBuildTargetKind Kind, const FString& OldName, const FString& NewName,
     FString& OutError) const
 {

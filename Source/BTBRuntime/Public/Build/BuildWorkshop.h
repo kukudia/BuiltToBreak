@@ -114,6 +114,8 @@ public:
     // Remembers one name per kind and picks the first existing target when the remembered one is gone.
     bool SwitchTargetKind(EBuildTargetKind Kind, FString& OutError);
     bool NewTarget(EBuildTargetKind Kind, const FString& Name, FString& OutError);
+    // Prepares a candidate session, publishes the new file, then switches without a second fallible open.
+    bool CreateAndOpenVehicle(const FString& Name, const Design::FDesignDocument& Document, FString& OutError);
     bool ReloadTarget(FString& OutError);
     bool SaveCurrent(FString& OutError);
     // An empty EnemyName edits the embedded snapshot; a name adds a copy from the enemy library.
@@ -185,6 +187,7 @@ private:
     // memory and surfaces through LastError instead of rolling the session back.
     void Autosave();
     void Broadcast(EBuildAction Action, int32 BlockId);
+    void CommitTarget(const FBuildTargetContext& Context, TUniquePtr<FBuildSession> Candidate);
     void ResetEmptySession(const FBuildTargetContext& Context);
 
     bool bAutoOrient = false;
