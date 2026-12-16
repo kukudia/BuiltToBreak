@@ -22,6 +22,35 @@ float FHoverControlSolver::StepHeight(float HeightErrorCm, float ProportionalGai
     return HeightErrorCm * ProportionalGain + HeightIntegral * IntegralGain + Derivative * DerivativeGain;
 }
 
+float FHoverControlSolver::StepMeasuredHeight(float ErrorCm, float VerticalVelocityCmPerSec, float MassKg,
+    float GravityCmPerSecSquared, float Compensation, float ProportionalGain, float IntegralGain,
+    float DerivativeGain, float MaxThrust, float DeltaTime)
+{
+    if (MaxThrust <= 0.0f) { ResetHeight(); return 0.0f; }
+
+    // Force is in kg*cm/s^2. Use a near-critical damping floor in force/speed units, rather
+    // than treating the derivative of a repeated frame snapshot as the actual vertical rate.
+    constexpr float MinimumDampingRatio = 0.85f;
+    const float Damping = FMath::Max(DerivativeGain, 2.0f * MinimumDampingRatio *
+        FMath::Sqrt(FMath::Max(0.0f, ProportionalGain * MassKg)));
+    const float Base = MassKg * GravityCmPerSecSquared * Compensation +
+        ProportionalGain * ErrorCm - Damping * VerticalVelocityCmPerSec;
+    float IntegralForce = 0.0f;
+    if (IntegralGain > UE_SMALL_NUMBER)
+    {
+        const float Limit = MaxThrust / IntegralGain;
+        const float Candidate = FMath::Clamp(HeightIntegral + ErrorCm * DeltaTime, -Limit, Limit);
+        const float Requested = Base + Candidate * IntegralGain;
+        if ((Requested >= 0.0f && Requested <= MaxThrust) ||
+            (Requested < 0.0f && ErrorCm > 0.0f) || (Requested > MaxThrust && ErrorCm < 0.0f))
+        {
+            HeightIntegral = Candidate;
+        }
+        IntegralForce = HeightIntegral * IntegralGain;
+    }
+    return FMath::Clamp(Base + IntegralForce, 0.0f, MaxThrust);
+}
+
 float FHoverControlSolver::StepHeading(const FVector& Forward, float YawSpeedRadPerSec, float Response,
     float DeltaTime, float Efficiency)
 {

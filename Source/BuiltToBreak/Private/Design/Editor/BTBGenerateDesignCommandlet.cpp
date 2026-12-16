@@ -11,24 +11,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogBTBDesignGeneration, Log, All);
 
-namespace
-{
-bool ParseInt(const FString& S, int32& Out)
-{
-    if (S.IsEmpty() || S.Len() > 11) { return false; }
-    const int32 Start = S[0] == TCHAR('-') ? 1 : 0;
-    if (Start == S.Len()) { return false; }
-    for (int32 I = Start; I < S.Len(); ++I)
-    {
-        if (S[I] < TCHAR('0') || S[I] > TCHAR('9')) { return false; }
-    }
-    const int64 N = FCString::Atoi64(*S);
-    if (N < MIN_int32 || N > MAX_int32) { return false; }
-    Out = static_cast<int32>(N);
-    return true;
-}
-}
-
 UBTBGenerateDesignCommandlet::UBTBGenerateDesignCommandlet()
 {
     IsClient = false;
@@ -49,14 +31,14 @@ int32 UBTBGenerateDesignCommandlet::Main(const FString& Params)
     FParse::Value(*Params, TEXT("Output="), Output);
     Name.TrimStartAndEndInline();
 
-    const bool bSeed = FParse::Value(*Params, TEXT("Seed="), Seed) && ParseInt(Seed, Request.Seed);
-    const bool bTurrets = FParse::Value(*Params, TEXT("TurretCount="), Turrets) && ParseInt(Turrets, Request.TurretCount);
+    const bool bSeed = FParse::Value(*Params, TEXT("Seed="), Seed) && DesignGeneration::ParseGenerationInteger(Seed, Request.Seed);
+    const bool bTurrets = FParse::Value(*Params, TEXT("TurretCount="), Turrets) && DesignGeneration::ParseGenerationInteger(Turrets, Request.TurretCount);
     bool bSuccess = false;
-    if (!Kind.Equals(TEXT("Vehicle"), ESearchCase::IgnoreCase) || !Class.Equals(TEXT("Medium"), ESearchCase::IgnoreCase) ||
+    if (!Kind.Equals(TEXT("Vehicle"), ESearchCase::IgnoreCase) || !DesignGeneration::ParseVehicleClass(Class, Request.Class) ||
         !bSeed || !bTurrets || Output.IsEmpty() || !Build::FBuildLibrary::IsValidName(Name, Error))
     {
         Report.Code = TEXT("invalid_request");
-        Report.Detail = Error.IsEmpty() ? TEXT("Use -Kind=Vehicle -Class=Medium -Seed=<int32> -TurretCount=<0..4> -Name=<name> -Output=<path>.") : Error;
+        Report.Detail = Error.IsEmpty() ? TEXT("Use -Kind=Vehicle -Class=<Light|Medium|Heavy> -Seed=<int32> -TurretCount=<0..4> -Name=<name> -Output=<path>.") : Error;
     }
     else
     {
@@ -68,7 +50,7 @@ int32 UBTBGenerateDesignCommandlet::Main(const FString& Params)
         }
         else
         {
-            auto Result = DesignGeneration::GenerateMediumVehicle(Request, Catalog);
+            auto Result = DesignGeneration::GenerateVehicle(Request, Catalog);
             Report = MoveTemp(Result.Report);
             if (Result.Design.IsSet())
             {
@@ -106,6 +88,13 @@ int32 UBTBGenerateDesignCommandlet::Main(const FString& Params)
     Json->SetNumberField(TEXT("structuralCells"), Report.StructuralCells);
     Json->SetNumberField(TEXT("connectedComponents"), Report.ConnectedComponents);
     Json->SetNumberField(TEXT("massKg"), Report.MassKg);
+    Json->SetNumberField(TEXT("lengthCm"), Report.BoundsCm.X);
+    Json->SetNumberField(TEXT("widthCm"), Report.BoundsCm.Y);
+    Json->SetNumberField(TEXT("heightCm"), Report.BoundsCm.Z);
+    Json->SetNumberField(TEXT("hoverNPerKg"), Report.MassKg > 0 ? Report.HoverCapacityN / Report.MassKg : 0);
+    Json->SetNumberField(TEXT("hoverCenterOffsetCm"), Report.HoverCenterOffsetCm);
+    Json->SetNumberField(TEXT("forwardCenterOffsetCm"), Report.ForwardCenterOffsetCm);
+    Json->SetNumberField(TEXT("forwardNPerKg"), Report.MassKg > 0 ? Report.ForwardCapacityN / Report.MassKg : 0);
     Json->SetNumberField(TEXT("durability"), Report.Durability);
     Json->SetNumberField(TEXT("generatorCapacity"), Report.GeneratorCapacity);
     Json->SetNumberField(TEXT("requestedPower"), Report.RequestedPower);

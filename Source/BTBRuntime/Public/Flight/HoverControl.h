@@ -34,6 +34,10 @@ public:
     float StepHeading(const FVector& Forward, float YawSpeedRadPerSec, float Response, float DeltaTime,
         float Efficiency);
 
+    // Live hold: gravity feed-forward and measured-rate damping, constrained by available lift.
+    float StepMeasuredHeight(float ErrorCm, float VerticalVelocityCmPerSec, float MassKg, float GravityCmPerSecSquared,
+        float Compensation, float ProportionalGain, float IntegralGain, float DerivativeGain, float MaxThrust, float DeltaTime);
+
     static float CalculateGravityCompensation(float Mass, float GravityMagnitudeCmPerSecSquared,
         float CompensationFactor, float AbsoluteHeightErrorCm, float HeightToleranceCm);
 

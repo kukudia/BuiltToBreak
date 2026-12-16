@@ -21,9 +21,9 @@ using namespace Build;
 using Power::EPowerRole;
 
 enum class ESlot : uint8 { Cockpit, Spine, Controller, Hover, Forward, Turret, Generator, Relay };
-constexpr int32 MaxTurretsM1 = 4;
-constexpr int32 BeamWidth = 14;
-constexpr int32 MaxPerParent = 4;
+constexpr int32 MaxTurrets = 4;
+constexpr int32 BeamWidth = 24;
+constexpr int32 MaxPerParent = 6;
 constexpr int32 MaxGraphChecks = 18000;
 constexpr int32 MaxSupportParts = 4;
 constexpr double Cell = DefaultGridSizeCm;
@@ -235,8 +235,10 @@ public:
         R.ConnectedComponents = Graph.FindComponents().Num();
         R.PartCount = Body.Parts.Num();
         R.MassKg = Body.MassKg;
+        R.BoundsCm = Body.BoundsCm.GetSize();
         R.TurretCount = R.StructuralCells = 0;
         R.Durability = R.HoverCapacityN = R.ForwardCapacityN = 0;
+        FVector HoverMoment = FVector::ZeroVector, ForwardMoment = FVector::ZeroVector;
         for (const auto& Part : Body.Parts) { R.Durability += Part.MaxDurability; }
         for (const auto& P : Doc.Parts)
         {
@@ -245,14 +247,23 @@ public:
             if (Matches(T, ESlot::Spine)) { R.StructuralCells += Volume(T); }
             if (T.Thrust.IsSet() && HasPowerRole(T, EPowerRole::Load))
             {
-                if (T.Thrust->Kind == EBTBPartThrustKind::Hover) { R.HoverCapacityN += T.Thrust->MaxThrustN; }
+                const FVector Arm = P.LocalTransform.GetLocation() - Body.CenterOfMassCm;
+                if (T.Thrust->Kind == EBTBPartThrustKind::Hover)
+                {
+                    R.HoverCapacityN += T.Thrust->MaxThrustN;
+                    HoverMoment += FVector(Arm.X, Arm.Y, 0) * T.Thrust->MaxThrustN;
+                }
                 else
                 {
-                    R.ForwardCapacityN += T.Thrust->MaxThrustN *
+                    const double Force = T.Thrust->MaxThrustN *
                         FMath::Max(0.0, P.LocalTransform.GetUnitAxis(EAxis::X).X);
+                    R.ForwardCapacityN += Force;
+                    ForwardMoment += FVector(0, Arm.Y, Arm.Z) * Force;
                 }
             }
         }
+        R.HoverCenterOffsetCm = R.HoverCapacityN > 0 ? HoverMoment.Length() / R.HoverCapacityN : 0;
+        R.ForwardCenterOffsetCm = R.ForwardCapacityN > 0 ? ForwardMoment.Length() / R.ForwardCapacityN : 0;
         ReadPower(Doc, R);
         if (R.ConnectedComponents != 1 || Body.CockpitPartIndex == INDEX_NONE ||
             !Doc.Parts.IsValidIndex(Body.HoverControllerPartIndex) ||
@@ -286,8 +297,15 @@ public:
             const bool bRoot = State.Document.Parts.IsEmpty();
             const FVector Origin = bRoot ? FVector::ZeroVector : State.Document.Parts[0].LocalTransform.GetLocation();
             const FVector Target = Origin + Stage.PreferredCells * Cell;
+            const auto* PreviousHover = Stage.Slot == ESlot::Hover ?
+                State.Document.Parts.FindByPredicate([&](const FDesignPart& P)
+                    { return Matches(*ById.FindChecked(P.TypeId), ESlot::Hover); }) : nullptr;
             for (const auto* Type : Types)
             {
+                // Full manual lift drives every hover nozzle to its own maximum. Matched capacity
+                // avoids a nominally symmetric mount pair producing strongly asymmetric force.
+                if (PreviousHover && Type->Thrust->MaxThrustN != ById.FindChecked(PreviousHover->TypeId)->Thrust->MaxThrustN)
+                { continue; }
                 for (int32 Yaw = 0; Yaw < ((bRoot || Stage.Slot == ESlot::Forward) ? 1 : 4); ++Yaw)
                 {
                     const FQuat Rotation = FRotator(0, Yaw * 90, 0).Quaternion();
@@ -302,7 +320,8 @@ public:
                         const FBox Bounds = Geometry.GetBounds(Center, Rotation, Type->GridSizeCells);
                         if (bRoot || FVector::DistSquared(Origin, Bounds.GetClosestPointTo(Origin)) <= FMath::Square(12.0 * Cell))
                         {
-                            const double Bias = Stage.Slot == ESlot::Spine ? 0.15 * Volume(*Type) : 0.0;
+                            const double Bias = Stage.Slot == ESlot::Spine ? 0.15 * Volume(*Type) :
+                                Stage.Slot == ESlot::Hover ? 0.55 * Volume(*Type) : 0.0;
                             Proposals.Add({Type, Center, Rotation, FVector::DistSquared(Center, Target) / (Cell * Cell) +
                                 Bias + Random.FRand() * 0.35, Random.GetUnsignedInt()});
                         }
@@ -373,7 +392,42 @@ private:
 };
 }
 
-FVehicleResult GenerateMediumVehicle(const FVehicleRequest& Request, const FDesignCatalog& Input)
+const TCHAR* VehicleClassName(EVehicleClass Class)
+{
+    switch (Class)
+    {
+    case EVehicleClass::Light: return TEXT("Light");
+    case EVehicleClass::Medium: return TEXT("Medium");
+    case EVehicleClass::Heavy: return TEXT("Heavy");
+    default: return TEXT("Unknown");
+    }
+}
+
+bool ParseVehicleClass(const FString& Value, EVehicleClass& Out)
+{
+    for (const auto Class : {EVehicleClass::Light, EVehicleClass::Medium, EVehicleClass::Heavy})
+    {
+        if (Value.Equals(VehicleClassName(Class), ESearchCase::IgnoreCase)) { Out = Class; return true; }
+    }
+    return false;
+}
+
+bool ParseGenerationInteger(const FString& S, int32& Out)
+{
+    if (S.IsEmpty() || S.Len() > 11) { return false; }
+    const int32 Start = S[0] == TCHAR('-') ? 1 : 0;
+    if (Start == S.Len()) { return false; }
+    for (int32 I = Start; I < S.Len(); ++I)
+    {
+        if (S[I] < TCHAR('0') || S[I] > TCHAR('9')) { return false; }
+    }
+    const int64 N = FCString::Atoi64(*S);
+    if (N < MIN_int32 || N > MAX_int32) { return false; }
+    Out = static_cast<int32>(N);
+    return true;
+}
+
+FVehicleResult GenerateVehicle(const FVehicleRequest& Request, const FDesignCatalog& Input)
 {
     FVehicleResult Result;
     auto& R = Result.Report;
@@ -383,10 +437,11 @@ FVehicleResult GenerateMediumVehicle(const FVehicleRequest& Request, const FDesi
         return A.Id.Compare(B.Id, ESearchCase::CaseSensitive) < 0;
     });
     R.CatalogFingerprint = Fingerprint(Catalog);
-    if (Request.TurretCount < 0 || Request.TurretCount > MaxTurretsM1)
+    const int32 ClassIndex = static_cast<int32>(Request.Class);
+    if (Request.TurretCount < 0 || Request.TurretCount > MaxTurrets || ClassIndex > 2)
     {
         R.Code = TEXT("invalid_request");
-        R.Detail = FString::Printf(TEXT("Medium M1 supports TurretCount in [0, %d]."), MaxTurretsM1);
+        R.Detail = FString::Printf(TEXT("Use Light, Medium or Heavy and TurretCount in [0, %d]."), MaxTurrets);
         return Result;
     }
     for (int32 I = 0; I < Catalog.Num(); ++I)
@@ -400,11 +455,22 @@ FVehicleResult GenerateMediumVehicle(const FVehicleRequest& Request, const FDesi
     }
 
     FSearch Search(Catalog, Request.Seed, R);
-    TArray<FStage> Stages = {
-        {ESlot::Cockpit, {0, 0, 0}}, {ESlot::Spine, {-1, 0, 0}}, {ESlot::Spine, {-2, 0, 0}},
-        {ESlot::Controller, {-1, 0, 1}}, {ESlot::Hover, {-1, -1, -1}}, {ESlot::Hover, {-1, 1, -1}},
-        {ESlot::Forward, {-3, 0, 0}}
+    // Goals are cells relative to the cockpit, not assumptions about individual parts.
+    const TArray<FVector> Spine[] = {
+        {{-1, 0, 0}},
+        {{-1, 0, 0}, {-2, 0, 0}},
+        {{-1, 0, 0}, {-2, 0, 0}, {-3, 0, 0}, {-2, -1, 0}, {-2, 1, 0}, {-4, 0, 0}}
     };
+    TArray<FStage> Stages = {{ESlot::Cockpit, {0, 0, 0}}};
+    for (const auto& Goal : Spine[ClassIndex]) { Stages.Add({ESlot::Spine, Goal}); }
+    Stages.Add({ESlot::Controller, {-1, 0, 1}});
+    // Provide fore/aft and left/right support even for compact builds; only the span changes by class.
+    const double Rear = -1.5 - ClassIndex * 0.75;
+    Stages.Add({ESlot::Hover, {0, -1, -1}});
+    Stages.Add({ESlot::Hover, {0, 1, -1}});
+    Stages.Add({ESlot::Hover, {Rear, -1, -1}});
+    Stages.Add({ESlot::Hover, {Rear, 1, -1}});
+    Stages.Add({ESlot::Forward, {-2.0 - ClassIndex, 0, 0}});
     for (int32 I = 0; I < Request.TurretCount; ++I)
     {
         Stages.Add({ESlot::Turret, {-1.0 - (I / 2), I % 2 == 0 ? -1.0 : 1.0, 1.0}});
@@ -422,28 +488,38 @@ FVehicleResult GenerateMediumVehicle(const FVehicleRequest& Request, const FDesi
             const bool bMissing = Search.Candidates(Stage.Slot).IsEmpty();
             R.Code = bMissing ? TEXT("missing_capability") :
                 R.Attempts >= MaxGraphChecks ? TEXT("search_budget") : TEXT("placement_exhausted");
-            R.Detail = FString::Printf(TEXT("No viable placement for %s at the Medium M1 search bounds."), SlotName(Stage.Slot));
+            R.Detail = FString::Printf(TEXT("No viable placement for %s within the vehicle search bounds."), SlotName(Stage.Slot));
             return Result;
         }
     }
 
     for (int32 Extra = 0; Extra <= MaxSupportParts && !Beam.IsEmpty(); ++Extra)
     {
-        for (auto& State : Beam)
+        int32 Best = INDEX_NONE;
+        double BestScore = TNumericLimits<double>::Max();
+        FGenerationReport BestReport;
+        for (int32 I = 0; I < Beam.Num(); ++I)
         {
-            if (Search.Validate(State.Document, Request.TurretCount, R))
-            {
-                R.Code = TEXT("ok");
-                R.Detail.Reset();
-                Result.Design.Emplace(MoveTemp(State.Document));
-                return Result;
-            }
+            if (!Search.Validate(Beam[I].Document, Request.TurretCount, R)) { continue; }
+            // Rank valid designs by the lever arms from the resolved mass center. This is a
+            // geometric preference, not a replacement for Chaos or for the existing flight solver.
+            const double Score = Beam[I].Cost + 0.45 * R.HoverCenterOffsetCm + 0.18 * R.ForwardCenterOffsetCm;
+            if (Score < BestScore) { Best = I; BestScore = Score; BestReport = R; }
+        }
+        if (Best != INDEX_NONE)
+        {
+            R = MoveTemp(BestReport);
+            R.Code = TEXT("ok");
+            R.Detail.Reset();
+            Beam[Best].Document.Id = FString(TEXT("Generated")) + VehicleClassName(Request.Class);
+            Result.Design.Emplace(MoveTemp(Beam[Best].Document));
+            return Result;
         }
         if (Extra == MaxSupportParts) { break; }
         Beam = Search.Extend(Beam, {Extra % 2 ? ESlot::Relay : ESlot::Generator, {-1, 0, 0}}, true);
     }
     R.Code = R.Attempts >= MaxGraphChecks ? TEXT("search_budget") : TEXT("vehicle_checks_failed");
-    if (R.Detail.IsEmpty()) { R.Detail = TEXT("No fully powered, connected Medium Vehicle was found."); }
+    if (R.Detail.IsEmpty()) { R.Detail = TEXT("No fully powered, connected Vehicle was found."); }
     return Result;
 }
 }

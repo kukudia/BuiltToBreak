@@ -54,6 +54,7 @@ struct FUnitInput
     bool bGuidedLiftRequested = false;
     float GuidedLiftFraction = 0.0f;
     float HeightErrorCm = 0.0f;
+    TOptional<float> VerticalVelocityCmPerSec; // Direct physics sample: do not difference the repeated fixed-step snapshot.
     int8 ManualLift = 0; // -1 coast down, 0 hold altitude, +1 maximum available lift
     float MassKg = 0.0f;
     float GravityMagnitudeCmPerSecSquared = 980.0f;
@@ -86,7 +87,7 @@ public:
     // Game-thread API. Power-node order and hover bindings are fixed for this registration.
     // INDEX_NONE omits hover control; mounted thrusters may still carry residual force after fracture.
     // Invalid bindings or a full pool return an invalid handle.
-    // Body receives hover forces inside the fixed step; null keeps the output data-only.
+    // Body receives the last resolved hover forces once per physics frame; null keeps output data-only.
     BTB::Sim::FUnitHandle RegisterUnit(TArray<BTB::Power::FPowerNode> PowerNodes,
         int32 HoverControllerNode = INDEX_NONE, TArray<BTB::Sim::FHoverThrusterBinding> Thrusters = {},
         const BTB::Sim::FHoverSettings& HoverSettings = {}, BTB::Sim::IUnitBody* Body = nullptr);

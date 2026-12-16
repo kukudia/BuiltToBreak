@@ -107,7 +107,7 @@ bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("UE dispatches a single simulation step"), Sim->GetStepCount(), uint64(1));
     TestTrue(TEXT("Hover can get power and publish a command on the first step"), Sim->FindOutput(Unit)->bHoverPowered);
     TestEqual(TEXT("Powered lift"), Sim->FindOutput(Unit)->HoverForces[0], 100.0f, 0.001f);
-    TestEqual(TEXT("The fixed step pushes thrust into the body"), Body.ForceCalls, 1);
+    TestEqual(TEXT("The world frame applies the resolved thrust to the body"), Body.ForceCalls, 1);
     TestTrue(TEXT("Thrust is applied at the thruster mount"),
         Body.LastLocalPositionCm.Equals(FVector(10, 0, 0), 0.001));
     TestEqual(TEXT("Body receives the computed force"), Body.LastForceKgCmPerSec2, 100.0f, 0.001f);
@@ -148,6 +148,20 @@ bool FBTBSimulationSubsystemTest::RunTest(const FString& Parameters)
     AdvanceFrame(0.2f);
     TestEqual(TEXT("A hitch runs at most two fixed steps"), Sim->GetStepCount(), uint64(71));
     TestTrue(TEXT("Dropped time is observable"), Sim->GetDroppedSeconds() > 0.0);
+
+    Input.bHoverRequested = true;
+    Sim->SubmitInput(Unit, Input);
+    AdvanceFrame();
+    int32 ForceBefore = Body.ForceCalls;
+    uint64 StepsBefore = Sim->GetStepCount();
+    AdvanceFrame(1.0f / 6000.0f);
+    TestEqual(TEXT("High-frame-rate frame need not advance the fixed controller"), Sim->GetStepCount(), StepsBefore);
+    TestEqual(TEXT("A frame without a controller step keeps applying lift"), Body.ForceCalls, ForceBefore + 1);
+    ForceBefore = Body.ForceCalls;
+    StepsBefore = Sim->GetStepCount();
+    AdvanceFrame(2.0f / 60.0f);
+    TestEqual(TEXT("A longer frame advances the fixed controller twice"), Sim->GetStepCount(), StepsBefore + 2);
+    TestEqual(TEXT("Catch-up does not double-apply lift in Chaos"), Body.ForceCalls, ForceBefore + 1);
 
     TestTrue(TEXT("Unit releases"), Sim->ReleaseUnit(Unit));
     TestFalse(TEXT("No registered units leaves Tick idle"), Sim->IsTickable());

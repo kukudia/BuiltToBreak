@@ -102,6 +102,34 @@ bool FBTBHoverControlTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBMeasuredHeightHoldTest, "BTB.Flight.MeasuredHeightHold",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBMeasuredHeightHoldTest::RunTest(const FString&)
+{
+    using BTB::Flight::FHoverControlSolver;
+    FHoverControlSolver Solver;
+    constexpr float Mass = 30.0f, Gravity = 980.0f, Limit = 90000.0f, Dt = 0.02f;
+    const auto Step = [&](float Error, float Speed)
+    {
+        return Solver.StepMeasuredHeight(Error, Speed, Mass, Gravity, 1.0f, 0.5f * Mass, 0.1f, 2.0f, Limit, Dt);
+    };
+    TestEqual(TEXT("At rest on target, thrust balances gravity"), Step(0.0f, 0.0f), Mass * Gravity);
+    TestTrue(TEXT("Measured upward speed immediately reduces lift"), Step(0.0f, 100.0f) < Mass * Gravity);
+    TestTrue(TEXT("Measured downward speed immediately increases lift"), Step(0.0f, -100.0f) > Mass * Gravity);
+    for (int32 I = 0; I < 1000; ++I) { Step(100000.0f, 0.0f); }
+    TestEqual(TEXT("Saturated lift does not wind up the integrator"), Step(0.0f, 0.0f), Mass * Gravity);
+    float Z = 0.0f, V = 600.0f;
+    for (int32 I = 0; I < 500; ++I)
+    {
+        const float A = Step(-Z, V) / Mass - Gravity;
+        V += A * Dt;
+        Z += V * Dt;
+    }
+    TestTrue(TEXT("Released climb returns near the original altitude"), FMath::Abs(Z) < 100.0f && FMath::Abs(V) < 50.0f);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBHoverThrustTest, "BTB.Flight.HoverThrust",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

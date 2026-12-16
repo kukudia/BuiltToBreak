@@ -293,6 +293,18 @@ void UBTBSimulationSubsystem::Tick(float DeltaTime)
         DroppedSeconds += AccumulatedSeconds - Remainder;
         AccumulatedSeconds = Remainder;
     }
+    // Chaos consumes continuous force over the world frame. Fixed controller updates can
+    // be zero or multiple per frame, so apply the held command exactly once.
+    for (FUnit& Unit : Units)
+    {
+        if (!Unit.Body || Unit.Serial == 0 || Unit.Output.State != EUnitState::Active ||
+            Unit.Input.bGuidedLiftRequested) { continue; }
+        for (int32 Index = 0; Index < Unit.Thrusters.Num(); ++Index)
+        {
+            const float Force = Unit.Output.HoverForces[Index];
+            if (Force > 0.0f) { Unit.Body->ApplyHoverThrust(Index, Unit.Thrusters[Index].LocalPositionCm, Force); }
+        }
+    }
 }
 
 void UBTBSimulationSubsystem::StepFixed(float DeltaTime, bool bAudit)
@@ -392,10 +404,6 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
             const float Target = Input.bGuidedLiftRequested && Supply.bWorking
                 ? Thruster.MaxForce * Supply.SupplyEfficiency * FMath::Clamp(Input.GuidedLiftFraction, 0.0f, 1.0f) : 0.0f;
             Force = StepThrustRateLimit(Force, Target, Thruster.MaxForceChangePerSecond, DeltaTime);
-            if (!Input.bGuidedLiftRequested && Unit.Body && Force > 0.0f)
-            {
-                Unit.Body->ApplyHoverThrust(Index, Thruster.LocalPositionCm, Force);
-            }
         }
         return;
     }
@@ -408,11 +416,6 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
     {
         Unit.HoverSolver.ResetHeight();
     }
-    const float HeightForce = Input.ManualLift != 0 ? 0.0f : Unit.HoverSolver.StepHeight(Input.HeightErrorCm, Settings.HeightP, Settings.HeightI,
-        Settings.HeightD, DeltaTime);
-    const float GravityForce = FHoverControlSolver::CalculateGravityCompensation(Input.MassKg,
-        Input.GravityMagnitudeCmPerSecSquared, Settings.GravityCompensation, FMath::Abs(Input.HeightErrorCm),
-        Settings.HeightToleranceCm);
     const auto Tilt = FHoverControlSolver::CalculateTilt(Up, Input.WorldAngularVelocityRadPerSec,
         Settings.MaximumTiltCos, Settings.TiltP, Settings.TiltD);
 
@@ -428,8 +431,25 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
         TotalForce += Thruster.MaxForce;
         MaxLeverArmCm = FMath::Max(MaxLeverArmCm, static_cast<float>(Arm.Length()));
     }
+    float HoldForce = 0.0f;
+    if (Input.ManualLift == 0)
+    {
+        if (Input.VerticalVelocityCmPerSec.IsSet())
+        {
+            HoldForce = Unit.HoverSolver.StepMeasuredHeight(Input.HeightErrorCm, *Input.VerticalVelocityCmPerSec,
+                Input.MassKg, Input.GravityMagnitudeCmPerSecSquared, Settings.GravityCompensation,
+                Settings.HeightP, Settings.HeightI, Settings.HeightD, TotalForce, DeltaTime);
+        }
+        else
+        {
+            HoldForce = Unit.HoverSolver.StepHeight(Input.HeightErrorCm, Settings.HeightP, Settings.HeightI,
+                Settings.HeightD, DeltaTime) + FHoverControlSolver::CalculateGravityCompensation(Input.MassKg,
+                Input.GravityMagnitudeCmPerSecSquared, Settings.GravityCompensation, FMath::Abs(Input.HeightErrorCm),
+                Settings.HeightToleranceCm);
+        }
+    }
     AllocateHoverThrust(HoverScratch, FVector::ZeroVector, Up, TotalForce, MaxLeverArmCm,
-        HeightForce + GravityForce, Tilt, Unit.DesiredForces);
+        HoldForce, Tilt, Unit.DesiredForces);
 
     for (int32 Index = 0; Index < Unit.Thrusters.Num(); ++Index)
     {
@@ -457,12 +477,6 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
 
     if (Unit.Body)
     {
-        // Apply inside the fixed step so forces reach the next physics step, as Unity's FixedUpdate does.
-        for (int32 Index = 0; Index < Unit.Thrusters.Num(); ++Index)
-        {
-            Unit.Body->ApplyHoverThrust(Index, Unit.Thrusters[Index].LocalPositionCm,
-                Unit.Output.HoverForces[Index]);
-        }
         Unit.Body->SetWorldAngularVelocity(Stabilized);
     }
 }

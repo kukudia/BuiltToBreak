@@ -36,7 +36,7 @@ bool FObserveDemoFleet::Update()
     constexpr double Height = 35000.0;
     if (Sample->Ships.IsEmpty())
     {
-        const FString Folder = FPaths::ProjectContentDir() / TEXT("Demo/Vehicles");
+        const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()) / TEXT("Demo/Vehicles");
         TArray<FString> Files;
         IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.design.json")), true, false);
         Files.Sort();

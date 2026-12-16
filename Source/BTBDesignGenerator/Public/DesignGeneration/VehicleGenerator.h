@@ -5,13 +5,20 @@
 
 namespace BTB::DesignGeneration
 {
-inline constexpr int32 GeneratorVersion = 1;
-inline constexpr int32 ReportVersion = 1;
+inline constexpr int32 GeneratorVersion = 2;
+inline constexpr int32 ReportVersion = 2;
+
+enum class EVehicleClass : uint8 { Light, Medium, Heavy };
+
+BTBDESIGNGENERATOR_API const TCHAR* VehicleClassName(EVehicleClass Class);
+BTBDESIGNGENERATOR_API bool ParseVehicleClass(const FString& Value, EVehicleClass& Out);
+BTBDESIGNGENERATOR_API bool ParseGenerationInteger(const FString& Value, int32& Out);
 
 struct FVehicleRequest
 {
     int32 Seed = 42;
     int32 TurretCount = 2;
+    EVehicleClass Class = EVehicleClass::Medium;
 };
 
 struct FGenerationReport
@@ -24,6 +31,7 @@ struct FGenerationReport
     int32 TurretCount = 0;
     int32 StructuralCells = 0;
     int32 ConnectedComponents = 0;
+    FVector BoundsCm = FVector::ZeroVector;
     double MassKg = 0;
     double Durability = 0;
     double GeneratorCapacity = 0;
@@ -32,6 +40,8 @@ struct FGenerationReport
     double WorstSupplyFraction = 0;
     double HoverCapacityN = 0;
     double ForwardCapacityN = 0;
+    double HoverCenterOffsetCm = 0;
+    double ForwardCenterOffsetCm = 0;
 };
 
 struct FVehicleResult
@@ -40,7 +50,7 @@ struct FVehicleResult
     FGenerationReport Report;
 };
 
-// M1 intentionally exposes only the Medium Vehicle preset. Does not load assets or write files.
-BTBDESIGNGENERATOR_API FVehicleResult GenerateMediumVehicle(
+// Does not load assets or write files.
+BTBDESIGNGENERATOR_API FVehicleResult GenerateVehicle(
     const FVehicleRequest& Request, const Design::FDesignCatalog& Catalog);
 }

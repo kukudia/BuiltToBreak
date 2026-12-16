@@ -1571,6 +1571,7 @@ void ABTBVehicle::SubmitSimulationInput()
     }
     bLiftWasHeld = Input.bHoverRequested && Input.ManualLift != 0;
     Input.HeightErrorCm = TargetHeightCm - static_cast<float>(Location.Z);
+    Input.VerticalVelocityCmPerSec = static_cast<float>(Hull->GetPhysicsLinearVelocity().Z);
     Input.MassKg = GetHullMassKg();
     Input.GravityMagnitudeCmPerSecSquared = FMath::Abs(GetWorld()->GetGravityZ());
     Input.LocalCenterOfMassCm = Hull->GetComponentTransform().InverseTransformPosition(Hull->GetCenterOfMass());
@@ -1646,8 +1647,7 @@ void ABTBVehicle::StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimS
             Source.PowerSupplyEfficiency, Source.MaxThrust) : 0.0f;
         Mount.CurrentForceKgCmPerSec2 = BTB::Flight::StepThrustRateLimit(Mount.CurrentForceKgCmPerSec2,
             TargetForce, Mount.MaxForceChangePerSecond, ElapsedSimSeconds);
-        ApplyThrusterForce(HullRotation.RotateVector(Mount.LocalForceAxis) * Mount.CurrentForceKgCmPerSec2,
-            Mount.LocalPositionCm);
+
     }
 }
 
@@ -1707,6 +1707,16 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         else
         {
             StepPropulsion(*Sim, ElapsedSimSeconds);
+        }
+    }
+    if (!bHangarGuidance && Hull->IsSimulatingPhysics() && !IsCockpitDestroyed())
+    {
+        // Hold the last actuator force on world frames without a controller step as well.
+        const FQuat HullRotation = Hull->GetComponentQuat();
+        for (const FPropulsionMount& Mount : PropulsionMounts)
+        {
+            ApplyThrusterForce(HullRotation.RotateVector(Mount.LocalForceAxis) * Mount.CurrentForceKgCmPerSec2,
+                Mount.LocalPositionCm);
         }
     }
     UpdateThrusterPresentation(DeltaSeconds);
