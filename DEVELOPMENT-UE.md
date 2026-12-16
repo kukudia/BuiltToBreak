@@ -969,3 +969,5 @@ flowchart LR
 Win64 / UE 5.9：运行 `python Tools/Audio/render.py`（numpy、scipy、soundfile），从桌面 GreatSFX 读取原素材，重建 BuiltToBreak 子目录同名 WAV 和 [清单](Tools/Audio/bank.json)。固定种子 61469031；48 kHz PCM16，音乐为立体声，其余单声道。循环区间为完整文件，清单记录帧数、峰值和 RMS（dBFS）。original 为脚本合成，其余五个源文件为用户本地素材，未附可核实的再分发许可。重做前保留手调母带。
 
 用 UnrealEditor-Cmd 加项目路径及 `-EnablePlugins=PythonScriptPlugin -run=pythonscript -script=<绝对路径>/Tools/Audio/import_bank.py -unattended -nullrhi -SCCProvider=None` 重导同名资源。可在 /Game/BTB/Art/Audio 试听和调整 Sound Wave；改名须同步音库。验证：BTB.Audio、BTB.Editor.PauseMenu、Tools/Migration/run-p3-audio.ps1。人工复核菜单、工坊、试飞、探索、围城切换与静音，检查 Cook 后的循环接缝。
+
+空间音效：近场 4 米，命中和地形编辑至 160 米，开火至 300 米，爆炸至 500 米。18 米后逐步滤除高频。环境爆炸由 [ApplyEnvironmentBlast](Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp) 随 bPlayEffect 触发，叠加时按当前爆炸声部数的平方根降低新声部增益。可用 BTB_AUDIO_ONLY 环境变量指定空格分隔的 S_ 资产名，仅重导指定母带。

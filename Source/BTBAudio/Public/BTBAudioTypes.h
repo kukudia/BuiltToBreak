@@ -26,6 +26,8 @@ enum class EBTBSfx : uint8
     Warning,
     Repair,
     Launch,
+    Dig,
+    Fill,
     Menu,
     Explore,
     Battle,

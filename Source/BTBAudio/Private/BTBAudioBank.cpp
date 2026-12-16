@@ -10,7 +10,7 @@ const TCHAR* GetName(EBTBSfx Sfx)
         TEXT("Fire"), TEXT("Hit"), TEXT("Explosion"), TEXT("UI"),
         TEXT("Hover"), TEXT("BuildPlace"), TEXT("BuildDelete"), TEXT("BuildRotate"),
         TEXT("BuildError"), TEXT("Victory"), TEXT("Defeat"), TEXT("Cargo"),
-        TEXT("Warning"), TEXT("Repair"), TEXT("Launch"), TEXT("Menu"),
+        TEXT("Warning"), TEXT("Repair"), TEXT("Launch"), TEXT("Dig"), TEXT("Fill"), TEXT("Menu"),
         TEXT("Explore"), TEXT("Battle"), TEXT("Wind"), TEXT("Hangar"),
         TEXT("Engine"),
     };

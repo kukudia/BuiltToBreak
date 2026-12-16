@@ -75,6 +75,8 @@ private:
     TOptional<BTB::Audio::EScene> CurrentScene;
     double LastCargoTime = -1.0;
     UPROPERTY() TObjectPtr<USoundAttenuation> Attenuation;
+    UPROPERTY() TObjectPtr<USoundAttenuation> FireRange;
+    UPROPERTY() TObjectPtr<USoundAttenuation> BlastRange;
     TArray<FPlayback> Playbacks;
     int32 PlayedCount = 0;
     bool bAuditEnabled = false;

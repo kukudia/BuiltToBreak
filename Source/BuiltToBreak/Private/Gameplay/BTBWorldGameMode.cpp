@@ -1236,8 +1236,14 @@ bool ABTBWorldGameMode::EditTerrainAtVehicle(bool bBuild)
     const FVector Aim = PlayerVehicle->GetActorLocation() + PlayerVehicle->GetActorForwardVector() * 1400.0f;
     const bool bEdited = Stage->EditTerrainAt(Aim, 1, bBuild ? 1 : -1) > 0;
     using BTB::Audio::EBTBSfx;
-    UBTBAudioSubsystem::Notify(this, !bEdited ? EBTBSfx::BuildError :
-        bBuild ? EBTBSfx::BuildPlace : EBTBSfx::BuildDelete);
+    if (!bEdited)
+    {
+        UBTBAudioSubsystem::Notify(this, EBTBSfx::BuildError);
+    }
+    else if (auto* Audio = GetGameInstance()->GetSubsystem<UBTBAudioSubsystem>())
+    {
+        Audio->PlaySfx(bBuild ? EBTBSfx::Fill : EBTBSfx::Dig, Aim);
+    }
     return bEdited;
 }
 

@@ -1,6 +1,8 @@
 // Dispatches blasts across standalone Siege and the streamed Exploration/Siege modes.
 #include "BTBEnvironmentBlast.h"
 
+#include "BTBAudioSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "Siege/BTBSiegeGameMode.h"
@@ -15,6 +17,13 @@ void BTB::Gameplay::ApplyEnvironmentBlast(AActor& Source, const FVector& Origin,
     if (auto* Vfx = World->GetSubsystem<UBTBWorldVfx>(); Vfx && bPlayEffect)
     {
         Vfx->PlayExplosion(Origin, false);
+    }
+    if (bPlayEffect && World->GetGameInstance())
+    {
+        if (auto* Audio = World->GetGameInstance()->GetSubsystem<UBTBAudioSubsystem>())
+        {
+            Audio->PlaySfx(BTB::Audio::EBTBSfx::Explosion, Origin, false, 0.65f);
+        }
     }
     const auto* WorldMode = World->GetAuthGameMode<ABTBWorldGameMode>();
     const auto* SiegeMode = World->GetAuthGameMode<ABTBSiegeGameMode>();

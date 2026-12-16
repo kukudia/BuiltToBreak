@@ -36,8 +36,8 @@
     "loop": false,
     "frames": 22080,
     "channels": 1,
-    "peak_db": -7.54,
-    "rms_db": -23.48
+    "peak_db": -9.63,
+    "rms_db": -24.89
   },
   "S_UI": {
     "source": "original",
@@ -100,24 +100,24 @@
     "loop": false,
     "frames": 18240,
     "channels": 1,
-    "peak_db": -6.74,
-    "rms_db": -17.62
+    "peak_db": -9.9,
+    "rms_db": -23.88
   },
   "S_Explosion": {
     "source": "original",
     "loop": false,
     "frames": 100800,
     "channels": 1,
-    "peak_db": -3.35,
-    "rms_db": -13.77
+    "peak_db": -8.4,
+    "rms_db": -22.79
   },
   "S_Hover": {
     "source": "original",
     "loop": false,
     "frames": 29760,
     "channels": 1,
-    "peak_db": -6.74,
-    "rms_db": -17.23
+    "peak_db": -9.9,
+    "rms_db": -23.49
   },
   "S_Wind": {
     "source": "original",
@@ -166,5 +166,21 @@
     "channels": 2,
     "peak_db": -8.87,
     "rms_db": -22.57
+  },
+  "S_Dig": {
+    "source": "original",
+    "loop": false,
+    "frames": 32640,
+    "channels": 1,
+    "peak_db": -9.12,
+    "rms_db": -29.42
+  },
+  "S_Fill": {
+    "source": "original",
+    "loop": false,
+    "frames": 21120,
+    "channels": 1,
+    "peak_db": -9.12,
+    "rms_db": -25.24
   }
 }

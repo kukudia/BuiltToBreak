@@ -22,6 +22,8 @@ BTB::Audio::EAudioCategory CategoryFor(BTB::Audio::EBTBSfx Sfx)
     switch (Sfx)
     {
     case BTB::Audio::EBTBSfx::Fire: return BTB::Audio::EAudioCategory::Turret;
+    case BTB::Audio::EBTBSfx::Dig:
+    case BTB::Audio::EBTBSfx::Fill:
     case BTB::Audio::EBTBSfx::Hit: return BTB::Audio::EAudioCategory::Hit;
     case BTB::Audio::EBTBSfx::Explosion: return BTB::Audio::EAudioCategory::Explosion;
     case BTB::Audio::EBTBSfx::UI: return BTB::Audio::EAudioCategory::UI;
@@ -66,13 +68,24 @@ void UBTBAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     {
         Waves.Add(BTB::Audio::LoadWave(static_cast<BTB::Audio::EBTBSfx>(Index)));
     }
-    Attenuation = NewObject<USoundAttenuation>(this, TEXT("BTBSfxAttenuation"));
-    if (Attenuation)
+    // Distances are in cm. Keep the close field small even for events audible across the island.
+    const auto MakeRange = [this](float OuterCm)
     {
-        Attenuation->Attenuation.bAttenuate = true;
-        Attenuation->Attenuation.FalloffDistance = 6000.0f;
-        Attenuation->Attenuation.AttenuationShapeExtents = FVector(400.0f, 0.0f, 0.0f);
-    }
+        auto* Range = NewObject<USoundAttenuation>(this);
+        auto& Settings = Range->Attenuation;
+        Settings.bAttenuate = true;
+        Settings.AttenuationShapeExtents = FVector(400.0f, 0.0f, 0.0f);
+        Settings.FalloffDistance = OuterCm - 400.0f;
+        Settings.bAttenuateWithLPF = true;
+        Settings.LPFRadiusMin = 1800.0f;
+        Settings.LPFRadiusMax = OuterCm * 0.85f;
+        Settings.LPFFrequencyAtMin = 9000.0f;
+        Settings.LPFFrequencyAtMax = 950.0f;
+        return Range;
+    };
+    Attenuation = MakeRange(16000.0f);
+    FireRange = MakeRange(30000.0f);
+    BlastRange = MakeRange(50000.0f);
 }
 
 void UBTBAudioSubsystem::StopAll()
@@ -190,8 +203,16 @@ bool UBTBAudioSubsystem::PlaySfx(BTB::Audio::EBTBSfx Sfx, const FVector& Locatio
     }
     else
     {
-        Component = UGameplayStatics::SpawnSoundAtLocation(this, Wave, Location, FRotator::ZeroRotator, Gain, 1.0f,
-            0.0f, Attenuation);
+        using BTB::Audio::EAudioCategory;
+        auto* Range = Category == EAudioCategory::Explosion ? BlastRange.Get() :
+            Category == EAudioCategory::Turret ? FireRange.Get() : Attenuation.Get();
+        // Decorrelate simultaneous transients without touching the simulation RNG.
+        const int32 Voices = Limiter.GetCategoryActive(Category);
+        const float Scale = Category == EAudioCategory::Explosion ? 1.0f / FMath::Sqrt(float(Voices)) : 1.0f;
+        const float Pitch = 0.94f + 0.02f * (VoiceId % 5);
+        Component = UGameplayStatics::SpawnSoundAtLocation(this, Wave, Location, FRotator::ZeroRotator,
+            Gain * Scale, Pitch, 0.0f, Range);
+        Volume *= Scale;
     }
     if (!Component)
     {

@@ -70,7 +70,9 @@ for name, path, speed, freq, length in [
     x = sample(path, t, speed) * np.exp(-1.5*t/length)
     for ratio in [1, 2.74, 4.18]:
         x += .19*np.sin(tau*freq*ratio*t)*np.exp(-6*ratio*t)
-    save(name, x, .42, path)
+    if name == "Hit":
+        x = signal.sosfilt(signal.butter(2, 2800, fs=rate, output="sos"), x)
+    save(name, x, .33 if name == "Hit" else .42, path)
 
 for name, notes, step in [
     ("UI", [740, 1110], .034), ("Victory", [294, 440, 587, 740, 880], .14),
@@ -97,7 +99,11 @@ for name, length, base, sweep in [
         for onset in [.08, .17, .38, .61]:
             u = np.maximum(0, t-onset)
             x += noise(t, 60, 1300)*np.exp(-8*u)*(1-np.exp(-180*u))*.45
-    save(name, np.tanh(x), .46 if name != "Explosion" else .68)
+    # Preserve the body without hard saturation. Round the initial crack before peak normalization.
+    heavy = name == "Explosion"
+    x = np.tanh(.48*x) * (1-np.exp(-t/(.012 if heavy else .004)))
+    x = signal.sosfilt(signal.butter(2, 1550 if heavy else 3000, fs=rate, output="sos"), x)
+    save(name, x, .38 if heavy else .32)
 
 for name, low, high in [("Wind", 84, 760), ("Engine", 45, 300), ("Hangar", 120, 440)]:
     t = time(9)
@@ -155,4 +161,14 @@ def score(name, beat, roots, density):
 score("Menu", .75, [38, 34, 41, 36, 38, 34, 43, 36]*2, 2)
 score("Explore", .625, [41, 36, 38, 34, 41, 43, 45, 36]*2, 4)
 score("Battle", .5, [38, 38, 34, 36, 38, 41, 40, 34]*2, 8)
+
+# Loose grit followed by a low settling thud; digging scatters longer than filling.
+for name, length, taps in [("Dig", .68, 18), ("Fill", .44, 8)]:
+    t = time(length)
+    x = noise(t, 65, 290)*np.exp(-7*t/length)
+    grit = noise(t, 330, 2050)
+    for onset in rng.uniform(0, length*.68, taps):
+        u = np.maximum(t-onset, 0)
+        x += .3*grit*(1-np.exp(-500*u))*np.exp(-65*u-onset*3)
+    save(name, x, .35)
 publish()
