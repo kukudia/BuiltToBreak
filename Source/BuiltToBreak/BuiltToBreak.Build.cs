@@ -11,7 +11,7 @@ public class BuiltToBreak : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "DeveloperSettings" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "BTBAudio", "Json", "PhysicsCore", "RHI", "ProceduralMeshComponent", "Niagara" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "BTBRuntime", "BTBAudio", "BTBDesignGenerator", "Json", "PhysicsCore", "RHI", "ProceduralMeshComponent", "Niagara" });
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/Finch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SalvageFinch.design.json", StagedFileType.NonUFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Docs/Migration/Fixtures/SiegeAttackers/*.json", StagedFileType.NonUFS);

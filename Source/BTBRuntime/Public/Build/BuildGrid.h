@@ -64,6 +64,9 @@ public:
     // Snaps the requested pose, rejects unknown parts, a second cockpit and overlapping placements.
     bool Place(const FString& PartTypeId, const FVector& RequestedCenterCm, const FQuat& RequestedRotation,
         FString& OutReason, const FString& MaterialId = FString());
+    // Same placement path with an explicitly supplied persistent ID, for deterministic construction.
+    bool PlaceWithInstanceId(const FString& PartTypeId, const FVector& RequestedCenterCm, const FQuat& RequestedRotation,
+        const FString& InstanceId, FString& OutReason, const FString& MaterialId = FString());
     // Same checks as Place without mutating the construct or history. Ghost previews use this.
     bool ValidatePlacement(const FString& PartTypeId, const FVector& RequestedCenterCm,
         const FQuat& RequestedRotation, FString& OutReason) const;
@@ -118,6 +121,8 @@ private:
     // Resolves a definition into the exact block Place would commit, including the snapped pose.
     bool BuildCandidate(const FString& PartTypeId, const FVector& RequestedCenterCm,
         const FQuat& RequestedRotation, FPlacedBlock& OutBlock, FString& OutReason) const;
+    bool PlaceInternal(const FString& PartTypeId, const FVector& RequestedCenterCm, const FQuat& RequestedRotation,
+        FString& OutReason, const FString& MaterialId, const FString* InstanceId);
     bool IsBlocked(const FPlacedBlock& Candidate, int32 IgnoreBlockId) const;
     void ApplyState(const FAction& Action, bool bBefore);
     void Push(const FAction& Action);

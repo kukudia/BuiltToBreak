@@ -143,6 +143,10 @@ public:
     static bool Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design, FString& OutError,
         bool bAllowEmpty = false);
 
+    // Publishes a validated v1 Design only if the destination does not exist, including concurrent writers.
+    static bool SaveNew(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design,
+        FString& OutError, bool bAllowEmpty = false);
+
     // P0 fixtures may contain types outside the current P1 catalog. They still share the v1 structural codec.
     static bool DecodeFixture(const FString& Json, FDesignDocument& OutDesign, FString& OutError);
 };

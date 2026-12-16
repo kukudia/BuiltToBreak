@@ -11,6 +11,8 @@
 
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
+#elif PLATFORM_MAC || PLATFORM_LINUX
+#include <unistd.h>
 #endif
 
 namespace BTB::Design
@@ -468,7 +470,7 @@ TSharedRef<FJsonObject> Encode(const FDesignDocument& Design)
     return Root;
 }
 
-bool PublishFile(const FString& Path, const FString& Text)
+bool PublishFile(const FString& Path, const FString& Text, bool bReplaceExisting)
 {
     const FString Destination = FPaths::ConvertRelativePathToFull(Path);
     const FString Temp = Destination + TEXT(".") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT(".tmp");
@@ -480,14 +482,19 @@ bool PublishFile(const FString& Path, const FString& Text)
     if (FFileHelper::SaveStringToFile(Text, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
     {
 #if PLATFORM_WINDOWS
-        // IFileManager::Move deletes an existing destination before moving. Replace within the same directory instead.
-        if (::MoveFileExW(*Temp, *Destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        const DWORD Flags = MOVEFILE_WRITE_THROUGH | (bReplaceExisting ? MOVEFILE_REPLACE_EXISTING : 0);
+        if (::MoveFileExW(*Temp, *Destination, Flags)) { return true; }
 #else
-        if (Files.Move(*Destination, *Temp, false, false, false, true))
-#endif
+        if (bReplaceExisting && Files.Move(*Destination, *Temp, false, false, false, true)) { return true; }
+#if PLATFORM_MAC || PLATFORM_LINUX
+        // A same-directory hard link publishes the complete inode and fails atomically if the name exists.
+        if (!bReplaceExisting && ::link(TCHAR_TO_UTF8(*Temp), TCHAR_TO_UTF8(*Destination)) == 0)
         {
+            Files.Delete(*Temp, false, false, true);
             return true;
         }
+#endif
+#endif
     }
     Files.Delete(*Temp, false, false, true);
     return false;
@@ -522,8 +529,8 @@ bool FDesignStore::Load(const FString& Path, const FDesignCatalog& Catalog, FDes
     return Decode(ParseObject(Source), &Catalog, LegacyId, InOutDesign, OutError, bAllowEmpty);
 }
 
-bool FDesignStore::Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design,
-    FString& OutError, bool bAllowEmpty)
+static bool SaveDesign(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design,
+    FString& OutError, bool bAllowEmpty, bool bReplaceExisting)
 {
     const auto Root = Encode(Design);
     FDesignDocument Validated;
@@ -542,12 +549,26 @@ bool FDesignStore::Save(const FString& Path, const FDesignCatalog& Catalog, cons
     // Re-encode the validated data to write canonical paths in the building and every embedded ship.
     FString Text;
     if (!FJsonSerializer::Serialize(Encode(Validated), TJsonWriterFactory<>::Create(&Text)) ||
-        !PublishFile(Path, Text))
+        !PublishFile(Path, Text, bReplaceExisting))
     {
-        OutError = FString::Printf(TEXT("Cannot save design: %s"), *Path);
+        OutError = !bReplaceExisting && IFileManager::Get().FileExists(*Path)
+            ? FString::Printf(TEXT("Design already exists: %s"), *Path)
+            : FString::Printf(TEXT("Cannot save design: %s"), *Path);
         return false;
     }
     return true;
+}
+
+bool FDesignStore::Save(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design,
+    FString& OutError, bool bAllowEmpty)
+{
+    return SaveDesign(Path, Catalog, Design, OutError, bAllowEmpty, true);
+}
+
+bool FDesignStore::SaveNew(const FString& Path, const FDesignCatalog& Catalog, const FDesignDocument& Design,
+    FString& OutError, bool bAllowEmpty)
+{
+    return SaveDesign(Path, Catalog, Design, OutError, bAllowEmpty, false);
 }
 
 bool FDesignStore::DecodeFixture(const FString& Json, FDesignDocument& OutDesign, FString& OutError)

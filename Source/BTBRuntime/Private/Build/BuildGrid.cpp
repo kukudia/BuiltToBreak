@@ -235,6 +235,24 @@ bool FBuildSession::Duplicate(const FPlacedBlock& Candidate, FString& OutReason)
 bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCenterCm,
     const FQuat& RequestedRotation, FString& OutReason, const FString& MaterialId)
 {
+    return PlaceInternal(PartTypeId, RequestedCenterCm, RequestedRotation, OutReason, MaterialId, nullptr);
+}
+
+bool FBuildSession::PlaceWithInstanceId(const FString& PartTypeId, const FVector& RequestedCenterCm,
+    const FQuat& RequestedRotation, const FString& InstanceId, FString& OutReason, const FString& MaterialId)
+{
+    if (InstanceId.IsEmpty() || Blocks.ContainsByPredicate([&](const FPlacedBlock& Block)
+        { return Block.DesignPartId.Equals(InstanceId, ESearchCase::CaseSensitive); }))
+    {
+        OutReason = TEXT("A nonempty, unique Design instance ID is required.");
+        return false;
+    }
+    return PlaceInternal(PartTypeId, RequestedCenterCm, RequestedRotation, OutReason, MaterialId, &InstanceId);
+}
+
+bool FBuildSession::PlaceInternal(const FString& PartTypeId, const FVector& RequestedCenterCm,
+    const FQuat& RequestedRotation, FString& OutReason, const FString& MaterialId, const FString* InstanceId)
+{
     FPlacedBlock Block;
     if (!BuildCandidate(PartTypeId, RequestedCenterCm, RequestedRotation, Block, OutReason))
     {
@@ -249,7 +267,7 @@ bool FBuildSession::Place(const FString& PartTypeId, const FVector& RequestedCen
     }
     Block.MaterialId = MaterialId;
     ++NextBlockId;
-    Block.DesignPartId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    Block.DesignPartId = InstanceId ? *InstanceId : FGuid::NewGuid().ToString(EGuidFormats::Digits);
     Blocks.Add(Block);
     FAction Action;
     Action.Before = AbsentBlock();
