@@ -11,6 +11,7 @@
 #include "BTBAudioSubsystem.h"
 #include "Design/DesignStore.h"
 #include "Components/Button.h"
+#include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ComboBoxString.h"
@@ -53,7 +54,7 @@ UVerticalBoxSlot* AddMenuRow(UVerticalBox* Box, UWidget* Child, float BottomPadd
 }
 
 UButton* MakeMenuButton(UWidgetTree* Tree, const TCHAR* Name, const TCHAR* Label, const FLinearColor& Color,
-    int32 FontSize)
+    int32 FontSize, bool bPrimary = false)
 {
     UButton* Button = Tree->ConstructWidget<UButton>(UButton::StaticClass(), FName(Name));
     UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(),
@@ -62,9 +63,16 @@ UButton* MakeMenuButton(UWidgetTree* Tree, const TCHAR* Name, const TCHAR* Label
     Text->SetText(FText::FromString(Label));
     Text->SetJustification(ETextJustify::Center);
     Button->SetContent(Text);
-    UBTBUISettings::StyleButton(Button);
-    CastChecked<UButtonSlot>(Text->Slot)->SetHorizontalAlignment(HAlign_Left);
-    Text->SetColorAndOpacity(Color);
+    if (bPrimary)
+    {
+        UBTBUISettings::StylePrimaryButton(Button);
+    }
+    else
+    {
+        UBTBUISettings::StyleButton(Button);
+    }
+    CastChecked<UButtonSlot>(Text->Slot)->SetHorizontalAlignment(bPrimary ? HAlign_Center : HAlign_Left);
+    Text->SetColorAndOpacity(bPrimary ? UBTBUISettings::Get().OnAccentColor : Color);
     return Button;
 }
 
@@ -317,7 +325,7 @@ void UBTBMainMenuWidget::RefreshPreview()
         {
             // Selected keeps a stronger, persistent fill than the hover brush so a hovered-but-not-selected
             // mode can never look like the active selection.
-            ButtonStyle.SetNormal(FSlateRoundedBoxBrush(Style.AccentColor.CopyWithNewOpacity(0.28f), 4.f,
+            ButtonStyle.SetNormal(FSlateRoundedBoxBrush(Style.AccentColor.CopyWithNewOpacity(0.28f), Style.CornerRadius,
                 Style.AccentColor, 1.5f));
         }
         Button->SetStyle(ButtonStyle);
@@ -488,7 +496,13 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
 
         auto* Brand = MakeMenuText(WidgetTree, TEXT("MenuBrand"), 12, Style.AccentColor);
         Brand->SetText(FText::FromString(BTB_LABEL("MainMenu.BTBFLIG")));
-        AddMenuRow(Layout, Brand, 20);
+        AddMenuRow(Layout, Brand, 14);
+        auto* Rule = WidgetTree->ConstructWidget<UBorder>();
+        Rule->SetBrush(FSlateRoundedBoxBrush(Style.MutedColor.CopyWithNewOpacity(0.22f), 0.0f));
+        auto* RuleHeight = WidgetTree->ConstructWidget<USizeBox>();
+        RuleHeight->SetHeightOverride(1.0f);
+        RuleHeight->SetContent(Rule);
+        AddMenuRow(Layout, RuleHeight, 20);
         auto* Body = WidgetTree->ConstructWidget<UHorizontalBox>();
         AddMenuRow(Layout, Body)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
         auto* ModeColumn = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -533,40 +547,55 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
         auto* Quit = MakeMenuButton(WidgetTree, TEXT("QuitButton"), BTB_LABEL("MainMenu.QuitGame"), Style.MutedColor, 12);
         Quit->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleQuit);
         Utilities->AddChildToHorizontalBox(Quit);
-        ResumeButton = MakeMenuButton(WidgetTree, TEXT("ResumeButton"), BTB_LABEL("MainMenu.ResumeMission"), Style.AccentColor, 14);
+        ResumeButton = MakeMenuButton(WidgetTree, TEXT("ResumeButton"), BTB_LABEL("MainMenu.ResumeMission"),
+            Style.OnAccentColor, 14, true);
         ResumeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleResumeClicked);
         ResumeButton->SetVisibility(ESlateVisibility::Collapsed);
         AddMenuRow(ModeColumn, ResumeButton);
 
-        auto* Panel = WidgetTree->ConstructWidget<USizeBox>();
-        Panel->SetWidthOverride(BTB::UI::MenuLayout::PanelWidth);
-        Body->AddChildToHorizontalBox(Panel);
-        auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-        Panel->SetContent(Column);
+        auto* PanelBox = WidgetTree->ConstructWidget<USizeBox>();
+        PanelBox->SetWidthOverride(BTB::UI::MenuLayout::PanelWidth);
+        Body->AddChildToHorizontalBox(PanelBox);
+        auto* Panel = WidgetTree->ConstructWidget<UVerticalBox>();
+        PanelBox->SetContent(Panel);
+        auto* PickerCard = WidgetTree->ConstructWidget<UBorder>();
+        PickerCard->SetBrush(FSlateRoundedBoxBrush(Style.SurfaceColor, Style.CornerRadius + 4.0f, Style.OutlineColor, 1.0f));
+        PickerCard->SetPadding(FMargin(22.0f, 18.0f, 22.0f, 20.0f));
+        Panel->AddChildToVerticalBox(PickerCard);
+        auto* PickerColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+        PickerCard->SetContent(PickerColumn);
         auto* DesignLabel = MakeMenuText(WidgetTree, TEXT("DesignLabel"), 12, Style.AccentColor);
         DesignLabel->SetText(FText::FromString(BTB_LABEL("MainMenu.ActiveDesign")));
-        AddMenuRow(Column, DesignLabel, 10);
+        AddMenuRow(PickerColumn, DesignLabel, 10);
         DesignCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("DesignCombo"));
         DesignCombo->SetMaxListHeight(320);
         DesignCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleDesignChanged);
-        AddMenuRow(Column, DesignCombo, 14);
+        AddMenuRow(PickerColumn, DesignCombo, 14);
         auto* BaseLabel = MakeMenuText(WidgetTree, TEXT("BaseLabel"), 12, Style.AccentColor);
         BaseLabel->SetText(FText::FromString(BTB_LABEL("MainMenu.SiegeHomeBase")));
-        AddMenuRow(Column, BaseLabel, 10);
+        AddMenuRow(PickerColumn, BaseLabel, 10);
         BaseCombo = WidgetTree->ConstructWidget<UComboBoxString>(UBTBChoiceBox::StaticClass(), TEXT("BaseCombo"));
         BaseCombo->SetMaxListHeight(280);
         BaseCombo->OnSelectionChanged.AddDynamic(this, &UBTBMainMenuWidget::HandleBaseChanged);
-        AddMenuRow(Column, BaseCombo, 14);
-        AddMenuRow(Column, WidgetTree->ConstructWidget<USpacer>(), 0)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        AddMenuRow(PickerColumn, BaseCombo, 0);
+        AddMenuRow(Panel, WidgetTree->ConstructWidget<USpacer>(), 0)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        auto* ActionCard = WidgetTree->ConstructWidget<UBorder>();
+        ActionCard->SetBrush(FSlateRoundedBoxBrush(Style.SurfaceColor, Style.CornerRadius + 4.0f, Style.OutlineColor, 1.0f));
+        ActionCard->SetPadding(FMargin(22.0f, 16.0f, 22.0f, 18.0f));
+        Panel->AddChildToVerticalBox(ActionCard);
+        auto* ActionColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+        ActionCard->SetContent(ActionColumn);
         StatusText = MakeMenuText(WidgetTree, TEXT("MenuStatus"), 13, Style.MutedColor);
         StatusText->SetAutoWrapText(true);
-        AddMenuRow(Column, StatusText, 12);
-        LaunchButton = MakeMenuButton(WidgetTree, TEXT("LaunchButton"), BTB_LABEL("MainMenu.StartExploration"), Style.AccentColor, 16);
+        AddMenuRow(ActionColumn, StatusText, 12);
+        LaunchButton = MakeMenuButton(WidgetTree, TEXT("LaunchButton"), BTB_LABEL("MainMenu.StartExploration"),
+            Style.OnAccentColor, 16, true);
         LaunchButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleLaunchClicked);
-        AddMenuRow(Column, LaunchButton, 0);
-        SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), BTB_LABEL("MainMenu.StartSiege"), Style.AccentColor, 16);
+        AddMenuRow(ActionColumn, LaunchButton, 0);
+        SiegeButton = MakeMenuButton(WidgetTree, TEXT("SiegeButton"), BTB_LABEL("MainMenu.StartSiege"),
+            Style.OnAccentColor, 16, true);
         SiegeButton->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::HandleSiegeClicked);
-        AddMenuRow(Column, SiegeButton, 0);
+        AddMenuRow(ActionColumn, SiegeButton, 0);
         SetDesignLibrary(DesignPaths);
         SetPaused(bPaused);
     }

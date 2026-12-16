@@ -198,6 +198,8 @@ flowchart LR
 
 取自 [Impeccable](https://github.com/pbakaus/impeccable) 的 critique / audit 工作流：先在真实游戏画面确定主体和高频任务，逐项排查重复边框、遮挡、状态辨识和操作步数，再对照同一场景复拍。参考 [osu! OsuButton](https://github.com/ppy/osu/blob/master/osu.Game/Graphics/UserInterface/OsuButton.cs) 的状态反馈分层，使用 UE 自有实现，未引入外部运行库。主菜单把背景、构型和输入分层，可交互项使用半透明底色和细边框，静态标题不加框，焦点与悬停使用相同位移反馈。工坊优先看清拼接位置，诊断信息按需展开。
 
+2026-12-16 的主菜单、设置、暂停和工坊视觉整理及 1280×720 截图见 [UI 视觉整理](Docs/Migration/Results/2026-12-16-ui-polish/README.md)。主菜单的选择器和出击区各用一张卡片，主操作使用实心强调色；设置与暂停共用卡片样式，工坊标题保持单行。
+
 ## 爆炸特效与断裂采样
 
 [世界特效](Source/BuiltToBreak/Private/VFX/BTBWorldVfx.cpp)在探索、攻城世界启动或试飞创建载具时预热，每个不同的爆炸系统只激活一次并立即停止。首次初始化费用移至场景准备阶段。限时组件独占至到期，关池时直接销毁。D3D12 PIE 用例 `BTB.Editor.BurstLifetime` 检查预热、回收及再次播放。Insights 中分别查看 BTB_WarmExplosions、BTB_SpawnBurst 和 [BTB_FractureSpawnFragments](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)，后者只覆盖碎片生成。

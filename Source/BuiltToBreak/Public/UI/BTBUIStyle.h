@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
 #include "Components/ComboBoxString.h"
+#include "Styling/SlateBrush.h"
 #include "BTBUIStyle.generated.h"
 
 class UButton;
@@ -31,9 +32,14 @@ public:
 
     // Shared controls keep pointer, keyboard focus and disabled states consistent across screens.
     static const FButtonStyle& ButtonStyle();
+    static const FButtonStyle& PrimaryButtonStyle();
+    static const FButtonStyle& TabButtonStyle(bool bSelected);
     static void StyleButton(UButton* Button);
+    static void StylePrimaryButton(UButton* Button);
     static const FComboBoxStyle& ComboStyle();
     static void StylePanel(UBorder* Panel);
+    static const FSlateBrush& CardBrush();
+    static const FSlateBrush& RowBrush();
 
     virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
@@ -54,6 +60,18 @@ public:
 
     UPROPERTY(Config, EditAnywhere, Category = "Colors")
     FLinearColor DangerColor = FLinearColor(1.0f, 0.28f, 0.24f, 1.0f);
+
+    UPROPERTY(Config, EditAnywhere, Category = "Colors")
+    FLinearColor SurfaceColor = FLinearColor(0.031f, 0.070f, 0.098f, 0.80f);
+
+    UPROPERTY(Config, EditAnywhere, Category = "Colors")
+    FLinearColor OutlineColor = FLinearColor(0.62f, 0.68f, 0.74f, 0.24f);
+
+    UPROPERTY(Config, EditAnywhere, Category = "Colors")
+    FLinearColor OnAccentColor = FLinearColor(0.006f, 0.019f, 0.028f, 1.0f);
+
+    UPROPERTY(Config, EditAnywhere, Category = "Layout", meta = (ClampMin = "0", ClampMax = "32"))
+    float CornerRadius = 8.0f;
 
     UPROPERTY(Config, EditAnywhere, Category = "Type", meta = (ClampMin = "8", ClampMax = "96"))
     int32 TitleFontSize = 30;

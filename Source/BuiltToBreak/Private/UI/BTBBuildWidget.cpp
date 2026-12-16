@@ -180,6 +180,8 @@ void UBTBBuildWidget::BuildLayout()
     TopBar->SetContent(TopRow);
     TitleText = MakeBuildText(WidgetTree, TEXT("BuildTitle"), 20, Style.AccentColor);
     TitleText->SetText(FText::FromString(BTB_LABEL("Build.BuildWorkshop")));
+    // Keep the workspace name on one line at 1280x720 and high-DPI scales.
+    TitleText->SetAutoWrapText(false);
     AddBuildRow(TopRow, TitleText, 18.0f);
 
     const TCHAR* KindLabels[4] = {BTB_LABEL("Build.Design"), BTB_LABEL("Build.Enemy"), BTB_LABEL("Build.Building"), BTB_LABEL("Build.Base")};

@@ -111,20 +111,20 @@ void UBTBBuildEntryButton::ApplyVisualState()
     const auto& Settings = UBTBUISettings::Get();
     FButtonStyle Style = UBTBUISettings::ButtonStyle();
     // Configure() gives every row its own base tint; selection and loaded markers sit on top of it.
-    FSlateRoundedBoxBrush Normal(RowTint, 4.f, Settings.MutedColor.CopyWithNewOpacity(0.44f), 1.f);
+    FSlateRoundedBoxBrush Normal(RowTint, Settings.CornerRadius, Settings.OutlineColor, 1.f);
     if (bSelected)
     {
-        Normal = FSlateRoundedBoxBrush(Settings.AccentColor.CopyWithNewOpacity(0.2f), 4.f, Settings.AccentColor, 1.25f);
+        Normal = FSlateRoundedBoxBrush(Settings.AccentColor.CopyWithNewOpacity(0.2f), Settings.CornerRadius, Settings.AccentColor, 1.25f);
     }
     else if (bLoaded)
     {
         // The loaded Design stays recognisable when the pointer previews another row.
-        Normal = FSlateRoundedBoxBrush(RowTint, 4.f, Settings.AccentColor.CopyWithNewOpacity(0.85f), 1.25f);
+        Normal = FSlateRoundedBoxBrush(RowTint, Settings.CornerRadius, Settings.AccentColor.CopyWithNewOpacity(0.85f), 1.25f);
     }
     Style.SetNormal(Normal);
     if (bSelected || bLoaded)
     {
-        Style.SetHovered(FSlateRoundedBoxBrush(Settings.AccentColor.CopyWithNewOpacity(0.24f), 4.f,
+        Style.SetHovered(FSlateRoundedBoxBrush(Settings.AccentColor.CopyWithNewOpacity(0.24f), Settings.CornerRadius,
             Settings.AccentColor, 1.25f));
     }
     SetStyle(Style);
