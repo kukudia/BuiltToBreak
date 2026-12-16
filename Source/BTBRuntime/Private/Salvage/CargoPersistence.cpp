@@ -115,8 +115,7 @@ bool SaveReturnCargo(const FString& DesignPath, const Design::FDesignCatalog& Ca
 #if PLATFORM_WINDOWS
     const bool bBackedUp = ::CopyFileW(*Destination, *Backup, 0) != 0;
 #else
-    const bool bBackedUp = Files.Copy(*Backup, *Destination, true, true, false, nullptr,
-        EFileRead::EFR_None, EFileWrite::EFW_None) != COPY_OK;
+    const bool bBackedUp = Files.Copy(*Backup, *Destination, true, true) == COPY_OK;
 #endif
     if (!bBackedUp)
     {
