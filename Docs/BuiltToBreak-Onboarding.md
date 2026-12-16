@@ -1,7 +1,7 @@
 # Built to Break 新成员协作指南
 
 - **适用对象**：第一次使用 Git / GitHub 的协作者
-- **更新日期**：2026-12-15
+- **更新日期**：2026-12-16
 - **项目仓库**：[kukudia/BuiltToBreak](https://github.com/kukudia/BuiltToBreak)
 - **引擎**：Unreal Engine 5.9.0 正式版，CL 61469031，Win64
 
@@ -11,7 +11,7 @@
 > [!IMPORTANT]
 > **开始前先记住这七条重点**
 >
-> 1. 用 GitHub Desktop 克隆仓库，不要点网页的 **Download ZIP**。
+> 1. 优先用 GitHub Desktop 克隆仓库，不要点网页的普通 **Download ZIP**；网络中断时按 4.4 节改用分步方式。
 > 2. 不要在网页上直接上传 `.uasset`、`.umap` 等 UE 资产；本项目使用 Git LFS 管理它们。
 > 3. 开工前先拉取最新的 `main`；建议每项任务使用独立分支。
 > 4. 保存并关闭 UE 编辑器后，再切换分支、拉取或合并代码。
@@ -27,6 +27,10 @@
 2. [Git 与 GitHub 五分钟入门](#2-git-与-github-五分钟入门)
 3. [安装与 Git 环境配置](#3-安装与-git-环境配置)
 4. [克隆仓库与检查 Git LFS](#4-克隆仓库与检查-git-lfs)
+   - [4.1 克隆步骤](#41-克隆步骤)
+   - [4.2 检查克隆结果](#42-检查克隆结果)
+   - [4.3 启用仓库自带的提交检查（推荐）](#43-启用仓库自带的提交检查推荐)
+   - [4.4 克隆中断与网络不稳时的备选方式](#44-克隆中断与网络不稳时的备选方式)
 5. [第一次打开 Unreal 项目](#5-第一次打开-unreal-项目)
    - [5.1 首次打开与构建](#51-首次打开与构建)
    - [5.2 编辑器偏好](#52-编辑器偏好)
@@ -199,7 +203,10 @@ GitHub Desktop 登录后会自动处理 GitHub 身份验证。**不要把密码�
 克隆完成后，项目文件夹里应该有 `.uproject`、`Source/`、`Content/` 等目录。
 
 > [!WARNING]
-> **重点：不要用浏览器里的 Download ZIP 代替克隆，也不要在网页上直接上传 UE 资产。** GitHub 的源码 ZIP 默认只包含 LFS 指针而不包含实际资产内容，网页上传也不会正确走本地的 Git LFS 流程；详见 [GitHub 官方说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-git-lfs-objects-in-archives-of-your-repository)。
+> **重点：不要用普通的 Download ZIP 代替克隆，也不要在网页上直接上传 UE 资产。** GitHub 的源码 ZIP 默认只包含 LFS 指针而不包含实际资产内容；只有维护者提供完整的种子包，或在仓库设置中启用了“Include Git LFS objects in archives”后重新生成的 ZIP 才可用。网页上传也不会正确走本地 Git LFS 流程；详见 [GitHub 官方说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-git-lfs-objects-in-archives-of-your-repository)。
+
+> [!TIP]
+> **网络不稳、克隆卡住？** 不要反复点 Clone 重新开始。先看 [4.4 节](#44-克隆中断与网络不稳时的备选方式)：可以跳过 LFS 先克隆源码，再分批下载资源。
 
 ### 4.2 检查克隆结果
 
@@ -215,7 +222,7 @@ git lfs status
 请把路径换成你的实际位置。正常情况下：
 
 - `git status` 显示 `On branch main` 和 `nothing to commit, working tree clean`；
-- `git lfs ls-files` 会列出大量 `.uasset`、`.umap`、图片和音频等 LFS 文件（本文更新时约有 250 个，之后数量会变化）；
+- `git lfs ls-files` 会列出大量 `.uasset`、`.umap`、图片和音频等 LFS 文件（本文更新时约有 300 个，之后数量会变化）；
 - `git lfs status` 不会报错，且没有需要你手动处理的未完成对象。
 
 如果 `git lfs ls-files` 没有输出、模型贴图缺失，或 `.uasset` 只有几 KB，先执行：
@@ -246,6 +253,98 @@ Commit subject must begin with Summary: followed by a description.
 ```
 
 不启用 hook 也必须手工遵守同样规则。注意 `Summary:` 使用英文冒号，后面有一个空格。
+
+### 4.4 克隆中断与网络不稳时的备选方式
+
+先判断失败发生在哪一步：
+
+- 如果还停在 `Cloning into ...`、`Receiving objects` 等 **Git 阶段**，Git 元数据通常没有完成。Git clone 主体不支持断点续传，重新点 GitHub Desktop 的 Clone 通常会从头开始。
+- 如果已经出现 `Downloading LFS objects`、`Filtering content`，或克隆完成后打开工程缺模型和贴图，通常只是 **LFS 阶段**没下完。只要仓库目录和 `.git` 还能被 Git 识别，就不要删除整个目录，直接补 LFS。
+- 先运行 `git status` 判断仓库是否完整。仓库完整但资源缺失时，执行 `git lfs pull`；如果 Git 本身已经无法识别仓库，再用下面的完整克隆方案或种子包。
+
+截至 2026-12-16，这个仓库的 Git 提交数据约 16 MiB，当前版本的 LFS 内容约 174 MiB；其中 `Content/BTB/Art/VFX` 约 139 MiB、`Docs` 的图片约 21 MiB。你本机 `.git/lfs` 可能因为历史版本达到 GB 级，但新克隆不需要全部历史对象。
+
+> [!IMPORTANT]
+> Git LFS 的 HTTP 下载支持 Range 续传；已经下载完成的 LFS 对象会保留。失败后重新执行同一条 `git lfs pull` 命令，通常可以继续剩余部分。**不要删除还能识别的 `.git`，也不要把 `.uasset` 指针文件当成资源提交。**
+
+#### 方式一：先跳过 LFS 浅克隆，再分批补资源（推荐）
+
+在 Git Bash 中执行。`GIT_LFS_SKIP_SMUDGE=1` 只对这一次 clone 生效，先让 Git 仓库本身完整落地：
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/kukudia/BuiltToBreak.git
+cd BuiltToBreak
+git lfs install
+git config lfs.concurrenttransfers 1
+git config lfs.activitytimeout 300
+```
+
+此时 `.uasset` 还是 LFS 指针文件，**先不要打开 UE**。接着按“先小后大”的顺序下载；如果某一条失败，重新执行同一条即可：
+
+```bash
+git lfs pull --include="Content/BTB/Data/**"
+git lfs pull --include="Content/BTB/Maps/**"
+git lfs pull --include="Content/BTB/Input/**"
+git lfs pull --include="Content/BTB/UI/**"
+git lfs pull --include="Content/BTB/World/**"
+git lfs pull --include="Content/BTB/Vehicles/**"
+git lfs pull --include="Content/BTB/Art/Audio/**"
+git lfs pull --include="Content/BTB/Art/Cargo/**"
+git lfs pull --include="Content/BTB/Art/Structure/**"
+git lfs pull --include="Content/BTB/Art/VFX/Destruction/Textures/**"
+git lfs pull --include="Content/BTB/Art/VFX/**"
+git lfs pull --include="ArtSource/**"
+git lfs pull --include="Docs/**"
+```
+
+- 最大的一组是 VFX。先单独拉 `Destruction/Textures`（约 119 MiB），再拉其余 VFX，可减少一次失败丢失的进度。
+- 如果纹理组仍然反复失败，用 `git lfs ls-files | grep " - "` 找出未完成文件，再按精确路径单独拉，例如：
+
+  ```bash
+  git lfs pull --include="Content/BTB/Art/VFX/Destruction/Textures/T_Ref_004.uasset"
+  ```
+
+- `Docs/**` 是验收截图等图片，可以最后再拉；只改代码/文档时暂时缺少这些图片也能工作。
+- 全部完成后检查是否还有指针文件：
+
+  ```bash
+  git lfs ls-files | grep " - "
+  ```
+
+  没有输出就表示当前没有未取回的 LFS 文件；也可以再执行一次 `git lfs pull` 作为兜底。
+- 需要完整 Git 历史时再执行 `git fetch --unshallow`；日常提交和推送不需要。之后可以用 GitHub Desktop 的 **File → Add Local Repository** 添加这个目录。
+
+#### 方式二：使用同事制作的“种子包”
+
+如果连 Git 阶段都反复失败，让网络正常的维护者或同事在一台能正常下载的机器上做一份**新鲜浅克隆**：
+
+```bash
+git clone --depth 1 https://github.com/kukudia/BuiltToBreak.git BuiltToBreak-seed
+cd BuiltToBreak-seed
+git lfs pull
+```
+
+然后把整个 `BuiltToBreak-seed` 文件夹（**必须包含隐藏的 `.git` 和 `.git/lfs`**）通过 7-Zip 压缩，用局域网、U 盘或网盘交给新成员。接收方解压后：
+
+```bash
+cd /d/Projects/BuiltToBreak-seed
+git status
+git lfs status
+```
+
+确认仓库可用后，在 GitHub Desktop 中用 **File → Add Local Repository** 添加它，之后正常 Fetch / Pull。种子包请用新鲜浅克隆制作，不要把 `Saved/`、`Intermediate/`、`Binaries/`、`Builds/`、`DerivedDataCache/`、`LocalArtifacts/` 或 `.vs/` 一起打包；也不要放入个人凭据。
+
+#### 方式三：带 LFS 的 ZIP 快照（仅适合查看或试玩）
+
+仓库维护者可以在 GitHub 的 **Settings → General → Archives** 中启用 **Include Git LFS objects in archives**，然后用 **Code → Download ZIP** 生成包含 LFS 内容的快照。
+
+- 这种方式只有当前文件，没有 Git 历史和提交能力；适合临时查看、试玩或核对资源。
+- 要提交修改、创建分支或使用 PR，仍然需要种子包或 Git clone。
+- 未启用该设置时，普通 ZIP 里的 `.uasset` 仍然只是指针，不能当作可运行项目。
+
+#### 网络排查
+
+如果 Git 阶段在 16 MiB 左右仍反复中断，优先换一个更稳定的网络，并检查代理/VPN 是否同时影响 Git 和 Git LFS。不要从不可信的第三方镜像下载项目；如果只是需要查看代码和文档，可先在 GitHub 网页阅读，等网络恢复后再完成克隆。
 
 ---
 
@@ -367,7 +466,7 @@ Unreal MCP 在编辑器里运行一个本地 MCP 服务器，让 Claude Code、C
 - 插件和工具集变化后可以执行 `ModelContextProtocol.RefreshTools`；新增 C++ 工具函数通常需要重启编辑器。
 - 同一台机器同时开多个 Editor 时，每个 Editor 使用不同端口，并分别配置客户端。
 - 项目级说明可以写在 **Project Settings → Agentic Workflows → Model Context Protocol → Instructions**，它会影响所有使用该项目的人；个人临时说明放在 **Editor Preferences → Model Context Protocol → Instructions**。
-- 生成的 MCP 客户端配置（如 `.mcp.json`）默认按本机环境处理；除非维护者决定统一提交，否则不要顺手提交。
+- 各客户端生成的本地 MCP 配置路径（`.mcp.json`、`.cursor/mcp.json`、`.vscode/mcp.json`、`.gemini/settings.json`、`.codex/config.toml`）已加入项目 `.gitignore`，按本机环境处理；如果以后要让全队共用一个配置，先移除对应忽略规则，不要强制提交。
 - 服务器没有运行时，先看 Output Log 中的 `LogModelContextProtocol`；端口被占用时换一个端口。客户端看不到工具时，确认服务器先启动、客户端从配置文件所在目录启动、工具集插件已启用，然后重新连接。
 - MCP 只是 AI 辅助工具，不能代替编辑器保存/重开、真实入口和 PIE 验证；保持项目对 MCP 的“可选”定位。
 
@@ -617,6 +716,7 @@ A 合并后，B 从新的 main 同步，再更新自己的 PR。
 |---|---|---|
 | 提示 `git: command not found` | Git 未安装或终端未刷新 | 安装 Git for Windows，关闭并重新打开 Git Bash |
 | 提示 `git-lfs` 不存在 | 未安装 Git LFS | 安装 Git LFS，重开终端，执行 `git lfs install` |
+| 克隆卡住或中途失败 | 网络不稳，或项目约 174 MiB 的 LFS 资源未下完 | 先看仓库能否 `git status`；能识别就先补 LFS，否则按 [4.4 节](#44-克隆中断与网络不稳时的备选方式) 分步克隆或使用种子包；不要反复点 Clone |
 | 克隆后模型或贴图缺失 | LFS 资产没有下载完 | 执行 `git lfs install`、`git lfs pull`；确认 GitHub Desktop 中没有未完成的下载 |
 | `.uasset` 只有几 KB 或无法打开 | 文件可能是 LFS 指针 | 按上一条检查；如果是从网页 ZIP 下载的，改用 GitHub Desktop 重新克隆 |
 | 打开工程提示引擎版本不匹配 | 本机没有 5.9.0 或版本不对 | 安装正确的 UE 5.9.0；不要选择升级工程 |
