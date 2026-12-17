@@ -2,14 +2,19 @@
 #include "Siege/UI/BTBSiegeHUD.h"
 #include "Siege/UI/BTBSiegeHudAnimation.h"
 #include "UI/BTBLanguage.h"
+#include "UI/BTBTypography.h"
 #include "UI/BTBUIStyle.h"
 
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Gameplay/BTBWorldGameMode.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Rendering/SlateRenderer.h"
 #include "Salvage/BTBLootDrop.h"
 #include "Salvage/BTBSalvageSession.h"
 #include "Siege/BTBSiegeGameMode.h"
@@ -1161,46 +1166,74 @@ void ABTBSiegeHUD::DrawWaveClear(const ABTBSiegeStage& Stage)
     }
     const FVector2D CanvasSize(Canvas->SizeX, Canvas->SizeY);
     const FString Label = BTB_LABEL("SiegeHUD.Clear");
-    UFont* const Font = GEngine->GetMediumFont();
-    float UnitWidth = 0.0f;
-    float UnitHeight = 0.0f;
-    GetTextSize(Label, UnitWidth, UnitHeight, Font, 1.0f);
-    const float BaseScale = BTB::Siege::UI::WaveClearFontScale(CanvasSize, FVector2D(UnitWidth, UnitHeight));
     const BTB::Siege::UI::FWaveClearPose Pose = BTB::Siege::UI::EvaluateWaveClear(Age);
-    const float Scale = BaseScale * Pose.Scale;
-    float Width = 0.0f;
-    float Height = 0.0f;
-    GetTextSize(Label, Width, Height, Font, Scale);
-    // Like the HY-Sandbox banner, the word floats over the scene: no box, just a soft halo and an
-    // accent rule that grows under it while the text punches in, rises and fades.
+    // The engine's offline medium font is a small bitmap atlas: scaling it up ~8x produces the soft,
+    // blurry CLEAR glyphs. Use a runtime-cached Noto Sans SC Bold (the same family as the Slate/UMG
+    // UI) at its final pixel size so every glyph is rasterised sharply at 720p, 977p and 2000p.
+    if (!WaveClearFont)
+    {
+        WaveClearFont = NewObject<UFont>(this, TEXT("BTBWaveClearFont"));
+        WaveClearFont->FontCacheType = EFontCacheType::Runtime;
+        WaveClearFont->LegacyFontName = FName(TEXT("Bold"));
+        WaveClearFont->GetMutableInternalCompositeFont().DefaultTypeface = BTB::UI::Family()->DefaultTypeface;
+    }
+    const TSharedRef<FSlateFontMeasure> FontMeasure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+    const auto SetFontSizeAndMeasure = [this, &FontMeasure, &Label](int32 PointSize) -> FVector2D
+    {
+        WaveClearFont->LegacyFontSize = FMath::Clamp(PointSize, 8, 400);
+        return FVector2D(FontMeasure->Measure(FStringView(Label), WaveClearFont->GetLegacySlateFontInfo(), 1.0f));
+    };
+    // Fit the visible cap height to 13.5% of the canvas (the approved visual weight), then clamp to
+    // 70% of the width for long translations. Noto Sans SC's line box (what FontMeasure returns) is
+    // ~1.5x its cap height, so fit the line box to 13.5% / 0.66.
+    const float VisibleHeight = FMath::Max(32.0f, 0.135f * CanvasSize.Y);
+    const float TargetHeight = VisibleHeight / 0.66f;
+    float PointSize = FMath::Max(8.0f, TargetHeight * 0.75f);
+    FVector2D Unscaled = SetFontSizeAndMeasure(FMath::RoundToInt(PointSize));
+    for (int32 Pass = 0; Pass < 2 && Unscaled.Y > 1.0f; ++Pass)
+    {
+        PointSize = FMath::Clamp(PointSize * TargetHeight / Unscaled.Y, 8.0f, 400.0f);
+        Unscaled = SetFontSizeAndMeasure(FMath::RoundToInt(PointSize));
+    }
+    const float MaxWidth = 0.70f * CanvasSize.X;
+    if (Unscaled.X > MaxWidth && Unscaled.X > 1.0f)
+    {
+        PointSize = FMath::Max(8.0f, PointSize * MaxWidth / Unscaled.X);
+        Unscaled = SetFontSizeAndMeasure(FMath::FloorToInt(PointSize));
+    }
+    const float Scale = Pose.Scale;
+    const float Width = Unscaled.X * Scale;
+    const float Height = Unscaled.Y * Scale;
+    // Like the HY-Sandbox banner, the word floats over the scene: no box, a crisp dark edge for
+    // contrast on bright sky, and an accent rule that grows while the text punches in, rises and fades.
     const float CenterX = CanvasSize.X * 0.5f;
     const float CenterY = CanvasSize.Y * (0.42f - 0.03f * Pose.Rise);
     const float X = CenterX - Width * 0.5f;
     const float Y = CenterY - Height * 0.5f;
-    const FLinearColor Mint(0.53f, 0.96f, 0.74f, 1.0f);
+    const FLinearColor Mint(0.66f, 1.0f, 0.83f, 1.0f);
+    const FLinearColor Ink(0.006f, 0.046f, 0.055f, 1.0f);
+    const auto DrawClearText = [this, &Label, &X, &Y, &Scale](const FLinearColor& Color, float OffsetX, float OffsetY)
+    {
+        FCanvasTextItem Item(FVector2D(X + OffsetX, Y + OffsetY), FText::FromString(Label), WaveClearFont, Color);
+        Item.Scale = FVector2D(Scale, Scale);
+        Item.BlendMode = SE_BLEND_Translucent;
+        Canvas->DrawItem(Item);
+    };
     if (Pose.Glow > 0.001f)
     {
-        // A soft dark backing keeps the pale mint legible over a bright sky without adding a box.
-        const float ShadowScale = BaseScale * Pose.Scale * 1.04f;
-        float ShadowWidth = 0.0f;
-        float ShadowHeight = 0.0f;
-        GetTextSize(Label, ShadowWidth, ShadowHeight, Font, ShadowScale);
-        DrawText(Label, FLinearColor(0.012f, 0.09f, 0.08f, Pose.Alpha * Pose.Glow * 0.62f),
-            CenterX - ShadowWidth * 0.5f + 2.0f, CenterY - ShadowHeight * 0.5f + 4.0f, Font, ShadowScale);
-        const float HaloAlpha = Pose.Alpha * Pose.Glow;
-        const FLinearColor HaloColor(0.32f, 0.92f, 0.71f);
-        const float Halos[] = {1.03f, 1.08f};
-        for (const float Halo : Halos)
+        // Crisp 8-direction dark edge + short drop shadow. Unlike the earlier scaled halo copies these
+        // are sharp glyph layers, so they improve contrast without smearing the letters.
+        const float RingAlpha = Pose.Alpha * Pose.Glow;
+        const float RingRadius = FMath::Clamp(CanvasSize.Y * 0.0035f, 2.0f, 4.0f);
+        for (int32 Index = 0; Index < 8; ++Index)
         {
-            const float HaloScale = BaseScale * Pose.Scale * Halo;
-            float HaloWidth = 0.0f;
-            float HaloHeight = 0.0f;
-            GetTextSize(Label, HaloWidth, HaloHeight, Font, HaloScale);
-            DrawText(Label, HaloColor.CopyWithNewOpacity(HaloAlpha * (Halo < 1.05f ? 0.16f : 0.07f)),
-                CenterX - HaloWidth * 0.5f, CenterY - HaloHeight * 0.5f, Font, HaloScale);
+            const float Angle = Index * (2.0f * PI / 8.0f);
+            DrawClearText(Ink.CopyWithNewOpacity(RingAlpha * 0.72f),
+                FMath::Cos(Angle) * RingRadius, FMath::Sin(Angle) * RingRadius);
         }
+        DrawClearText(Ink.CopyWithNewOpacity(RingAlpha * 0.55f), 0.0f, RingRadius * 1.6f);
     }
-    DrawText(Label, Mint.CopyWithNewOpacity(Pose.Alpha), X, Y, Font, Scale);
+    DrawClearText(Mint.CopyWithNewOpacity(Pose.Alpha), 0.0f, 0.0f);
     if (Pose.Alpha > 0.001f)
     {
         const float RuleWidth = FMath::Clamp(Width * (0.2f + 0.55f * Pose.Rise), 20.0f, Width * 0.75f);

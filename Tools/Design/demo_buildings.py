@@ -46,7 +46,9 @@ HEIGHT_RANGE = (26.0, 44.0)
 BOUND_LIMIT = 30.0          # |x| and |y| in metres
 FOUNDATION_RADIUS = 45.0    # half diagonal of the JSON foundation footprint
 MAX_FILE_BYTES = 4 * 1024 * 1024
-MODULE_RANGE = (900, 2600)  # runtime module estimate guidance from task-5
+# V5: every large Armor*/Structure_* plate is now tiled with 1-2 m definition bricks, so the
+# runtime module estimate grows (dry dock ~2.5k, sky relay ~3.3k); the 900 minimum is kept.
+MODULE_RANGE = (900, 4000)  # runtime module estimate guidance (V5 small-part rule)
 
 # Garrison buildings keep the original guard snapshot and get a clear pad.
 GARRISON = {
@@ -112,23 +114,27 @@ class Build:
         # Quantise the rotation the same way the JSON writer does so the
         # in-memory bounds (and foundation) match what later readers compute.
         rot = tuple(round(v, 8) for v in dd.q_yaw(yaw)) if yaw else None
+        start = len(self.design.blocks)
         b = self.design.add(part, (x, y, z + p.dims[2] / 2.0), rot=rot, material=material, cargo=cargo)
-        lo, hi = b.aabb()
         label = tag or part
-        for index in self._cells(lo, hi):
-            for other in self._grid.get(index, ()):
-                olo, ohi = self._boxes[other]
-                if all(min(hi[k], ohi[k]) - max(lo[k], olo[k]) > 0.02 for k in range(3)):
-                    raise ValueError(
-                        f"{self.name}: overlap {label} {part}@({x:g},{y:g},{z:g}) "
-                        f"[{lo[0]:.2f},{hi[0]:.2f}]x[{lo[1]:.2f},{hi[1]:.2f}]x[{lo[2]:.2f},{hi[2]:.2f}] "
-                        f"with {self.tags[other]} "
-                        f"[{olo[0]:.2f},{ohi[0]:.2f}]x[{olo[1]:.2f},{ohi[1]:.2f}]x[{olo[2]:.2f},{ohi[2]:.2f}]")
-        idx = len(self._boxes)
-        self._boxes.append((lo, hi))
-        self.tags.append(label)
-        for cell in self._cells(lo, hi):
-            self._grid.setdefault(cell, []).append(idx)
+        # Large canonical parts are expanded into the 1-2 m definition bricks by Design.add;
+        # register every generated brick in the overlap/tag index.
+        for block in self.design.blocks[start:]:
+            lo, hi = block.aabb()
+            for index in self._cells(lo, hi):
+                for other in self._grid.get(index, ()):
+                    olo, ohi = self._boxes[other]
+                    if all(min(hi[k], ohi[k]) - max(lo[k], olo[k]) > 0.02 for k in range(3)):
+                        raise ValueError(
+                            f"{self.name}: overlap {label} {part}@({x:g},{y:g},{z:g}) "
+                            f"[{lo[0]:.2f},{hi[0]:.2f}]x[{lo[1]:.2f},{hi[1]:.2f}]x[{lo[2]:.2f},{hi[2]:.2f}] "
+                            f"with {self.tags[other]} "
+                            f"[{olo[0]:.2f},{ohi[0]:.2f}]x[{olo[1]:.2f},{ohi[1]:.2f}]x[{olo[2]:.2f},{ohi[2]:.2f}]")
+            idx = len(self._boxes)
+            self._boxes.append((lo, hi))
+            self.tags.append(label)
+            for cell in self._cells(lo, hi):
+                self._grid.setdefault(cell, []).append(idx)
         return b
 
     def fill(self, part: str, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, *,

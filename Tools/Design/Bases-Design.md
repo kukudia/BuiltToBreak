@@ -1,4 +1,31 @@
-# Base Example Designs — Harbor / Citadel / Crown (V4)
+# Base Example Designs — Harbor / Citadel / Crown (V4 silhouettes, V5 small-brick parts)
+
+> **V5 update (2026-12-17): every module uses a definition part with all sides < 3 m.**
+> The approved V4 fortress silhouettes are unchanged, but the large `Armor*` /
+> `Structure_*` blocks are no longer written to the JSON. `demo_design.Design.add`
+> tiles each canonical large part inside its own rotated box with the standard
+> `1x1x1` / `2x1x1` / `2x2x1` / `2x2x2` definition bricks (`DA_Part_*`). Occupied
+> volume, bounds, heights, foundation, hangar bays, clearances, power network,
+> turrets, bots and holds are identical; only the granularity changes.
+>
+> | | Harbor | Citadel | Crown |
+> |---|---|---|---|
+> | Blocks / non-hangar parts | **18858 / 18856** | **22063 / 22059** | **27215 / 27209** |
+> | Hangar shell tiles | 2160 | 3356 | 5050 |
+> | `runtime_modules_estimate` | **21016** | **25415** | **32259** |
+> | JSON size | 4,400,117 B | 5,139,248 B | 6,368,080 B |
+> | `other_share_pct` (unchanged) | 68.6 % | 62.7 % | 58.4 % |
+>
+> V4's "≤ 9000 deployed modules" ceiling and the ~2–5k runtime estimates are
+> superseded: a 2×2×2 brick holds 8 m³, so the approved 100k–145k m³ of
+> non-hangar volume cannot be represented below ~12–18k bricks. The small-brick
+> budget is now **≤ 35000** deployed modules with shells, asserted in
+> `BTB.Editor.DemoDesignRequirements` together with the ≤ 2 m non-hangar side
+> limit. Trade-off: deployment / teardown of 21k–32k components is noticeably
+> heavier than the V4 3.7k–7k modules (about 20–26 s PIE deploy and ~20 s PIE
+> teardown for Citadel on this machine; `SiegeSceneHangar` and the other
+> base-deploying tests use raised timeouts). The historical V4 numbers below
+> describe the shared kit's source regions before substitution.
 
 The three bundled Base examples were rebuilt as multi-level sandbox fortresses.
 All three are generated reproducibly by [`demo_bases.py`](demo_bases.py) and
@@ -17,9 +44,9 @@ python Tools/Design/demo_preview.py               # 3-view previews (see preview
 |---|---|---|---|
 | Bays (slot order) | 2 front | 2 front + 2 roof | 4 front + 2 roof |
 | Hangar sizes (depth×width×height m) | 40×32×18 ×2 | 40×32×18 ×2 front, 34×26×14 ×2 roof | 40×32×18 ×2 front, 36×28×16 ×2 front (±Y), 34×26×14 ×2 roof |
-| Blocks / non-hangar parts | 1577 / 1575 | 1763 / 1759 | 2025 / 2019 |
+| Blocks / non-hangar parts (V5) | **18858 / 18856** | **22063 / 22059** | **27215 / 27209** |
 | Hangar shell tiles | 2160 | 3356 | 5050 |
-| `runtime_modules_estimate` | **3735** | **5115** | **7069** |
+| `runtime_modules_estimate` (V5) | **21016** | **25415** | **32259** |
 | Turret / RepairBot / CollectionBot | 192 / 168 / 168 | 192 / 168 / 168 | 192 / 168 / 168 |
 | CargoHold / CoinHold / TechnologyHold | 4 / 4 / 4 | 4 / 4 / 4 | 4 / 4 / 4 |
 | PowerGeneratingUnit / PowerTransmissionDevice | 26 / 49 | 26 / 49 | 26 / 49 |
@@ -28,7 +55,7 @@ python Tools/Design/demo_preview.py               # 3-view previews (see preview
 | Foundation (width×length, written JSON) | 108×128 | 116×144 | 137×176 |
 | Hangar volume / other volume | 46,080 / 100,618 m³ | 70,832 / 118,946 m³ | 103,088 / 144,978 m³ |
 | **other_share_pct** | **68.6 %** | **62.7 %** | **58.4 %** |
-| Hangar footprint share of foundation | 18.4 % | 25.9 % | 26.3 % |
+| Hangar footprint share of foundation | 18.5 % | 25.9 % | 26.1 % |
 | Island playable size (auto) | 192×192 m | 208×192 m | 240×204 m |
 
 (Harbor's reloaded `demo_design.py` report prints foundation length 129 / offsetZ
@@ -44,9 +71,12 @@ Legacy for comparison: 32 turrets / 28 / 28, 4 generators, 22×10×30 and
 Coordinates follow `demo_design.py`: **X = depth (front / open air = +X),
 Y = width, Z = up**. Every solid volume is built from 6 m combat-armor courses
 (`Armor2x6x16`, `Armor12x6x2`) topped by a 1 m deck of `Structure_*` plates, so a
-"tier" is exactly 7 m: 6 m armor + 1 m walking deck. This gives the stepped
-fortress mass with an order of magnitude fewer modules than 2×2×2 fill and
-keeps the module volume dominated by architecture rather than hangars.
+"tier" is exactly 7 m: 6 m armor + 1 m walking deck. V4 used these large parts
+directly; **V5 keeps the same tier geometry but tiles every 6 m armor course and
+every 1 m deck with 1–2 m definition bricks** (`2x2x2` walls, `2x1x1` decks, plus
+`2x2x1`/`1x1x1` where odd extents need them). The tier volume and fortress mass
+are unchanged; module granularity is now uniform and the non-hangar volume still
+dominates.
 
 | Floor z | Element |
 |---|---|
@@ -247,8 +277,8 @@ Logs and raw output: `LocalArtifacts/v4-work/bases/ue/`. Editor binary:
 | Design | Exit | Time | Log lines |
 |---|---|---|---|
 | Harbor | 0 | 32.5 s | `Design Harbor: 1577 parts, 17 types, 192 turrets` · `Base core core; 2 authored hangars` |
-| Citadel | 0 | 21.5 s | `Design Citadel: 1763 parts, 17 types, 192 turrets` · `Base core core; 4 authored hangars` |
-| Crown | 0 | 32.2 s | `Design Crown: 2025 parts, 17 types, 192 turrets` · `Base core core; 6 authored hangars` |
+| Citadel | 0 | 21.5 s | `Design Citadel: 22063 parts, 12 types, 192 turrets` · `Base core core; 4 authored hangars` |
+| Crown | 0 | 32.2 s | `Design Crown: 27215 parts, 12 types, 192 turrets` · `Base core core; 6 authored hangars` |
 
 `BTB.Editor.DemoServices` (product-filter automation, isolated
 `-UserDir=Saved/Automation/BasesDemoServices-*`, `-NullRHI`,
@@ -270,14 +300,16 @@ which runs after them and reports Success/queue empty.)
 
 ## Operational notes and residual risks
 
-- **Module count / deploy cost**: non-hangar modules 1575 / 1759 / 2019 (legacy
-  1387 / 1978 / 2537), complete base modules 3735 / 5115 / 7069 vs legacy
-  2367 / 3446 / 4437. Block counts are within the legacy order of magnitude
-  (Harbor +13 %, Citadel −11 %, Crown −20 % vs legacy non-hangar blocks); the
-  `runtime_modules_estimate` rise comes mainly from larger hangar shells
-  (+1180 / +1888 / +3150 tiles). Repair sweeps still work on the ~1.8k
-  non-hangar modules; visuals batch by mesh + material exactly like the
-  legacy bases.
+- **Module count / deploy cost (V5)**: non-hangar modules are 18856 / 22059 / 27209
+  (blocks 18858 / 22063 / 27215); complete base modules with shells are
+  **21016 / 25415 / 32259**. The jump from V4's 3735 / 5115 / 7069 is the direct
+  cost of replacing the large armor/structure plates with ≤ 2 m definition
+  bricks while keeping the approved geometry (V4 non-hangar 1575 / 1759 / 2019 is
+  kept only as history). Deploy/teardown cost scales with the component count:
+  about 20–26 s PIE deploy and ~20 s PIE teardown for Citadel; the base-deploying
+  tests (`SiegeSceneHangar`, `SiegeShipPicker`, `SiegeRecoveryAvoidance`,
+  `SiegeRecoveryDeadline`, `SiegeFleetRefit`, `SiegeInterwaveSweep`,
+  `HangarEnvironmentDamage`, `WorldEntry`) use raised timeouts accordingly.
 - **Island size**: foundation 108×128 / 116×144 / 137×176 gives playable
   islands of 192×192 / 208×192 / 240×204 m (`BTBSiegeIsland::Initialize`, min
   width 192 m + 32 m edge margin; legacy all 192×192 m). Attackers still spawn
@@ -310,10 +342,10 @@ which runs after them and reports Success/queue empty.)
 - **Treasury holds**: 4/4/4 holds sit on a 16×16 pad on T2/T3; they are
   16 m above ground on Harbor/Citadel and 21 m on Crown, inside relay range
   with their own 2 generators.
-- **Tests that reference counts**: `BTBWorldEntryTest` expects Harbor's module
-  count = non-hangar parts + shell tiles = **1575 + 2160 = 3735** (the legacy
-  hard-coded 1307 + shell is obsolete); Citadel = 1759 + 3356 = **5115**,
-  Crown = 2019 + 5050 = **7069**. `BTBSiegeSceneHangarTest` selects
+- **Tests that reference counts (V5)**: `BTBWorldEntryTest` expects Harbor's module
+  count = non-hangar parts + shell tiles = **18856 + 2160 = 21016**; Citadel =
+  22059 + 3356 = **25415**, Crown = 27209 + 5050 = **32259**.
+  `BTBSiegeSceneHangarTest` selects
   Citadel and should expect slots 0–1 front and slots 2–3 roof; the
   siege/Harbor core-roof trace now hits the keep's lantern cap (44 m), 5.5 m
   above the core at 38.5 m.

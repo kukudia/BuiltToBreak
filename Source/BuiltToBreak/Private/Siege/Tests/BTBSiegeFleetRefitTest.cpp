@@ -46,7 +46,7 @@ bool FRunBTBSiegeFleetRefit::Update()
 {
     using BTB::Siege::EPhase;
     const double Now = FPlatformTime::Seconds();
-    if (Now - StartTime > 65.0)
+    if (Now - StartTime > 130.0)
     {
         Test->AddError(FString::Printf(TEXT("Fleet refit timed out at step %d"), Probe->Step));
         return true;

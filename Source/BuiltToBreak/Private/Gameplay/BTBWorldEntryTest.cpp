@@ -22,6 +22,7 @@
 #include "Editor.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "VFX/BTBWorldVfx.h"
 #include "EngineUtils.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "Gameplay/BTBWorldGameMode.h"
@@ -574,21 +575,39 @@ bool FCheckBTBExplorationBuildings::Update()
                                     AfterBlast[1] < Health[1] && AfterBlast[1] > 0.0f && AfterBlast[0] == Health[0]);
                             }
                             Stage->DamageBuildingsSphere(Hold, 20.0, 500.0);
-                            const auto* Visuals = Restored->FindComponentByClass<UInstancedStaticMeshComponent>();
-                            FTransform DestroyedVisual;
-                            FTransform FirstVisual;
-                            const bool bHasInstance1 = Visuals && Visuals->GetInstanceTransform(1, DestroyedVisual);
-                            if (Visuals)
+                            // V4/V5 part art batches split by mesh + material, so the two fixture
+                            // modules can live in different ISM components. Every module must keep
+                            // its batch slot; only the destroyed hold's instance is scaled to zero.
+                            int32 VisualInstances = 0;
+                            int32 HiddenVisuals = 0;
+                            const UMaterialInterface* WearMaterial = nullptr;
+                            if (UBTBWorldVfx* Vfx = Restored->GetWorld()->GetSubsystem<UBTBWorldVfx>())
                             {
-                                Visuals->GetInstanceTransform(0, FirstVisual);
+                                WearMaterial = Vfx->GetWearMaterial();
                             }
-                            Test->AddInfo(FString::Printf(TEXT("Building visual batch: count=%d inst1=%d scale0=%s scale1=%s"),
-                                Visuals ? Visuals->GetInstanceCount() : -1, bHasInstance1 ? 1 : 0,
-                                *FirstVisual.GetScale3D().ToString(), *DestroyedVisual.GetScale3D().ToString()));
-                            Test->TestTrue(TEXT("The shared visual batch keeps the destroyed module hidden"),
-                                Visuals && Visuals->GetInstanceCount() == 2 &&
-                                Visuals->GetInstanceTransform(1, DestroyedVisual) &&
-                                DestroyedVisual.GetScale3D().IsNearlyZero());
+                            for (UActorComponent* Component : Restored->GetComponents())
+                            {
+                                if (const auto* Batch = Cast<UInstancedStaticMeshComponent>(Component))
+                                {
+                                    // BlockWear adds a crack/durability overlay ISM per damaged mesh (drawn
+                                    // with the wear material); only the structure's visual batches hold slots.
+                                    if (WearMaterial && Batch->GetMaterial(0) == WearMaterial)
+                                    {
+                                        continue;
+                                    }
+                                    for (int32 Instance = 0; Instance < Batch->GetInstanceCount(); ++Instance)
+                                    {
+                                        FTransform Pose;
+                                        if (Batch->GetInstanceTransform(Instance, Pose))
+                                        {
+                                            ++VisualInstances;
+                                            HiddenVisuals += Pose.GetScale3D().IsNearlyZero() ? 1 : 0;
+                                        }
+                                    }
+                                }
+                            }
+                            Test->TestTrue(TEXT("The shared visual batches keep the destroyed module hidden"),
+                                VisualInstances == 2 && HiddenVisuals == 1);
                             const auto& Drops = Stage->GetSalvage().GetDrops();
                             ABTBLootDrop* BuildingDrop = Stage->GetSalvage().GetDropCount() == BeforeDrops + 1 &&
                                 !Drops.IsEmpty() ? Drops.Last().Get() : nullptr;
@@ -701,10 +720,10 @@ bool FCheckBTBExplorationSalvage::Update()
     for (const ABTBLootDrop* Drop : Drops)
     {
         const auto& Item = Drop->GetItem();
-        Test->AddInfo(FString::Printf(TEXT("Wreck drop: kind=%d amount=%d resource=%s source=%s"),
-            static_cast<int32>(Item.Kind), Item.Amount, *Item.ResourcePath, *Drop->GetName()));
+        // ConvertModule coalesces same-kind wreck drops within 6.5 m, so several source 2-coin
+        // packets arrive as one 2/4/6-coin drop. Parts stay single packets with their source path.
         Test->TestTrue(TEXT("Wreck packets retain source coin or part denominations"),
-            (Item.Kind == BTB::Salvage::ECargoKind::Coins && Item.Amount == 2) ||
+            (Item.Kind == BTB::Salvage::ECargoKind::Coins && Item.Amount >= 2 && Item.Amount % 2 == 0) ||
             (Item.Kind == BTB::Salvage::ECargoKind::SpecialPart && Item.Amount == 1 && !Item.ResourcePath.IsEmpty()));
     }
     return true;
@@ -1000,7 +1019,7 @@ bool FCheckBTBSiegeEntry::Update()
     UWorld* World = EntryTestWorld();
     auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
     ABTBSiegeStage* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
-    if (!Stage && FPlatformTime::Seconds() - StartTime < 20.0)
+    if (!Stage && FPlatformTime::Seconds() - StartTime < 60.0)
     {
         return false;
     }
@@ -1011,8 +1030,9 @@ bool FCheckBTBSiegeEntry::Update()
         Test->TestEqual(TEXT("The deployed design comes from the workshop"), Stage->DefenderDesignFile.FilePath, DesignFile);
         Test->TestEqual(TEXT("The Meridian match uses the source starting balance"), Stage->GetMatch().GetCoins(), 6000LL);
         const TActorIterator<ABTBStructureActor> Base(World);
-        // Harbor V4: 1575 authored modules plus the two 32x18x40 hangar shell tile sets (2160 tiles).
-        int32 ExpectedBaseModules = 1575;
+        // Harbor V5 (small-brick examples): 18856 authored modules plus the two 32x18x40 hangar
+        // shell tile sets (2160 tiles) = 21016 runtime modules.
+        int32 ExpectedBaseModules = 18856;
         for (TActorIterator<ABTBSiegeHangar> Hangar(World); Hangar; ++Hangar)
         {
             if (Base && Hangar->GetShellStructure() == *Base)
@@ -1144,7 +1164,7 @@ bool FRetryBTBSelectedBase::Update()
     auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
     const auto ExpectedPhase = bRestart ? BTB::Siege::EPhase::Defeat : BTB::Siege::EPhase::Deployment;
     const bool bReady = Stage && Stage->IsStageReady() && Stage->GetMatch().GetPhase() == ExpectedPhase;
-    if (!bReady && FPlatformTime::Seconds() - StartTime < 15.0)
+    if (!bReady && FPlatformTime::Seconds() - StartTime < 60.0)
     {
         return false;
     }
@@ -1241,7 +1261,7 @@ bool FSettleBTBSiegeWave::Update()
         Stage->Tags.Add(EnemyViewRestored);
     }
     if (Stage->GetReturnSettlements() < Wave && Phase != BTB::Siege::EPhase::Defeat &&
-        FPlatformTime::Seconds() - StartTime < 90.0)
+        FPlatformTime::Seconds() - StartTime < 160.0)
     {
         if (Wave == 1 && Stage->GetMatch().GetPendingAttackers() == 0 &&
             Stage->GetMatch().GetActiveAttackers() == 0 && Stage->GetMatch().IsWaveObjectivePending())
@@ -2323,7 +2343,7 @@ bool FCheckBTBRepairSortie::Update()
         {
             return true;
         }
-        if (Now - *PhaseStart < 12.0 && FPlatformTime::Seconds() - StartTime < 40.0)
+        if (Now - *PhaseStart < 12.0 && FPlatformTime::Seconds() - StartTime < 100.0)
         {
             return false;
         }
@@ -2434,20 +2454,18 @@ bool FCheckBTBMeridianRepair::Update()
     UWorld* World = EntryTestWorld();
     auto* Mode = World ? World->GetAuthGameMode<ABTBWorldGameMode>() : nullptr;
     auto* Stage = Mode ? Mode->GetSiegeStage() : nullptr;
-    if (FPlatformTime::Seconds() - StartTime > 55.0)
+    // V5: Citadel deploys 25415 modules (~24 s) and switching back to the menu unloads them
+    // (~20 s); the old 55 s cap covered only the repair sortie itself.
+    if (FPlatformTime::Seconds() - StartTime > 160.0)
     {
         Test->AddError(FString::Printf(TEXT("Meridian repair timed out at step %d"), Probe->Step));
         return true;
     }
     if (Probe->Step == 5)
     {
-        // Returning to the menu unloads the streamed siege sublevel. Its actors leave the world
-        // immediately but can stay valid until the next GC, so collect while waiting for cleanup.
-        if (FPlatformTime::Seconds() - Probe->Since > 0.5 || Probe->Since <= 0.0)
-        {
-            Probe->Since = FPlatformTime::Seconds();
-            CollectGarbage(RF_NoFlags, true);
-        }
+        // Returning to the menu unloads the streamed siege sublevel; its actors can stay valid
+        // until the retired world is torn down, so wait for the active menu world instead of
+        // forcing repeated full GCs while 25k components are being unregistered.
         if (!World)
         {
             return true;

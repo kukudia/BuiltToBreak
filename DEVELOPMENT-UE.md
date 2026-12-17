@@ -973,3 +973,15 @@ Win64 / UE 5.9：运行 `python Tools/Audio/render.py`（numpy、scipy、soundfi
 用 UnrealEditor-Cmd 加项目路径及 `-EnablePlugins=PythonScriptPlugin -run=pythonscript -script=<绝对路径>/Tools/Audio/import_bank.py -unattended -nullrhi -SCCProvider=None` 重导同名资源。可在 /Game/BTB/Art/Audio 试听和调整 Sound Wave；改名须同步音库。验证：BTB.Audio、BTB.Editor.PauseMenu、Tools/Migration/run-p3-audio.ps1。人工复核菜单、工坊、试飞、探索、围城切换与静音，检查 Cook 后的循环接缝。
 
 空间音效：近场 4 米，命中和地形编辑至 160 米，开火至 300 米，爆炸至 500 米。18 米后逐步滤除高频。环境爆炸由 [ApplyEnvironmentBlast](Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp) 随 bPlayEffect 触发，叠加时按当前爆炸声部数的平方根降低新声部增益。可用 BTB_AUDIO_ONLY 环境变量指定空格分隔的 S_ 资产名，仅重导指定母带。
+
+### V5 示例模块去大件（2026-12-17）
+
+六座 Building 与三座 Base 的 V4 构型保持不变，但示例 JSON 不再写入任何边长 ≥3 m 的大件（`Armor*`、`Structure_*`）。[demo_design.py](Tools/Design/demo_design.py) 的 `Design.add` 会把每个 canonical 大件在**原旋转局部盒**内精确铺成 `1x1x1` / `2x1x1` / `2x2x1` / `2x2x2` 定义砖（对应 `Content/BTB/Data/Parts/Definitions` 的 `DA_Part_*`；`Armor*`/`Structure_*` 只作为生成器的造型源尺寸），并校验所有非机库边 ≤2 m、每个 Part 都有对应 `DA_Part_<name>.uasset`；`Hangar` 仍为 `DA_Part_Hangar` 的功能实例，保留已确认的机库尺寸。体积、包围盒、高度、基础、供电、炮塔/机器人/仓库、驻军与净空不变。
+
+模块数因此上升：建筑 2377 / 1677 / 3259 / 1724 / 2199 / 1549；基地 blocks 18858 / 22063 / 27215，含机库壳体运行模块 **21016 / 25415 / 32259**（V4 为 3735 / 5115 / 7069）。`DemoDesignRequirements` 的部署预算上限改为 35,000，`WorldEntry` 的 Harbor 期望改为 18856+2160=21016；`DemoDesignRequirements` 仍校验原有 192 炮塔/168 维修/168 采集/26 发电/49 中继、≥55 % 非机库体积、机库与核心覆盖等指标。生成器、设计说明与完整证据见 [Buildings-Design.md](Tools/Design/Buildings-Design.md)、[Bases-Design.md](Tools/Design/Bases-Design.md) 与 [V5 记录](Docs/Migration/Results/2026-12-17-v5-small-bricks/index.md)。
+
+性能代价：当前每块砖仍是一个 `UStaticMeshComponent`（碰撞/损毁/修复需要逐块索引），所以 21k–32k 模块的 Citadel/Crown 在 PIE 中部署约 25 s、退出/切图卸载约 20–23 s；相关基地 PIE 测试已上调等待上限（`SiegeSceneHangar` 75 s，`SiegeRecoveryAvoidance` 260 s 等），`SiegeSceneHangar` 的自由视角宽限改为从“阶段就绪”起算。若后续要求同时保持低模块数，需要改外形/体积、允许部分大件，或把静态砖块改为实例化渲染/碰撞；本轮未做该架构改动。
+
+CLEAR 清晰度（同日追加）：大号 CLEAR 不再用 `GEngine->GetMediumFont()` 的小位图图集放大 8 倍，而是由 `ABTBSiegeHUD` 持有一个运行时缓存的 `UFont`（`FontCacheType=Runtime`），挂上 `BTB::UI::Family()` 的 NotoSansSC-Bold，用 `FSlateFontMeasure` 拟合可见字高 13.5% 画布（行盒 ÷0.66）、宽度 ≤70%；`FCanvasTextItem` 按最终像素大小光栅化，回弹仅缩放文字项；去掉缩放光晕副本，改为 8 方向 2–4 px 深色描边 + 短投影。`BTB.UI.WaveClear` 仍通过，1600×977 截图见 [V5 记录](Docs/Migration/Results/2026-12-17-v5-small-bricks/index.md)。
+
+返航阈值：慢帧下 5 cm / 0.5° 的 approach→dock 判定会让船在进近柱 8 cm 误差处悬停至 stalled 被拆；`BTBSiegeRecovery.cpp` 放宽为进近 25 cm / 30 cm/s / 2°、泊位 20 cm / 30 cm/s / 2°（仍为动力返航、无辅助），`WorldEntry` 两波、`SiegeRecoveryAvoidance/Deadline` 均通过。

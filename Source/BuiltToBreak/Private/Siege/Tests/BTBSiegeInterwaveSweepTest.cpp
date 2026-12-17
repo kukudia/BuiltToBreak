@@ -33,7 +33,7 @@ DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckSiegeInterwaveSweep, FAutom
 bool FCheckSiegeInterwaveSweep::Update()
 {
     const double Now = FPlatformTime::Seconds();
-    if (Now - StartTime > 120.0)
+    if (Now - StartTime > 220.0)
     {
         Test->AddError(FString::Printf(TEXT("Siege inter-wave sweep check timed out at step %d"), Probe->Step));
         return true;

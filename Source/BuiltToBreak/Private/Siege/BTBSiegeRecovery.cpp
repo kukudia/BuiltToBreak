@@ -338,9 +338,12 @@ bool ABTBSiegeStage::AdvanceHangarFlight(FHangarBay& Bay, float DeltaSeconds, bo
         }
         else
         {
-            PositionTolerance = bEnteringNext ? 5.0 : bDocking ? 15.0 : 60.0;
-            SpeedLimit = bEnteringNext ? 15.0 : bDocking ? 30.0 : 100.0;
-            AngleLimit = FMath::DegreesToRadians(bEnteringNext || bDocking ? 0.5 : 4.0);
+            // V5: 25k-module bases lower the frame rate, so the servo can settle a few centimetres
+            // off the approach column / berth. The old 5 cm + 0.5 deg handoff never fired (8 cm low,
+            // stalled 29 s, scrapped); 25 cm + 2 deg still seats the ship under power without assist.
+            PositionTolerance = bEnteringNext ? 25.0 : bDocking ? 20.0 : 60.0;
+            SpeedLimit = bEnteringNext ? 30.0 : bDocking ? 30.0 : 100.0;
+            AngleLimit = FMath::DegreesToRadians(bEnteringNext || bDocking ? 2.0 : 4.0);
         }
         if (FVector::DistSquared(ShipLocation, TargetCm) <= FMath::Square(PositionTolerance) &&
             Hull.GetPhysicsLinearVelocity().SizeSquared() < FMath::Square(SpeedLimit) &&

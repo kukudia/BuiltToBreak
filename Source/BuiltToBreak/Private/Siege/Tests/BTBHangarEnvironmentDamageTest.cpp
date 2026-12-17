@@ -47,7 +47,7 @@ bool FCheckHangarEnvironmentDamage::Update()
 {
     const auto* Context = GEditor->GetPIEWorldContext();
     auto* World = Context ? Context->World() : nullptr;
-    if (FPlatformTime::Seconds() - StartTime > 45)
+    if (FPlatformTime::Seconds() - StartTime > 110)
     {
         Test->AddError(FString::Printf(TEXT("Hangar environment damage timed out at step %d"), Probe->Step));
         return true;

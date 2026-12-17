@@ -1,4 +1,28 @@
-# Building Example Designs (V4)
+# Building Example Designs (V4 silhouettes, V5 small-brick parts)
+
+> **V5 update (2026-12-17): every module uses a definition part with all sides < 3 m.**
+> The approved V4 silhouettes are unchanged, but the large `Armor*` / `Structure_*`
+> blocks are no longer written to the examples. `demo_design.Design.add` now tiles
+> each canonical large part inside its own rotated box with the standard
+> `1x1x1` / `2x1x1` / `2x2x1` / `2x2x2` definition bricks (the assets
+> `DA_Part_1x1x1`, `DA_Part_2x1x1`, `DA_Part_2x2x1`, `DA_Part_2x2x2`). Occupied
+> volume, bounds, heights, foundation, power/turret/bot/hold layout, clearances and
+> the outpost snapshots are identical; only the block granularity changes.
+>
+> | Building | V4 blocks | **V5 blocks / runtime** | V5 JSON |
+> |---|---|---|---|
+> | Dry Dock | 1346 | **2377** | 522,388 B |
+> | North Watch | 988 | **1677** | 386,455 B |
+> | Sky Relay | 902 | **3259** | 728,708 B |
+> | Split Gate | 980 | **1724** | 398,906 B |
+> | Storm Spire | 906 | **2199** | 512,876 B |
+> | Wind Arch | 909 | **1549** | 342,813 B |
+>
+> All non-hangar parts are now `1x1x1`, `2x1x1`, `2x2x1`, `2x2x2` or 1–2 m
+> functional modules; `BTB.Editor.DemoDesignRequirements` asserts every non-hangar
+> side ≤ 2 m. The module-estimate guidance is now 900–4000. The historical V4
+> numbers below (1346 etc.) describe the approved layout before this substitution;
+> overlay volumes, turret/bot counts and heights did not change.
 
 Design note for the six bundled Building examples under `Content/Demo/Buildings/`.
 They are generated reproducibly by [`Tools/Design/demo_buildings.py`](demo_buildings.py)
@@ -19,10 +43,12 @@ structure that reads at a glance:
 - **Power**: 6 generators (7 for Storm Spire, which has 66 turrets) and a
   connected relay mesh with a relay at every battery cluster; every load is
   covered inside the relay's ±5 m box and full supply is verified.
-- **Architecture**: stone/metal/wood/glass modular blocks, `Armor12x6x2` /
-  `Armor2x6x16` walls and `Structure_*` decks, pillars, buttresses and beams.
+- **Architecture**: stone/metal/wood/glass modular blocks. V4 authored walls with
+  `Armor12x6x2` / `Armor2x6x16` and decks with `Structure_*`; V5 keeps those
+  generator regions but materialises every one of them as `1x1x1` / `2x1x1` /
+  `2x2x1` / `2x2x2` definition bricks (see the V5 update above).
 - **Scale**: 33–43 m tall, 30–68 m long, foundation radius 35.8–44.0 m,
-  902–1346 runtime modules, ~200–300 KB JSON per file.
+  1549–3259 runtime modules, ~340–730 KB JSON per file.
 - **Garrisons**: North Watch = Finch, Split Gate = Pike, Storm Spire = Manta keep
   their original embedded blueprints verbatim and deploy onto a clear, open pad.
 
@@ -141,7 +167,7 @@ leg risers up the gantry pillars; the crane girder carries four relays; a
 conduit mast from the hull bridge reaches the girder. The vault (CargoHold,
 CoinHold, TechnologyHold) sits on the hull bridge deck beside that mast.
 
-*Verification*: 1346 modules, height 41.0 m, bounds x -24..24, y -26..26,
+*Verification*: 2377 modules (V5 small bricks), height 41.0 m, bounds x -24..24, y -26..26,
 foundation 57x60 m (41.4 m radius), 57 relays, supply 24,000 / demand 20,700.
 Garrison: none.
 
@@ -168,7 +194,7 @@ keep base deck (z=12/20/27) and the roof relay (z=32); gatehouse risers at
 (27, ±6.5) join the front wall relays to the roof relay. Vault stack on the
 keep base deck at (-11, 5).
 
-*Verification*: 988 modules, height 33.0 m, bounds x -26..28, y -26..26,
+*Verification*: 1677 modules (V5 small bricks), height 33.0 m, bounds x -26..28, y -26..26,
 foundation 63x60 m (43.5 m radius), 59 relays, supply 24,000 / demand 20,700.
 Garrison: Finch on the 24 x 24 x 14 m pad at (0..24, -12..12), deploy
 (0, 5, 12).
@@ -193,7 +219,7 @@ plaza corners (2/18/-20, ±20). Bay relays connect up to the T1 ring. The vault
 (CargoHold, CoinHold, TechnologyHold) is the west plaza stack at (-20, 0),
 connected to the dish relay; the control annex mirrors it at (20, 0).
 
-*Verification*: 902 modules, height 43.0 m, bounds x ±24, y ±24, foundation
+*Verification*: 3259 modules (V5 small bricks), height 43.0 m, bounds x ±24, y ±24, foundation
 56x56 m (39.6 m radius), 51 relays, supply 24,000 / demand 23,100. Garrison:
 none.
 
@@ -220,7 +246,7 @@ Relay risers run up both the road face (z=3/10/18/24/30) and the outer face
 (z=8/15/22/29) of each tower, joining roof relays, the bridge relay, wing and
 forecourt relays, and the vault.
 
-*Verification*: 980 modules, height 34.0 m, bounds x -10..30, y -26..26,
+*Verification*: 1724 modules (V5 small bricks), height 34.0 m, bounds x -10..30, y -26..26,
 foundation 49x60 m (38.7 m radius), 41 relays, supply 24,000 / demand 21,300.
 Garrison: Pike on the 22 x 24 x 14 m pad at (6..28, -12..12), deploy
 (0, 5, 17).
@@ -246,7 +272,7 @@ at (-27, 0) against the back wall. Bay relays link to the T1 ring; T1..T4
 rings and the crown plate are chained through relays at each tier (7 m rises).
 The two court fins carry five relays each, joined to the T1 front relays.
 
-*Verification*: 906 modules, height 43.0 m, bounds x -30..30, y -24..24,
+*Verification*: 2199 modules (V5 small bricks), height 43.0 m, bounds x -30..30, y -24..24,
 foundation 68x56 m (44.0 m radius), 47 relays, supply 28,000 / demand 24,900.
 Garrison: Manta on the 28 x 28 x 14 m storm court at (2..30, -14..14), deploy
 (0, 5, 16).
@@ -270,7 +296,7 @@ collection on +Y); six generators along the arch centreline at y=-14,-9,-4,4,9,1
 supply crates and lamps at the bay mouths; the vault stack (CargoHold, CoinHold,
 TechnologyHold) at (-7, 0).
 
-*Verification*: 909 modules, height 43.0 m, bounds x -14..14, y -27..27,
+*Verification*: 1549 modules (V5 small bricks), height 43.0 m, bounds x -14..14, y -27..27,
 foundation 36x62 m (35.8 m radius), 21 relays, supply 24,000 / demand 20,100.
 Garrison: none.
 
@@ -297,19 +323,19 @@ Recorded results:
 
 | Building | BTBMigrateDesign log line |
 |---|---|
-| Dry Dock | `Design Dry Dock: 1346 parts, 17 types, 52 turrets` |
-| North Watch | `Design North Watch: 988 parts, 16 types, 52 turrets` |
-| Sky Relay | `Design Sky Relay: 902 parts, 15 types, 60 turrets` |
-| Split Gate | `Design Split Gate: 980 parts, 14 types, 54 turrets` |
-| Storm Spire | `Design Storm Spire: 906 parts, 16 types, 66 turrets` |
-| Wind Arch | `Design Wind Arch: 909 parts, 13 types, 50 turrets` |
+| Dry Dock | `Design Dry Dock: 2377 parts, 12 types, 52 turrets` |
+| North Watch | `Design North Watch: 1677 parts, 11 types, 52 turrets` |
+| Sky Relay | `Design Sky Relay: 3259 parts, 11 types, 60 turrets` |
+| Split Gate | `Design Split Gate: 1724 parts, 11 types, 54 turrets` |
+| Storm Spire | `Design Storm Spire: 2199 parts, 11 types, 66 turrets` |
+| Wind Arch | `Design Wind Arch: 1549 parts, 11 types, 50 turrets` |
 
 Additional checks performed by the generator / verifier:
 
 - `demo_design.validate()`: no overlaps, no floor penetration, no forbidden
   parts, integer grid sizes, full-power replica clean.
 - `demo_design` bounds within ±30 m, height 26–44 m, foundation radius ≤45 m,
-  file size <4 MB, runtime modules 900–2600.
+  file size <4 MB, runtime modules 900–4000 (V5).
 - Outpost blueprints compared against `LocalArtifacts/v4-work/buildings/before/
   original_buildings.json`; garrisons verified verbatim, pad volume clear of
   modules, guard AABB inside the pad.

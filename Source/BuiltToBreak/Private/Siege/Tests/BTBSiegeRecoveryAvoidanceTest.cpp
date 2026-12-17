@@ -193,7 +193,7 @@ DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckRecoveryAvoidance, FAutomat
 bool FCheckRecoveryAvoidance::Update()
 {
     using BTB::Siege::EPhase;
-    if (FPlatformTime::Seconds() - StartTime > 160.0)
+    if (FPlatformTime::Seconds() - StartTime > 260.0)
     {
         Test->AddError(FString::Printf(TEXT("Recovery avoidance fixture timed out at step %d"), Probe->Step));
         return true;

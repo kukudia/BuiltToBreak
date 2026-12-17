@@ -33,7 +33,7 @@ DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckRecoveryDeadline, FAutomati
 bool FCheckRecoveryDeadline::Update()
 {
     using BTB::Siege::EPhase;
-    if (FPlatformTime::Seconds() - StartTime > 75.0)
+    if (FPlatformTime::Seconds() - StartTime > 160.0)
     {
         Test->AddError(FString::Printf(TEXT("Recovery deadline fixture timed out at step %d"), Probe->Step));
         return true;

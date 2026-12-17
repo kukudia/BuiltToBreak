@@ -90,6 +90,121 @@ SHORT_TO_KEY = {p.legacy.replace("Assets/Resources/", ""): p.key for p in PARTS.
 
 MATERIALS = {"metal", "wood", "stone", "glass"}
 
+# ---------------------------------------------------------------------------
+# V5: all example blocks are built from the 1-2 m definition set
+# ---------------------------------------------------------------------------
+#
+# The approved V4 silhouettes used the large Armor*/Structure_* definition
+# parts (sides 4-16 m).  Examples must now use only parts whose every side is
+# below 3 m: the standard 1x1x1 / 2x1x1 / 2x2x1 / 2x2x2 definition blocks.
+# `Design.add` transparently tiles a large canonical part with those bricks in
+# the same rotated footprint, so the generated geometry, power network,
+# turret layout, clearances and foundation stay identical while every module
+# in the JSON is a small definition part.  Hangars keep their authored size
+# (they are the functional DA_Part_Hangar instances).
+
+# (extent x, extent y, extent z) in the *parent local* axes -> (part key, brick yaw)
+SMALL_BRICK_BY_EXTENT = {
+    (2, 2, 2): ("2x2x2", 0),
+    (2, 1, 2): ("2x2x1", 90),
+    (1, 2, 2): ("2x2x1", 0),
+    (2, 1, 1): ("2x1x1", 90),
+    (1, 2, 1): ("2x1x1", 0),
+    (1, 1, 1): ("1x1x1", 0),
+}
+
+_LAYER_FOOTPRINTS = {
+    2: ((2, 2), (2, 1), (1, 2), (1, 1)),
+    1: ((2, 1), (1, 2), (1, 1)),
+}
+
+_LAYER_COVER_CACHE: dict[tuple[int, int, int], tuple[tuple[int, int, int, int], ...]] = {}
+
+
+def _cover_rect(dx: int, dy: int, thickness: int) -> tuple[tuple[int, int, int, int], ...]:
+    """Exact tile of a dx*dy rectangle with the allowed brick footprint for a layer."""
+    key = (dx, dy, thickness)
+    cached = _LAYER_COVER_CACHE.get(key)
+    if cached is not None:
+        return cached
+    footprints = _LAYER_FOOTPRINTS[thickness]
+    cells = dx * dy
+    full = (1 << cells) - 1
+    result: list[tuple[int, int, int, int]] = []
+
+    def solve(mask: int) -> bool:
+        if mask == full:
+            return True
+        free = full & ~mask
+        index = (free & -free).bit_length() - 1
+        cx, cy = index % dx, index // dx
+        for ex, ey in footprints:
+            if cx + ex > dx or cy + ey > dy:
+                continue
+            bits = 0
+            for yy in range(cy, cy + ey):
+                row = ((1 << ex) - 1) << (yy * dx + cx)
+                if mask & row:
+                    bits = -1
+                    break
+                bits |= row
+            if bits < 0:
+                continue
+            result.append((cx, cy, ex, ey))
+            if solve(mask | bits):
+                return True
+            result.pop()
+        return False
+
+    if not solve(0):
+        raise ValueError(f"no {thickness} m brick tiling for {dx}x{dy} rectangle")
+    out = tuple(result)
+    _LAYER_COVER_CACHE[key] = out
+    return out
+
+
+_TILE_CACHE: dict[tuple[int, int, int], tuple[tuple[str, int, tuple[float, float, float]], ...]] = {}
+
+
+def tile_large_part(dims: Sequence[float]) -> tuple[tuple[str, int, tuple[float, float, float]], ...]:
+    """Return (part key, brick yaw, parent-local centre) bricks filling a large part box."""
+    if any(abs(v - round(v)) > 1e-6 for v in dims):
+        raise ValueError(f"large part needs integer grid dimensions, got {dims}")
+    dx, dy, dz = (int(round(v)) for v in dims)
+    key = (dx, dy, dz)
+    cached = _TILE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    bricks: list[tuple[str, int, tuple[float, float, float]]] = []
+    z = 0
+    while z < dz:
+        thickness = 2 if dz - z >= 2 else 1
+        for cx, cy, ex, ey in _cover_rect(dx, dy, thickness):
+            extent = (ex, ey, thickness)
+            if extent == (1, 1, 2):
+                # No 1x1x2 brick exists in the definition set; use two stacked 1x1x1.
+                for k in range(2):
+                    bricks.append(("1x1x1", 0, (cx + 0.5 - dx / 2.0, cy + 0.5 - dy / 2.0,
+                                                 z + k + 0.5 - dz / 2.0)))
+                continue
+            if extent == (1, 1, 1):
+                bricks.append((SMALL_BRICK_BY_EXTENT[extent][0], 0, (cx + 0.5 - dx / 2.0, cy + 0.5 - dy / 2.0,
+                                                                     z + 0.5 - dz / 2.0)))
+                continue
+            brick, yaw = SMALL_BRICK_BY_EXTENT[extent]
+            bricks.append((brick, yaw, (cx + ex / 2.0 - dx / 2.0, cy + ey / 2.0 - dy / 2.0,
+                                          z + thickness / 2.0 - dz / 2.0)))
+        z += thickness
+    out = tuple(bricks)
+    _TILE_CACHE[key] = out
+    return out
+
+
+def is_large_part(part: str) -> bool:
+    """True for canonical definition blocks whose box exceeds the 2 m construction grid."""
+    p = PARTS[part]
+    return not p.hangar and max(p.dims) >= 3
+
 
 # ---------------------------------------------------------------------------
 # Quaternion helpers (UE coordinate system, metres)
@@ -226,12 +341,32 @@ class Design:
             if any(abs(d - round(d)) > 1e-6 for d in dims) or min(dims) < 3:
                 raise ValueError("hangar dimensions must be integer metres >= 3")
             entrance = int(entrance)
+        if size is None and is_large_part(part):
+            return self._add_tiled(part, pos, rotation, material, entrance, cargo, block_id, source_fields)
         b = Block(part=part, pos=(float(pos[0]), float(pos[1]), float(pos[2])),
                   dims=(float(dims[0]), float(dims[1]), float(dims[2])), rot=rotation,
                   material=material, entrance=entrance, cargo=list(cargo or []),
                   block_id=block_id or "", source_fields=source_fields)
         self.blocks.append(b)
         return b
+
+    def _add_tiled(self, part: str, pos: Sequence[float], rotation: Quat, material: str,
+                   entrance: int, cargo: list | None, block_id: str | None,
+                   source_fields: dict | None) -> Block:
+        """Replace one canonical large part with the small definition bricks filling its box."""
+        if not q_is_axis_aligned(rotation):
+            raise ValueError(f"{part} must be yaw-rotated to tile it into small blocks")
+        bricks = tile_large_part(PARTS[part].dims)
+        created: list[Block] = []
+        for index, (brick, brick_yaw, local_centre) in enumerate(bricks):
+            offset = q_rotate(rotation, local_centre)
+            world = (pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2])
+            brick_rotation = q_mul(rotation, q_yaw(brick_yaw)) if brick_yaw else rotation
+            created.append(self.add(brick, world, rot=brick_rotation, material=material,
+                                    cargo=cargo if index == 0 else None,
+                                    block_id=block_id if index == 0 else None,
+                                    source_fields=source_fields if index == 0 else None))
+        return created[0]
 
     def fill(self, part: str, *, x: Sequence[float], y: Sequence[float], z: Sequence[float],
              material: str = "", skip: Iterable[tuple[float, float, float]] | None = None) -> None:
@@ -376,10 +511,20 @@ class Design:
             errors.append("base cannot contain Cockpit")
 
         # Sizes: integer grid cells 1..64.
+        definitions_dir = os.path.join(ROOT, "Content", "BTB", "Data", "Parts", "Definitions")
+        missing_assets = {b.part for b in self.blocks
+                          if not os.path.exists(os.path.join(definitions_dir, f"DA_Part_{b.part}.uasset"))}
+        for part in sorted(missing_assets):
+            errors.append(f"{part}: no DA_Part_{part}.uasset in Content/BTB/Data/Parts/Definitions")
         for b in self.blocks:
             for d in b.dims:
                 if d < 1 or d > 64 or abs(d - round(d)) > 1e-6:
                     errors.append(f"{b.block_id or b.part}: invalid dimension {d}")
+            # V5 rule: example modules may only use definition parts with every side < 3 m.
+            # Hangars are the authored functional DA_Part_Hangar instances (sized by their bay).
+            if b.part != "Hangar" and (is_large_part(b.part) or max(b.dims) >= 3):
+                errors.append(f"{b.block_id or b.part}: {b.part} has a side >= 3 m; "
+                              f"replace it with a 1x1x1/2x1x1/2x2x1/2x2x2 definition brick")
 
         # Floor: no module may extend below the ground.
         mins, maxs = self.bounds()
@@ -390,25 +535,37 @@ class Design:
 
         # Overlap (axis-aligned + 90-degree yaw boxes are checked exactly).
         if check_overlap:
-            boxes = []
-            for b in self.blocks:
-                if q_is_axis_aligned(b.rot):
-                    boxes.append((b, *b.aabb()))
-                else:
-                    # Approximate arbitrary rotation by its AABB; warn separately if it overlaps.
-                    boxes.append((b, *b.aabb()))
+            boxes = [(b, *b.aabb()) for b in self.blocks]
             tol = 0.02
-            for i in range(len(boxes)):
-                bi, lo_i, hi_i = boxes[i]
-                for j in range(i + 1, len(boxes)):
-                    bj, lo_j, hi_j = boxes[j]
-                    overlap = all(min(hi_i[k], hi_j[k]) - max(lo_i[k], lo_j[k]) > tol for k in range(3))
-                    if overlap:
-                        errors.append(
-                            f"overlap: {bi.part}@{tuple(round(v, 2) for v in bi.pos)} [{bi.block_id}] vs "
-                            f"{bj.part}@{tuple(round(v, 2) for v in bj.pos)} [{bj.block_id}]")
-                        if len(errors) > 40:
-                            return errors
+            # Spatial hash keeps the check near-linear for the 20k-30k brick bases produced by the
+            # V5 small-part rule (the old all-pairs loop was fine for 1-2k modules only).
+            cell = 4.0
+            buckets: dict[tuple[int, int, int], list[int]] = {}
+
+            def cells_of(lo, hi):
+                for ix in range(math.floor(lo[0] / cell), math.floor((hi[0] - 1e-6) / cell) + 1):
+                    for iy in range(math.floor(lo[1] / cell), math.floor((hi[1] - 1e-6) / cell) + 1):
+                        for iz in range(math.floor(lo[2] / cell), math.floor((hi[2] - 1e-6) / cell) + 1):
+                            yield (ix, iy, iz)
+
+            for i, (bi, lo_i, hi_i) in enumerate(boxes):
+                keys = list(cells_of(lo_i, hi_i))
+                seen: set[int] = set()
+                for key in keys:
+                    for j in buckets.get(key, ()):
+                        if j in seen:
+                            continue
+                        seen.add(j)
+                        bj, lo_j, hi_j = boxes[j]
+                        overlap = all(min(hi_i[k], hi_j[k]) - max(lo_i[k], lo_j[k]) > tol for k in range(3))
+                        if overlap:
+                            errors.append(
+                                f"overlap: {bi.part}@{tuple(round(v, 2) for v in bi.pos)} [{bi.block_id}] vs "
+                                f"{bj.part}@{tuple(round(v, 2) for v in bj.pos)} [{bj.block_id}]")
+                            if len(errors) > 40:
+                                return errors
+                for key in keys:
+                    buckets.setdefault(key, []).append(i)
 
         # Hangar rules.
         hangars = [b for b in self.blocks if b.part == "Hangar"]

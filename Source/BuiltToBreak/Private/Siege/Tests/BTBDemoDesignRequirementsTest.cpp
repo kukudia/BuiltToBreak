@@ -23,6 +23,8 @@ struct FDemoDesignStats
     int32 TechHolds = 0;
     int32 Hangars = 0;
     int32 Cores = 0;
+    int32 OversizeParts = 0;
+    double MaxOtherSideM = 0.0;
     double HeightCm = 0.0;
     double HangarVolume = 0.0;
     double OtherVolume = 0.0;
@@ -67,6 +69,13 @@ bool CollectDemoStats(const BTB::Design::FDesignDocument& Design, const BTB::Des
             Out.OtherVolume += Volume;
             Out.OtherBoxes.Add(FBox(-FVector(Scale.X, Scale.Y, Scale.Z) * 50.0,
                 FVector(Scale.X, Scale.Y, Scale.Z) * 50.0).TransformBy(Part.LocalTransform));
+            // V5: example modules only use parts with every side below 3 m (the standard
+            // 1x1x1 / 2x1x1 / 2x2x1 / 2x2x2 definition bricks and 1-2 m functional modules).
+            Out.MaxOtherSideM = FMath::Max(Out.MaxOtherSideM, FMath::Max3(Scale.X, Scale.Y, Scale.Z));
+            if (Scale.X >= 2.5 || Scale.Y >= 2.5 || Scale.Z >= 2.5)
+            {
+                ++Out.OversizeParts;
+            }
         }
         if (Definition->bTurret)
         {
@@ -166,6 +175,8 @@ bool FBTBDemoDesignRequirementsTest::RunTest(const FString& Parameters)
             Stats.TechHolds >= 1);
         TestTrue(File + TEXT(" is a real multi-storey structure (height >= 26 m)"), Stats.HeightCm >= 2600.0);
         TestTrue(File + TEXT(" is a redesigned layout, not the old 200-350 block template"), Stats.Blocks >= 800);
+        TestTrue(File + TEXT(" uses only definition parts with every side below 3 m"), Stats.OversizeParts == 0 &&
+            Stats.MaxOtherSideM <= 2.0 + 1e-4);
         TestEqual(File + TEXT(" is not a base or vehicle"), Stats.Hangars + Stats.Cores, 0);
     }
 
@@ -233,8 +244,12 @@ bool FBTBDemoDesignRequirementsTest::RunTest(const FString& Parameters)
             TestTrue(FString(Expected.File) + TEXT(" keeps hangars below half the foundation footprint"),
                 FoundationArea > 0.0 && Stats.HangarFootprintCm2 < FoundationArea * 0.45);
         }
-        TestTrue(FString(Expected.File) + TEXT(" stays below 9000 deployed modules with hangar shells"),
-            Stats.Blocks - Stats.Hangars + ShellTiles <= 9000);
+        TestTrue(FString(Expected.File) + TEXT(" uses only definition parts with every side below 3 m"),
+            Stats.OversizeParts == 0 && Stats.MaxOtherSideM <= 2.0 + 1e-4);
+        // V5: replacing the large Armor*/Structure_* plates with 1-2 m bricks multiplies the
+        // module count (14.5 m3 minimum per 2x2x2 brick); keep the raised deployed-module ceiling.
+        TestTrue(FString(Expected.File) + TEXT(" stays within the V5 small-brick module budget (<= 35000 with shells)"),
+            Stats.Blocks - Stats.Hangars + ShellTiles <= 35000);
         // The core needs a real roof/cover module above it for the vertical entry trace.
         const FVector Core = Stats.CoreLocation;
         const bool bCovered = Stats.OtherBoxes.ContainsByPredicate([&Core](const FBox& Box)

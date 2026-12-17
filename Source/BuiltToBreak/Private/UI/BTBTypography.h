@@ -6,9 +6,9 @@
 
 namespace BTB::UI
 {
-inline FSlateFontInfo Font(FName Face, int32 Size)
+inline const TSharedRef<FCompositeFont>& Family()
 {
-    static const auto Family = []()
+    static const auto Cached = []()
     {
         auto Result = MakeShared<FCompositeFont>();
         for (const FString& Weight : {FString(TEXT("Regular")), FString(TEXT("Bold"))})
@@ -20,6 +20,11 @@ inline FSlateFontInfo Font(FName Face, int32 Size)
         }
         return Result;
     }();
-    return FSlateFontInfo(Family, Size, Face);
+    return Cached;
+}
+
+inline FSlateFontInfo Font(FName Face, int32 Size)
+{
+    return FSlateFontInfo(BTB::UI::Family(), Size, Face);
 }
 }

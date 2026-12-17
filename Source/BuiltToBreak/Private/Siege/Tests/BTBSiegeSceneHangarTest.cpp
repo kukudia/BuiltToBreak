@@ -29,8 +29,19 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "UI/BTBMainMenuWidget.h"
 
-DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FCheckBTBSiegeSceneHangar, FAutomationTestBase*, Test,
-    bool, bOpened, bool, bPickerOnly);
+struct FCheckBTBSiegeSceneHangar : public IAutomationLatentCommand
+{
+    FCheckBTBSiegeSceneHangar(FAutomationTestBase* InTest, bool bInOpened, bool bInPickerOnly)
+        : Test(InTest), bOpened(bInOpened), bPickerOnly(bInPickerOnly) {}
+    virtual bool Update() override;
+    FAutomationTestBase* Test = nullptr;
+    bool bOpened = false;
+    bool bPickerOnly = false;
+    double StartTime = FPlatformTime::Seconds();
+    // V5 small-brick bases take ~25 s to deploy; the free-camera grace period must start when the
+    // stage becomes ready rather than at test launch.
+    double ReadyAt = 0.0;
+};
 
 static bool ClickHangarUndeploy(FAutomationTestBase* Test, ABTBSiegeStage& Stage, AHUD& HUD, int32 Slot,
     bool bTimedOut)
@@ -146,7 +157,8 @@ static bool CheckShipPicker(FAutomationTestBase* Test, UWorld* World, ABTBWorldG
 
 bool FCheckBTBSiegeSceneHangar::Update()
 {
-    const bool bTimedOut = FPlatformTime::Seconds() - StartTime > 16.0;
+    // V5 small-brick Citadel (25415 runtime modules) takes ~25 s to deploy in PIE.
+    const bool bTimedOut = FPlatformTime::Seconds() - StartTime > 75.0;
     const FWorldContext* Context = GEditor->GetPIEWorldContext();
     UWorld* World = Context ? Context->World() : nullptr;
     auto* Controller = World ? World->GetFirstPlayerController() : nullptr;
@@ -177,6 +189,10 @@ bool FCheckBTBSiegeSceneHangar::Update()
     if (!Stage || !Stage->IsStageReady() || !HUD)
     {
         return bTimedOut ? !Test->TestTrue(TEXT("Meridian stage and HUD are ready"), false) : false;
+    }
+    if (ReadyAt <= 0.0)
+    {
+        ReadyAt = FPlatformTime::Seconds();
     }
     if (bPickerOnly)
     {
@@ -218,7 +234,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
     if (!Stage->IsFreeSpectator())
     {
         // The controller enters the free camera on its next tick; give it a few frames.
-        if (FPlatformTime::Seconds() - StartTime < 5.0)
+        if (FPlatformTime::Seconds() - ReadyAt < 5.0)
         {
             return false;
         }

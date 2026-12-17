@@ -68,6 +68,9 @@ private:
     TMap<TWeakObjectPtr<const AActor>, TMap<int32, float>> PartStatusVisibility;
     UPROPERTY(Transient)
     TObjectPtr<class UBTBPartStatusIcons> PartStatusIcons;
+    // Runtime-cached Noto Sans SC Bold used by the wave-clear banner so the large glyphs stay crisp.
+    UPROPERTY(Transient)
+    TObjectPtr<class UFont> WaveClearFont;
     bool bTriedLoadingPartStatusIcons = false;
     enum class EDiagnostic : uint8
     {
