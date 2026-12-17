@@ -169,3 +169,26 @@ flowchart TD
 - 回读（`verify_vfx_assets.py`，40 项全部通过）：Rate=100、Diameter=400、Min/Full=70/800、Lifetime=1.8、Budget=2048、Brightness=0.65/1.25、MuzzleEffectBudget=128、`bShowMuzzleEffects=false`、`bShowHitEffects=false`、LaserPoolBudget=256；`SmokeColor × PerInstanceCustomData[1] → Emissive`，`PerInstanceCustomData[0] → Opacity`，无贴图；`SM_DebrisSmoke` 材质槽指向 `M_DebrisSmoke`。详见 `verify_after_bake2.json`、`edit_vfx_assets.json`、`RESULTS.md`。
 - 自动化：`BTB.VFX.DebrisSmoke`、`BTB.VFX.LaserEndpoints`、`BTB.VFX.DebrisDissolve`、`BTB.Sim.TurretFire` 4/4 Success；`BTB.Editor.BurstLifetime` PIE Success；`BTB.VFX.PieGcSoak` 8 秒两次 Success（8.00 s / 49 shots、8.01 s / 38 shots）。一次与 recovery 的 DX12 编辑器并行运行的诊断复跑因游戏时间落后墙钟而排空断言失败（`soak-flash2-engine.log`），独占运行时同参数通过；自动化应独占编辑器。
 - 样帧：`SmokeTotalSpeed1.png`、`SmokeTotalSpeed3.png`（800 cm/s 竖直与纯水平探针同时发出增厚烟团，可见逐团明暗差异）；`DebrisDissolve-flashOn.png`（`-BTBVfxShowFlashes` 下光束与枪口爆闪）。抓帧偶发捕到编辑器视口空帧；枪口/命中跟随以自动化组件世界位姿断言为准，不以截图单独判定。
+
+## 方块耐久和击碎
+
+UE 5.9 / Windows，按 1 m 方块、近景 3–10 m 设计。沿用项目内的 SM_Chunks01、M_HullFinish、LocalExplosion，新增原创 M_BlockWear（无外部贴图）。在 DA_GameVFX → Destruction → Blocks 调整数量、寿命和爆闪比例。默认每次 6 片，全世界 144 片，最长 3.2 秒，最后半秒缩小；每次击碎只探测一次静态地面，碎块不阻挡射击、不结算伤害或回收。普通击碎的 Niagara 爆闪间隔至少 75 ms，可爆部件保留原爆炸。
+
+[材质制作源](../Source/BuiltToBreak/Private/VFX/Editor/BTBBakeBlockWear.cpp)：BTBBakeGameVfx 只补缺失的 M_BlockWear，保留手改节点。使用网格 UV0、实例数据 0（损失比例）和 1（稳定种子）。轻伤变暗，裂缝随损失比例加深，剩余不足 48% 时开始显露灼热内层。每个宿主仅为受损网格建立叠层批次，满血或离开结构时移除实例；活动炮塔和万向推力器不挂静止叠层。
+
+源码调用关系：[载具](../Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)、[建筑](../Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp)、[磨损](../Source/BuiltToBreak/Private/VFX/BlockWear.cpp)、[碎块](../Source/BuiltToBreak/Private/VFX/BTBBlockBreak.cpp)。
+
+~~~mermaid
+flowchart TD
+    A[FDamageModel 伤害 / 碰撞 / 修复] -. OnDurabilityChanged .-> B[ABTBVehicle::RefreshPartWear]
+    B --> C[FBTBBlockWear::Update / Reset]
+    D[ApplyModuleDamage / RepairLiveModule / RestoreModuleHealth] --> E[RefreshModuleWear] --> C
+    F[FractureDestroyedParts 提交] --> G[UBTBWorldVfx::BreakBlock]
+    D -->|直接击毁| G
+    G --> H[SpawnBurst]
+    G -. 世界 Tick .-> I[TickShards 移动和回收]
+    J[RebuildAliveMask / SpawnDebris] --> K[BlockWear.Remove]
+    L[Deinitialize] --> M[ReleaseBlockEffects]
+~~~
+
+离屏 PIE：BTB.VFX.BlockEffects 加 -BTBBlockCapture，检查 Saved/Automation/BlockWear.png、BlockBurst.png 和 BlockChips.png。BTB.VFX.PieGcSoak 另覆盖 Finch 受损、修复和断裂循环。

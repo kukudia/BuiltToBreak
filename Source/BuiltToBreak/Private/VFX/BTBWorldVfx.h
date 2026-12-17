@@ -6,6 +6,17 @@
 #include "BTBWorldVfx.generated.h"
 
 class ABTBVehicle;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+struct FBTBShard
+{
+    FTransform Pose;
+    FVector Velocity;
+    FVector Axis;
+    float Spin;
+    float Remaining;
+    float Floor;
+};
 class UBTBVfxProfile;
 class UNiagaraComponent;
 class UStaticMeshComponent;
@@ -41,6 +52,10 @@ public:
     virtual TStatId GetStatId() const override;
     virtual void Deinitialize() override;
     void WarmExplosions();
+    void BreakBlock(const AActor& Source, const FTransform& Pose, const FVector& Velocity,
+        FLinearColor Color, const FString& MaterialId, bool bBurst = true);
+    int32 GetShardCount() const { return Shards.Num(); }
+    UMaterialInterface* GetWearMaterial() const { return WearMaterial; }
 
     UNiagaraComponent* PlayExplosion(const FVector& Center, bool bCockpit) const;
     void PlayLaser(const FVector& Start, const FVector& End, FLinearColor Color,
@@ -56,6 +71,19 @@ public:
     const UNiagaraComponent* GetMuzzleBurst(int32 Index) const;
 
 private:
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInterface> WearMaterial;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInstancedStaticMeshComponent> ShardBatch;
+
+    TArray<FBTBShard> Shards;
+    FRandomStream ShardRandom{71033};
+    double NextBlockBurst = 0;
+    void TickShards(float DeltaTime);
+    void InitializeBlockEffects();
+    void ReleaseBlockEffects();
+
     bool bWarmedExplosions = false;
     UNiagaraComponent* SpawnBurst(const FBTBVfxBurst& Effect, const FVector& Position, const FRotator& Rotation,
         const FLinearColor* Color, float MaxSeconds = 0.0f) const;

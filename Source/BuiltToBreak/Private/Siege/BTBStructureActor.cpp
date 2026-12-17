@@ -4,6 +4,7 @@
 #include "Siege/BTBStructureEmplacements.h"
 #include "Build/PartArt.h"
 #include "VFX/BTBDebrisSmoke.h"
+#include "VFX/BTBWorldVfx.h"
 #include "VFX/BTBDebrisDissolve.h"
 #include "Bots/BTBRepairBot.h"
 #include "Combat/DamageModel.h"
@@ -135,12 +136,22 @@ FTransform ABTBStructureActor::GetModuleWorldTransform(int32 Index) const
     return OrderedModules[Index]->GetComponentTransform();
 }
 
+void ABTBStructureActor::RefreshModuleWear(int32 Index)
+{
+    auto* Module = OrderedModules[Index];
+    const auto& Health = ModuleHealth.FindChecked(Module);
+    UStaticMesh* Art = AuthoredMeshes.FindRef(Index).Get();
+    BlockWear.Update(*this, Index, Art ? Art : Module->GetStaticMesh().Get(), VisualPose(Index),
+        Health.Current, Health.Maximum);
+}
+
 void ABTBStructureActor::RepairLiveModule(int32 Index, float Amount)
 {
     if (Amount > 0.0f && IsModuleRepairable(Index))
     {
         auto& Health = ModuleHealth.FindChecked(OrderedModules[Index]);
         Health.Current = FMath::Min(Health.Current + Amount, Health.Maximum);
+        RefreshModuleWear(Index);
         // Repaired modules leave the bot target cache as soon as they reach full health.
         UpdateRepairableModule(Index);
     }
@@ -353,11 +364,20 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
         return false;
     }
     Health->Current = FMath::Max(0.0f, Health->Current - Damage);
+    RefreshModuleWear(Health->Index);
     UpdateRepairableModule(Health->Index);
     if (Health->Current == 0.0f)
     {
         SetModulePresent(*CastChecked<UStaticMeshComponent>(&Component), Health->Index, false);
         InvalidateSupport();
+        if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
+        {
+            const int32 Index = Health->Index;
+            const bool bExplodes = ModuleBody.Parts.IsValidIndex(Index) &&
+                ModuleBody.Parts[Index].Explosion.bEnabled && ModuleBody.Parts[Index].Explosion.RadiusCm > 0;
+            Vfx->BreakBlock(*this, Component.GetComponentTransform(), FVector::ZeroVector,
+                FLinearColor(0.35f, 0.32f, 0.29f), Health->MaterialId, !bExplodes);
+        }
         OnModuleDestroyed.Broadcast(Health->Index, Component.GetComponentLocation());
         if (ModuleBody.Parts.IsValidIndex(Health->Index))
         {
@@ -566,6 +586,7 @@ void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
         auto& State = ModuleHealth.FindChecked(Module);
         State.Current = FMath::Clamp(Health[Index], 0.0f, State.Maximum);
         SetModulePresent(*Module, Index, State.Current > 0.0f);
+        RefreshModuleWear(Index);
     }
     RebuildRepairableModules();
     SpawnMissingRepairBots();
@@ -735,6 +756,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
         Visual->RegisterComponent();
         ModuleHealth.FindChecked(Original).Current = 0.0f;
         UpdateRepairableModule(Index);
+        BlockWear.Remove(Index);
         SetModulePresent(*Original, Index, false);
     }
     Hull->SetSimulatePhysics(true);
@@ -855,6 +877,7 @@ void ABTBStructureActor::RestoreModules()
         }
         Health.Current = Health.Maximum;
     }
+    BlockWear.Reset();
     RebuildRepairableModules();
     SpawnMissingRepairBots();
 }

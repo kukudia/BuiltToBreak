@@ -198,6 +198,7 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
     Hull->SetMassOverrideInKg(NAME_None, Body.MassKg, true);
     Hull->OnComponentHit.AddDynamic(this, &ABTBVehicle::HandleHullHit);
     TargetHeightCm = Hull->GetComponentLocation().Z;
+    Damage.OnDurabilityChanged.BindUObject(this, &ABTBVehicle::RefreshPartWear);
     Damage.Initialize(Body);
     bCockpitBurstEmitted = false;
     ContactResolver.Reset();
@@ -1010,6 +1011,28 @@ void ABTBVehicle::FlushPendingContactDamage()
     }
 }
 
+void ABTBVehicle::RefreshPartWear(int32 Index)
+{
+    if (Index == INDEX_NONE)
+    {
+        BlockWear.Reset();
+        return;
+    }
+    // Moving weapon rigs and gimbals have no static surface to carry an overlay.
+    if (!IsPartAlive(Index) || ArticulatedTurretParts[Index] || UniversalThrusterVisuals.Contains(Index))
+    {
+        BlockWear.Remove(Index);
+        return;
+    }
+    const auto& Part = Design.Parts[Index];
+    const auto& Box = Body.Parts[Index].Box;
+    UStaticMesh* Art = Part.MaterialId.IsEmpty() ? PartMeshes[Index].Get() : nullptr;
+    const FTransform Pose = Art ? BTB::PartArt::FitMesh(*Art, Part.LocalTransform) :
+        (Part.MaterialId.IsEmpty() ? FTransform(Box.Rotation, Box.CenterCm, Box.SizeCm / 100.) : Part.LocalTransform);
+    BlockWear.Update(*this, Index, Art ? Art : VisualParts->GetStaticMesh().Get(), Pose,
+        Damage.GetDurability(Index), Damage.GetMaxDurability(Index));
+}
+
 void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureRetainedVisuals);
@@ -1037,6 +1060,13 @@ void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
         if (bPartAlive.IsValidIndex(PartIndex))
         {
             bPartAlive[PartIndex] = true;
+        }
+    }
+    for (TConstSetBitIterator<> Part(PreviouslyAlive); Part; ++Part)
+    {
+        if (!IsPartAlive(Part.GetIndex()))
+        {
+            BlockWear.Remove(Part.GetIndex());
         }
     }
     for (auto It = UniversalThrusterVisuals.CreateIterator(); It; ++It)
@@ -1350,6 +1380,14 @@ bool ABTBVehicle::FractureDestroyedParts()
     for (const int32 PartIndex : Destroyed)
     {
         const auto& Part = Design.Parts[PartIndex];
+        if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
+        {
+            const FTransform Pose = Part.LocalTransform * SourcePose;
+            const auto& Explosion = Body.Parts[PartIndex].Explosion;
+            Vfx->BreakBlock(*this, Pose, BTB::Assembly::VelocityAtPoint(LinearVelocity, AngularVelocity,
+                Pose.GetLocation(), WorldCenterOfMass), PartColors[PartIndex], Part.MaterialId,
+                PartIndex != Body.CockpitPartIndex && !(Explosion.bEnabled && Explosion.RadiusCm > 0));
+        }
         OnPartDestroyed.Broadcast(PartIndex, Part.ResourcePath,
             SourcePose.TransformPosition(Part.LocalTransform.GetLocation()));
     }

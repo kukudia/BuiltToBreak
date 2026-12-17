@@ -20,6 +20,7 @@
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
 #include "VFX/BTBVfxProfile.h"
+#include "VFX/Editor/BTBBakeBlockWear.h"
 #include "VFX/Editor/BTBBakeDebrisSmoke.h"
 
 namespace
@@ -460,6 +461,10 @@ bool EnsureLaserAssets(UBTBVfxProfile& Profile)
 int32 UBTBBakeGameVfxCommandlet::Main(const FString& Params)
 {
 #if WITH_EDITOR
+    if (!BakeBTBBlockWear())
+    {
+        return 1;
+    }
     const FString ProfilePath = FPackageName::ObjectPathToPackageName(FString(UBTBVfxProfile::ObjectPath));
     auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
     if (FPackageName::DoesPackageExist(ProfilePath))

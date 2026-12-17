@@ -55,6 +55,18 @@ public:
     UPROPERTY(EditAnywhere, Category="Destruction", meta=(ClampMin="0.1", Units="s"))
     float LocalExplosionMaxSeconds = 3.0f;
 
+    UPROPERTY(EditAnywhere, Category="Destruction|Blocks", meta=(ClampMin="0", ClampMax="512"))
+    int32 ShardBudget = 144;
+
+    UPROPERTY(EditAnywhere, Category="Destruction|Blocks", meta=(ClampMin="1", ClampMax="16"))
+    int32 ShardsPerBlock = 6;
+
+    UPROPERTY(EditAnywhere, Category="Destruction|Blocks", meta=(ClampMin="0.1", Units="s"))
+    float ShardLifetime = 3.2f;
+
+    UPROPERTY(EditAnywhere, Category="Destruction|Blocks", meta=(ClampMin="0"))
+    float BlockBurstScale = 0.32f;
+
     // A 100 x 100 cm cross card extending along +X from its origin, with a Tint material parameter.
     UPROPERTY(EditAnywhere, Category="Beams")
     TObjectPtr<UStaticMesh> BeamMesh;

@@ -76,6 +76,7 @@ float FImpactMath::Restitution(float FirstBounciness, float SecondBounciness, EI
 void FDamageModel::Initialize(const Assembly::FShipBody& Body)
 {
     NewlyDestroyed.Reset();
+    OnDurabilityChanged.ExecuteIfBound(INDEX_NONE);
     Entries.Reset(Body.Parts.Num());
     for (const Assembly::FPartPhysics& Part : Body.Parts)
     {
@@ -90,6 +91,7 @@ void FDamageModel::Initialize(const Assembly::FShipBody& Body)
 void FDamageModel::Reset()
 {
     NewlyDestroyed.Reset();
+    OnDurabilityChanged.ExecuteIfBound(INDEX_NONE);
     for (FEntry& Entry : Entries)
     {
         Entry.CurrentDurability = Entry.MaxDurability;
@@ -118,6 +120,7 @@ void FDamageModel::SetCollisionCooldownSeconds(float Seconds)
 void FDamageModel::ScaleDurability(float Factor)
 {
     NewlyDestroyed.Reset();
+    OnDurabilityChanged.ExecuteIfBound(INDEX_NONE);
     const float Scale = FMath::Clamp(Factor, 0.0f, 1000.0f);
     for (int32 Index = 0; Index < Entries.Num(); ++Index)
     {
@@ -159,6 +162,7 @@ bool FDamageModel::ApplyDamage(int32 PartIndex, float Amount, double TimeSeconds
     {
         NewlyDestroyed.Add(PartIndex);
     }
+    OnDurabilityChanged.ExecuteIfBound(PartIndex);
     return true;
 }
 
@@ -171,6 +175,7 @@ bool FDamageModel::RepairPart(int32 PartIndex, float Amount)
         return false;
     }
     Entry->CurrentDurability = FMath::Min(Entry->MaxDurability, Entry->CurrentDurability + Amount);
+    OnDurabilityChanged.ExecuteIfBound(PartIndex);
     return true;
 }
 
@@ -206,6 +211,7 @@ bool FDamageModel::ApplyCollisionEnergy(int32 PartIndex, float ReducedMassKg, fl
     {
         NewlyDestroyed.Add(PartIndex);
     }
+    OnDurabilityChanged.ExecuteIfBound(PartIndex);
     return true;
 }
 

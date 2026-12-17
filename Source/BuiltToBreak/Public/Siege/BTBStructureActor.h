@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "Power/PowerNetwork.h"
 #include "Sim/TurretFire.h"
+#include "VFX/BlockWear.h"
 #include "BTBStructureActor.generated.h"
 
 class UStaticMesh;
@@ -106,7 +107,11 @@ public:
     void InvalidateSupport() { bSupportDirty = true; }
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 
+    int32 GetWornBlockCount() const { return BlockWear.Num(); }
+
 private:
+    FBTBBlockWear BlockWear;
+    void RefreshModuleWear(int32 Index);
     UFUNCTION()
     void HandleModuleCollision(UPrimitiveComponent* HitComponent, AActor* OtherActor,
         UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit);

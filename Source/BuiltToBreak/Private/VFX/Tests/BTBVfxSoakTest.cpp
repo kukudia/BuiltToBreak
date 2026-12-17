@@ -264,7 +264,12 @@ public:
                 Test.AddError(Error);
                 return true;
             }
-            Ship->GetDamageModel().ApplyDamage(Articulation, 100000, World->GetTimeSeconds());
+            auto& Damage = Ship->GetDamageModel();
+            Damage.ApplyDamage(Articulation, Damage.GetMaxDurability(Articulation) * 0.5f, World->GetTimeSeconds());
+            Test.TestEqual(TEXT("Vehicle carries one wear layer"), Ship->GetWornBlockCount(), 1);
+            Damage.RepairPart(Articulation, Damage.GetMaxDurability(Articulation));
+            Test.TestEqual(TEXT("Repair clears vehicle wear"), Ship->GetWornBlockCount(), 0);
+            Damage.ApplyDamage(Articulation, 100000, World->GetTimeSeconds());
             if (!Ship->FractureDestroyedParts())
             {
                 Test.AddError(TEXT("Repeated fracture failed"));

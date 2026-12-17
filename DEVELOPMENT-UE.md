@@ -200,6 +200,8 @@ flowchart LR
 
 ## 爆炸特效与断裂采样
 
+[方块耐久和击碎](Docs/GameVFX.md#方块耐久和击碎)：载具与建筑共用表面裂纹和世界碎块批次。直接击毁播放视觉碎块，连接断裂仍交给独立物理残骸。
+
 [世界特效](Source/BuiltToBreak/Private/VFX/BTBWorldVfx.cpp)在探索、攻城世界启动或试飞创建载具时预热，每个不同的爆炸系统只激活一次并立即停止。首次初始化费用移至场景准备阶段。限时组件独占至到期，关池时直接销毁。D3D12 PIE 用例 `BTB.Editor.BurstLifetime` 检查预热、回收及再次播放。Insights 中分别查看 BTB_WarmExplosions、BTB_SpawnBurst 和 [BTB_FractureSpawnFragments](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)，后者只覆盖碎片生成。
 
 ```mermaid

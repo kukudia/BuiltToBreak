@@ -17,6 +17,7 @@
 #include "Sim/BTBSimulationSubsystem.h"
 #include "Sim/VehicleTurretRig.h"
 #include "Sim/TurretFire.h"
+#include "VFX/BlockWear.h"
 #include "BTBVehicle.generated.h"
 
 class ABTBFragment;
@@ -210,11 +211,15 @@ public:
 
     virtual void Tick(float DeltaSeconds) override;
 
+    int32 GetWornBlockCount() const { return BlockWear.Num(); }
+
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    FBTBBlockWear BlockWear;
+    void RefreshPartWear(int32 Index);
     TArray<FVector> AutonomousRoute;
     int32 AutonomousWaypoint = 0;
     double NextAutonomousPlanAt = 0.0;

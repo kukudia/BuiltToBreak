@@ -86,6 +86,9 @@ public:
 
     // Negative amounts are ignored, matching ApplyDamage. Returns true when health changed.
     bool ApplyDamage(int32 PartIndex, float Amount, double TimeSeconds);
+    // Game-thread observers consume only changed slots; a reset invalidates all wear.
+    DECLARE_DELEGATE_OneParam(FDurabilityChanged, int32);
+    FDurabilityChanged OnDurabilityChanged;
     // Repairs surviving parts without changing collision cooldown or the destruction queue.
     bool RepairPart(int32 PartIndex, float Amount);
     // Returns true when collision damage was applied; below the speed threshold nothing happens.

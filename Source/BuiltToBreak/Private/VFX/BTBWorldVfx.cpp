@@ -47,6 +47,7 @@ void UBTBWorldVfx::PostInitialize()
 {
     Super::PostInitialize();
     Profile = LoadObject<UBTBVfxProfile>(nullptr, UBTBVfxProfile::ObjectPath);
+    InitializeBlockEffects();
 }
 
 TStatId UBTBWorldVfx::GetStatId() const
@@ -64,6 +65,7 @@ void UBTBWorldVfx::Deinitialize()
         }
     }
     MuzzleBursts.Reset();
+    ReleaseBlockEffects();
     Super::Deinitialize();
 }
 
@@ -74,6 +76,7 @@ const UNiagaraComponent* UBTBWorldVfx::GetMuzzleBurst(int32 Index) const
 
 void UBTBWorldVfx::Tick(float DeltaTime)
 {
+    TickShards(DeltaTime);
     for (int32 Index = MuzzleBursts.Num() - 1; Index >= 0; --Index)
     {
         FBTBMuzzleBurst& Burst = MuzzleBursts[Index];
