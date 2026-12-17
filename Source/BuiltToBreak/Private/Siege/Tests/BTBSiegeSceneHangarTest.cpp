@@ -31,7 +31,9 @@
 
 struct FCheckBTBSiegeSceneHangar : public IAutomationLatentCommand
 {
-    enum class ECheck { Hangar, Picker, CitadelFlight, CrownFlight };
+    enum class ECheck { Hangar, Picker, CitadelFlight, CrownFlight, CrownFrameTime };
+    TArray<double> Frames;
+    double LastFrame = 0;
     FCheckBTBSiegeSceneHangar(FAutomationTestBase* InTest, ECheck InCheck)
         : Test(InTest), Check(InCheck) {}
     virtual bool Update() override;
@@ -177,7 +179,8 @@ bool FCheckBTBSiegeSceneHangar::Update()
         {
             return bTimedOut ? !Test->TestTrue(TEXT("Siege menu controls are available"), false) : false;
         }
-        Base->SetSelectedOption(Check == ECheck::CrownFlight ? TEXT("Crown  |  6 bays") : TEXT("Citadel  |  4 bays"));
+        const bool bCrown = Check == ECheck::CrownFlight || Check == ECheck::CrownFrameTime;
+        Base->SetSelectedOption(bCrown ? TEXT("Crown  |  6 bays") : TEXT("Citadel  |  4 bays"));
         Design->SetSelectedOption(TEXT("Finch  [Sample]"));
         Entry->OnClicked.Broadcast();
         bOpened = true;
@@ -194,6 +197,48 @@ bool FCheckBTBSiegeSceneHangar::Update()
     if (bFirstReadyFrame)
     {
         ReadyAt = FPlatformTime::Seconds();
+    }
+    if (Check == ECheck::CrownFrameTime)
+    {
+        if (bFirstReadyFrame)
+        {
+            FString Error;
+            int32 Swift = 0;
+            while (Swift < Stage->GetDefenderOptionCount() && !Stage->GetDefenderOptionName(Swift).Contains(TEXT("Swift")))
+            {
+                ++Swift;
+            }
+            for (int32 Slot : {2, 3, 5, 4})
+            {
+                if (!Stage->SetHangarDesign(Slot, Swift, Error) || !Stage->DeployDefender(Slot, Error))
+                {
+                    Test->AddError(Error);
+                    return true;
+                }
+            }
+            if (!Stage->BeginWave(Error))
+            {
+                Test->AddError(Error);
+                return true;
+            }
+        }
+        const double Now = FPlatformTime::Seconds();
+        if (LastFrame > 0)
+        {
+            Frames.Add((Now - LastFrame) * 1000);
+        }
+        LastFrame = Now;
+        if (Now - ReadyAt < 45)
+        {
+            return false;
+        }
+        Frames.Sort();
+        if (Test->TestTrue(TEXT("Crown battle sampled"), Frames.Num() > 0))
+        {
+            UE_LOG(LogTemp, Display, TEXT("Crown frames %d p50 %.2f p95 %.2f p99 %.2f max %.2f ms"),
+                Frames.Num(), Frames[Frames.Num() / 2], Frames[Frames.Num() * 95 / 100], Frames[Frames.Num() * 99 / 100], Frames.Last());
+        }
+        return true;
     }
     if (Check == ECheck::CitadelFlight || Check == ECheck::CrownFlight)
     {
@@ -330,8 +375,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
         Test->TestEqual(TEXT("Every source tile is one ordinary Base module"), Bay->GetShellBrickCount(), BrickCount);
         const int32 ModuleIndex = Bay->GetShellModuleIndex(BrickCount / 2);
         auto* Module = Base->GetModuleComponent(ModuleIndex);
-        Test->TestTrue(TEXT("The Base owns the real brick collision"), Module && Module->GetOwner() == Base &&
-            Module->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+        Test->TestTrue(TEXT("The Base owns the shell brick"), Module && Module->GetOwner() == Base);
         const FTransform Pose = Base->GetModuleWorldTransform(ModuleIndex);
         FHitResult Hit;
         bool bTraced = false;
@@ -339,7 +383,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
         {
             const FVector Start = Pose.GetLocation() + Pose.GetRotation().RotateVector(FVector(400 * Sign, 0, 0));
             if (World->LineTraceSingleByChannel(Hit, Start, Pose.GetLocation(), ECC_Visibility) &&
-                Hit.GetActor() == Base && Hit.GetComponent() == Module)
+                Hit.GetActor() == Base && Base->ResolveModuleHit(Hit) == Module)
             {
                 bTraced = true;
                 break;
@@ -494,6 +538,17 @@ bool FCheckBTBSiegeSceneHangar::Update()
         Test->AddError(TEXT("Timed out waiting for a visible Meridian scene hangar marker."));
     }
     return bTimedOut;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegeCrownFrameTime, "BTB.Editor.SiegeCrownFrameTime",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+bool FBTBSiegeCrownFrameTime::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, FCheckBTBSiegeSceneHangar::ECheck::CrownFrameTime));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegeAutonomousLaunchTest, "BTB.Editor.SiegeAutonomousLaunch",

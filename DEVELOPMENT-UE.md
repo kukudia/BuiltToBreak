@@ -974,6 +974,26 @@ Win64 / UE 5.9：运行 `python Tools/Audio/render.py`（numpy、scipy、soundfi
 
 空间音效：近场 4 米，命中和地形编辑至 160 米，开火至 300 米，爆炸至 500 米。18 米后逐步滤除高频。环境爆炸由 [ApplyEnvironmentBlast](Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp) 随 bPlayEffect 触发，叠加时按当前爆炸声部数的平方根降低新声部增益。可用 BTB_AUDIO_ONLY 环境变量指定空格分隔的 S_ 资产名，仅重导指定母带。
 
+### V6 Siege 大型基地（2026-12-17）
+
+[部署](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)保留每块砖的 Design 索引、耐久和显示槽。[碰撞合并](Source/BuiltToBreak/Private/Siege/BTBStructureCollision.cpp)沿三个轴依次合并完整共面的相邻方块，每组最多 64 块。核心与不符合网格条件的组件独立。Harbor、Citadel、Crown 初始碰撞体分别为 998、1062、1204 个。组件仍随砖数分配，离散布局的合并率较低。
+
+```mermaid
+flowchart TD
+    A[DeployBaseDesign] --> B[BuildBaseCollision]
+    B --> C[ResolveModuleHit]
+    C --> D[ApplyModuleDamage]
+    E[ApplyModuleBlast 按 8 米分区筛选] --> D
+    D --> F[SetModulePresent 拆开受损组]
+    D --> G[MarkBrokenModule]
+    G --> H[RefreshSupport 从断边端点查找锚点]
+    I[RestoreModules] --> J[SetPacked 恢复合并碰撞]
+```
+
+[支撑检查](Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp)遇到地基或本轮已确认有支撑的分支即可停止。地形改变需全量检查，大面积坍塌仍需遍历脱落模块。[自动飞行](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)在搜索前用船体包围盒检查终点，避免在目标被占用时反复扫掠同一堵墙。
+
+离屏 PIE 运行 `BTB.Editor.SiegeCrownFrameTime`，Crown 的 3、4、6、5 号机库部署 Swift，开战采样 45 秒。DX12 单次对比的 P50 / P95 / P99 从 18.90 / 65.67 / 77.91 ms 降到 16.70 / 19.31 / 21.67 ms，最大值仍为 541.42 ms。测试输出分位数，不设置硬件通用阈值。用 `SiegeAutonomousLaunch` 单独检查出舱后自主位移，`SiegeSceneHangar` 和 `WorldEntry` 检查命中与修复后的射线定位。
+
 ### V5 示例模块去大件（2026-12-17）
 
 六座 Building 与三座 Base 的 V4 构型保持不变，但示例 JSON 不再写入任何边长 ≥3 m 的大件（`Armor*`、`Structure_*`）。[demo_design.py](Tools/Design/demo_design.py) 的 `Design.add` 会把每个 canonical 大件在**原旋转局部盒**内精确铺成 `1x1x1` / `2x1x1` / `2x2x1` / `2x2x2` 定义砖（对应 `Content/BTB/Data/Parts/Definitions` 的 `DA_Part_*`；`Armor*`/`Structure_*` 只作为生成器的造型源尺寸），并校验所有非机库边 ≤2 m、每个 Part 都有对应 `DA_Part_<name>.uasset`；`Hangar` 仍为 `DA_Part_Hangar` 的功能实例，保留已确认的机库尺寸。体积、包围盒、高度、基础、供电、炮塔/机器人/仓库、驻军与净空不变。

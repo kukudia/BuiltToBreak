@@ -1,6 +1,7 @@
 // Owns modular building damage/support, detached debris and powered repair presentation.
 #include "Siege/BTBStructureActor.h"
 #include "Algo/AllOf.h"
+#include "Components/BoxComponent.h"
 
 #include "Siege/BTBStructureEmplacements.h"
 #include "Build/PartArt.h"
@@ -65,12 +66,17 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     Component->SetStaticMesh(&Mesh);
     Component->SetMaterial(0, Material);
     Component->SetCollisionProfileName(TEXT("BlockAll"));
+    if (bCollectingBase && !bCore)
+    {
+        Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Component->SetHiddenInGame(true);
+    }
     Component->SetNotifyRigidBodyCollision(true);
     Component->OnComponentHit.AddUniqueDynamic(this, &ABTBStructureActor::HandleModuleCollision);
     // During initial assembly the actor owns only the root, previous bricks and this brick.
     // Fall back to normal lookup if a Blueprint or a service added other components.
     {
-        TGuardValue<bool> Guard(bOnlySceneComponents, GetComponents().Num() == OrderedModules.Num() + 2);
+        TGuardValue<bool> Guard(bOnlySceneComponents, !bCollectingBase && GetComponents().Num() == OrderedModules.Num() + 2);
         Component->RegisterComponent();
     }
     ModuleHealth.Add(Component, {MaxHealth, MaxHealth, OrderedModules.Num(), MaterialId});
@@ -79,6 +85,7 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
         Component->SetCastShadow(false);
     }
     OrderedModules.Add(Component);
+    LiveBounds.Reset();
     if (bCore)
     {
         Core = Component;
@@ -130,6 +137,12 @@ void ABTBStructureActor::HandleModuleCollision(UPrimitiveComponent* HitComponent
     const float Damage = BTB::Combat::FImpactMath::DamageEnergyJoules(Mass, Speed, SafeCollisionSpeed) *
         CollisionDamagePerJoule;
     auto* Module = Cast<UStaticMeshComponent>(HitComponent);
+    if (!Module)
+    {
+        FHitResult Surface = Hit;
+        Surface.Component = HitComponent;
+        Module = ResolveModuleHit(Surface);
+    }
     if (!ModuleHealth.Contains(Module) || !FMath::IsFinite(Damage) || Damage <= 0.0f)
     {
         return;
@@ -398,7 +411,7 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     if (Health->Current == 0.0f)
     {
         SetModulePresent(*CastChecked<UStaticMeshComponent>(&Component), Health->Index, false);
-        InvalidateSupport();
+        MarkBrokenModule(Health->Index);
         if (auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>())
         {
             const int32 Index = Health->Index;
@@ -488,6 +501,19 @@ int32 ABTBStructureActor::GetVisualInstanceCount() const
 }
 void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent)
 {
+    LiveBounds.Reset();
+    if (GroupByModule.IsValidIndex(Index) && GroupByModule[Index] != INDEX_NONE)
+    {
+        const int32 GroupIndex = GroupByModule[Index];
+        if (!bPresent)
+        {
+            SetPacked(GroupIndex, false);
+        }
+        else if (CollisionGroups[GroupIndex].Box->IsCollisionEnabled())
+        {
+            return;
+        }
+    }
     if (!bPresent)
     {
         if (auto* Bay = RepairBays.FindByPredicate([Index](const auto& Entry) { return Entry.Load.PartIndex == Index; }))
@@ -545,11 +571,32 @@ void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, 
     {
         return;
     }
+    // Test occupied regions first. Retain design order for seeded separation and chain reactions.
+    TArray<int32> Nearby;
+    const double Reach = Explosion ? FMath::Max(Radius, double(Explosion->RadiusCm)) : Radius;
+    if (BlastBuckets.IsEmpty())
+    {
+        for (int32 Index = 0; Index < OrderedModules.Num(); ++Index)
+        {
+            Nearby.Add(Index);
+        }
+    }
+    else
+    {
+        for (const auto& Bucket : BlastBuckets)
+        {
+            if (Bucket.Bounds.ComputeSquaredDistanceToPoint(Center) <= FMath::Square(Reach))
+            {
+                Nearby.Append(Bucket.Indices);
+            }
+        }
+        Nearby.Sort();
+    }
     // Match Vehicle and HY-Sandbox: sample once per eligible block, then disconnect all its connectors.
     // Meteor/environment damage carries no authored disconnection probability and cannot erase every joint.
     if (Explosion)
     {
-        for (int32 Module = 0; Module < OrderedModules.Num(); ++Module)
+        for (int32 Module : Nearby)
         {
             if (!IsModuleAlive(Module) || !ModuleContacts.IsValidIndex(Module) || ModuleContacts[Module].IsEmpty() ||
                 !BTB::Combat::ShouldSeparatePart(*Explosion,
@@ -562,11 +609,12 @@ void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, 
             {
                 BrokenContacts[Contact] = true;
             }
-            InvalidateSupport();
+            MarkBrokenModule(Module);
         }
     }
-    for (auto* Module : OrderedModules)
+    for (int32 Index : Nearby)
     {
+        auto* Module = OrderedModules[Index];
         if (ModuleHealth.FindChecked(Module).Current <= 0.0f)
         {
             continue;
@@ -689,6 +737,21 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
     return true;
 }
 
+void ABTBStructureActor::MarkBrokenModule(int32 Index)
+{
+    // After cutting edges, each newly separated component contains at least one cut endpoint.
+    if (ModuleContacts.IsValidIndex(Index))
+    {
+        bSupportDirty = true;
+        ChangedRoots.Add(Index);
+        for (int32 Edge : ModuleContacts[Index])
+        {
+            const auto& Contact = SupportContacts[Edge];
+            ChangedRoots.Add(Index == Contact.PartA ? Contact.PartB : Contact.PartA);
+        }
+    }
+}
+
 void ABTBStructureActor::RefreshSupport(const ABTBSiegeIsland& Ground)
 {
     RefreshSupport([&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); });
@@ -701,24 +764,25 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
         return;
     }
     bSupportDirty = false;
+    const bool bFull = bCheckAllRoots;
+    bCheckAllRoots = false;
+    TArray<int32> Roots = ChangedRoots.Array();
+    ChangedRoots.Reset();
+    Roots.Sort();
     TBitArray<> Visited(false, OrderedModules.Num());
-    for (int32 Index = 0; Index < OrderedModules.Num(); ++Index)
-    {
-        // Older layouts can contain authored floating decoration. Apply collapse only to groups
-        // that actually had foundation support when commissioned.
-        Visited[Index] = !InitiallySupported[Index] || ModuleHealth.FindChecked(OrderedModules[Index]).Current <= 0.0f;
-    }
-
+    TBitArray<> InSearch(false, OrderedModules.Num());
     TArray<int32> Group;
-    for (int32 Root = 0; Root < OrderedModules.Num(); ++Root)
+    for (int32 Cursor = 0; Cursor < (bFull ? OrderedModules.Num() : Roots.Num()); ++Cursor)
     {
-        if (Visited[Root])
+        const int32 Root = bFull ? Cursor : Roots[Cursor];
+        if (Visited[Root] || !InitiallySupported[Root] || !IsModuleAlive(Root))
         {
             continue;
         }
         Group.Reset();
         Group.Add(Root);
         Visited[Root] = true;
+        InSearch[Root] = true;
         bool bAnchored = false;
         for (int32 Head = 0; Head < Group.Num(); ++Head)
         {
@@ -726,17 +790,39 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
             if (!bAnchored)
             {
                 bAnchored = GroundAnchors[Index].ContainsByPredicate(SupportsAnchor);
+                if (bAnchored && !bFull)
+                {
+                    break;
+                }
             }
             for (int32 ContactIndex : ModuleContacts[Index])
             {
                 const auto& Contact = SupportContacts[ContactIndex];
                 const int32 Neighbor = Index == Contact.PartA ? Contact.PartB : Contact.PartA;
-                if (!BrokenContacts[ContactIndex] && !Visited[Neighbor])
+                if (BrokenContacts[ContactIndex])
+                {
+                    continue;
+                }
+                if (!Visited[Neighbor] && InitiallySupported[Neighbor] && IsModuleAlive(Neighbor))
                 {
                     Visited[Neighbor] = true;
+                    InSearch[Neighbor] = true;
                     Group.Add(Neighbor);
                 }
+                else if (!bFull && Visited[Neighbor] && !InSearch[Neighbor])
+                {
+                    bAnchored = true;
+                    break;
+                }
             }
+            if (bAnchored && !bFull)
+            {
+                break;
+            }
+        }
+        for (int32 Index : Group)
+        {
+            InSearch[Index] = false;
         }
         if (!bAnchored)
         {
@@ -911,6 +997,10 @@ void ABTBStructureActor::RestoreModules()
         Health.Current = Health.Maximum;
     }
     BlockWear.Reset();
+    for (int32 Index = 0; Index < CollisionGroups.Num(); ++Index)
+    {
+        SetPacked(Index, true);
+    }
     RebuildRepairableModules();
     SpawnMissingRepairBots();
 }

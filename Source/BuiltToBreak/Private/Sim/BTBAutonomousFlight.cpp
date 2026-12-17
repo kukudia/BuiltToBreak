@@ -49,6 +49,11 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View, con
     FCollisionObjectQueryParams Types(ECC_WorldStatic);
     Types.AddObjectTypesToQuery(ECC_WorldDynamic);
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(BTBAutonomousFlight), false, this);
+    const auto BlocksFlight = [&](const UPrimitiveComponent* Component)
+    {
+        return Component && !Component->IsSimulatingPhysics() && !Cast<ABTBVehicle>(Component->GetOwner()) &&
+            Component->GetCollisionResponseToChannel(Hull->GetCollisionObjectType()) == ECR_Block;
+    };
     TArray<FHitResult> Hits;
     const auto Clear = [&](const FVector& From, const FVector& To)
     {
@@ -62,8 +67,7 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View, con
         for (const FHitResult& Hit : Hits)
         {
             const UPrimitiveComponent* Component = Hit.GetComponent();
-            if (Component && !Component->IsSimulatingPhysics() && !Cast<ABTBVehicle>(Hit.GetActor()) &&
-                Component->GetCollisionResponseToChannel(Hull->GetCollisionObjectType()) == ECR_Block)
+            if (BlocksFlight(Component))
             {
                 return false;
             }
@@ -248,7 +252,17 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View, con
         const FVector Desired = bApproaching ? LocalGoal : Start + TacticalHeading * LookAhead;
         AutonomousDestination = View.TargetLocationCm;
         AutonomousWaypoint = 0;
-        bFollowing = FLocalFlightPath::Find(Start, Desired, AutonomousCruiseHeight.GetValue(),
+        // Every route ends at the same point. Reject an occupied destination once instead of
+        // sweeping into the same wall from up to 1024 grid nodes before the next retry.
+        const FVector Endpoint = Start + (Desired - Start).GetClampedToMaxSize(Settings.RadiusCm);
+        TArray<FOverlapResult> AtGoal;
+        GetWorld()->OverlapMultiByObjectType(AtGoal, Endpoint + CenterOffset, FQuat::Identity, Types, Box, Query);
+        const bool bOccupied = AtGoal.ContainsByPredicate([&](const FOverlapResult& Result)
+        {
+            return BlocksFlight(Result.GetComponent());
+        });
+        AutonomousRoute.Reset();
+        bFollowing = !bOccupied && FLocalFlightPath::Find(Start, Desired, AutonomousCruiseHeight.GetValue(),
             Settings, Clear, AutonomousRoute);
     }
 

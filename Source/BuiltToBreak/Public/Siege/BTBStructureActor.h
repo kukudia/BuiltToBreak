@@ -54,6 +54,10 @@ public:
     void CaptureBrokenContacts(TArray<int32>& OutContacts) const;
     void RestoreBrokenContacts(TConstArrayView<int32> Contacts);
     void BuildModuleVisualBatches();
+    void BeginBaseCollision() { bCollectingBase = true; }
+    void BuildBaseCollision(UStaticMesh& Cube);
+    UStaticMeshComponent* ResolveModuleHit(const FHitResult& Hit) const;
+    FBox GetLiveBounds() const;
     UStaticMeshComponent* GetCoreComponent() const { return Core; }
     float GetCoreHealth() const;
     float GetCoreMaxHealth() const;
@@ -107,7 +111,7 @@ public:
         TFunctionRef<bool(const FVector&)> IsFoundationPoint, FString& OutError);
     void RefreshSupport(const ABTBSiegeIsland& Ground);
     void RefreshSupport(TFunctionRef<bool(const FVector&)> SupportsAnchor);
-    void InvalidateSupport() { bSupportDirty = true; }
+    void InvalidateSupport() { bSupportDirty = true; bCheckAllRoots = true; }
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 
     int32 GetWornBlockCount() const { return BlockWear.Num(); }
@@ -129,7 +133,18 @@ private:
         int32 BatchSlot = INDEX_NONE;
     };
 
-    // Components remain registered with the actor as stable identities for damage and future repairs.
+    // Module identity survives collision packing. Only a damaged group needs individual bodies.
+    struct FCollisionGroup
+    {
+        TArray<int32> Members;
+        class UBoxComponent* Box = nullptr;
+    };
+    TArray<FCollisionGroup> CollisionGroups;
+    bool bCollectingBase = false;
+    TMap<const UPrimitiveComponent*, int32> GroupByBox;
+    TArray<int32> GroupByModule;
+    void SetPacked(int32 GroupIndex, bool bPacked);
+    mutable TOptional<FBox> LiveBounds;
     TMap<UStaticMeshComponent*, FModuleHealth> ModuleHealth;
     TArray<UStaticMeshComponent*> OrderedModules;
     bool bOnlySceneComponents = false;
@@ -188,6 +203,15 @@ private:
     void SpawnMissingRepairBots();
     float GetRepairSupplyFraction() const;
     bool bSupportDirty = false;
+    bool bCheckAllRoots = false;
+    TSet<int32> ChangedRoots;
+    void MarkBrokenModule(int32 Index);
+    struct FBlastBucket
+    {
+        FBox Bounds = FBox(ForceInit);
+        TArray<int32> Indices;
+    };
+    TArray<FBlastBucket> BlastBuckets;
     bool SpawnDebris(TConstArrayView<int32> ModuleIndices);
     void SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent);
     UPROPERTY(Transient)

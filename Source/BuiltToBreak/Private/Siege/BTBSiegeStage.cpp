@@ -671,9 +671,9 @@ bool ABTBSiegeStage::ApplySiegeImpact(const FHitResult& Hit, float Damage, const
         }
         if (auto* Base = Cast<ABTBStructureActor>(HitActor))
         {
-            if (Hit.GetComponent())
+            if (auto* Module = Base->ResolveModuleHit(Hit))
             {
-                Base->ApplyModuleDamage(*Hit.GetComponent(), Damage);
+                Base->ApplyModuleDamage(*Module, Damage);
             }
             return true;
         }
@@ -808,6 +808,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         OutError = TEXT("The base could not be created.");
         return false;
     }
+    Base->BeginBaseCollision();
     TArray<FHangarBay> NewBays;
     BTB::Design::FDesignDocument StructureDesign;
     // Preserve the arena's authored finishes at unchanged module placements. A new design
@@ -929,6 +930,7 @@ bool ABTBSiegeStage::DeployBaseDesign(const BTB::Design::FDesignCatalog& Catalog
         return false;
     }
     Base->BuildModuleVisualBatches();
+    Base->BuildBaseCollision(*Mesh);
     Island = Ground;
 
     // Retain the editable previews in the level and replace collision only after deployment succeeds.

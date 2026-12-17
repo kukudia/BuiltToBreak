@@ -600,7 +600,7 @@ void ABTBSiegeHUD::DrawNameplates(const ABTBSiegeStage* Siege, const ABTBWorldSt
                 break;
             }
             // Destroyed and detached modules have no collision on the parent structure.
-            const FBox Bounds = Target.Structure->GetComponentsBoundingBox(false);
+            const FBox Bounds = Target.Structure->GetLiveBounds();
             if (!Bounds.IsValid)
             {
                 continue;

@@ -1051,7 +1051,11 @@ bool FCheckBTBSiegeEntry::Update()
                 World->LineTraceSingleByChannel(Roof, Core + FVector(0, 0, 5000), Core, ECC_Visibility) &&
                 Roof.GetActor() == *Base && Roof.GetComponent() != Base->GetCoreComponent()))
             {
-                auto* Module = Roof.GetComponent();
+                auto* Module = Base->ResolveModuleHit(Roof);
+                if (!Test->TestNotNull(TEXT("Roof hit resolves to one brick"), Module))
+                {
+                    return true;
+                }
                 Test->TestTrue(TEXT("A lethal hit removes the module's visible surface and collision"),
                     Base->ApplyModuleDamage(*Module, 1.0e6f) && !Module->IsVisible() &&
                     Module->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
@@ -1391,8 +1395,12 @@ bool FSettleBTBSiegeWave::Update()
                 const int64 Before = Stage->GetMatch().GetCoins();
                 HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
                 Test->TestTrue(TEXT("Repair restores the missing roof and debits exactly the quote"),
-                    Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && Base->GetVisualInstanceCount() > 0 &&
-                    (*MissingRoof)->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+                    Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && Base->GetVisualInstanceCount() > 0);
+                FHitResult RepairHit;
+                const FVector RoofCenter = (*MissingRoof)->GetComponentLocation();
+                Test->TestTrue(TEXT("Repacked roof resolves back to the repaired module"),
+                    World->LineTraceSingleByChannel(RepairHit, RoofCenter + FVector(0, 0, 5000), RoofCenter, ECC_Visibility) &&
+                    Base->ResolveModuleHit(RepairHit) == *MissingRoof);
                 FHitResult Restored;
                 Test->TestTrue(TEXT("Repair restores the foundation surface and collision with the same charge"),
                     !Stage->NeedsGroundRepair() && TraceSiegeGround(*Stage, Restored) &&
