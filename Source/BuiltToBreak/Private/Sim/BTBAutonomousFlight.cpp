@@ -112,7 +112,9 @@ void ABTBVehicle::ApplyAutonomousFlight(const BTB::AI::FFleetUnitView& View, con
             FlightPerception.CapturedAt = View.TimeSeconds;
             FlightPerceptionTarget = TaskTarget;
             FlightPerception.Obstacles.Reset();
-            FCollisionObjectQueryParams SensorTypes = Types;
+            // Static geometry is already tested by the hull sweeps. A single small-brick
+            // base can otherwise exhaust the traffic budget and hold both fleets in brake.
+            FCollisionObjectQueryParams SensorTypes(ECC_WorldDynamic);
             SensorTypes.AddObjectTypesToQuery(ECC_PhysicsBody);
             FCollisionQueryParams SensorQuery = Query;
             if (TaskTarget)

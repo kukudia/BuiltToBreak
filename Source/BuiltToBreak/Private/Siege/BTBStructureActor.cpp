@@ -1,5 +1,6 @@
 // Owns modular building damage/support, detached debris and powered repair presentation.
 #include "Siege/BTBStructureActor.h"
+#include "Algo/AllOf.h"
 
 #include "Siege/BTBStructureEmplacements.h"
 #include "Build/PartArt.h"
@@ -58,7 +59,7 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     UMaterialInterface* Material, const FString& MaterialId)
 {
     auto* Component = NewObject<UStaticMeshComponent>(this);
-    AddInstanceComponent(Component);
+    Component->SetCanEverAffectNavigation(false);
     Component->SetupAttachment(RootComponent);
     Component->SetRelativeTransform(LocalPose);
     Component->SetStaticMesh(&Mesh);
@@ -66,7 +67,12 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     Component->SetCollisionProfileName(TEXT("BlockAll"));
     Component->SetNotifyRigidBodyCollision(true);
     Component->OnComponentHit.AddUniqueDynamic(this, &ABTBStructureActor::HandleModuleCollision);
-    Component->RegisterComponent();
+    // During initial assembly the actor owns only the root, previous bricks and this brick.
+    // Fall back to normal lookup if a Blueprint or a service added other components.
+    {
+        TGuardValue<bool> Guard(bOnlySceneComponents, GetComponents().Num() == OrderedModules.Num() + 2);
+        Component->RegisterComponent();
+    }
     ModuleHealth.Add(Component, {MaxHealth, MaxHealth, OrderedModules.Num(), MaterialId});
     if (MaterialId == TEXT("glass"))
     {
@@ -77,6 +83,29 @@ void ABTBStructureActor::AddModule(const FTransform& LocalPose, float MaxHealth,
     {
         Core = Component;
     }
+}
+
+UActorComponent* ABTBStructureActor::FindComponentByClass(TSubclassOf<UActorComponent> ComponentClass) const
+{
+    // UE Water asks for a buoyancy component on every physics create/destroy. Scanning
+    // every brick for each request makes a large base quadratic in both directions.
+    if (bOnlySceneComponents && ComponentClass && ComponentClass != UActorComponent::StaticClass() &&
+        !ComponentClass->IsChildOf(USceneComponent::StaticClass()))
+    {
+        return nullptr;
+    }
+    return Super::FindComponentByClass(ComponentClass);
+}
+
+void ABTBStructureActor::UnregisterAllComponents(bool bForReregister)
+{
+    // Wear and visual batches can be present by teardown. Check the actual set once.
+    const bool bSceneOnly = Algo::AllOf(GetComponents(), [](const UActorComponent* Component)
+    {
+        return !Component || Component->IsA<USceneComponent>();
+    });
+    TGuardValue<bool> Guard(bOnlySceneComponents, bSceneOnly);
+    Super::UnregisterAllComponents(bForReregister);
 }
 
 UStaticMeshComponent* ABTBStructureActor::GetModuleComponent(int32 Index) const
@@ -428,7 +457,6 @@ void ABTBStructureActor::BuildModuleVisualBatches()
             Batch->SetCollisionProfileName(TEXT("NoCollision"));
             Batch->SetCanEverAffectNavigation(false);
             Batch->SetCastShadow(State.MaterialId != TEXT("glass"));
-            Batch->RegisterComponent();
             VisualBatches.Add(Batch);
         }
         FTransform Pose = VisualPose(State.Index);
@@ -438,6 +466,11 @@ void ABTBStructureActor::BuildModuleVisualBatches()
         }
         State.Batch = Batch;
         State.BatchSlot = Batch->AddInstance(Pose);
+    }
+    // Publish complete batches once, avoiding per-brick render updates during deployment.
+    for (const auto& Entry : Batches)
+    {
+        Entry.Value->RegisterComponent();
     }
 }
 

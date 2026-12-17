@@ -1,5 +1,6 @@
 // Builds a static design graph from authored connectors and pinned prefab box geometry.
 #include "Design/DesignTopology.h"
+#include "Algo/BinarySearch.h"
 
 namespace BTB::Design
 {
@@ -83,7 +84,24 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
         Placed.Add(PlaceConnections(Part.LocalTransform, *Definition));
     }
 
-    // Scan part bounds once per source to limit connector tests to nearby boxes.
+    // Sort by left edge. Prefix maxima retain wide or rotated targets even when
+    // their left edge is far behind the probe. Touching bounds must stay inclusive.
+    TArray<int32> ByLeft;
+    for (int32 Index = 0; Index < Placed.Num(); ++Index)
+    {
+        ByLeft.Add(Index);
+    }
+    ByLeft.Sort([&Placed](int32 A, int32 B)
+    {
+        return Placed[A].BoxBounds.Min.X < Placed[B].BoxBounds.Min.X;
+    });
+    TArray<double> Rightmost;
+    for (int32 Index : ByLeft)
+    {
+        const double Right = Placed[Index].BoxBounds.Max.X;
+        Rightmost.Add(Rightmost.IsEmpty() ? Right : FMath::Max(Rightmost.Last(), Right));
+    }
+    TMap<FIntPoint, TArray<FVector, TInlineAllocator<2>>> Joints;
     TArray<TSet<int32>> Adjacency;
     Adjacency.SetNum(Placed.Num());
     TArray<FBlockContact> Contacts;
@@ -95,13 +113,20 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
             continue;
         }
         Candidates.Reset();
-        for (int32 Target = 0; Target < Placed.Num(); ++Target)
+        const FBox& Probe = Placed[Source].ProbeBounds;
+        for (int32 Cursor = Algo::LowerBound(Rightmost, Probe.Min.X); Cursor < ByLeft.Num(); ++Cursor)
         {
-            if (Source != Target && Placed[Source].ProbeBounds.Intersect(Placed[Target].BoxBounds))
+            const int32 Target = ByLeft[Cursor];
+            if (Placed[Target].BoxBounds.Min.X > Probe.Max.X)
+            {
+                break;
+            }
+            if (Source != Target && Probe.Intersect(Placed[Target].BoxBounds))
             {
                 Candidates.Add(Target);
             }
         }
+        Candidates.Sort();
         for (const FDesignConnector& Point : Placed[Source].Points)
         {
             int32 Best = INDEX_NONE;
@@ -133,12 +158,10 @@ bool FBlockGraph::Build(const FDesignDocument& Design, const FDesignCatalog& Cat
                     // Reverse matches share a midpoint. Keep at most one contact at each joint position.
                     const FBlockContact Contact{FMath::Min(Source, Best), FMath::Max(Source, Best),
                         (Point.PositionCm + BestMatch->PositionCm) * 0.5};
-                    if (Source < Best || !Contacts.ContainsByPredicate([&Contact](const FBlockContact& Existing)
-                        {
-                            return Existing.PartA == Contact.PartA && Existing.PartB == Contact.PartB &&
-                                Existing.PositionCm == Contact.PositionCm;
-                        }))
+                    auto& Positions = Joints.FindOrAdd(FIntPoint(Contact.PartA, Contact.PartB));
+                    if (Source < Best || !Positions.Contains(Contact.PositionCm))
                     {
+                        Positions.Add(Contact.PositionCm);
                         Contacts.Add(Contact);
                     }
                 }

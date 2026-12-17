@@ -1,4 +1,4 @@
-// Enters Meridian through the menu and tests the hangar shell, projected markers and ship picker in PIE.
+// Enters Siege through the menu and checks hangar interactions and autonomous flight in PIE.
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/BoxComponent.h"
@@ -31,16 +31,17 @@
 
 struct FCheckBTBSiegeSceneHangar : public IAutomationLatentCommand
 {
-    FCheckBTBSiegeSceneHangar(FAutomationTestBase* InTest, bool bInOpened, bool bInPickerOnly)
-        : Test(InTest), bOpened(bInOpened), bPickerOnly(bInPickerOnly) {}
+    enum class ECheck { Hangar, Picker, CitadelFlight, CrownFlight };
+    FCheckBTBSiegeSceneHangar(FAutomationTestBase* InTest, ECheck InCheck)
+        : Test(InTest), Check(InCheck) {}
     virtual bool Update() override;
     FAutomationTestBase* Test = nullptr;
     bool bOpened = false;
-    bool bPickerOnly = false;
+    ECheck Check;
     double StartTime = FPlatformTime::Seconds();
-    // V5 small-brick bases take ~25 s to deploy; the free-camera grace period must start when the
-    // stage becomes ready rather than at test launch.
+    // Measure camera and flight deadlines from stage readiness, excluding map load.
     double ReadyAt = 0.0;
+    TOptional<FVector> Launch;
 };
 
 static bool ClickHangarUndeploy(FAutomationTestBase* Test, ABTBSiegeStage& Stage, AHUD& HUD, int32 Slot,
@@ -157,7 +158,6 @@ static bool CheckShipPicker(FAutomationTestBase* Test, UWorld* World, ABTBWorldG
 
 bool FCheckBTBSiegeSceneHangar::Update()
 {
-    // V5 small-brick Citadel (25415 runtime modules) takes ~25 s to deploy in PIE.
     const bool bTimedOut = FPlatformTime::Seconds() - StartTime > 75.0;
     const FWorldContext* Context = GEditor->GetPIEWorldContext();
     UWorld* World = Context ? Context->World() : nullptr;
@@ -177,7 +177,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
         {
             return bTimedOut ? !Test->TestTrue(TEXT("Siege menu controls are available"), false) : false;
         }
-        Base->SetSelectedOption(TEXT("Citadel  |  4 bays"));
+        Base->SetSelectedOption(Check == ECheck::CrownFlight ? TEXT("Crown  |  6 bays") : TEXT("Citadel  |  4 bays"));
         Design->SetSelectedOption(TEXT("Finch  [Sample]"));
         Entry->OnClicked.Broadcast();
         bOpened = true;
@@ -190,11 +190,47 @@ bool FCheckBTBSiegeSceneHangar::Update()
     {
         return bTimedOut ? !Test->TestTrue(TEXT("Meridian stage and HUD are ready"), false) : false;
     }
-    if (ReadyAt <= 0.0)
+    const bool bFirstReadyFrame = ReadyAt <= 0.0;
+    if (bFirstReadyFrame)
     {
         ReadyAt = FPlatformTime::Seconds();
     }
-    if (bPickerOnly)
+    if (Check == ECheck::CitadelFlight || Check == ECheck::CrownFlight)
+    {
+        const int32 Slot = Check == ECheck::CrownFlight ? 5 : 3;
+        if (bFirstReadyFrame)
+        {
+            Test->TestEqual(TEXT("Selected base bay count"), Stage->GetHangarCount(), Slot + 1);
+            FString Error;
+            if (!Stage->DeployDefender(Slot, Error) || !Stage->BeginWave(Error))
+            {
+                Test->AddError(Error);
+                return true;
+            }
+        }
+        auto* Ship = Stage->GetBayDefenderForTest(Slot);
+        if (Ship && Stage->GetBayRouteLegForTest(Slot) == 2)
+        {
+            if (!Launch.IsSet())
+            {
+                Launch = Ship->GetActorLocation();
+            }
+            const double Travel = FVector::Dist2D(Launch.GetValue(), Ship->GetActorLocation());
+            if (Travel > 1000.0)
+            {
+                Test->TestNull(TEXT("Defender moved without player input"), Stage->GetPilotedShip());
+                Test->AddInfo(FString::Printf(TEXT("Post-launch horizontal travel %.0f cm"), Travel));
+                return true;
+            }
+        }
+        if (FPlatformTime::Seconds() - ReadyAt > 25.0)
+        {
+            Test->AddError(TEXT("Defender failed to fly 10 m after launch"));
+            return true;
+        }
+        return false;
+    }
+    if (Check == ECheck::Picker)
     {
         constexpr int32 Slot = 0;
         if (Stage->GetPreviewHangar() == Slot && Stage->GetDeployedCount() == 1)
@@ -460,6 +496,22 @@ bool FCheckBTBSiegeSceneHangar::Update()
     return bTimedOut;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegeAutonomousLaunchTest, "BTB.Editor.SiegeAutonomousLaunch",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBSiegeAutonomousLaunchTest::RunTest(const FString&)
+{
+    using ECheck = FCheckBTBSiegeSceneHangar::ECheck;
+    for (const auto Check : {ECheck::CitadelFlight, ECheck::CrownFlight})
+    {
+        ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+        ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+        ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, Check));
+        ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegeSceneHangarTest, "BTB.Editor.SiegeSceneHangar",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -467,7 +519,7 @@ bool FBTBSiegeSceneHangarTest::RunTest(const FString&)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
-    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, false, false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, FCheckBTBSiegeSceneHangar::ECheck::Hangar));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }
@@ -478,7 +530,7 @@ bool FBTBSiegeShipPickerTest::RunTest(const FString&)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
-    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, false, true));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, FCheckBTBSiegeSceneHangar::ECheck::Picker));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

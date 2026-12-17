@@ -980,7 +980,11 @@ Win64 / UE 5.9：运行 `python Tools/Audio/render.py`（numpy、scipy、soundfi
 
 模块数因此上升：建筑 2377 / 1677 / 3259 / 1724 / 2199 / 1549；基地 blocks 18858 / 22063 / 27215，含机库壳体运行模块 **21016 / 25415 / 32259**（V4 为 3735 / 5115 / 7069）。`DemoDesignRequirements` 的部署预算上限改为 35,000，`WorldEntry` 的 Harbor 期望改为 18856+2160=21016；`DemoDesignRequirements` 仍校验原有 192 炮塔/168 维修/168 采集/26 发电/49 中继、≥55 % 非机库体积、机库与核心覆盖等指标。生成器、设计说明与完整证据见 [Buildings-Design.md](Tools/Design/Buildings-Design.md)、[Bases-Design.md](Tools/Design/Bases-Design.md) 与 [V5 记录](Docs/Migration/Results/2026-12-17-v5-small-bricks/index.md)。
 
-性能代价：当前每块砖仍是一个 `UStaticMeshComponent`（碰撞/损毁/修复需要逐块索引），所以 21k–32k 模块的 Citadel/Crown 在 PIE 中部署约 25 s、退出/切图卸载约 20–23 s；相关基地 PIE 测试已上调等待上限（`SiegeSceneHangar` 75 s，`SiegeRecoveryAvoidance` 260 s 等），`SiegeSceneHangar` 的自由视角宽限改为从“阶段就绪”起算。若后续要求同时保持低模块数，需要改外形/体积、允许部分大件，或把静态砖块改为实例化渲染/碰撞；本轮未做该架构改动。
+V5 运行修复保留每块砖的碰撞、损毁和修复索引。离屏 PIE 中 Citadel 从地图加载完成到基地部署约 3.1–3.4 s，流送关卡注销组件约 0.1 s。时间不含编辑器启动，仍会随硬件和负载变化。
+
+- [部署和卸载](Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp) 走 AddModule → RegisterComponent 和 UnregisterAllComponents。UE Water 在每次创建或销毁物理状态时查询浮力组件。仅在确认全是场景组件的操作期间，FindComponentByClass 可直接排除无关类型，避免每块砖扫描全楼。BuildModuleVisualBatches 填完实例再注册批次。
+- ConfigureSupport → [FBlockGraph::Build](Source/BTBRuntime/Private/Design/DesignTopology.cpp) 按包围盒 X 区间筛选，再按原有顺序检查三维交叠及 Connector。反向接点按部件对去重。
+- [出舱](Source/BuiltToBreak/Private/Siege/BTBSiegeRecovery.cpp) → 下一帧 [UpdateDefenderAI](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) → [ApplyAutonomousFlight](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)。静态几何由船体扫掠检测，交通感知只查 WorldDynamic 和 PhysicsBody。旧逻辑把两万多块静态砖计入 8192 上限，使双方 AI 持续刹车。手动驾驶和禁用 AI 的返航测试无法暴露它。用 BTB.Editor.SiegeAutonomousLaunch 检查真实波次出舱后无人接管水平飞行 10 m，同时跑 BTB.Editor.FlightPerception、BTB.Design.Topology、BTB.Editor.SiegeSceneHangar、BTB.Editor.SiegeRecoveryAvoidance 和 BTB.Editor.WorldEntry。
 
 CLEAR 清晰度（同日追加）：大号 CLEAR 不再用 `GEngine->GetMediumFont()` 的小位图图集放大 8 倍，而是由 `ABTBSiegeHUD` 持有一个运行时缓存的 `UFont`（`FontCacheType=Runtime`），挂上 `BTB::UI::Family()` 的 NotoSansSC-Bold，用 `FSlateFontMeasure` 拟合可见字高 13.5% 画布（行盒 ÷0.66）、宽度 ≤70%；`FCanvasTextItem` 按最终像素大小光栅化，回弹仅缩放文字项；去掉缩放光晕副本，改为 8 方向 2–4 px 深色描边 + 短投影。`BTB.UI.WaveClear` 仍通过，1600×977 截图见 [V5 记录](Docs/Migration/Results/2026-12-17-v5-small-bricks/index.md)。
 
