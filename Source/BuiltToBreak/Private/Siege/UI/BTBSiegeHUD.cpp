@@ -387,6 +387,10 @@ bool ABTBSiegeHUD::HandleDiagnosticsClick(FName BoxName)
     {
         return false;
     }
+    if (HandleStructureClick(BoxName))
+    {
+        return true;
+    }
     if (BoxName == DiagnosticsTeamBox)
     {
         DiagnosticTeam = static_cast<EDiagnosticTeam>((static_cast<int32>(DiagnosticTeam) + 1) % 3);
@@ -813,11 +817,22 @@ void ABTBSiegeHUD::DrawToolButtons(const ABTBSiegeStage& Stage)
 
 void ABTBSiegeHUD::DrawDiagnostics(const FVector2D& Origin, float Width)
 {
+#if ENABLE_DRAW_DEBUG
+    StructureOrigin = Origin;
+    if (bStructurePage)
+    {
+        DrawStructurePage(Origin);
+        return;
+    }
+#endif
     const TCHAR* Labels[] = {BTB_LABEL("SiegeHUD.PowerCoverage"), BTB_LABEL("SiegeHUD.PowerConnections"), BTB_LABEL("SiegeHUD.ConnectionStatus"),
         BTB_LABEL("SiegeHUD.ModuleDurability"), BTB_LABEL("SiegeHUD.PowerStatus"), BTB_LABEL("SiegeHUD.FlightTrajectoriesRoutes")};
     const TCHAR* Teams[] = {BTB_LABEL("SiegeHUD.AllTeams"), BTB_LABEL("SiegeHUD.Friendly"), BTB_LABEL("SiegeHUD.Hostile")};
     static_assert(UE_ARRAY_COUNT(Labels) == static_cast<int32>(EDiagnostic::Count));
     DrawRect(UBTBUISettings::Get().PanelColor, Origin.X, Origin.Y, Width, 262);
+#if ENABLE_DRAW_DEBUG
+    DrawCommandButton(TEXT("StructureTab"), BTB_LABEL("StructureHUD.Structure"), Origin + FVector2D(146, 2), 128, true);
+#endif
     DrawText(BTB_LABEL("SiegeHUD.Diagnostics"), UBTBUISettings::Get().AccentColor, Origin.X + 10, Origin.Y + 9,
         GEngine->GetSmallFont());
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(Labels); ++Index)
@@ -1401,6 +1416,7 @@ void ABTBSiegeHUD::DrawHUD()
         if (bExploring && WorldStage)
         {
             DrawNameplates(nullptr, WorldStage, 704.0f, 24.0f + PanelHeight);
+            InspectStructure(PlayerShip);
             DrawExplorationDiagnostics(*PlayerShip);
             const auto& Notices = WorldStage->GetPlayerKillNotices();
             if (Notices.GetCount() > 0)
@@ -1413,7 +1429,7 @@ void ABTBSiegeHUD::DrawHUD()
         if (bExploring)
         {
             const double Top = Canvas->SizeX >= 1032 ? 24.0 :
-                FMath::Clamp(PanelHeight + 32.0, 24.0, FMath::Max(24.0, Canvas->SizeY - 212.0));
+                FMath::Clamp(PanelHeight + 32.0, 24.0, FMath::Max(24.0, Canvas->SizeY - (bDiagnosticsOpen ? 307.0 : 212.0)));
             const FVector2D Origin(FMath::Max(24.0, Canvas->SizeX - 308.0), Top);
             DrawCommandButton(PropulsionBox, bPropulsionOpen ? BTB_LABEL("SiegeHUD.CloseF1") : BTB_LABEL("SiegeHUD.ThrustersF1"),
                 Origin, 140.0f, true);
@@ -1482,6 +1498,7 @@ void ABTBSiegeHUD::DrawHUD()
 
     DrawLootBeacons(Stage->GetLootDrops(), PanelRight, PanelBottom);
     DrawNameplates(Stage, nullptr, PanelRight, PanelBottom);
+    InspectStructure(Stage->GetSpectatorShip());
     DrawDiagnosticOverlays(*Stage);
     const int32 PreviewSlot = Stage->GetPreviewHangar();
     if (PreviewSlot != LastPreviewHangar)

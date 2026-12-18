@@ -104,6 +104,7 @@ public:
     bool IsBotBayAlive(int32 PartIndex) const;
     int32 GetRetainedPartCount() const;
     int32 GetFragmentCount() const;
+    FString DrawStructureDebug(const FVector& Focus) const;
     const TArray<TWeakObjectPtr<ABTBFragment>>& GetSpawnedFragments() const { return SpawnedFragments; }
     float GetLastImpactEnergyJ() const { return LastImpactEnergyJ; }
     int32 GetHitEventCount() const { return HitEventCount; }
@@ -316,6 +317,10 @@ private:
     TMap<int32, TWeakObjectPtr<UPoseableMeshComponent>> UniversalThrusterVisuals;
     BTB::Design::FDesignDocument Design;
     BTB::Assembly::FChunkConnectivity Connectivity;
+    double LastFractureMs = 0;
+    FVector LastBurstCenter = FVector::ZeroVector;
+    double LastBurstRadius = 0;
+    TArray<FBox> LastSplitBoxes;
     BTB::Design::FBlockGraph Graph;
     BTB::Assembly::FShipBody Body;
     TArray<FLinearColor> PartColors;

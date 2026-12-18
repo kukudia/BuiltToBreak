@@ -55,7 +55,7 @@ public:
     void CaptureBrokenContacts(TArray<int32>& OutContacts) const;
     void RestoreBrokenContacts(TConstArrayView<int32> Contacts);
     void BuildModuleVisualBatches();
-    void DrawStructureDebug();
+    FString DrawStructureDebug(const FVector& Focus);
     void BeginBaseCollision() { bCollectingBase = true; }
     void BuildBaseCollision(UStaticMesh& Cube);
     UStaticMeshComponent* ResolveModuleHit(const FHitResult& Hit) const;
@@ -157,6 +157,7 @@ private:
     TArray<int32> LastBlastCells;
     TArray<int32> LastDetached;
     int32 LastVisited = 0;
+    double LastSupportMs = 0;
     int32 LastCandidates = 0;
     int32 LastRebuilt = 0;
     FVector LastBlast = FVector::ZeroVector;

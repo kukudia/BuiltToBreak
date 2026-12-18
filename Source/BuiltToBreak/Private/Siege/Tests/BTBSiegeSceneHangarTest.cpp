@@ -322,6 +322,20 @@ bool FCheckBTBSiegeSceneHangar::Update()
             else
             {
                 SiegeHUD->ToggleDiagnostics();
+#if ENABLE_DRAW_DEBUG
+        {
+            auto* Mask = IConsoleManager::Get().FindConsoleVariable(TEXT("btb.StructureDebug"));
+            const int32 Previous = Mask->GetInt();
+            Mask->Set(8, ECVF_SetByConsole);
+            SiegeHUD->NotifyHitBoxClick(TEXT("StructureTab"));
+            SiegeHUD->NotifyHitBoxClick(FName(TEXT("StructureLayer"), 5));
+            Test->TestEqual(TEXT("Structure panel adds mesh to console connectivity"), Mask->GetInt(), 24);
+            SiegeHUD->NotifyHitBoxClick(TEXT("SiegeDiagnosticsClear"));
+            Test->TestEqual(TEXT("All off clears structure layers"), Mask->GetInt(), 0);
+            Mask->Set(Previous, ECVF_SetByConsole);
+            SiegeHUD->NotifyHitBoxClick(TEXT("StructureTab"));
+        }
+#endif
             }
             Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton, IE_Pressed, 1.f));
             Test->TestTrue(TEXT("Right drag hides the pointer even with a Siege tools panel open"),

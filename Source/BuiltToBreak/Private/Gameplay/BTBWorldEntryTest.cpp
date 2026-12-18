@@ -2230,6 +2230,20 @@ bool FCheckBTBExplorationPanels::Update()
             break;
         }
         Test->TestTrue(TEXT("Debug and Thruster drawers are mutually exclusive"), true);
+#if ENABLE_DRAW_DEBUG
+        {
+            auto* Mask = IConsoleManager::Get().FindConsoleVariable(TEXT("btb.StructureDebug"));
+            const int32 Previous = Mask->GetInt();
+            Mask->Set(8, ECVF_SetByConsole);
+            HUD->NotifyHitBoxClick(TEXT("StructureTab"));
+            HUD->NotifyHitBoxClick(FName(TEXT("StructureLayer"), 5));
+            Test->TestEqual(TEXT("Structure panel adds mesh to console connectivity"), Mask->GetInt(), 24);
+            HUD->NotifyHitBoxClick(TEXT("SiegeDiagnosticsClear"));
+            Test->TestEqual(TEXT("All off clears structure layers"), Mask->GetInt(), 0);
+            Mask->Set(Previous, ECVF_SetByConsole);
+            HUD->NotifyHitBoxClick(TEXT("StructureTab"));
+        }
+#endif
         HUD->NotifyHitBoxClick(FName(TEXT("SiegeDiagnostics")));
         ++*Phase;
         return false;

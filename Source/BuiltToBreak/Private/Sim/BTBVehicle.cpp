@@ -116,6 +116,8 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         return false;
     }
     bPartAlive.Init(true, Body.Parts.Num());
+    LastSplitBoxes.Reset();
+    LastBurstRadius = LastFractureMs = 0;
     Connectivity.Initialize(Body.Parts.Num(), [&](int32 I) { return Design.Parts[I].LocalTransform.GetLocation(); });
     bOwnedPartsConnected = Graph.FindComponents().Num() == 1;
     TurretMountsLocal.Reset();
@@ -1351,12 +1353,14 @@ bool ABTBVehicle::FractureDestroyedParts()
     FString Error;
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FracturePlan);
+        const double StartPlan = FPlatformTime::Seconds();
         if (!BTB::Assembly::FFracturePlan::Plan(Body, bDisconnected ? CutGraph : Graph, Destroyed, Plan, Error,
             &bPartAlive, bOwnedPartsConnected && !bDisconnected, &Connectivity))
         {
             UE_LOG(LogTemp, Error, TEXT("BTBVehicle fracture plan failed: %s"), *Error);
             return false;
         }
+        LastFractureMs = (FPlatformTime::Seconds() - StartPlan) * 1000;
     }
 
     const FTransform SourcePose = GetActorTransform();
@@ -1409,8 +1413,18 @@ bool ABTBVehicle::FractureDestroyedParts()
 
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureSpawnFragments);
+        LastSplitBoxes.Reset();
         for (const BTB::Assembly::FFragmentPlan& Fragment : Plan.Fragments)
         {
+#if ENABLE_DRAW_DEBUG
+            for (int32 I : Fragment.PartIndices)
+            {
+                if (LastSplitBoxes.Num() >= 512) break;
+                const auto& Box = Body.Parts[I].Box;
+                LastSplitBoxes.Add(FBox(-Box.SizeCm * 0.5, Box.SizeCm * 0.5).TransformBy(
+                    FTransform(Box.Rotation, Box.CenterCm) * SourcePose));
+            }
+#endif
             SpawnDetachedFragment(Fragment.PartIndices, SourcePose, LinearVelocity, AngularVelocity, WorldCenterOfMass);
         }
     }
@@ -1420,6 +1434,8 @@ bool ABTBVehicle::FractureDestroyedParts()
         const auto& Explosion = Body.Parts[SourceIndex].Explosion;
         if (Explosion.bEnabled && Explosion.RadiusCm > 0.0f)
         {
+            LastBurstCenter = SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation());
+            LastBurstRadius = Explosion.RadiusCm;
             BTB::Gameplay::ApplyEnvironmentBlast(*this,
                 SourcePose.TransformPosition(Design.Parts[SourceIndex].LocalTransform.GetLocation()),
                 Explosion.RadiusCm, Explosion.TerrainEnergy, SourceIndex != Body.CockpitPartIndex, &Explosion);

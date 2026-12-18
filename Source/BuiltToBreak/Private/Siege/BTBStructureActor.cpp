@@ -949,6 +949,7 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
     TArray<TArray<int32>> Detached;
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(BTB_ChunkSupport);
+        const double StartSupport = FPlatformTime::Seconds();
         Connectivity.Update([&](int32 I) { return InitiallySupported[I] && IsModuleAlive(I); },
             [&](int32 I, TFunctionRef<void(int32)> Emit)
             {
@@ -963,6 +964,7 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
             }, [&](int32 I) { return GroundAnchors[I].ContainsByPredicate(SupportsAnchor); });
         Connectivity.Collect(Roots, bFull, Detached);
         LastVisited = Connectivity.Visited;
+        LastSupportMs = (FPlatformTime::Seconds() - StartSupport) * 1000;
     }
     // Commit damage now so deferred physics cannot support a broken wall or block repairs.
     for (auto& Group : Detached)

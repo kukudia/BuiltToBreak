@@ -86,6 +86,15 @@ private:
     bool IsDiagnosticEnabled(EDiagnostic Flag) const { return DiagnosticFlags[static_cast<int32>(Flag)]; }
     bool bPropulsionOpen = false;
     bool bDiagnosticsOpen = false;
+    bool bStructurePage = false;
+    bool bStructureLocked = false;
+    TWeakObjectPtr<AActor> StructureTarget;
+    FVector StructureFocus = FVector::ZeroVector;
+    FVector2D StructureOrigin = FVector2D::ZeroVector;
+    FString StructureStats;
+    void InspectStructure(const AActor* Fallback);
+    void DrawStructurePage(const FVector2D& Origin);
+    bool HandleStructureClick(FName Name);
     bool DiagnosticFlags[static_cast<int32>(EDiagnostic::Count)] = {};
     EDiagnosticTeam DiagnosticTeam = EDiagnosticTeam::All;
     int32 PropulsionTab = 0;
