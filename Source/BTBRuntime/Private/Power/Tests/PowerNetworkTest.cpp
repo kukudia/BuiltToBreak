@@ -246,7 +246,7 @@ bool FBTBPowerCatalogTest::RunTest(const FString& Parameters)
         Hover && Hover->Id == TEXT("29eb1bce55e48f44d806a223863d6e14") &&
         Hover->GridSizeCells == FIntVector(1, 1, 1) && Hover->Thrust.IsSet() &&
         Hover->Thrust->Kind == BTB::Flight::EThrusterKind::Hover && Hover->Thrust->MaxThrustN == 400.0f &&
-        Hover->Thrust->MaxThrustChangeRateNPerSec == 75.0f && Hover->Power.IsSet() &&
+        Hover->Thrust->MaxThrustChangeRateNPerSec == 1600.0f && Hover->Power.IsSet() &&
         Hover->Power->MinWorkingPower == 50.0f && Hover->Power->StandardWorkingPower == 100.0f);
     TestTrue(TEXT("Small main thruster retains its pinned force and power load"), Main && Main->Thrust.IsSet() &&
         Main->Thrust->Kind == BTB::Flight::EThrusterKind::Main && Main->Thrust->MaxThrustN == 1000.0f &&

@@ -73,7 +73,7 @@ bool FBuildWorkshop::GenerateOutpostForEnemy(const FString& EnemyName, FString& 
     }
     const int32 WidthM = FMath::CeilToInt((SizeM.Y + ServiceClearanceM) / TileWidthM) * TileWidthM;
     const int32 LengthM = FMath::CeilToInt((SizeM.X + ServiceClearanceM) / TileLengthM) * TileLengthM;
-    const auto* Tile = FindPrefab(Catalog, TEXT("WorldBlueprints/Parts/Structure_4x1x2"));
+    const auto* Tile = FindPrefab(Catalog, TEXT("Blocks/2x1x1"));
     const auto* Bollard = FindPrefab(Catalog, TEXT("Blocks/1x1x1"));
     const auto* Generator = FindPrefab(Catalog, TEXT("Blocks/PowerGeneratingUnit"));
     const auto* Relay = FindPrefab(Catalog, TEXT("Blocks/PowerTransmissionDevice"));
@@ -114,7 +114,12 @@ bool FBuildWorkshop::GenerateOutpostForEnemy(const FString& EnemyName, FString& 
             });
             if (bServiceOrSpine || bUnderEnemy)
             {
-                AddPart(Base, *Tile, ForwardM, Y, 0.5);
+                // Preserve the 4 x 2 service footprint using two rows of two transverse bricks.
+                for (double Offset : {-0.5, 0.5})
+                {
+                    AddPart(Base, *Tile, ForwardM + Offset, Y - 1.0, 0.5);
+                    AddPart(Base, *Tile, ForwardM + Offset, Y + 1.0, 0.5);
+                }
                 Occupied.Add(Tiles.Add_GetRef(FIntPoint(X, Y)));
             }
         }

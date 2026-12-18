@@ -148,6 +148,11 @@ bool ResolvePartCatalog(const UDataTable& Table, FDesignCatalog& OutCatalog, FSt
         if (Part->bHasConnections)
         {
             Definition.Connection = Part->Connection;
+            // Keep disabled points editable on the asset, but exclude them from all resolved graphs.
+            Definition.Connection->Connectors.RemoveAll([](const FDesignConnector& Point)
+            {
+                return !Point.bCanConnect;
+            });
             for (auto& Connector : Definition.Connection->Connectors)
             {
                 Connector.Normal.Normalize();
@@ -160,6 +165,11 @@ bool ResolvePartCatalog(const UDataTable& Table, FDesignCatalog& OutCatalog, FSt
         if (Part->bHasThrust)
         {
             Definition.Thrust = Part->Thrust;
+            if (Part->Thrust.FullThrustSeconds > UE_SMALL_NUMBER)
+            {
+                Definition.Thrust->MaxThrustChangeRateNPerSec =
+                    Part->Thrust.MaxThrustN / Part->Thrust.FullThrustSeconds;
+            }
         }
         if (Part->bHasHoverController)
         {

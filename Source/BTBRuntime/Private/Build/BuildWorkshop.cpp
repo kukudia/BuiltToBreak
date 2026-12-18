@@ -157,10 +157,6 @@ TArray<FString> FBuildWorkshop::GetPartIds() const
     Ids.Reserve(Catalog.Num());
     for (const Design::FDesignPartDefinition& Definition : Catalog)
     {
-        if (!Definition.bHangar && Definition.GridSizeCells.GetMax() >= 3)
-        {
-            continue;
-        }
         if ((Definition.bHangar || Definition.bBaseCore) && Target.Kind != EBuildTargetKind::BaseDesign)
         {
             continue;

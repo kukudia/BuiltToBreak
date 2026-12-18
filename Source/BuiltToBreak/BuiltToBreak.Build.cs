@@ -30,6 +30,7 @@ public class BuiltToBreak : ModuleRules
 
 		if (Target.bBuildEditor)
 		{
+			PrivateDependencyModuleNames.Add("PropertyEditor");
 			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "MeshDescription", "StaticMeshDescription", "AssetRegistry", "AssetTools" });
 		}
 

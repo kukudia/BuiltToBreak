@@ -31,6 +31,9 @@ struct BTBRUNTIME_API FDesignConnector
 
     UPROPERTY(EditAnywhere, Category="Part", meta=(ToolTip="Unit vector pointing out of the part."))
     FVector Normal = FVector::ZeroVector;
+
+    UPROPERTY(EditAnywhere, Category="Part")
+    bool bCanConnect = true;
 };
 
 USTRUCT()
@@ -109,6 +112,10 @@ struct BTBRUNTIME_API FDesignThrustDefinition
 
     UPROPERTY(EditAnywhere, Category="Part", meta=(ClampMin="0"))
     float MaxThrustChangeRateNPerSec = 0.0f;
+
+    // Zero restores the absolute rate for custom motors.
+    UPROPERTY(EditAnywhere, Category="Part", meta=(ClampMin="0", Units="s"))
+    float FullThrustSeconds = 0.25f;
 };
 
 USTRUCT()
