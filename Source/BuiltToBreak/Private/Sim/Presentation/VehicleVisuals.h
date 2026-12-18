@@ -5,6 +5,7 @@
 
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
+class UMaterialInterface;
 
 namespace BTB::Assembly
 {
@@ -19,6 +20,9 @@ struct FDesignPartDefinition;
 
 namespace BTB::Presentation
 {
+UMaterialInterface* HullFinish();
+inline const FLinearColor BrickTint(0.33f, 0.38f, 0.39f);
+bool IsBasicBrick(const Design::FDesignPart& Part);
 void ConfigureVehicleInstances(UInstancedStaticMeshComponent& Mesh);
 // Common render policy for every host that submits authored part meshes as ISM batches.
 // Keeping this in one place prevents structures and vehicles from silently diverging.

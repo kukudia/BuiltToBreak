@@ -55,9 +55,7 @@ ABTBVehicle::ABTBVehicle()
     VisualParts = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("VisualParts"));
     VisualParts->SetupAttachment(Hull);
     BTB::Presentation::ConfigureVehicleInstances(*VisualParts);
-    static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> HullFinish(
-        TEXT("/Game/BTB/Vehicles/Materials/M_HullFinish.M_HullFinish"));
-    VisualParts->SetMaterial(0, HullFinish.Get());
+    VisualParts->SetMaterial(0, BTB::Presentation::HullFinish());
     ThrusterJets = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ThrusterJets"));
     ThrusterJets->SetupAttachment(Hull);
     ThrusterJets->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -118,6 +116,7 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         return false;
     }
     bPartAlive.Init(true, Body.Parts.Num());
+    Connectivity.Initialize(Body.Parts.Num(), [&](int32 I) { return Design.Parts[I].LocalTransform.GetLocation(); });
     bOwnedPartsConnected = Graph.FindComponents().Num() == 1;
     TurretMountsLocal.Reset();
     TurretPartIndices.Reset();
@@ -1028,7 +1027,8 @@ void ABTBVehicle::RefreshPartWear(int32 Index)
     const auto& Box = Body.Parts[Index].Box;
     UStaticMesh* Art = Part.MaterialId.IsEmpty() ? PartMeshes[Index].Get() : nullptr;
     const FTransform Pose = Art ? BTB::PartArt::FitMesh(*Art, Part.LocalTransform) :
-        (Part.MaterialId.IsEmpty() ? FTransform(Box.Rotation, Box.CenterCm, Box.SizeCm / 100.) : Part.LocalTransform);
+        (Part.MaterialId.IsEmpty() && !BTB::Presentation::IsBasicBrick(Part) ?
+            FTransform(Box.Rotation, Box.CenterCm, Box.SizeCm / 100.) : Part.LocalTransform);
     BlockWear.Update(*this, Index, Art ? Art : VisualParts->GetStaticMesh().Get(), Pose,
         Damage.GetDurability(Index), Damage.GetMaxDurability(Index));
 }
@@ -1265,6 +1265,7 @@ bool ABTBVehicle::RefitAtDock(const FTransform& Dock, FString& OutError)
             return false;
         }
         Graph = MoveTemp(RestoredGraph);
+        Connectivity.DirtyAll();
         bOwnedPartsConnected = true;
         SetActorTransform(Dock, false, nullptr, ETeleportType::TeleportPhysics);
         SpawnRepairBots(&PreviouslyAlive);
@@ -1338,14 +1339,20 @@ bool ABTBVehicle::FractureDestroyedParts()
     {
         CutGraph = Graph;
         CutGraph.DisconnectParts(Disconnected);
+        // Explosions can remove cross-cell edges at either endpoint.
+        Connectivity.DirtyAll();
     }
 
+    for (int32 Index : Destroyed)
+    {
+        Connectivity.Dirty(Index);
+    }
     BTB::Assembly::FFracturePlan Plan;
     FString Error;
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FracturePlan);
         if (!BTB::Assembly::FFracturePlan::Plan(Body, bDisconnected ? CutGraph : Graph, Destroyed, Plan, Error,
-            &bPartAlive, bOwnedPartsConnected && !bDisconnected))
+            &bPartAlive, bOwnedPartsConnected && !bDisconnected, &Connectivity))
         {
             UE_LOG(LogTemp, Error, TEXT("BTBVehicle fracture plan failed: %s"), *Error);
             return false;
@@ -1358,8 +1365,16 @@ bool ABTBVehicle::FractureDestroyedParts()
     const FVector AngularVelocity = bWasSimulating ? Hull->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector;
     const FVector WorldCenterOfMass = Hull->GetCenterOfMass();
 
+    for (const auto& Fragment : Plan.Fragments)
+    {
+        for (int32 I : Fragment.PartIndices)
+        {
+            Connectivity.Dirty(I);
+        }
+    }
     if (!ApplyRetainedParts(Plan.RetainedPartIndices))
     {
+        Connectivity.DirtyAll();
         return false;
     }
     if (bDisconnected)

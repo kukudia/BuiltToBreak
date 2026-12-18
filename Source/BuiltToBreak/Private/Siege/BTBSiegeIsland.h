@@ -28,7 +28,9 @@ public:
     // Units outside the finite island are retired; the source tests the same limits every tick.
     bool BeyondRecovery(const FVector& WorldPoint) const { return IsGenerated() && Playable.BeyondRecovery(WorldPoint); }
     bool SupportsAnchor(const FVector& WorldPoint) const;
-    int32 DamageSphere(const FVector& WorldPoint, double RadiusCm, double Energy);
+    FIntVector AnchorCell(const FVector& WorldPoint) const;
+    int32 DamageSphere(const FVector& WorldPoint, double RadiusCm, double Energy,
+        TArray<FIntVector>* OutRemoved = nullptr);
     bool NeedsGroundRepair() const { return !DamagedFoundation.IsEmpty(); }
     void RepairGround();
 

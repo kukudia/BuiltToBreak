@@ -1,6 +1,7 @@
 // Exercises the production Finch hull, including hover and steerable propulsion with live power allocation.
 #include "Sim/BTBVehicle.h"
 #include "Build/PartArt.h"
+#include "Sim/Presentation/VehicleVisuals.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Algo/Count.h"
@@ -63,6 +64,10 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         return Vehicle->GetCatalog().FindByPredicate([Prefab](const auto& Part) { return Part.UnityPath.EndsWith(Prefab); });
     };
     const auto* Universal = FindPart(TEXT("/UniversalThruster.prefab"));
+    if (!TestTrue(TEXT("Universal thruster has a thrust profile"), Universal && Universal->Thrust.IsSet()))
+    {
+        return false;
+    }
     const auto* UniversalRig = Universal ? BTB::PartArt::LoadArticulatedMesh(*Universal) : nullptr;
     TArray<UPoseableMeshComponent*> NozzleRigs;
     TestNotNull(TEXT("Vehicle owns its instanced visual batch"), VisualParts);
@@ -78,9 +83,30 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         }
         TestEqual(TEXT("Each universal thruster owns a rig when its local art is available"), NozzleRigs.Num(),
             UniversalRig ? 8 : 0);
-        TestEqual(TEXT("Hull batches and articulated parts cover the design"),
-            BTB::PartArt::CountInstances(*VisualParts) + Vehicle->GetTurretMountsLocal().Num() +
-            NozzleRigs.Num(), 95);
+        // Merged slots represent many bricks. Verify actual extent, including the outer edges.
+        TestEqual(TEXT("Finch owns the entire design"), Vehicle->GetRetainedPartCount(), 95);
+        TArray<FBox> Boxes;
+        for (int32 Slot = 0; Slot < VisualParts->GetInstanceCount(); ++Slot)
+        {
+            FTransform Pose;
+            VisualParts->GetInstanceTransform(Slot, Pose);
+            Boxes.Add(VisualParts->GetStaticMesh()->GetBoundingBox().TransformBy(Pose).ExpandBy(0.01));
+        }
+        int32 Bricks = 0;
+        for (const auto& Part : Vehicle->GetDesign().Parts)
+        {
+            if (BTB::Presentation::IsBasicBrick(Part) && Part.MaterialId.IsEmpty())
+            {
+                ++Bricks;
+                const FBox Bounds = VisualParts->GetStaticMesh()->GetBoundingBox().TransformBy(Part.LocalTransform);
+                TestTrue(Part.Id, Boxes.ContainsByPredicate([&](const FBox& Box)
+                {
+                    return Box.IsInside(Bounds.Min) && Box.IsInside(Bounds.Max);
+                }));
+            }
+        }
+        TestTrue(TEXT("Finch packs adjacent bricks"), Bricks > 0 && BTB::PartArt::CountInstances(*VisualParts) +
+            Vehicle->GetTurretMountsLocal().Num() + NozzleRigs.Num() < Vehicle->GetRetainedPartCount());
         TestTrue(TEXT("Visual batch has a static mesh"), VisualParts->GetStaticMesh() != nullptr);
         TestTrue(TEXT("Visual batch uses the authored hull finish"), VisualParts->GetMaterial(0) != nullptr &&
             VisualParts->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));
@@ -202,20 +228,36 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     Vehicle->GetDamageModel().CollectDestroyed(Destroyed);
     TestEqual(TEXT("Direct damage destroys one part"), Destroyed.Num(), 1);
 
-    // Three completed steps, including two during one game frame, still give 0.05 s of lift.
+    // Manual lift commands hover thrusters directly until release captures the current height.
     Vehicle->SetHoverRequested(true);
     AdvanceFrame();
     Vehicle->Tick(1.0f / 60.0f);
     const float TargetBeforeLift = Vehicle->GetTargetHeightCm();
     const uint64 StepsBeforeLift = Sim->GetStepCount();
+    const auto HoverForce = [&]()
+    {
+        Vehicle->GatherThrusterReadings(Thrusters);
+        float Force = 0;
+        for (const auto& Reading : Thrusters)
+        {
+            if (Reading.Kind == BTB::Flight::EThrusterKind::Hover)
+            {
+                Force += Reading.CurrentNewtons;
+            }
+        }
+        return Force;
+    };
+    const float BeforeLift = HoverForce();
     Vehicle->SetLiftHeld(true, false);
+    Vehicle->Tick(1.0f / 60.0f);
     World->Tick(LEVELTICK_All, 2.0f / 60.0f);
     AdvanceFrame();
     Vehicle->Tick(1.0f / 60.0f);
     TestEqual(TEXT("The fixture completed three fixed steps"), Sim->GetStepCount() - StepsBeforeLift, uint64(3));
     TestTrue(TEXT("Holding lift marks the command as held"), Vehicle->IsLiftHeld());
-    TestEqual(TEXT("Lift preserves the source rate through a catch-up frame"),
-        Vehicle->GetTargetHeightCm(), TargetBeforeLift + 50.0f, 0.01f);
+    TestEqual(TEXT("Manual thrust leaves the hold target unchanged"),
+        Vehicle->GetTargetHeightCm(), TargetBeforeLift, 0.01f);
+    TestTrue(TEXT("Manual lift increases actual hover force"), HoverForce() > BeforeLift);
     Vehicle->SetLiftHeld(false, false);
     World->Tick(LEVELTICK_All, 1.0f / 60.0f);
     Vehicle->Tick(1.0f / 60.0f);
@@ -397,7 +439,15 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         ThrottleBeforeRelease - 2.5f / 60.0f, 0.001f);
     TestTrue(TEXT("Coasting retains the last input heading"),
         Vehicle->GetPropulsionCommand().Direction.Equals(DirectionBeforeRelease));
-    for (int32 Frame = 0; Frame < 180; ++Frame)
+    const float Rate = Universal->Thrust->MaxThrustChangeRateNPerSec;
+    if (!TestTrue(TEXT("Finch has a positive nozzle slew rate"), Rate > 0))
+    {
+        return false;
+    }
+    // Allow both throttle ramp and the nozzle's independent N/s limit to settle.
+    const int32 SettleFrames = FMath::CeilToInt(60.f * (ThrottleBeforeRelease / Vehicle->ThrottleResponsePerSecond +
+        ReadNozzle().MaximumNewtons / Rate)) + 2;
+    for (int32 Frame = 0; Frame < SettleFrames; ++Frame)
     {
         AdvanceFrame();
     }

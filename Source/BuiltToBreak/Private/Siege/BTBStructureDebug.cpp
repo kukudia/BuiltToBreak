@@ -9,7 +9,7 @@
 
 #if ENABLE_DRAW_DEBUG
 static TAutoConsoleVariable<int32> CVarStructureDebug(TEXT("btb.StructureDebug"), 0,
-    TEXT("Bit mask: 1 collision, 2 blast, 4 detached, 7 all. Zero disables."));
+    TEXT("Bit mask: 1 collision, 2 blast, 4 detached, 8 chunks and connectors, 15 all. Zero disables."));
 static TAutoConsoleVariable<float> CVarStructureRadius(TEXT("btb.StructureRadius"), 2000,
     TEXT("Inspection radius around cursor hit in cm. Zero shows whole base."));
 #endif
@@ -37,6 +37,42 @@ void ABTBStructureActor::DrawStructureDebug()
             ++Drawn;
         }
     };
+    if (Mask & 8)
+    {
+        for (const auto& Cell : Connectivity.GetCells())
+        {
+            const FVector Min = FVector(Cell.Key) * BTB::Assembly::FChunkConnectivity::Width;
+            Draw(FBox(Min, Min + FVector(800)).TransformBy(GetActorTransform()), FColor::Blue);
+            for (const auto& Cluster : Cell.Clusters)
+            {
+                if (Drawn >= 512)
+                {
+                    break;
+                }
+                if (!IsModuleAlive(Cluster.Members[0]))
+                {
+                    continue;
+                }
+                const FVector Center = OrderedModules[Cluster.Members[0]]->GetComponentLocation();
+                if (Radius > 0 && FVector::DistSquared(Center, Focus) > Radius * Radius)
+                {
+                    continue;
+                }
+                const FColor Color = Cluster.bSupported ? FColor::Green :
+                    FLinearColor::MakeFromHSV8(uint8(Cluster.Members[0] * 71), 180, 255).ToFColor(true);
+                DrawDebugPoint(World, Center, 12, Color, false, -1, 1);
+                ++Drawn;
+                for (int32 Exit : Cluster.Exits)
+                {
+                    if (Drawn < 512 && Connectivity.Resolve(Exit) && IsModuleAlive(Exit))
+                    {
+                        DrawDebugLine(World, Center, OrderedModules[Exit]->GetComponentLocation(), Color, false, -1, 1, 1);
+                        ++Drawn;
+                    }
+                }
+            }
+        }
+    }
     if (Mask & 4)
     {
         for (int32 Index : LastDetached)
@@ -66,7 +102,7 @@ void ABTBStructureActor::DrawStructureDebug()
         }
     }
     GEngine->AddOnScreenDebugMessage(0x42544201, 0.1f, FColor::White,
-        FString::Printf(TEXT("Structure Debug | mesh slots %d/%d | packed boxes %d | rebuilt %d | cells %d | candidates %d | BFS %d | detached %d | drawn %d/512"),
-            GetVisualInstanceCount(), GetModuleCount(), Boxes, LastRebuilt, LastBlastCells.Num(), LastCandidates, LastVisited, LastDetached.Num(), Drawn));
+        FString::Printf(TEXT("Structure Debug | mesh slots %d/%d | packed boxes %d | rebuilt %d | cells %d | candidates %d | dirty chunks %d | cluster BFS %d | detached %d | drawn %d/512"),
+            GetVisualInstanceCount(), GetModuleCount(), Boxes, LastRebuilt, LastBlastCells.Num(), LastCandidates, Connectivity.Rebuilt, LastVisited, LastDetached.Num(), Drawn));
 #endif
 }

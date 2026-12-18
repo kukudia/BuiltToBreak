@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Assembly/ShipAssembly.h"
+#include "Assembly/ChunkConnectivity.h"
 #include "Combat/DamageModel.h"
 #include "CoreMinimal.h"
 #include "Camera/CameraComponent.h"
@@ -70,7 +71,7 @@ public:
     void SetTargetHeightCm(float HeightCm) { TargetHeightCm = HeightCm; }
     void AdjustTargetHeightCm(float DeltaCm) { TargetHeightCm += DeltaCm; }
     float GetTargetHeightCm() const { return TargetHeightCm; }
-    // Hold Q/E to raise/lower the target at 10 m/s. Release captures the current height.
+    // Hold Q/E for maximum lift or coast. Release captures the current height.
     void SetLiftHeld(bool bUp, bool bDown);
     bool IsLiftHeld() const { return bLiftUp || bLiftDown; }
     void SetReferenceVelocityCmPerSec(const FVector& WorldVelocityCmPerSec)
@@ -314,6 +315,7 @@ private:
     TMap<UStaticMesh*, UInstancedStaticMeshComponent*> ArtBatches;
     TMap<int32, TWeakObjectPtr<UPoseableMeshComponent>> UniversalThrusterVisuals;
     BTB::Design::FDesignDocument Design;
+    BTB::Assembly::FChunkConnectivity Connectivity;
     BTB::Design::FBlockGraph Graph;
     BTB::Assembly::FShipBody Body;
     TArray<FLinearColor> PartColors;

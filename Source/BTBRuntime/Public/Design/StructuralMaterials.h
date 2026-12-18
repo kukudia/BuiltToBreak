@@ -25,6 +25,7 @@ struct FStructuralProperties
 
 BTBRUNTIME_API TConstArrayView<FStructuralMaterial> StructuralMaterials();
 BTBRUNTIME_API const FStructuralMaterial* FindStructuralMaterial(const FString& Id);
+BTBRUNTIME_API bool IsBasicBrickPath(const FString& UnityPath);
 BTBRUNTIME_API bool SupportsStructuralMaterial(const FDesignPartDefinition& Part);
 BTBRUNTIME_API FStructuralProperties ResolveStructuralProperties(const FDesignPartDefinition& Part,
     const FString& MaterialId, const FVector& Dimensions, int32 LegacyCoinsPerCell = 0);

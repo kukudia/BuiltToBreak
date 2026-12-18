@@ -996,7 +996,7 @@ flowchart TD
     I[RestoreModules] --> J[SetPacked 恢复合并碰撞]
 ```
 
-[支撑检查](Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp)遇到地基或本轮已确认有支撑的分支即可停止。地形改变需全量检查，大面积坍塌仍需遍历脱落模块。[自动飞行](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)在搜索前用船体包围盒检查终点，避免在目标被占用时反复扫掠同一堵墙。
+[支撑检查](Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp)与 Vehicle 共用[分区连通图](Source/BTBRuntime/Private/Assembly/ChunkConnectivity.cpp)。岛屿移除地形格后通过反向索引定位支撑点，遇到有效地基即可停止。大面积坍塌仍需遍历脱落模块。用 `btb.StructureDebug 8` 查看基地连通图，详见[算法与调试](Docs/Structure-Debug.md)。[自动飞行](Source/BuiltToBreak/Private/Sim/BTBAutonomousFlight.cpp)在搜索前用船体包围盒检查终点，避免在目标被占用时反复扫掠同一堵墙。
 
 离屏 PIE 运行 `BTB.Editor.SiegeCrownFrameTime`，Crown 的 3、4、6、5 号机库部署 Swift，开战采样 45 秒。DX12 单次对比的 P50 / P95 / P99 从 18.90 / 65.67 / 77.91 ms 降到 16.70 / 19.31 / 21.67 ms，最大值仍为 541.42 ms。测试输出分位数，不设置硬件通用阈值。用 `SiegeAutonomousLaunch` 单独检查出舱后自主位移，`SiegeSceneHangar` 和 `WorldEntry` 检查命中与修复后的射线定位。
 

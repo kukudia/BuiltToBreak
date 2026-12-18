@@ -41,6 +41,10 @@ void ABTBStructureActor::AddDesignModule(const BTB::Design::FDesignPart& Part,
     UStaticMesh& CollisionMesh, UMaterialInterface* FallbackMaterial)
 {
     const int32 Index = OrderedModules.Num();
+    if (!bCore && Part.MaterialId.IsEmpty() && Definition.Mesh.IsNull() && BTB::Presentation::IsBasicBrick(Part))
+    {
+        FallbackMaterial = BTB::Presentation::HullFinish();
+    }
     AddModule(Part.LocalTransform, MaxHealth, bCore, CollisionMesh, FallbackMaterial, Part.MaterialId);
     if (auto* Mesh = BTB::PartArt::LoadMesh(Definition))
     {
@@ -443,6 +447,22 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     return false;
 }
 
+static void PublishStructureBatch(UInstancedStaticMeshComponent& Batch)
+{
+    if (Batch.NumCustomDataFloats == 3 && Batch.GetInstanceCount() > 0)
+    {
+        const auto& Tint = BTB::Presentation::BrickTint;
+        TArray<float> Colors;
+        Colors.Reserve(Batch.GetInstanceCount() * 3);
+        for (int32 Slot = 0; Slot < Batch.GetInstanceCount(); ++Slot)
+        {
+            Colors.Append({Tint.R, Tint.G, Tint.B});
+        }
+        Batch.SetCustomData(0, Batch.GetInstanceCount() - 1, Colors);
+    }
+    Batch.RegisterComponent();
+}
+
 void ABTBStructureActor::BuildModuleVisualBatches()
 {
     TMap<UInstancedStaticMeshComponent*, TArray<BTB::Bricks::FBrickRun>> Cubes;
@@ -453,6 +473,8 @@ void ABTBStructureActor::BuildModuleVisualBatches()
         check(!State.Batch);
         // The original component keeps its collision, health, and stable gameplay identity.
         Module->SetHiddenInGame(true);
+        Module->SetCastShadow(false);
+        Module->SetAffectDistanceFieldLighting(false);
         UStaticMesh* Art = AuthoredMeshes.FindRef(State.Index).Get();
         UStaticMesh* Mesh = Art;
         if (!Mesh)
@@ -471,7 +493,8 @@ void ABTBStructureActor::BuildModuleVisualBatches()
             {
                 Batch->SetMaterial(0, Finish);
             }
-            BTB::Presentation::ConfigureSharedMeshBatch(*Batch, State.MaterialId != TEXT("glass"));
+            BTB::Presentation::ConfigureSharedMeshBatch(*Batch, State.MaterialId != TEXT("glass"),
+                Finish && Finish == BTB::Presentation::HullFinish());
             VisualBatches.Add(Batch);
         }
         FTransform Pose = VisualPose(State.Index);
@@ -509,7 +532,7 @@ void ABTBStructureActor::BuildModuleVisualBatches()
     // Publish complete batches once, avoiding per-brick render updates during deployment.
     for (const auto& Entry : Batches)
     {
-        Entry.Value->RegisterComponent();
+        PublishStructureBatch(*Entry.Value);
     }
     if (OrderedModules.Num() >= 1000)
     {
@@ -548,7 +571,14 @@ void ABTBStructureActor::FlushVisualRuns()
         BTB::Bricks::Pack(Runs);
         while (Group.Slots.Num() < Runs.Num())
         {
-            Group.Slots.Add(Batch->AddInstance(BTB::Bricks::CubePose(Runs[Group.Slots.Num()])));
+            const int32 Slot = Batch->AddInstance(BTB::Bricks::CubePose(Runs[Group.Slots.Num()]));
+            Group.Slots.Add(Slot);
+            if (Batch->NumCustomDataFloats == 3)
+            {
+                const auto& Tint = BTB::Presentation::BrickTint;
+                const float RGB[] = {Tint.R, Tint.G, Tint.B};
+                Batch->SetCustomData(Slot, MakeArrayView(RGB), false);
+            }
         }
         for (int32 I = 0; I < Group.Slots.Num(); ++I)
         {
@@ -779,13 +809,37 @@ void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
     }
     RebuildRepairableModules();
     SpawnMissingRepairBots();
+    InvalidateSupport();
 }
 
 bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
     const BTB::Design::FDesignCatalog& Catalog, const ABTBSiegeIsland& Ground, FString& OutError)
 {
-    return ConfigureSupport(Modules, Catalog, [&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); },
-        OutError);
+    if (!ConfigureSupport(Modules, Catalog, [&Ground](const FVector& Point) { return Ground.SupportsAnchor(Point); },
+        OutError))
+    {
+        return false;
+    }
+    for (int32 I = 0; I < GroundAnchors.Num(); ++I)
+    {
+        for (const FVector& Point : GroundAnchors[I])
+        {
+            AnchorCells.FindOrAdd(Ground.AnchorCell(Point)).AddUnique(I);
+        }
+    }
+    return true;
+}
+
+void ABTBStructureActor::GroundRemoved(TConstArrayView<FIntVector> Cells)
+{
+    for (const auto& Cell : Cells)
+    {
+        if (const auto* Parts = AnchorCells.Find(Cell))
+        {
+            ChangedRoots.Append(*Parts);
+            bSupportDirty = true;
+        }
+    }
 }
 
 bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Modules,
@@ -808,6 +862,7 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
         ModuleContacts[Contact.PartA].Add(Index);
         ModuleContacts[Contact.PartB].Add(Index);
     }
+    AnchorCells.Reset();
     GroundAnchors.Empty();
     GroundAnchors.SetNum(OrderedModules.Num());
     for (int32 Index = 0; Index < Modules.Parts.Num(); ++Index)
@@ -831,6 +886,7 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
         }
     }
 
+    Connectivity.Initialize(Modules.Parts.Num(), [&](int32 I) { return Modules.Parts[I].LocalTransform.GetLocation(); });
     InitiallySupported.Init(false, OrderedModules.Num());
     for (const auto& Group : SupportGraph.FindComponents())
     {
@@ -842,6 +898,15 @@ bool ABTBStructureActor::ConfigureSupport(const BTB::Design::FDesignDocument& Mo
             }
         }
     }
+    // Build before the first impact so the first local cut is local too.
+    Connectivity.Update([&](int32 I) { return InitiallySupported[I] && IsModuleAlive(I); },
+        [&](int32 I, TFunctionRef<void(int32)> Emit)
+        {
+            for (int32 Other : SupportGraph.GetNeighbors(I))
+            {
+                Emit(Other);
+            }
+        }, [&](int32 I) { return !GroundAnchors[I].IsEmpty(); });
     return true;
 }
 
@@ -881,67 +946,41 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
     TArray<int32> Roots = ChangedRoots.Array();
     ChangedRoots.Reset();
     Roots.Sort();
-    TBitArray<> Visited(false, OrderedModules.Num());
-    TBitArray<> InSearch(false, OrderedModules.Num());
-    TArray<int32> Group;
-    for (int32 Cursor = 0; Cursor < (bFull ? OrderedModules.Num() : Roots.Num()); ++Cursor)
+    if (bFull)
     {
-        const int32 Root = bFull ? Cursor : Roots[Cursor];
-        if (Visited[Root] || !InitiallySupported[Root] || !IsModuleAlive(Root))
-        {
-            continue;
-        }
-        Group.Reset();
-        Group.Add(Root);
-        Visited[Root] = true;
-        InSearch[Root] = true;
-        bool bAnchored = false;
-        for (int32 Head = 0; Head < Group.Num(); ++Head)
-        {
-            ++LastVisited;
-            const int32 Index = Group[Head];
-            if (!bAnchored)
+        Connectivity.DirtyAll();
+    }
+    for (int32 Root : Roots)
+    {
+        Connectivity.Dirty(Root);
+    }
+    TArray<TArray<int32>> Detached;
+    {
+        TRACE_CPUPROFILER_EVENT_SCOPE(BTB_ChunkSupport);
+        Connectivity.Update([&](int32 I) { return InitiallySupported[I] && IsModuleAlive(I); },
+            [&](int32 I, TFunctionRef<void(int32)> Emit)
             {
-                bAnchored = GroundAnchors[Index].ContainsByPredicate(SupportsAnchor);
-                if (bAnchored && !bFull)
+                for (int32 Edge : ModuleContacts[I])
                 {
-                    break;
+                    if (!BrokenContacts[Edge])
+                    {
+                        const auto& Contact = SupportContacts[Edge];
+                        Emit(Contact.PartA == I ? Contact.PartB : Contact.PartA);
+                    }
                 }
-            }
-            for (int32 ContactIndex : ModuleContacts[Index])
-            {
-                const auto& Contact = SupportContacts[ContactIndex];
-                const int32 Neighbor = Index == Contact.PartA ? Contact.PartB : Contact.PartA;
-                if (BrokenContacts[ContactIndex])
-                {
-                    continue;
-                }
-                if (!Visited[Neighbor] && InitiallySupported[Neighbor] && IsModuleAlive(Neighbor))
-                {
-                    Visited[Neighbor] = true;
-                    InSearch[Neighbor] = true;
-                    Group.Add(Neighbor);
-                }
-                else if (!bFull && Visited[Neighbor] && !InSearch[Neighbor])
-                {
-                    bAnchored = true;
-                    break;
-                }
-            }
-            if (bAnchored && !bFull)
-            {
-                break;
-            }
-        }
-        for (int32 Index : Group)
+            }, [&](int32 I) { return GroundAnchors[I].ContainsByPredicate(SupportsAnchor); });
+        Connectivity.Collect(Roots, bFull, Detached);
+        LastVisited = Connectivity.Visited;
+    }
+    for (const auto& Group : Detached)
+    {
+        TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SpawnStructuralDebris);
+        if (SpawnDebris(Group))
         {
-            InSearch[Index] = false;
-        }
-        if (!bAnchored)
-        {
-            if (SpawnDebris(Group))
+            LastDetached.Append(Group);
+            for (int32 I : Group)
             {
-                LastDetached.Append(Group);
+                Connectivity.Dirty(I);
             }
         }
     }
@@ -992,7 +1031,8 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
             Visual->SetupAttachment(Hull);
             Visual->SetStaticMesh(Source->GetStaticMesh());
             Visual->SetMaterial(0, Source->GetMaterial(0));
-            Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            BTB::Presentation::ConfigureSharedMeshBatch(*Visual, State.MaterialId != TEXT("glass"),
+                Source->GetMaterial(0) == BTB::Presentation::HullFinish());
             Visual->SetCanEverAffectNavigation(false);
         }
         Visual->AddInstance(VisualPose(Index));
@@ -1003,7 +1043,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
     }
     for (const auto& Entry : Batches)
     {
-        Entry.Value->RegisterComponent();
+        PublishStructureBatch(*Entry.Value);
     }
     Hull->SetSimulatePhysics(true);
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);

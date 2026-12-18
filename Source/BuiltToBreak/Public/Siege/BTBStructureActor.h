@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Assembly/ShipAssembly.h"
+#include "Assembly/ChunkConnectivity.h"
 #include "GameFramework/Actor.h"
 #include "Power/PowerNetwork.h"
 #include "Sim/TurretFire.h"
@@ -112,6 +113,7 @@ public:
         TFunctionRef<bool(const FVector&)> IsFoundationPoint, FString& OutError);
     void RefreshSupport(const ABTBSiegeIsland& Ground);
     void RefreshSupport(TFunctionRef<bool(const FVector&)> SupportsAnchor);
+    void GroundRemoved(TConstArrayView<FIntVector> Cells);
     void InvalidateSupport() { bSupportDirty = true; bCheckAllRoots = true; }
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 
@@ -177,6 +179,8 @@ private:
     TSet<int32> DirtyVisualRuns;
     void FlushVisualRuns();
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> VisualBatches;
+    BTB::Assembly::FChunkConnectivity Connectivity;
+    TMap<FIntVector, TArray<int32>> AnchorCells;
     TArray<TArray<FVector>> GroundAnchors;
     TBitArray<> InitiallySupported;
     TArray<BTB::Design::FBlockContact> SupportContacts;

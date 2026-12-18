@@ -2,7 +2,9 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Assembly/ChunkConnectivity.h"
 #include "Build/PartArt.h"
+#include "Sim/Presentation/VehicleVisuals.h"
 #include "Design/Parts/PartCatalog.h"
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
@@ -13,6 +15,54 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Siege/BTBStructureActor.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStructureChunkTest, "BTB.Editor.StructureChunkConnectivity",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FStructureChunkTest::RunTest(const FString&)
+{
+    // Chain 0--1--2--3 crosses two boundaries. Part 4 shares a cell but no connector.
+    BTB::Assembly::FChunkConnectivity Graph;
+    const double X[] = {-1, 0, 700, 800, 200};
+    Graph.Initialize(5, [&](int32 I) { return FVector(X[I], 0, 0); });
+    bool bBridge = true;
+    bool bGround = true;
+    TArray<TArray<int32>> Groups;
+    const TArray<int32> Roots = {1, 2, 4};
+    auto CheckGraph = [&](bool bFull)
+    {
+        Graph.Update([](int32) { return true; }, [&](int32 I, TFunctionRef<void(int32)> Emit)
+        {
+            if (I > 0 && I <= 3 && (I != 2 || bBridge))
+            {
+                Emit(I - 1);
+            }
+            if (I < 3 && (I != 1 || bBridge))
+            {
+                Emit(I + 1);
+            }
+        }, [&](int32 I) { return bGround && I == 0; });
+        Graph.Collect(Roots, bFull, Groups);
+    };
+    CheckGraph(true);
+    TestEqual(TEXT("Negative coordinates floor to a separate cell"), Graph.Rebuilt, 3);
+    TestTrue(TEXT("Isolated part stays separate"), Groups == TArray<TArray<int32>>{{4}});
+    bBridge = false;
+    Graph.Dirty(1);
+    Graph.Dirty(2);
+    CheckGraph(false);
+    TestEqual(TEXT("One dirty cell for both endpoints"), Graph.Rebuilt, 1);
+    TestTrue(TEXT("Severed branch includes the next cell"), Groups == TArray<TArray<int32>>{{2, 3}, {4}});
+    bBridge = true;
+    Graph.Dirty(1);
+    CheckGraph(false);
+    TestTrue(TEXT("Restored bridge reaches ground"), Groups == TArray<TArray<int32>>{{4}});
+    bGround = false;
+    Graph.Dirty(0);
+    CheckGraph(false);
+    TestTrue(TEXT("Lost anchor releases entire chain"), Groups == TArray<TArray<int32>>{{0, 1, 2, 3}, {4}});
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDemoServiceTest, "BTB.Editor.DemoServices",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -117,6 +167,43 @@ bool FBTBStructureBudgetTest::RunTest(const FString& Parameters)
         BuildMs, Structure->GetVisualBatchCount()));
 
     Structure->Destroy();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSharedBrickSurfaceTest, "BTB.Editor.StructureSharedBrick",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FSharedBrickSurfaceTest::RunTest(const FString&)
+{
+    auto* Wall = GEditor->GetEditorWorldContext().World()->SpawnActor<ABTBStructureActor>();
+    ON_SCOPE_EXIT { Wall->Destroy(); };
+    auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    BTB::Design::FDesignPartDefinition Definition;
+    BTB::Design::FDesignPart Part;
+    Part.ResourcePath = TEXT("Assets/Resources/Blocks/2x2x2.prefab");
+    BTB::Assembly::FPartPhysics Physics;
+    Physics.Box.SizeCm = FVector(198);
+    BTB::Presentation::FVehicleVisualBatch Vehicle(2);
+    for (int32 I = 0; I < 2; ++I)
+    {
+        Part.Id = FString::FromInt(I);
+        Part.LocalTransform = FTransform(FQuat::Identity, FVector(I * 200, 0, 0), FVector(2));
+        Wall->AddDesignModule(Part, Definition, 100, false, *Cube, Cube->GetMaterial(0));
+        Vehicle.Add(Physics, BTB::Presentation::PartTint(Part, &Definition, true), Part, nullptr);
+    }
+    Wall->BuildModuleVisualBatches();
+    auto* Batch = Wall->FindComponentByClass<UInstancedStaticMeshComponent>();
+    auto* Hull = NewObject<UInstancedStaticMeshComponent>(Wall);
+    Hull->SetStaticMesh(Cube);
+    Hull->SetNumCustomDataFloats(3);
+    Hull->RegisterComponent();
+    TMap<UStaticMesh*, UInstancedStaticMeshComponent*> Art;
+    Vehicle.Submit(*Hull, Art);
+    FTransform A, B;
+    TestTrue(TEXT("Both hosts draw one full-width brick pair with shared finish"),
+        Batch && Batch->GetMaterial(0) == BTB::Presentation::HullFinish() && Batch->GetInstanceCount() == 1 &&
+        Hull->GetInstanceCount() == 1 && Batch->GetInstanceTransform(0, A) && Hull->GetInstanceTransform(0, B) &&
+        A.Equals(B) && B.GetScale3D().Equals(FVector(4, 2, 2)) && B.GetLocation().Equals(FVector(100, 0, 0)));
     return true;
 }
 

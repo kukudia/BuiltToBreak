@@ -9,8 +9,9 @@
 | 1 | 绿：完好合并组。橙：受损后重建的存活盒。使用世界轴对齐包围盒，旋转基地请结合 show collision 看精确形状。 |
 | 2 | 黄球：最近一次爆炸的查询半径。青色：候选区域实际包围盒，区域内不一定每块都受伤。 |
 | 4 | 红：上次支撑检查中成功脱落的砖块原位，不随碎片移动。 |
+| 8 | 蓝框表示 8 米分区，彩点代表区内连通块，有直接地基的块用绿色。连线从代表点指向跨区连接的目标砖。 |
 
-鼠标没有命中时回退到上次爆心或基地原点。每帧最多画 512 个框，优先脱落、爆炸、碰撞。packed boxes 是当前合并组启用的盒数，不含孤砖、核心。rebuilt 是最后一批重算的组数；cells、candidates 是最近爆炸的候选区和候选砖数；BFS、detached 是最近支撑检查的出队数、脱落砖数。这些不是累计值，也不一定属于同一帧。统计性能请关闭绘制，使用 stat unitgraph。
+用 `btb.StructureDebug 8` 单看基地连通图，`btb.StructureDebug 15` 叠加所有图层。鼠标未命中时回退到上次爆心或基地原点。绘制预算 512，图层拥挤时缩小半径。packed boxes 是当前合并组启用的盒数，不含孤砖、核心。rebuilt 是最后一批重算的碰撞组数。cells、candidates 是最近爆炸的候选区和候选砖数。dirty chunks、cluster BFS、detached 分别统计重建区数、连通块出队数和脱落砖数。各项可能来自不同帧。测性能时关闭绘制，使用 stat unitgraph。
 
 ## 运行路径（源码推导）
 
@@ -30,7 +31,11 @@ flowchart TD
   H --> I[SetModulePresent]
   I --> J[FlushStructureChanges]
   F --> K[RefreshSupport]
-  K --> L[SpawnDebris]
+  X[Island DamageSphere] --> Y[GroundRemoved] --> K
+  K --> U[FChunkConnectivity::Update] --> Q[Collect]
+  Q --> L[SpawnDebris]
+  T[Vehicle FractureDestroyedParts] --> W[FFracturePlan::Plan] --> U
+  Q --> Z[Vehicle ApplyRetainedParts]
   L --> I
   M[RestoreModules] --> I
   N[Stage Tick] --> O[DrawStructureDebug]
@@ -39,17 +44,23 @@ flowchart TD
 1. [部署](../Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)保留每个 Design 索引。碰撞与美术分离；同 Mesh、同表面处理的显示实例共用 ISM，源模型通过 FitMesh 对齐。隐藏原组件保留身份，不用碰撞盒代替美术。
 2. [碰撞](../Source/BuiltToBreak/Private/Siege/BTBStructureCollision.cpp)将对齐到厘米网格的实体方块按 X、Y、Z 排序，仅合并相邻且另两轴范围完全相同的盒。初建 O(N log N)，每组上限 64。命中沿法线向内 0.1 cm 转局部空间，找最近存活砖。破坏、维修和读档标记脏组，嵌套批次在最外层作用域退出时统一提交。每个脏组重新合并存活成员，复用备用盒，空组关闭碰撞。单组排序 O(k log k)，k ≤ 64；每批还要检查一次组件类型以兼容 Water。碰撞组不是支撑连通组。
 3. [陨石](../Source/BuiltToBreak/Private/Weather/BTBMeteor.cpp)首次撞击后延迟到下一 Tick 处理，避免 Chaos 分发碰撞时修改物理对象。[爆炸与支撑](../Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp)按世界中心向下取整到 800 cm 哈希格；查询范围扩展最大包围盒外伸量，避免长件漏伤。查询格数过大时遍历已占用格。候选按原索引排序，保持断开抽样顺序；距离由实际包围盒算。该索引适用于部署后静止的基地。
-4. 断边两端开始 BFS，找到有效地基或已证明有支撑的区域即停止。地形改变时全查。脱落连通块沿用独立刚体，每个刚体内部按 Mesh 与槽 0 材质合为实例批次，保留其余模型材质槽和局部变换。这里合并的是渲染提交，没有焊接顶点或删除内面。极端坍塌仍有逐砖物理形状、碎片和地形重算成本。
+4. [分区连通图](../Source/BTBRuntime/Private/Assembly/ChunkConnectivity.cpp)按部件局部中心除以 800 cm 向下取整。区内沿真实 Connector 边搜索存活件，每个连通块收缩为一个节点。同区可以有多个节点。跨区出口记录目标部件索引，邻区分裂后再解析目标所属节点。更新成本取决于脏区的部件和邻接边数。查询成本取决于访问的节点、出口和展开的脱落成员，最坏仍可遍历全图。
+   - 建筑从断边两端重建受影响的分区，沿上层图搜索，遇到地基或本轮已确认的支撑即停止。[岛屿](../Source/BuiltToBreak/Private/Siege/BTBSiegeIsland.cpp)只报告实际移除的地形格，部署时建立的地形格到锚点部件反向索引给出待查起点。全局失效仍会重算所有分区。脱落块各用独立刚体，内部按 Mesh 和槽 0 材质实例化，保留其他材质槽。大面积坍塌仍有逐砖物理形状、碎片和地形重算开销。
+   - [Vehicle](../Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp)沿用[断裂规划](../Source/BTBRuntime/Private/Assembly/ShipAssembly.cpp)的快速判断。需要分组时遍历上层图，按原索引展开存活件，计算保留船体和碎片。首次构图、爆炸显式断连和整备会标记全部分区，普通损毁与脱落只标记相关区。
 5. [调试层](../Source/BuiltToBreak/Private/Siege/BTBStructureDebug.cpp)读取运行时结果。检查门洞能穿过、受损组重新贴合、维修后射线命中原索引。关闭 PIE 时组件随 Actor 注销。
 
 ## 建筑与 Vehicle 共用的 Mesh 合并
 
 [BrickPacking.h](../Source/BuiltToBreak/Private/Build/BrickPacking.h) 按局部厘米坐标对完整贴合的盒做三次排序合并。每轮先按另外两个轴的起止坐标排序，再沿当前轴扫描，只有截面相同、首尾相接且合计不超过 64 块时才扩张。每个实心长方体只提交一个 Cube，组内 k 个方块的 12k 个三角形变成 12 个。组间仍有内面，门洞不会被包住。初建 O(N log N)，分散或交错涂色时可能仍有 N 个实例。沿用 Cube 的 UV，纹理可能按合并后的尺寸拉伸。
 
-[建筑](../Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp) 按 Mesh 和材质分桶。只压缩未旋转、正尺度、厘米对齐的不透明标准方块，核心、玻璃和专用模型独立保留。每个成员索引映射到原组。损毁、读档、修复在批次结束时只重算脏组，空余槽缩到零并留作复用。Structure Debug 的 mesh slots 显示已分配实例槽 / 逻辑模块数，包含备用槽。它与碰撞盒数、Draw Call、可见实例数分别计量。碰撞、存档、支撑、耐久和裂纹仍逐砖寻址，逐砖组件的内存成本仍存在。
+[建筑](../Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp) 按 Mesh 和材质分桶。正尺度、厘米对齐的不透明标准方块允许旋转 90° 后仍与坐标轴对齐。核心、玻璃和专用模型独立保留。损毁、读档、修复在批次结束时只重算脏组，空余槽缩到零并留作复用。mesh slots 显示已分配实例槽 / 逻辑模块数，包含备用槽。碰撞、存档、支撑、耐久和裂纹仍逐砖寻址。
+
+Vehicle、Building 与 Base 共用[四种基础砖判定](../Source/BTBRuntime/Private/Design/StructuralMaterials.cpp)。默认砖从 VehicleVisuals 的 HullFinish 和 BrickTint 获取 M_HullFinish 与线性 RGB (0.33, 0.38, 0.39)，以后在这一处维护。Design 明确指定的金属、木、石和玻璃优先。Vehicle 使用完整 Design 变换显示基础砖和裂纹，碰撞代理仍可内缩。材质 UV 的面板线可能仍可见。隐藏的建筑碰撞组件关闭投影和距离场照明，可见批次继续承担渲染。
 
 [VehicleVisuals](../Source/BuiltToBreak/Private/Sim/Presentation/VehicleVisuals.cpp) 在组装、断裂、整备和载具碎片生成时，按结构材质或相同 RGB 分桶。保留炮塔、喷口和专用 Mesh 的独立路径。载具按当前部件集合重新提交，未引入逐帧重排。建筑脱落碎片仍按原模型实例化。
 
 ## 复现与判读
+
+2026-12-18 UE 5.9 D3D12 离屏 PIE 单次记录。Crown 32,259 个模块使用 1,507 个实例槽，Citadel 25,415 个模块使用 1,360 个槽。Crown 压测录得 169 次撞击、2,704 帧，中位数 22.31 ms，P95 33.42 ms，P99 40.67 ms，最大 529.77 ms。撞击位置和数量会波动，仍有长帧。实例槽数无法直接预测 VSM 非 Nanite 队列或 Lumen Surface Cache 的占用。
 
 在 Session Frontend → Automation 搜索 [BTB.Editor.CrownMeteorStress](../Source/BuiltToBreak/Private/Siege/Tests/BTBSiegeSceneHangarTest.cpp)，或执行 `Automation RunTests BTB.Editor.CrownMeteorStress`。六个机库部署 Swift，预警 1 秒，强制 55 秒陨石雨，采样 65 秒墙钟时间。Output Log 搜索 Crown storm、Crown frames 和 Test Completed。撞击计数包含地面与其他目标，不等于直接命中基地次数。配合 HangarEnvironmentDamage 验证定向撞击、WorldEntry 检查修复命中。旧的 SiegeCrownFrameTime 仅部署四船，不能替代压力场景。崩溃时保留同次 Saved/Crashes 下的 CrashContext.runtime-xml、minidump 和 Saved/Logs 日志，区分 GPU device removed、内存耗尽和游戏线程断言。

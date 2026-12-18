@@ -6,12 +6,29 @@
 #include "Build/PartArt.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Design/DesignStore.h"
+#include "Design/StructuralMaterials.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/Crc.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace BTB::Presentation
 {
+UMaterialInterface* HullFinish()
+{
+    static TWeakObjectPtr<UMaterialInterface> Finish;
+    if (!Finish.IsValid())
+    {
+        Finish = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/BTB/Vehicles/Materials/M_HullFinish.M_HullFinish"));
+    }
+    return Finish.Get();
+}
+
+bool IsBasicBrick(const Design::FDesignPart& Part)
+{
+    return Design::IsBasicBrickPath(Part.ResourcePath);
+}
+
 void ConfigureVehicleInstances(UInstancedStaticMeshComponent& Mesh)
 {
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -53,6 +70,10 @@ FLinearColor PartTint(const Design::FDesignPart& Part, const Design::FDesignPart
             return {0.32f, 0.43f, 0.23f};
         }
     }
+    if (IsBasicBrick(Part))
+    {
+        return BrickTint;
+    }
     // Stable preferences follow the saved identity after instance slots are rebuilt by a fracture.
     const uint32 PaintVariant = FCrc::StrCrc32(*Part.Id) % 7u;
     const FLinearColor Shell = bPlayer ? FLinearColor(0.32f, 0.46f, 0.48f) : FLinearColor(0.33f, 0.31f, 0.29f);
@@ -78,9 +99,9 @@ void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor T
         ArtPoses.FindOrAdd(ArtMesh).Add(DesignPart.LocalTransform);
         return;
     }
-    if (DesignPart.ResourcePath.StartsWith(TEXT("Assets/Resources/Blocks/")))
+    if (IsBasicBrick(DesignPart))
     {
-        PaintedCubes.FindOrAdd(Tint).Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
+        PaintedCubes.FindOrAdd(Tint).Add(DesignPart.LocalTransform);
         return;
     }
     Transforms.Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);

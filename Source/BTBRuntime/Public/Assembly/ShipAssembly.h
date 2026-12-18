@@ -81,7 +81,8 @@ struct BTBRUNTIME_API FFracturePlan
     // Destroyed parts must be valid indices. A fully destroyed hull produces no retained group and no fragments.
     static bool Plan(const FShipBody& Body, const Design::FBlockGraph& Graph,
         TConstArrayView<int32> DestroyedPartIndices, FFracturePlan& Out, FString& OutError,
-        const TBitArray<>* OwnedParts = nullptr, bool bOwnedPartsWereConnected = false);
+        const TBitArray<>* OwnedParts = nullptr, bool bOwnedPartsWereConnected = false,
+        class FChunkConnectivity* Connectivity = nullptr);
 };
 
 // Velocity of a body point in cm/s; angular velocity is radians per second.

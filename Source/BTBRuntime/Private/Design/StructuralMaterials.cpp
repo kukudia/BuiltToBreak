@@ -28,12 +28,17 @@ const FStructuralMaterial* FindStructuralMaterial(const FString& Id)
     return nullptr;
 }
 
+bool IsBasicBrickPath(const FString& UnityPath)
+{
+    return UnityPath.Equals(TEXT("Assets/Resources/Blocks/1x1x1.prefab"), ESearchCase::CaseSensitive) ||
+        UnityPath.Equals(TEXT("Assets/Resources/Blocks/2x1x1.prefab"), ESearchCase::CaseSensitive) ||
+        UnityPath.Equals(TEXT("Assets/Resources/Blocks/2x2x1.prefab"), ESearchCase::CaseSensitive) ||
+        UnityPath.Equals(TEXT("Assets/Resources/Blocks/2x2x2.prefab"), ESearchCase::CaseSensitive);
+}
+
 bool SupportsStructuralMaterial(const FDesignPartDefinition& Part)
 {
-    return Part.UnityPath.Equals(TEXT("Assets/Resources/Blocks/1x1x1.prefab"), ESearchCase::CaseSensitive) ||
-        Part.UnityPath.Equals(TEXT("Assets/Resources/Blocks/2x1x1.prefab"), ESearchCase::CaseSensitive) ||
-        Part.UnityPath.Equals(TEXT("Assets/Resources/Blocks/2x2x1.prefab"), ESearchCase::CaseSensitive) ||
-        Part.UnityPath.Equals(TEXT("Assets/Resources/Blocks/2x2x2.prefab"), ESearchCase::CaseSensitive);
+    return IsBasicBrickPath(Part.UnityPath);
 }
 
 FStructuralProperties ResolveStructuralProperties(const FDesignPartDefinition& Part, const FString& MaterialId,

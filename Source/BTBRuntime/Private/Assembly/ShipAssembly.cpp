@@ -1,5 +1,6 @@
 // Resolves part boxes into mass properties and keeps fracture planning independent of engine physics.
 #include "Assembly/ShipAssembly.h"
+#include "Assembly/ChunkConnectivity.h"
 #include "Design/StructuralMaterials.h"
 
 namespace BTB::Assembly
@@ -311,7 +312,7 @@ bool FShipBody::Subset(const FShipBody& Source, TConstArrayView<int32> PartIndic
 
 bool FFracturePlan::Plan(const FShipBody& Body, const Design::FBlockGraph& Graph,
     TConstArrayView<int32> DestroyedPartIndices, FFracturePlan& Out, FString& OutError,
-    const TBitArray<>* OwnedParts, bool bOwnedPartsWereConnected)
+    const TBitArray<>* OwnedParts, bool bOwnedPartsWereConnected, FChunkConnectivity* Connectivity)
 {
     if (Graph.GetPartCount() != Body.Parts.Num())
     {
@@ -351,7 +352,22 @@ bool FFracturePlan::Plan(const FShipBody& Body, const Design::FBlockGraph& Graph
     }
 
     TArray<TArray<int32>> Components;
-    FindAliveComponents(Body, Graph, Alive, Components);
+    if (Connectivity)
+    {
+        Connectivity->Update([&](int32 I) { return bool(Alive[I]); },
+            [&](int32 I, TFunctionRef<void(int32)> Emit)
+            {
+                for (int32 Other : Graph.GetNeighbors(I))
+                {
+                    Emit(Other);
+                }
+            }, [](int32) { return false; });
+        Connectivity->Collect({}, true, Components);
+    }
+    else
+    {
+        FindAliveComponents(Body, Graph, Alive, Components);
+    }
     if (Components.IsEmpty())
     {
         Out = MoveTemp(Candidate);

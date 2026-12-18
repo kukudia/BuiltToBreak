@@ -127,14 +127,24 @@ bool ABTBSiegeIsland::SupportsAnchor(const FVector& WorldPoint) const
     {
         return false;
     }
-    const FVector Cell = (FVector(WorldPoint.X, WorldPoint.Y, Playable.CenterCm.Z - 5.0) -
-        GetActorLocation()) / GetCellSizeCm();
-    return Session->GetCell(FIntVector(FMath::FloorToInt(Cell.X), FMath::FloorToInt(Cell.Y),
-        FMath::FloorToInt(Cell.Z))) != 0;
+    return Session->GetCell(AnchorCell(WorldPoint)) != 0;
 }
 
-int32 ABTBSiegeIsland::DamageSphere(const FVector& WorldPoint, double RadiusCm, double Energy)
+FIntVector ABTBSiegeIsland::AnchorCell(const FVector& WorldPoint) const
 {
+    const FVector Cell = (FVector(WorldPoint.X, WorldPoint.Y, Playable.CenterCm.Z - 5.0) -
+        GetActorLocation()) / GetCellSizeCm();
+    return FIntVector(FMath::FloorToInt(Cell.X), FMath::FloorToInt(Cell.Y),
+        FMath::FloorToInt(Cell.Z));
+}
+
+int32 ABTBSiegeIsland::DamageSphere(const FVector& WorldPoint, double RadiusCm, double Energy,
+    TArray<FIntVector>* OutRemoved)
+{
+    if (OutRemoved)
+    {
+        OutRemoved->Reset();
+    }
     if (!Session)
     {
         return 0;
@@ -149,6 +159,10 @@ int32 ABTBSiegeIsland::DamageSphere(const FVector& WorldPoint, double RadiusCm, 
     // (SupportsAnchor) still only reads the foundation footprint.
     for (const FIntVector& Cell : Removed)
     {
+        if (OutRemoved)
+        {
+            OutRemoved->Add(Cell);
+        }
         Dirty.Add(Cell);
         const FVector Center = Origin + (FVector(Cell) + FVector(0.5)) * CellSize;
         if (FMath::Abs(Center.X - Playable.CenterCm.X) <= Playable.HalfCm.X &&

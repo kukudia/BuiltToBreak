@@ -697,12 +697,13 @@ int32 ABTBSiegeStage::DamageTerrainSphere(const FVector& OriginCm, double Radius
 {
     if (auto* Ground = Island.Get())
     {
-        const int32 Removed = Ground->DamageSphere(OriginCm, RadiusCm, Energy);
+        TArray<FIntVector> Cells;
+        const int32 Removed = Ground->DamageSphere(OriginCm, RadiusCm, Energy, &Cells);
         if (Removed > 0)
         {
             if (auto* Base = DeployedBase.Get())
             {
-                Base->InvalidateSupport();
+                Base->GroundRemoved(Cells);
             }
         }
         return Removed;

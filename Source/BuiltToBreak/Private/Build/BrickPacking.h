@@ -66,13 +66,15 @@ inline FTransform CubePose(const FBrickRun& Run)
     return FTransform(FQuat::Identity, Run.Bounds.GetCenter(), Run.Bounds.GetSize() / 100.0);
 }
 
-// Only the known, centred metre cube can be stretched. Keep authored UV axes on rotated parts.
+// Only the known, centred metre cube can be stretched. Quarter turns permute dimensions; reject oblique boxes.
 inline bool AddCube(TArray<FBrickRun>& Runs, const FTransform& Pose, int32 Index)
 {
-    const FVector Half = Pose.GetScale3D() * 50.0;
+    const FVector Size = Pose.GetScale3D() * 100.0;
+    const FVector Half = FBox(-Size * 0.5, Size * 0.5).TransformBy(FTransform(Pose.GetRotation())).GetExtent();
     const FVector Min = Pose.GetLocation() - Half;
     const FVector Max = Pose.GetLocation() + Half;
-    if (!Pose.GetRotation().IsIdentity(1.e-6) || Half.GetMin() <= 0 ||
+    if (Size.GetMin() <= 0 || !FMath::IsNearlyEqual(Half.X * Half.Y * Half.Z * 8.0,
+        Size.X * Size.Y * Size.Z, Size.X * Size.Y * Size.Z * 1.e-6) ||
         !Min.Equals(Min.GridSnap(1.0), 0.001) || !Max.Equals(Max.GridSnap(1.0), 0.001))
     {
         return false;
