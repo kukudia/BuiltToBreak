@@ -54,6 +54,7 @@ public:
     void CaptureBrokenContacts(TArray<int32>& OutContacts) const;
     void RestoreBrokenContacts(TConstArrayView<int32> Contacts);
     void BuildModuleVisualBatches();
+    void DrawStructureDebug();
     void BeginBaseCollision() { bCollectingBase = true; }
     void BuildBaseCollision(UStaticMesh& Cube);
     UStaticMeshComponent* ResolveModuleHit(const FHitResult& Hit) const;
@@ -138,12 +139,26 @@ private:
     {
         TArray<int32> Members;
         class UBoxComponent* Box = nullptr;
+        TArray<class UBoxComponent*> Spare;
+        int32 Active = 1;
+        bool bDamaged = false;
     };
     TArray<FCollisionGroup> CollisionGroups;
     bool bCollectingBase = false;
     TMap<const UPrimitiveComponent*, int32> GroupByBox;
     TArray<int32> GroupByModule;
-    void SetPacked(int32 GroupIndex, bool bPacked);
+    void FlushStructureChanges();
+    TSet<int32> DirtyGroups;
+    bool bBatchChanges = false;
+    TMap<FIntVector, int32> BlastIndex;
+    FVector BlastPadding = FVector::ZeroVector;
+    TArray<int32> LastBlastCells;
+    TArray<int32> LastDetached;
+    int32 LastVisited = 0;
+    int32 LastCandidates = 0;
+    int32 LastRebuilt = 0;
+    FVector LastBlast = FVector::ZeroVector;
+    double LastRadius = 0;
     mutable TOptional<FBox> LiveBounds;
     TMap<UStaticMeshComponent*, FModuleHealth> ModuleHealth;
     TArray<UStaticMeshComponent*> OrderedModules;

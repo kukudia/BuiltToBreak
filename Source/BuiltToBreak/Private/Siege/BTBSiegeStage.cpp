@@ -2929,6 +2929,7 @@ void ABTBSiegeStage::Tick(float DeltaSeconds)
     }
     if (auto* Base = DeployedBase.Get(); Base && Island.IsValid())
     {
+        Base->DrawStructureDebug();
         Base->RefreshSupport(*Island);
     }
     else if (Base)

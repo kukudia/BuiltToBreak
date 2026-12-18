@@ -974,6 +974,10 @@ Win64 / UE 5.9：运行 `python Tools/Audio/render.py`（numpy、scipy、soundfi
 
 空间音效：近场 4 米，命中和地形编辑至 160 米，开火至 300 米，爆炸至 500 米。18 米后逐步滤除高频。环境爆炸由 [ApplyEnvironmentBlast](Source/BuiltToBreak/Private/Gameplay/BTBEnvironmentBlast.cpp) 随 bPlayEffect 触发，叠加时按当前爆炸声部数的平方根降低新声部增益。可用 BTB_AUDIO_ONLY 环境变量指定空格分隔的 S_ 资产名，仅重导指定母带。
 
+### Siege 陨石雨与结构调试
+
+[Structure Debug 图层、算法流程及六机库压力测试](Docs/Structure-Debug.md)。受损组现在按剩余实体重新合并，修复与损毁共用 FlushStructureChanges。
+
 ### V6 Siege 大型基地（2026-12-17）
 
 [部署](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)保留每块砖的 Design 索引、耐久和显示槽。[碰撞合并](Source/BuiltToBreak/Private/Siege/BTBStructureCollision.cpp)沿三个轴依次合并完整共面的相邻方块，每组最多 64 块。核心与不符合网格条件的组件独立。Harbor、Citadel、Crown 初始碰撞体分别为 998、1062、1204 个。组件仍随砖数分配，离散布局的合并率较低。

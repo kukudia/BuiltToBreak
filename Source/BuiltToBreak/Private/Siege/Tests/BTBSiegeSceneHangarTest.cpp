@@ -8,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Design/BTBDesignPreview.h"
 #include "Editor.h"
+#include "Weather/BTBMeteor.h"
 #include "EngineUtils.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/HUDHitBox.h"
@@ -31,7 +32,8 @@
 
 struct FCheckBTBSiegeSceneHangar : public IAutomationLatentCommand
 {
-    enum class ECheck { Hangar, Picker, CitadelFlight, CrownFlight, CrownFrameTime };
+    enum class ECheck { Hangar, Picker, CitadelFlight, CrownFlight, CrownFrameTime, MeteorStress };
+    TSet<TWeakObjectPtr<ABTBMeteor>> Impacts;
     TArray<double> Frames;
     double LastFrame = 0;
     FCheckBTBSiegeSceneHangar(FAutomationTestBase* InTest, ECheck InCheck)
@@ -179,7 +181,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
         {
             return bTimedOut ? !Test->TestTrue(TEXT("Siege menu controls are available"), false) : false;
         }
-        const bool bCrown = Check == ECheck::CrownFlight || Check == ECheck::CrownFrameTime;
+        const bool bCrown = Check == ECheck::CrownFlight || (Check == ECheck::CrownFrameTime || Check == ECheck::MeteorStress);
         Base->SetSelectedOption(bCrown ? TEXT("Crown  |  6 bays") : TEXT("Citadel  |  4 bays"));
         Design->SetSelectedOption(TEXT("Finch  [Sample]"));
         Entry->OnClicked.Broadcast();
@@ -198,7 +200,7 @@ bool FCheckBTBSiegeSceneHangar::Update()
     {
         ReadyAt = FPlatformTime::Seconds();
     }
-    if (Check == ECheck::CrownFrameTime)
+    if ((Check == ECheck::CrownFrameTime || Check == ECheck::MeteorStress))
     {
         if (bFirstReadyFrame)
         {
@@ -208,9 +210,16 @@ bool FCheckBTBSiegeSceneHangar::Update()
             {
                 ++Swift;
             }
-            for (int32 Slot : {2, 3, 5, 4})
+            const bool bStorm = Check == ECheck::MeteorStress;
+            if (bStorm)
             {
-                if (!Stage->SetHangarDesign(Slot, Swift, Error) || !Stage->DeployDefender(Slot, Error))
+                Stage->ConfigureWeatherForTest(BTB::Weather::EWeatherEvent::MeteorShower, 1, 55);
+            }
+            for (int32 Slot = 0; Slot < (bStorm ? 6 : 4); ++Slot)
+            {
+                constexpr int32 Order[] = {2, 3, 5, 4, 0, 1};
+                const int32 Bay = Order[Slot];
+                if (!Stage->SetHangarDesign(Bay, Swift, Error) || !Stage->DeployDefender(Bay, Error))
                 {
                     Test->AddError(Error);
                     return true;
@@ -228,7 +237,23 @@ bool FCheckBTBSiegeSceneHangar::Update()
             Frames.Add((Now - LastFrame) * 1000);
         }
         LastFrame = Now;
-        if (Now - ReadyAt < 45)
+        if (Check == ECheck::MeteorStress)
+        {
+            for (TActorIterator<ABTBMeteor> It(World); It; ++It)
+            {
+                if (It->HasImpacted())
+                {
+                    Impacts.Add(*It);
+                }
+            }
+            if (Now - ReadyAt < 65)
+            {
+                return false;
+            }
+            UE_LOG(LogTemp, Display, TEXT("Crown storm: %d distinct meteor impacts"), Impacts.Num());
+            Test->TestTrue(TEXT("Multiple meteors struck during six-ship combat"), Impacts.Num() >= 3);
+        }
+        else if (Now - ReadyAt < 45)
         {
             return false;
         }
@@ -538,6 +563,17 @@ bool FCheckBTBSiegeSceneHangar::Update()
         Test->AddError(TEXT("Timed out waiting for a visible Meridian scene hangar marker."));
     }
     return bTimedOut;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBCrownStorm, "BTB.Editor.CrownMeteorStress",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+bool FBTBCrownStorm::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+    ADD_LATENT_AUTOMATION_COMMAND(FCheckBTBSiegeSceneHangar(this, FCheckBTBSiegeSceneHangar::ECheck::MeteorStress));
+    ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBSiegeCrownFrameTime, "BTB.Editor.SiegeCrownFrameTime",

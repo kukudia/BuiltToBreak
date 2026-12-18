@@ -1,6 +1,7 @@
 // Owns modular building damage/support, detached debris and powered repair presentation.
 #include "Siege/BTBStructureActor.h"
 #include "Algo/AllOf.h"
+#include "Misc/ScopeExit.h"
 #include "Components/BoxComponent.h"
 
 #include "Siege/BTBStructureEmplacements.h"
@@ -504,15 +505,8 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
     LiveBounds.Reset();
     if (GroupByModule.IsValidIndex(Index) && GroupByModule[Index] != INDEX_NONE)
     {
-        const int32 GroupIndex = GroupByModule[Index];
-        if (!bPresent)
-        {
-            SetPacked(GroupIndex, false);
-        }
-        else if (CollisionGroups[GroupIndex].Box->IsCollisionEnabled())
-        {
-            return;
-        }
+        DirtyGroups.Add(GroupByModule[Index]);
+        FlushStructureChanges();
     }
     if (!bPresent)
     {
@@ -527,7 +521,10 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
         }
     }
     Module.SetVisibility(bPresent);
-    Module.SetCollisionEnabled(bPresent ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    if (!GroupByModule.IsValidIndex(Index) || GroupByModule[Index] == INDEX_NONE)
+    {
+        Module.SetCollisionEnabled(bPresent ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    }
     const auto& State = ModuleHealth.FindChecked(&Module);
     if (State.Batch)
     {
@@ -567,6 +564,8 @@ bool ABTBStructureActor::GetLiveModuleCondition(int32 Index, bool bCheckConnecti
 void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, double Damage,
     const FDesignExplosionDefinition* Explosion)
 {
+    ON_SCOPE_EXIT { FlushStructureChanges(); };
+    TGuardValue<bool> BatchChanges(bBatchChanges, true);
     if (!FMath::IsFinite(Radius) || Radius <= 0.0 || Center.ContainsNaN())
     {
         return;
@@ -583,13 +582,48 @@ void ABTBStructureActor::ApplyModuleBlast(const FVector& Center, double Radius, 
     }
     else
     {
-        for (const auto& Bucket : BlastBuckets)
+        LastBlast = Center;
+        LastRadius = Reach;
+        LastBlastCells.Reset();
+        const auto Visit = [&](int32 Cell)
         {
+            const auto& Bucket = BlastBuckets[Cell];
             if (Bucket.Bounds.ComputeSquaredDistanceToPoint(Center) <= FMath::Square(Reach))
             {
                 Nearby.Append(Bucket.Indices);
+                LastBlastCells.Add(Cell);
+            }
+        };
+        // Cells are keyed by center; include the largest overhang to catch long parts.
+        const FVector Pad = BlastPadding + FVector(Reach);
+        const FVector Lo = (Center - Pad) / 800.0;
+        const FVector Hi = (Center + Pad) / 800.0;
+        const FVector Span = Hi - Lo + FVector(2);
+        if (Span.X * Span.Y * Span.Z < BlastBuckets.Num() &&
+            Lo.GetAbsMax() < 1.e9 && Hi.GetAbsMax() < 1.e9)
+        {
+            for (int32 X = FMath::FloorToInt(Lo.X); X <= Hi.X; ++X)
+            {
+                for (int32 Y = FMath::FloorToInt(Lo.Y); Y <= Hi.Y; ++Y)
+                {
+                    for (int32 Z = FMath::FloorToInt(Lo.Z); Z <= Hi.Z; ++Z)
+                    {
+                        if (const int32* Cell = BlastIndex.Find(FIntVector(X, Y, Z)))
+                        {
+                            Visit(*Cell);
+                        }
+                    }
+                }
             }
         }
+        else
+        {
+            for (int32 Cell = 0; Cell < BlastBuckets.Num(); ++Cell)
+            {
+                Visit(Cell);
+            }
+        }
+        LastCandidates = Nearby.Num();
         Nearby.Sort();
     }
     // Match Vehicle and HY-Sandbox: sample once per eligible block, then disconnect all its connectors.
@@ -660,6 +694,8 @@ void ABTBStructureActor::CaptureModuleHealth(TArray<float>& OutHealth) const
 
 void ABTBStructureActor::RestoreModuleHealth(TConstArrayView<float> Health)
 {
+    ON_SCOPE_EXIT { FlushStructureChanges(); };
+    TGuardValue<bool> BatchChanges(bBatchChanges, true);
     check(Health.Num() == OrderedModules.Num());
     for (int32 Index = 0; Index < Health.Num(); ++Index)
     {
@@ -759,10 +795,14 @@ void ABTBStructureActor::RefreshSupport(const ABTBSiegeIsland& Ground)
 
 void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> SupportsAnchor)
 {
+    ON_SCOPE_EXIT { FlushStructureChanges(); };
+    TGuardValue<bool> BatchChanges(bBatchChanges, true);
     if (!bSupportDirty || GroundAnchors.IsEmpty())
     {
         return;
     }
+    LastVisited = 0;
+    LastDetached.Reset();
     bSupportDirty = false;
     const bool bFull = bCheckAllRoots;
     bCheckAllRoots = false;
@@ -786,6 +826,7 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
         bool bAnchored = false;
         for (int32 Head = 0; Head < Group.Num(); ++Head)
         {
+            ++LastVisited;
             const int32 Index = Group[Head];
             if (!bAnchored)
             {
@@ -826,7 +867,10 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
         }
         if (!bAnchored)
         {
-            SpawnDebris(Group);
+            if (SpawnDebris(Group))
+            {
+                LastDetached.Append(Group);
+            }
         }
     }
     Debris.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
@@ -861,22 +905,33 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
         return false;
     }
     Hull->RegisterComponent();
+    // Share render state inside one rigid fragment. Never weld separate physics bodies.
+    TMap<TPair<UStaticMesh*, UMaterialInterface*>, UInstancedStaticMeshComponent*> Batches;
     for (int32 Index : ModuleIndices)
     {
         auto* Original = OrderedModules[Index];
-        auto* Visual = NewObject<UStaticMeshComponent>(Fragment);
-        Fragment->AddInstanceComponent(Visual);
-        Visual->SetupAttachment(Hull);
         const auto& State = ModuleHealth.FindChecked(Original);
-        Visual->SetRelativeTransform(VisualPose(Index));
-        Visual->SetStaticMesh(State.Batch ? State.Batch->GetStaticMesh() : Original->GetStaticMesh());
-        Visual->SetMaterial(0, State.Batch ? State.Batch->GetMaterial(0) : Original->GetMaterial(0));
-        Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Visual->RegisterComponent();
+        UStaticMeshComponent* Source = State.Batch ? State.Batch : Original;
+        auto*& Visual = Batches.FindOrAdd({Source->GetStaticMesh(), Source->GetMaterial(0)});
+        if (!Visual)
+        {
+            Visual = NewObject<UInstancedStaticMeshComponent>(Fragment);
+            Fragment->AddInstanceComponent(Visual);
+            Visual->SetupAttachment(Hull);
+            Visual->SetStaticMesh(Source->GetStaticMesh());
+            Visual->SetMaterial(0, Source->GetMaterial(0));
+            Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Visual->SetCanEverAffectNavigation(false);
+        }
+        Visual->AddInstance(VisualPose(Index));
         ModuleHealth.FindChecked(Original).Current = 0.0f;
         UpdateRepairableModule(Index);
         BlockWear.Remove(Index);
         SetModulePresent(*Original, Index, false);
+    }
+    for (const auto& Entry : Batches)
+    {
+        Entry.Value->RegisterComponent();
     }
     Hull->SetSimulatePhysics(true);
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);
@@ -977,6 +1032,8 @@ bool ABTBStructureActor::HasSpaceToRepair() const
 
 void ABTBStructureActor::RestoreModules()
 {
+    ON_SCOPE_EXIT { FlushStructureChanges(); };
+    TGuardValue<bool> BatchChanges(bBatchChanges, true);
     for (const auto& Entry : Debris)
     {
         if (auto* Fragment = Entry.Get())
@@ -997,10 +1054,6 @@ void ABTBStructureActor::RestoreModules()
         Health.Current = Health.Maximum;
     }
     BlockWear.Reset();
-    for (int32 Index = 0; Index < CollisionGroups.Num(); ++Index)
-    {
-        SetPacked(Index, true);
-    }
     RebuildRepairableModules();
     SpawnMissingRepairBots();
 }

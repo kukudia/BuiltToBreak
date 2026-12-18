@@ -62,7 +62,7 @@ void ABTBStructureActor::BuildBaseCollision(UStaticMesh& Cube)
     bCollectingBase = false;
     GroupByModule.Init(INDEX_NONE, OrderedModules.Num());
     TArray<FBrickRun> Runs;
-    TMap<FIntVector, int32> Buckets;
+    BlastIndex.Reset();
     // Validate once before the bulk physics registration, including Blueprint extensions.
     const bool bSceneOnly = Algo::AllOf(GetComponents(), [](const UActorComponent* Component)
     {
@@ -75,7 +75,7 @@ void ABTBStructureActor::BuildBaseCollision(UStaticMesh& Cube)
         const FVector Center = Module->GetComponentLocation();
         const FIntVector Cell(FMath::FloorToInt(Center.X / 800.0), FMath::FloorToInt(Center.Y / 800.0),
             FMath::FloorToInt(Center.Z / 800.0));
-        const int32 Bucket = Buckets.FindOrAdd(Cell, BlastBuckets.Num());
+        const int32 Bucket = BlastIndex.FindOrAdd(Cell, BlastBuckets.Num());
         if (Bucket == BlastBuckets.Num())
         {
             BlastBuckets.AddDefaulted();
@@ -83,6 +83,9 @@ void ABTBStructureActor::BuildBaseCollision(UStaticMesh& Cube)
         BlastBuckets[Bucket].Indices.Add(Index);
         BlastBuckets[Bucket].Bounds += Module->Bounds.GetBox();
         BlastBuckets[Bucket].Bounds += Center;
+        const FBox WorldBox = Module->Bounds.GetBox();
+        BlastPadding = BlastPadding.ComponentMax((WorldBox.Min - Center).GetAbs()).ComponentMax(
+            (WorldBox.Max - Center).GetAbs());
         if (Module == Core)
         {
             continue;
@@ -127,17 +130,18 @@ void ABTBStructureActor::BuildBaseCollision(UStaticMesh& Cube)
         }
         Packed += Run.Members.Num();
         GroupByBox.Add(Box, GroupIndex);
-        CollisionGroups.Add(FCollisionGroup{MoveTemp(Run.Members), Box});
+        CollisionGroups.Add(FCollisionGroup{MoveTemp(Run.Members), Box, {}});
         Box->RegisterComponent();
     }
     UE_LOG(LogTemp, Display, TEXT("Base collision: %d modules, %d bodies, %d packed groups"),
         OrderedModules.Num(), OrderedModules.Num() - Packed + CollisionGroups.Num(), CollisionGroups.Num());
 }
 
-void ABTBStructureActor::SetPacked(int32 GroupIndex, bool bPacked)
+// Keep the original group as a bounded rebuild domain. A hole only costs the surviving
+// solid runs; pool extra boxes so a repair/damage cycle does not accumulate components.
+void ABTBStructureActor::FlushStructureChanges()
 {
-    const auto& Group = CollisionGroups[GroupIndex];
-    if (Group.Box->IsCollisionEnabled() == bPacked)
+    if (bBatchChanges || DirtyGroups.IsEmpty())
     {
         return;
     }
@@ -146,19 +150,54 @@ void ABTBStructureActor::SetPacked(int32 GroupIndex, bool bPacked)
         return !Component || Component->IsA<USceneComponent>();
     });
     TGuardValue<bool> Guard(bOnlySceneComponents, bSceneOnly);
-    if (!bPacked)
+    LastRebuilt = DirtyGroups.Num();
+    for (int32 Id : DirtyGroups)
     {
-        Group.Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        auto& Group = CollisionGroups[Id];
+        TArray<FBrickRun> Runs;
+        for (int32 Index : Group.Members)
+        {
+            if (IsModuleAlive(Index))
+            {
+                const auto* Part = OrderedModules[Index];
+                const FBox Local = Part->GetStaticMesh()->GetBoundingBox().TransformBy(Part->GetRelativeTransform());
+                Runs.Add({FBox(Local.Min.GridSnap(1.0), Local.Max.GridSnap(1.0)), {Index}});
+            }
+        }
+        Group.bDamaged = Runs.Num() != Group.Members.Num();
+        for (int32 Axis : {0, 1, 2})
+        {
+            MergeBrickRuns(Runs, Axis);
+        }
+        while (Group.Spare.Num() + 1 < Runs.Num())
+        {
+            auto* Box = NewObject<UBoxComponent>(this);
+            Box->SetupAttachment(RootComponent);
+            Box->SetCanEverAffectNavigation(false);
+            Box->SetGenerateOverlapEvents(false);
+            Box->SetCollisionProfileName(TEXT("BlockAll"));
+            Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Box->SetNotifyRigidBodyCollision(true);
+            Box->OnComponentHit.AddUniqueDynamic(this, &ABTBStructureActor::HandleModuleCollision);
+            GroupByBox.Add(Box, Id);
+            Group.Spare.Add(Box);
+            Box->RegisterComponent();
+        }
+        for (int32 Slot = 0; Slot < FMath::Max(Group.Active, Runs.Num()); ++Slot)
+        {
+            auto* Box = Slot ? Group.Spare[Slot - 1] : Group.Box;
+            Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if (Runs.IsValidIndex(Slot))
+            {
+                const FBox& Shape = Runs[Slot].Bounds;
+                Box->SetBoxExtent(Shape.GetExtent(), false);
+                Box->SetRelativeLocation(Shape.GetCenter());
+                Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+            }
+        }
+        Group.Active = Runs.Num();
     }
-    for (int32 Index : Group.Members)
-    {
-        OrderedModules[Index]->SetCollisionEnabled(!bPacked && IsModuleAlive(Index)
-            ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
-    }
-    if (bPacked)
-    {
-        Group.Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-    }
+    DirtyGroups.Reset();
 }
 
 UStaticMeshComponent* ABTBStructureActor::ResolveModuleHit(const FHitResult& Hit) const
@@ -174,6 +213,10 @@ UStaticMeshComponent* ABTBStructureActor::ResolveModuleHit(const FHitResult& Hit
     UStaticMeshComponent* Result = nullptr;
     for (int32 Index : CollisionGroups[*Group].Members)
     {
+        if (!IsModuleAlive(Index))
+        {
+            continue;
+        }
         auto* Module = OrderedModules[Index];
         const FBox Bounds = Module->GetStaticMesh()->GetBoundingBox().TransformBy(Module->GetRelativeTransform());
         const double Distance = Bounds.ComputeSquaredDistanceToPoint(Point);
