@@ -6,55 +6,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
-namespace
-{
-struct FBrickRun
-{
-    FBox Bounds;
-    TArray<int32> Members;
-};
+#include "Build/BrickPacking.h"
 
-// Only merge full shared faces. The cap bounds both hit lookup and the cost of opening a hole.
-void MergeBrickRuns(TArray<FBrickRun>& Runs, int32 Axis)
-{
-    const int32 U = (Axis + 1) % 3;
-    const int32 V = (Axis + 2) % 3;
-    Runs.Sort([=](const FBrickRun& A, const FBrickRun& B)
-    {
-        for (int32 Side : {U, V, Axis})
-        {
-            if (A.Bounds.Min[Side] != B.Bounds.Min[Side])
-            {
-                return A.Bounds.Min[Side] < B.Bounds.Min[Side];
-            }
-            if (A.Bounds.Max[Side] != B.Bounds.Max[Side])
-            {
-                return A.Bounds.Max[Side] < B.Bounds.Max[Side];
-            }
-        }
-        return false;
-    });
-    TArray<FBrickRun> Merged;
-    for (auto& Run : Runs)
-    {
-        if (!Merged.IsEmpty())
-        {
-            auto& Last = Merged.Last();
-            if (Last.Members.Num() + Run.Members.Num() <= 64 &&
-                Last.Bounds.Max[Axis] == Run.Bounds.Min[Axis] &&
-                Last.Bounds.Min[U] == Run.Bounds.Min[U] && Last.Bounds.Max[U] == Run.Bounds.Max[U] &&
-                Last.Bounds.Min[V] == Run.Bounds.Min[V] && Last.Bounds.Max[V] == Run.Bounds.Max[V])
-            {
-                Last.Bounds.Max[Axis] = Run.Bounds.Max[Axis];
-                Last.Members.Append(Run.Members);
-                continue;
-            }
-        }
-        Merged.Add(MoveTemp(Run));
-    }
-    Runs = MoveTemp(Merged);
-}
-}
+using BTB::Bricks::FBrickRun;
+using BTB::Bricks::MergeBrickRuns;
 
 void ABTBStructureActor::BuildBaseCollision(UStaticMesh& Cube)
 {
@@ -102,10 +57,7 @@ void ABTBStructureActor::BuildBaseCollision(UStaticMesh& Cube)
         }
         Runs.Add(FBrickRun{Snapped, {Index}});
     }
-    for (int32 Axis : {0, 1, 2})
-    {
-        MergeBrickRuns(Runs, Axis);
-    }
+    BTB::Bricks::Pack(Runs);
     int32 Packed = 0;
     for (auto& Run : Runs)
     {
@@ -141,7 +93,12 @@ void ABTBStructureActor::BuildBaseCollision(UStaticMesh& Cube)
 // solid runs; pool extra boxes so a repair/damage cycle does not accumulate components.
 void ABTBStructureActor::FlushStructureChanges()
 {
-    if (bBatchChanges || DirtyGroups.IsEmpty())
+    if (bBatchChanges)
+    {
+        return;
+    }
+    FlushVisualRuns();
+    if (DirtyGroups.IsEmpty())
     {
         return;
     }

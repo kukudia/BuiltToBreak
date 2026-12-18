@@ -13,6 +13,8 @@
 #include "Combat/DamageModel.h"
 #include "Combat/ExplosionSeparation.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Build/BrickPacking.h"
+#include "Sim/Presentation/VehicleVisuals.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -443,6 +445,7 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
 
 void ABTBStructureActor::BuildModuleVisualBatches()
 {
+    TMap<UInstancedStaticMeshComponent*, TArray<BTB::Bricks::FBrickRun>> Cubes;
     TMap<TPair<UStaticMesh*, UMaterialInterface*>, UInstancedStaticMeshComponent*> Batches;
     for (auto* Module : OrderedModules)
     {
@@ -468,23 +471,50 @@ void ABTBStructureActor::BuildModuleVisualBatches()
             {
                 Batch->SetMaterial(0, Finish);
             }
-            Batch->SetCollisionProfileName(TEXT("NoCollision"));
-            Batch->SetCanEverAffectNavigation(false);
-            Batch->SetCastShadow(State.MaterialId != TEXT("glass"));
+            BTB::Presentation::ConfigureSharedMeshBatch(*Batch, State.MaterialId != TEXT("glass"));
             VisualBatches.Add(Batch);
         }
         FTransform Pose = VisualPose(State.Index);
+        State.Batch = Batch;
+        if (!Art && Module != Core && State.MaterialId != TEXT("glass") &&
+            Finish && Finish->GetBlendMode() == BLEND_Opaque && BTB::Bricks::IsCube(Mesh) && State.Current > 0.0f &&
+            BTB::Bricks::AddCube(Cubes.FindOrAdd(Batch), Pose, State.Index))
+        {
+            continue;
+        }
         if (State.Current <= 0.0f)
         {
             Pose.SetScale3D(FVector::ZeroVector);
         }
-        State.Batch = Batch;
         State.BatchSlot = Batch->AddInstance(Pose);
+    }
+    for (auto& [Batch, Runs] : Cubes)
+    {
+        BTB::Bricks::Pack(Runs);
+        for (auto& Run : Runs)
+        {
+            const int32 Slot = Batch->AddInstance(BTB::Bricks::CubePose(Run));
+            if (Run.Members.Num() == 1)
+            {
+                ModuleHealth.FindChecked(OrderedModules[Run.Members[0]]).BatchSlot = Slot;
+                continue;
+            }
+            for (int32 Index : Run.Members)
+            {
+                VisualRunByModule.Add(Index, VisualRuns.Num());
+            }
+            VisualRuns.Add(FVisualRun{MoveTemp(Run.Members), {Slot}});
+        }
     }
     // Publish complete batches once, avoiding per-brick render updates during deployment.
     for (const auto& Entry : Batches)
     {
         Entry.Value->RegisterComponent();
+    }
+    if (OrderedModules.Num() >= 1000)
+    {
+        UE_LOG(LogTemp, Display, TEXT("Structure packing: %d modules, %d mesh slots, %d merged groups"),
+            OrderedModules.Num(), GetVisualInstanceCount(), VisualRuns.Num());
     }
 }
 
@@ -500,6 +530,43 @@ int32 ABTBStructureActor::GetVisualInstanceCount() const
     }
     return Count;
 }
+// Keep spare slots local to a run so damage never shifts unrelated instance indices.
+void ABTBStructureActor::FlushVisualRuns()
+{
+    for (int32 Id : DirtyVisualRuns)
+    {
+        auto& Group = VisualRuns[Id];
+        auto* Batch = ModuleHealth.FindChecked(OrderedModules[Group.Members[0]]).Batch;
+        TArray<BTB::Bricks::FBrickRun> Runs;
+        for (int32 Index : Group.Members)
+        {
+            if (IsModuleAlive(Index))
+            {
+                BTB::Bricks::AddCube(Runs, VisualPose(Index), Index);
+            }
+        }
+        BTB::Bricks::Pack(Runs);
+        while (Group.Slots.Num() < Runs.Num())
+        {
+            Group.Slots.Add(Batch->AddInstance(BTB::Bricks::CubePose(Runs[Group.Slots.Num()])));
+        }
+        for (int32 I = 0; I < Group.Slots.Num(); ++I)
+        {
+            FTransform Pose = FTransform::Identity;
+            if (Runs.IsValidIndex(I))
+            {
+                Pose = BTB::Bricks::CubePose(Runs[I]);
+            }
+            else
+            {
+                Pose.SetScale3D(FVector::ZeroVector);
+            }
+            Batch->UpdateInstanceTransform(Group.Slots[I], Pose, false, I == Group.Slots.Num() - 1);
+        }
+    }
+    DirtyVisualRuns.Reset();
+}
+
 void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 Index, bool bPresent)
 {
     LiveBounds.Reset();
@@ -526,7 +593,12 @@ void ABTBStructureActor::SetModulePresent(UStaticMeshComponent& Module, int32 In
         Module.SetCollisionEnabled(bPresent ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
     }
     const auto& State = ModuleHealth.FindChecked(&Module);
-    if (State.Batch)
+    if (const int32* Run = VisualRunByModule.Find(Index))
+    {
+        DirtyVisualRuns.Add(*Run);
+        FlushStructureChanges();
+    }
+    else if (State.Batch)
     {
         // Reserve the slot so repeated destroys and repairs can't shift another module's visible identity.
         FTransform Pose = VisualPose(Index);

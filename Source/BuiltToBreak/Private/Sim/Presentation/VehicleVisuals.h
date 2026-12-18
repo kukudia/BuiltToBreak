@@ -20,6 +20,10 @@ struct FDesignPartDefinition;
 namespace BTB::Presentation
 {
 void ConfigureVehicleInstances(UInstancedStaticMeshComponent& Mesh);
+// Common render policy for every host that submits authored part meshes as ISM batches.
+// Keeping this in one place prevents structures and vehicles from silently diverging.
+void ConfigureSharedMeshBatch(UInstancedStaticMeshComponent& Mesh, bool bCastShadow = true,
+    bool bUseCustomData = false);
 FLinearColor PartTint(const Design::FDesignPart& Part, const Design::FDesignPartDefinition* Definition, bool bPlayer);
 
 class FVehicleVisualBatch
@@ -29,9 +33,10 @@ public:
     void Add(const Assembly::FPartPhysics& Part, FLinearColor Tint,
         const Design::FDesignPart& DesignPart, UStaticMesh* ArtMesh);
     void Submit(UInstancedStaticMeshComponent& Mesh,
-        TMap<UStaticMesh*, UInstancedStaticMeshComponent*>& ArtBatches) const;
+        TMap<UStaticMesh*, UInstancedStaticMeshComponent*>& ArtBatches);
 
 private:
+    TMap<FLinearColor, TArray<FTransform>> PaintedCubes;
     TMap<UStaticMesh*, TArray<FTransform>> ArtPoses;
     TMap<FString, TArray<FTransform>> StructuralPoses;
     TArray<FTransform> Transforms;

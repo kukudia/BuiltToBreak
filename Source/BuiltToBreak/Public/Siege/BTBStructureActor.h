@@ -167,6 +167,15 @@ private:
     UPROPERTY(Transient)
     TMap<int32, TObjectPtr<UStaticMesh>> AuthoredMeshes;
     FTransform VisualPose(int32 Index) const;
+    struct FVisualRun
+    {
+        TArray<int32> Members;
+        TArray<int32> Slots;
+    };
+    TArray<FVisualRun> VisualRuns;
+    TMap<int32, int32> VisualRunByModule;
+    TSet<int32> DirtyVisualRuns;
+    void FlushVisualRuns();
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> VisualBatches;
     TArray<TArray<FVector>> GroundAnchors;
     TBitArray<> InitiallySupported;

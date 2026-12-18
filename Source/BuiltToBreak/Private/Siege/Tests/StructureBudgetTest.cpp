@@ -120,6 +120,37 @@ bool FBTBStructureBudgetTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBMeshRunTest, "BTB.Editor.StructureMeshRuns",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBTBMeshRunTest::RunTest(const FString&)
+{
+    auto* World = GEditor->GetEditorWorldContext().World();
+    auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    auto* Wall = World->SpawnActor<ABTBStructureActor>();
+    ON_SCOPE_EXIT { Wall->Destroy(); };
+    for (int32 I = -1; I <= 1; ++I)
+    {
+        Wall->AddModule(FTransform(FVector(100.0 * I, 0, 0)), 100, false, *Cube, Cube->GetMaterial(0));
+    }
+    Wall->BuildModuleVisualBatches();
+    auto* Batch = Wall->FindComponentByClass<UInstancedStaticMeshComponent>();
+    FTransform A, B;
+    TestTrue(TEXT("Three solid bricks share one mesh"), Batch && Batch->GetInstanceCount() == 1 &&
+        Batch->GetInstanceTransform(0, A) && A.GetScale3D().Equals(FVector(3, 1, 1)));
+    for (int32 Cycle = 0; Cycle < 2; ++Cycle)
+    {
+        Wall->ApplyModuleDamage(*Wall->GetModuleComponent(1), 101);
+        TestTrue(TEXT("The middle opens without shifting survivors"), Batch && Batch->GetInstanceCount() == 2 &&
+            Batch->GetInstanceTransform(0, A) && Batch->GetInstanceTransform(1, B) &&
+            A.Equals(FTransform(FVector(-100, 0, 0))) && B.Equals(FTransform(FVector(100, 0, 0))));
+        Wall->RestoreModules();
+        TestTrue(TEXT("Repair repacks and hides the spare slot"), Batch && Batch->GetInstanceTransform(0, A) &&
+            Batch->GetInstanceTransform(1, B) && A.GetScale3D().Equals(FVector(3, 1, 1)) && B.GetScale3D().IsNearlyZero());
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBStructureArtTest, "BTB.Editor.StructureArt",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

@@ -2,6 +2,7 @@
 #include "Sim/Presentation/VehicleVisuals.h"
 
 #include "Assembly/ShipAssembly.h"
+#include "Build/BrickPacking.h"
 #include "Build/PartArt.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Design/DesignStore.h"
@@ -15,9 +16,20 @@ void ConfigureVehicleInstances(UInstancedStaticMeshComponent& Mesh)
 {
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     Mesh.SetStaticMesh(Cube.Object);
+    ConfigureSharedMeshBatch(Mesh, true, true);
+}
+
+void ConfigureSharedMeshBatch(UInstancedStaticMeshComponent& Mesh, bool bCastShadow,
+    bool bUseCustomData)
+{
     Mesh.SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Mesh.SetCastShadow(true);
-    Mesh.SetNumCustomDataFloats(3);
+    Mesh.SetGenerateOverlapEvents(false);
+    Mesh.SetCanEverAffectNavigation(false);
+    Mesh.SetCastShadow(bCastShadow);
+    if (bUseCustomData)
+    {
+        Mesh.SetNumCustomDataFloats(3);
+    }
 }
 
 FLinearColor PartTint(const Design::FDesignPart& Part, const Design::FDesignPartDefinition* Definition, bool bPlayer)
@@ -66,6 +78,11 @@ void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor T
         ArtPoses.FindOrAdd(ArtMesh).Add(DesignPart.LocalTransform);
         return;
     }
+    if (DesignPart.ResourcePath.StartsWith(TEXT("Assets/Resources/Blocks/")))
+    {
+        PaintedCubes.FindOrAdd(Tint).Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
+        return;
+    }
     Transforms.Emplace(Part.Box.Rotation, Part.Box.CenterCm, Part.Box.SizeCm / 100.0);
     InstanceColors.Add(Tint.R);
     InstanceColors.Add(Tint.G);
@@ -73,8 +90,31 @@ void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor T
 }
 
 void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh,
-    TMap<UStaticMesh*, UInstancedStaticMeshComponent*>& ArtBatches) const
+    TMap<UStaticMesh*, UInstancedStaticMeshComponent*>& ArtBatches)
 {
+    // Custom data is per instance. Never average two different saved paint variants.
+    for (const auto& [Tint, Poses] : PaintedCubes)
+    {
+        TArray<Bricks::FBrickRun> Runs;
+        const int32 Start = Transforms.Num();
+        for (int32 Index = 0; Index < Poses.Num(); ++Index)
+        {
+            if (!Bricks::AddCube(Runs, Poses[Index], Index))
+            {
+                Transforms.Add(Poses[Index]);
+            }
+        }
+        Bricks::Pack(Runs);
+        for (const auto& Run : Runs)
+        {
+            Transforms.Add(Bricks::CubePose(Run));
+        }
+        for (int32 I = Start; I < Transforms.Num(); ++I)
+        {
+            InstanceColors.Append({Tint.R, Tint.G, Tint.B});
+        }
+    }
+    PaintedCubes.Reset();
     PartArt::ClearBatches(ArtBatches);
     for (const auto& Entry : ArtPoses)
     {
@@ -92,9 +132,20 @@ void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh,
     }
     for (const auto& [Id, Poses] : StructuralPoses)
     {
-        for (const auto& Pose : Poses)
+        TArray<BTB::Bricks::FBrickRun> Runs;
+        const bool bPack = Id != TEXT("glass") && Bricks::IsCube(Mesh.GetStaticMesh()) &&
+            PartArt::LoadStructuralSurface(Id);
+        for (int32 Index = 0; Index < Poses.Num(); ++Index)
         {
-            PartArt::AddStructuralInstance(Mesh, Id, Pose);
+            if (!bPack || !Bricks::AddCube(Runs, Poses[Index], Index))
+            {
+                PartArt::AddStructuralInstance(Mesh, Id, Poses[Index]);
+            }
+        }
+        Bricks::Pack(Runs);
+        for (const auto& Run : Runs)
+        {
+            PartArt::AddStructuralInstance(Mesh, Id, Bricks::CubePose(Run));
         }
     }
 }

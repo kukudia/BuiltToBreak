@@ -978,6 +978,8 @@ Win64 / UE 5.9：运行 `python Tools/Audio/render.py`（numpy、scipy、soundfi
 
 [Structure Debug 图层、算法流程及六机库压力测试](Docs/Structure-Debug.md)。受损组现在按剩余实体重新合并，修复与损毁共用 FlushStructureChanges。
 
+建筑、Vehicle 和载具碎片共用 [BrickPacking](Source/BuiltToBreak/Private/Build/BrickPacking.h) 压缩规则方块的显示网格。用 BTB.Editor.StructureMeshRuns 验证开洞与修复，用 BTB.Sim.Vehicle、BTB.Sim.Fracture 和 BTB.Editor.DemoFleet 检查载具。
+
 ### V6 Siege 大型基地（2026-12-17）
 
 [部署](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp)保留每块砖的 Design 索引、耐久和显示槽。[碰撞合并](Source/BuiltToBreak/Private/Siege/BTBStructureCollision.cpp)沿三个轴依次合并完整共面的相邻方块，每组最多 64 块。核心与不符合网格条件的组件独立。Harbor、Citadel、Crown 初始碰撞体分别为 998、1062、1204 个。组件仍随砖数分配，离散布局的合并率较低。
