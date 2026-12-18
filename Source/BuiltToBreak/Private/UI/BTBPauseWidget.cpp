@@ -44,11 +44,12 @@ FReply UBTBPauseWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyE
 
 TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
 {
-    const auto MakeButton = [](const TCHAR* Key, TFunction<void()> Action)
+    const auto MakeButton = [](const TCHAR* Key, TFunction<void()> Action, bool bPrimary)
     {
+        const auto& Style = UBTBUISettings::Get();
         return SNew(SButton)
-            .ButtonStyle(&UBTBUISettings::ButtonStyle())
-            .ContentPadding(FMargin(28, 14))
+            .ButtonStyle(bPrimary ? &UBTBUISettings::PrimaryButtonStyle() : &UBTBUISettings::ButtonStyle())
+            .ContentPadding(FMargin(24, 12))
             .OnClicked_Lambda([Action = MoveTemp(Action)]()
             {
                 if (Action)
@@ -61,37 +62,53 @@ TSharedRef<SWidget> UBTBPauseWidget::RebuildWidget()
                 SNew(STextBlock)
                 .Text_Lambda([Key]() { return FText::FromString(BTB::UI::Label(Key)); })
                 .Justification(ETextJustify::Center)
-                .Font(BTB::UI::Font("Bold", 18))
+                .ColorAndOpacity(bPrimary ? Style.OnAccentColor : Style.TextColor)
+                .Font(BTB::UI::Font("Bold", 17))
             ];
     };
 
     return SNew(SBorder)
         .HAlign(HAlign_Center)
         .VAlign(VAlign_Center)
-        .Padding(FMargin(40.0))
+        .Padding(FMargin(24.0))
         .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-        .BorderBackgroundColor(UBTBUISettings::Get().PanelColor)
+        .BorderBackgroundColor(FLinearColor(0.002f, 0.007f, 0.012f, 0.56f))
         [
             SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-            [SNew(SBox).WidthOverride(440)
-            [SNew(SVerticalBox)
-            + SVerticalBox::Slot()
-            .AutoHeight()
-            .Padding(0.0, 0.0, 0.0, 20.0)
+            [SNew(SBox).WidthOverride(460)
             [
-                SNew(STextBlock)
-                .ColorAndOpacity(UBTBUISettings::Get().AccentColor)
-                .Text_Lambda([]() { return FText::FromString(BTB_LABEL("Pause.Paused")); })
-                .Font(BTB::UI::Font("Bold", 28))
-            ]
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-            [MakeButton(TEXT("Pause.Resume"), ResumeAction)]
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-            [MakeButton(TEXT("MainMenu.Settings"), SettingsAction)]
-            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-            [MakeButton(TEXT("Pause.Restart"), RestartAction)]
-            + SVerticalBox::Slot().AutoHeight()
-            [MakeButton(TEXT("Pause.MainMenu"), MainMenuAction)]
+                SNew(SBorder)
+                .BorderImage(&UBTBUISettings::CardBrush())
+                .Padding(FMargin(30, 26, 30, 28))
+                [
+                    SNew(SVerticalBox)
+                    + SVerticalBox::Slot()
+                    .AutoHeight()
+                    .Padding(0.0, 0.0, 0.0, 12.0)
+                    [
+                        SNew(STextBlock)
+                        .ColorAndOpacity(UBTBUISettings::Get().AccentColor)
+                        .Text_Lambda([]() { return FText::FromString(BTB_LABEL("Pause.Paused")); })
+                        .Font(BTB::UI::Font("Bold", 26))
+                    ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 18)
+                    [
+                        SNew(SBox).HeightOverride(1)
+                        [
+                            SNew(SBorder)
+                            .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                            .BorderBackgroundColor(UBTBUISettings::Get().MutedColor.CopyWithNewOpacity(0.18f))
+                        ]
+                    ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+                    [MakeButton(TEXT("Pause.Resume"), ResumeAction, true)]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+                    [MakeButton(TEXT("MainMenu.Settings"), SettingsAction, false)]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+                    [MakeButton(TEXT("Pause.Restart"), RestartAction, false)]
+                    + SVerticalBox::Slot().AutoHeight()
+                    [MakeButton(TEXT("Pause.MainMenu"), MainMenuAction, false)]
+                ]
             ]]
         ];
 }

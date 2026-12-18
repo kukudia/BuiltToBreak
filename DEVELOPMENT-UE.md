@@ -198,6 +198,8 @@ flowchart LR
 
 取自 [Impeccable](https://github.com/pbakaus/impeccable) 的 critique / audit 工作流：先在真实游戏画面确定主体和高频任务，逐项排查重复边框、遮挡、状态辨识和操作步数，再对照同一场景复拍。参考 [osu! OsuButton](https://github.com/ppy/osu/blob/master/osu.Game/Graphics/UserInterface/OsuButton.cs) 的状态反馈分层，使用 UE 自有实现，未引入外部运行库。主菜单把背景、构型和输入分层，可交互项使用半透明底色和细边框，静态标题不加框，焦点与悬停使用相同位移反馈。工坊优先看清拼接位置，诊断信息按需展开。
 
+2026-12-16 的主菜单、设置、暂停和工坊视觉整理及 1280×720 截图见 [UI 视觉整理](Docs/Migration/Results/2026-12-16-ui-polish/README.md)。主菜单的选择器和出击区各用一张卡片，主操作使用实心强调色；设置与暂停共用卡片样式，工坊标题保持单行。
+
 ## 爆炸特效与断裂采样
 
 [方块耐久和击碎](Docs/GameVFX.md#方块耐久和击碎)：载具与建筑共用表面裂纹和世界碎块批次。直接击毁播放视觉碎块，连接断裂仍交给独立物理残骸。

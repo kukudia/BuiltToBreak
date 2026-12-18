@@ -14,6 +14,7 @@
 #include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBackgroundBlur.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Styling/CoreStyle.h"
@@ -95,15 +96,28 @@ void UBTBSettingsWidget::ShowModal(TFunction<void()> InReturn)
 TSharedRef<SWidget> UBTBSettingsWidget::MakeNavigation()
 {
     auto Bar = SNew(SHorizontalBox).IsEnabled_Lambda([this]() { return !IsAwaitingConfirmation(); });
-    auto AddTab = [this, &Bar](ECategory Tab, const TCHAR* Label)
+    const TSharedRef<TArray<TWeakPtr<SButton>>> Tabs = MakeShared<TArray<TWeakPtr<SButton>>>();
+    const auto RefreshTabs = [this, Tabs]()
     {
+        for (int32 Index = 0; Index < Tabs->Num(); ++Index)
+        {
+            if (const TSharedPtr<SButton> Button = (*Tabs)[Index].Pin())
+            {
+                Button->SetButtonStyle(&UBTBUISettings::TabButtonStyle(Index == static_cast<int32>(Category)));
+            }
+        }
+    };
+    auto AddTab = [this, &Bar, Tabs, RefreshTabs](ECategory Tab, const TCHAR* Label)
+    {
+        TSharedPtr<SButton> Button;
         Bar->AddSlot().FillWidth(1).Padding(3, 0)
         [
-            SNew(SButton).ButtonStyle(&UBTBUISettings::ButtonStyle()).HAlign(HAlign_Center)
-            .ContentPadding(FMargin(6, 5))
-            .OnClicked_Lambda([this, Tab]()
+            SAssignNew(Button, SButton).ButtonStyle(&UBTBUISettings::TabButtonStyle(Tab == Category)).HAlign(HAlign_Center)
+            .ContentPadding(FMargin(2, 4))
+            .OnClicked_Lambda([this, Tab, RefreshTabs]()
             {
                 Category = Tab;
+                RefreshTabs();
                 return FReply::Handled();
             })
             [
@@ -115,6 +129,7 @@ TSharedRef<SWidget> UBTBSettingsWidget::MakeNavigation()
                 })
             ]
         ];
+        Tabs->Add(Button);
     };
     AddTab(ECategory::Display, BTB_LABEL("Settings.Display"));
     AddTab(ECategory::Audio, BTB_LABEL("Settings.Audio"));
@@ -198,14 +213,19 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
     // Keep controls mounted so switching categories preserves pending edits until Apply.
     auto AddRow = [this, &Rows, &Style](ECategory Tab, FText Label, TSharedRef<SWidget> Control)
     {
-        Rows->AddSlot().AutoHeight().Padding(0, 6)
+        Rows->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
         [
-            SNew(SHorizontalBox)
+            SNew(SBorder)
+            .BorderImage(&UBTBUISettings::RowBrush())
+            .Padding(FMargin(14, 3))
             .Visibility_Lambda([this, Tab]() { return Tab == Category ? EVisibility::Visible : EVisibility::Collapsed; })
-            + SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)
-            [SNew(STextBlock).Text(Label).ColorAndOpacity(Style.TextColor)
-                .Font(BTB::UI::Font("Regular", 16))]
-            + SHorizontalBox::Slot().FillWidth(0.55f)[Control]
+            [
+                SNew(SHorizontalBox)
+                + SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)
+                [SNew(STextBlock).Text(Label).ColorAndOpacity(Style.TextColor)
+                    .Font(BTB::UI::Font("Regular", 16))]
+                + SHorizontalBox::Slot().FillWidth(0.55f)[Control]
+            ]
         ];
     };
     AddRow(ECategory::Display, FText::FromString(BTB_LABEL("Settings.DisplayMode")), MakeChoice(Modes, static_cast<int32>(DraftMode),
@@ -219,58 +239,69 @@ TSharedRef<SWidget> UBTBSettingsWidget::RebuildWidget()
     AddRow(ECategory::Audio, FText::FromString(BTB_LABEL("Settings.MasterVolume")), MakeSlider(true));
     AddRow(ECategory::Controls, FText::FromString(BTB_LABEL("Settings.MouseSensitivity")), MakeSlider(false));
 
-    return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-        .BorderBackgroundColor(FLinearColor(0.008f, 0.014f, 0.021f, 0.985f))
-        .Padding(40)
+    return SNew(SBackgroundBlur).BlurStrength(7.0f)
         [
-            SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Center).VAlign(VAlign_Center)
+            SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+            .BorderBackgroundColor(FLinearColor(0.004f, 0.010f, 0.017f, 0.80f))
+            .Padding(28)
             [
-                SNew(SBox).WidthOverride(720)
+                SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Center).VAlign(VAlign_Center)
                 [
-                    SNew(SVerticalBox)
-                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
-                    [SNew(STextBlock).Text(FText::FromString(BTB_LABEL("Settings.PREFERE")))
-                        .ColorAndOpacity(Style.AccentColor).Font(BTB::UI::Font("Bold", 12))]
-                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 28)
-                    [SNew(STextBlock).Text(FText::FromString(BTB_LABEL("Settings.Settings")))
-                        .ColorAndOpacity(Style.TextColor).Font(BTB::UI::Font("Bold", 36))]
-                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 18)[MakeNavigation()]
-                    + SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(180)[Rows]]
-                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)
-                    [SAssignNew(Feedback, STextBlock).Font(BTB::UI::Font("Regular", 13)).AutoWrapText(true).ColorAndOpacity(Style.AccentColor)
-                        .Text_Lambda([this]()
-                        {
-                            if (Category == ECategory::General)
-                            {
-                                return FText::FromString(BTB_LABEL("Settings.LanguageChangesApplyWhenSaved"));
-                            }
-                            return Category == ECategory::Display
-                                ? FText::FromString(BTB_LABEL("Settings.DisplayChangesCanBeRevertedBeforeSaving")) : FText::GetEmpty();
-                        })]
-                    + SVerticalBox::Slot().AutoHeight()
+                    SNew(SBox).WidthOverride(760)
                     [
-                        SNew(SHorizontalBox)
-                        + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
-                        [SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8, 6)).ButtonStyle(&UBTBUISettings::ButtonStyle())
-                            .OnClicked_Lambda([this]() { CancelChanges(); return FReply::Handled(); })
-                            [SNew(STextBlock).Font(BTB::UI::Font("Bold", 13)).Text_Lambda([this]() { return IsAwaitingConfirmation()
-                                ? FText::FromString(BTB_LABEL("Settings.Revert")) : FText::FromString(BTB_LABEL("Settings.Back")); })]]
-                        + SHorizontalBox::Slot().FillWidth(1)
-                        [SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8, 6)).ButtonStyle(&UBTBUISettings::ButtonStyle())
-                            .OnClicked_Lambda([this]()
-                            {
-                                if (IsAwaitingConfirmation())
+                        SNew(SBorder).BorderImage(&UBTBUISettings::CardBrush()).Padding(FMargin(36, 24, 36, 22))
+                        [
+                            SNew(SVerticalBox)
+                            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+                            [SNew(STextBlock).Text(FText::FromString(BTB_LABEL("Settings.PREFERE")))
+                                .ColorAndOpacity(Style.AccentColor).Font(BTB::UI::Font("Bold", 12))]
+                            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 18)
+                            [SNew(STextBlock).Text(FText::FromString(BTB_LABEL("Settings.Settings")))
+                                .ColorAndOpacity(Style.TextColor).Font(BTB::UI::Font("Bold", 36))]
+                            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[MakeNavigation()]
+                            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+                            [SNew(SBox).HeightOverride(1)
+                                [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                                    .BorderBackgroundColor(Style.MutedColor.CopyWithNewOpacity(0.18f))]]
+                            + SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(196)[Rows]]
+                            + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+                            [SAssignNew(Feedback, STextBlock).Font(BTB::UI::Font("Regular", 13)).AutoWrapText(true).ColorAndOpacity(Style.AccentColor)
+                                .Text_Lambda([this]()
                                 {
-                                    ConfirmChanges();
-                                }
-                                else
-                                {
-                                    ApplyChanges();
-                                }
-                                return FReply::Handled();
-                            })
-                            [SNew(STextBlock).Font(BTB::UI::Font("Bold", 13)).Text_Lambda([this]() { return IsAwaitingConfirmation()
-                                ? FText::FromString(BTB_LABEL("Settings.KeepChanges")) : FText::FromString(BTB_LABEL("Settings.ApplySave")); })]]
+                                    if (Category == ECategory::General)
+                                    {
+                                        return FText::FromString(BTB_LABEL("Settings.LanguageChangesApplyWhenSaved"));
+                                    }
+                                    return Category == ECategory::Display
+                                        ? FText::FromString(BTB_LABEL("Settings.DisplayChangesCanBeRevertedBeforeSaving")) : FText::GetEmpty();
+                                })]
+                            + SVerticalBox::Slot().AutoHeight()
+                            [
+                                SNew(SHorizontalBox)
+                                + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
+                                [SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8, 6)).ButtonStyle(&UBTBUISettings::ButtonStyle())
+                                    .OnClicked_Lambda([this]() { CancelChanges(); return FReply::Handled(); })
+                                    [SNew(STextBlock).Font(BTB::UI::Font("Bold", 13)).Text_Lambda([this]() { return IsAwaitingConfirmation()
+                                        ? FText::FromString(BTB_LABEL("Settings.Revert")) : FText::FromString(BTB_LABEL("Settings.Back")); })]]
+                                + SHorizontalBox::Slot().FillWidth(1)
+                                [SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8, 6)).ButtonStyle(&UBTBUISettings::PrimaryButtonStyle())
+                                    .OnClicked_Lambda([this]()
+                                    {
+                                        if (IsAwaitingConfirmation())
+                                        {
+                                            ConfirmChanges();
+                                        }
+                                        else
+                                        {
+                                            ApplyChanges();
+                                        }
+                                        return FReply::Handled();
+                                    })
+                                    [SNew(STextBlock).Font(BTB::UI::Font("Bold", 13)).ColorAndOpacity(Style.OnAccentColor)
+                                        .Text_Lambda([this]() { return IsAwaitingConfirmation()
+                                        ? FText::FromString(BTB_LABEL("Settings.KeepChanges")) : FText::FromString(BTB_LABEL("Settings.ApplySave")); })]]
+                            ]
+                        ]
                     ]
                 ]
             ]
