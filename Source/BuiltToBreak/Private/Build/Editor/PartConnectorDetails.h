@@ -14,7 +14,7 @@
 #include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Styling/AppStyle.h"
-#include "AssetThumbnail.h"
+#include "PartPreview.h"
 #include "Engine/StaticMesh.h"
 #include "IPropertyUtilities.h"
 
@@ -92,16 +92,16 @@ public:
         auto& Overview = Builder.EditCategory("PartOverview", FText::FromString(TEXT("部件总览")), ECategoryPriority::Important);
         Overview.SetSortOrder(0);
         auto Cards = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6, 6));
-        Overview.AddCustomRow(FText::FromString(TEXT("Mesh Connector CanConnect 总览"))).WholeRowContent()[Cards];
-        if (auto* Mesh = Part->Mesh.LoadSynchronous())
-        {
-            Thumbnail = MakeShared<FAssetThumbnail>(Mesh, 256, 256, Builder.GetThumbnailPool());
-            Cards->AddSlot()
-            [
-                SNew(SBox).WidthOverride(128).HeightOverride(128)[Thumbnail->MakeThumbnailWidget()]
-            ];
-        }
+
         auto Points = Builder.GetProperty(GET_MEMBER_NAME_CHECKED(UBTBPartAsset, Connection))->GetChildHandle(TEXT("Connectors"));
+        Overview.AddCustomRow(FText::FromString(TEXT("Part Preview"))).WholeRowContent()
+        [
+            SNew(SBox).HeightOverride(420)
+            [
+                SNew(SPartPreview, Part, Points)
+            ]
+        ];
+        Overview.AddCustomRow(FText::FromString(TEXT("Connector CanConnect"))).WholeRowContent()[Cards];
         if (!Points || !Part->bHasConnections || Part->Connection.Connectors.IsEmpty())
         {
             Cards->AddSlot()[SNew(STextBlock).Text(FText::FromString(TEXT("无启用的连接点数组")))];
@@ -170,6 +170,5 @@ public:
         }
     }
 
-private:
-    TSharedPtr<FAssetThumbnail> Thumbnail;
+
 };
