@@ -45,7 +45,7 @@ bool FBTBDebrisDissolveTest::RunTest(const FString& Parameters)
         Mesh->AddInstance(Pose);
         UBTBDebrisDissolve::Schedule(*Actor, 2.0f);
         auto* Effect = Actor->FindComponentByClass<UBTBDebrisDissolve>();
-        Effect->TickComponent(1.0f, LEVELTICK_All, nullptr);
+        TestFalse(TEXT("Display period needs no component tick"), Effect->IsComponentTickEnabled());
         TestFalse(TEXT("Scheduled debris keeps its display period"), Effect->IsDissolving());
         UBTBDebrisDissolve::Retire(*Actor);
         UBTBDebrisDissolve::Retire(*Actor);

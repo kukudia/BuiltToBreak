@@ -964,19 +964,73 @@ void ABTBStructureActor::RefreshSupport(TFunctionRef<bool(const FVector&)> Suppo
         Connectivity.Collect(Roots, bFull, Detached);
         LastVisited = Connectivity.Visited;
     }
-    for (const auto& Group : Detached)
+    // Commit damage now so deferred physics cannot support a broken wall or block repairs.
+    for (auto& Group : Detached)
     {
-        TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SpawnStructuralDebris);
-        if (SpawnDebris(Group))
+        LastDetached.Append(Group);
+        for (int32 I : Group)
         {
-            LastDetached.Append(Group);
-            for (int32 I : Group)
-            {
-                Connectivity.Dirty(I);
-            }
+            Connectivity.Dirty(I);
+            auto* Original = OrderedModules[I];
+            ModuleHealth.FindChecked(Original).Current = 0.0f;
+            UpdateRepairableModule(I);
+            BlockWear.Remove(I);
+            SetModulePresent(*Original, I, false);
+        }
+        ++DetachedGroupCount;
+        PendingDebris.Add(MoveTemp(Group));
+    }
+    if (!Detached.IsEmpty())
+    {
+        PendingDebris.Sort([](const auto& A, const auto& B) { return A.Num() < B.Num(); });
+        if (PendingDebris.Num() > 96)
+        {
+            PendingDebris.RemoveAt(0, PendingDebris.Num() - 96, EAllowShrinking::No);
         }
     }
-    Debris.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
+    // Small isolated breaks are queried by gameplay in the same frame.
+    if (PendingDebris.Num() == 1 && PendingDebris.Last().Num() <= 16 && !DebrisTimer.IsValid())
+    {
+        DrainDebris();
+    }
+    else if (!PendingDebris.IsEmpty() && !DebrisTimer.IsValid())
+    {
+        DebrisTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ABTBStructureActor::DrainDebris);
+    }
+}
+
+void ABTBStructureActor::CancelPendingDebris()
+{
+    GetWorldTimerManager().ClearTimer(DebrisTimer);
+    PendingDebris.Reset();
+}
+
+void ABTBStructureActor::DrainDebris()
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(BTB_SpawnStructuralDebris);
+    DebrisTimer.Invalidate();
+    Debris.RemoveAllSwap([](const auto& Entry) { return !Entry.IsValid(); });
+    const double Deadline = FPlatformTime::Seconds() + 0.002;
+    int32 Remaining = 4;
+    // Prioritize large silhouettes. Limit live physical wrecks per structure during bombardment.
+    while (!PendingDebris.IsEmpty() && Remaining-- > 0)
+    {
+        if (Debris.Num() >= 96)
+        {
+            PendingDebris.Reset();
+            break;
+        }
+        auto Group = PendingDebris.Pop(EAllowShrinking::No);
+        SpawnDebris(Group);
+        if (FPlatformTime::Seconds() >= Deadline)
+        {
+            break;
+        }
+    }
+    if (!PendingDebris.IsEmpty())
+    {
+        DebrisTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ABTBStructureActor::DrainDebris);
+    }
 }
 
 bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
@@ -1001,7 +1055,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
     Fragment->AddInstanceComponent(Hull);
     Fragment->SetRootComponent(Hull);
     Fragment->SetActorTransform(GetActorTransform());
-    if (!Hull->Initialize(Body, Error))
+    if (!Hull->InitializeDebris(Body, Error))
     {
         Fragment->Destroy();
         UE_LOG(LogTemp, Warning, TEXT("BTB structure fragment: %s"), *Error);
@@ -1010,6 +1064,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
     Hull->RegisterComponent();
     // Share render state inside one rigid fragment. Never weld separate physics bodies.
     TMap<TPair<UStaticMesh*, UMaterialInterface*>, UInstancedStaticMeshComponent*> Batches;
+    TMap<UInstancedStaticMeshComponent*, TArray<BTB::Bricks::FBrickRun>> Cubes;
     for (int32 Index : ModuleIndices)
     {
         auto* Original = OrderedModules[Index];
@@ -1023,15 +1078,25 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
             Visual->SetupAttachment(Hull);
             Visual->SetStaticMesh(Source->GetStaticMesh());
             Visual->SetMaterial(0, Source->GetMaterial(0));
-            BTB::Presentation::ConfigureSharedMeshBatch(*Visual, State.MaterialId != TEXT("glass"),
+            BTB::Presentation::ConfigureSharedMeshBatch(*Visual, false,
                 Source->GetMaterial(0) == BTB::Presentation::HullFinish());
             Visual->SetCanEverAffectNavigation(false);
         }
-        SetBrickSurface(*Visual, Visual->AddInstance(VisualPose(Index)));
-        ModuleHealth.FindChecked(Original).Current = 0.0f;
-        UpdateRepairableModule(Index);
-        BlockWear.Remove(Index);
-        SetModulePresent(*Original, Index, false);
+        const FTransform Pose = VisualPose(Index);
+        if (Visual->NumCustomDataFloats == 6 && BTB::Bricks::IsCube(Visual->GetStaticMesh()) &&
+            BTB::Bricks::AddCube(Cubes.FindOrAdd(Visual), Pose, Index))
+        {
+            continue;
+        }
+        SetBrickSurface(*Visual, Visual->AddInstance(Pose));
+    }
+    for (auto& [Visual, Runs] : Cubes)
+    {
+        BTB::Bricks::Pack(Runs);
+        for (const auto& Run : Runs)
+        {
+            SetBrickSurface(*Visual, Visual->AddInstance(BTB::Bricks::CubePose(Run)), Run.Tiles());
+        }
     }
     for (const auto& Entry : Batches)
     {
@@ -1041,12 +1106,12 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);
     UBTBDebrisDissolve::Schedule(*Fragment, 30.0f);
     Debris.Add(Fragment);
-    ++DetachedGroupCount;
     return true;
 }
 
 void ABTBStructureActor::EndPlay(EEndPlayReason::Type Reason)
 {
+    CancelPendingDebris();
     for (const auto& Bay : RepairBays)
     {
         if (auto* Bot = Bay.Bot.Get())
@@ -1136,6 +1201,7 @@ bool ABTBStructureActor::HasSpaceToRepair() const
 
 void ABTBStructureActor::RestoreModules()
 {
+    CancelPendingDebris();
     ON_SCOPE_EXIT { FlushStructureChanges(); };
     TGuardValue<bool> BatchChanges(bBatchChanges, true);
     for (const auto& Entry : Debris)

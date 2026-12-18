@@ -3,6 +3,8 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Assembly/ChunkConnectivity.h"
+#include "Sim/BTBHullBody.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Build/PartArt.h"
 #include "Sim/Presentation/VehicleVisuals.h"
 #include "Design/Parts/PartCatalog.h"
@@ -15,6 +17,36 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Siege/BTBStructureActor.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStructureDebrisShapeTest, "BTB.Editor.StructureDebrisShapes",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FStructureDebrisShapeTest::RunTest(const FString&)
+{
+    BTB::Assembly::FShipBody Body;
+    for (int32 X : {0, 200, 600})
+    {
+        const int32 Index = Body.Parts.Num();
+        auto& Part = Body.Parts.AddDefaulted_GetRef();
+        Part.PartIndex = Index;
+        Part.MassKg = 10;
+        Part.BrickSizeCm = FVector(200);
+        Part.Box.SizeCm = FVector(198);
+        Part.Box.CenterCm = FVector(X, 0, 0);
+    }
+    auto* Hull = NewObject<UBTBHullBody>();
+    FString Error;
+    if (!Hull->InitializeDebris(Body, Error))
+    {
+        AddError(Error);
+        return false;
+    }
+    const auto& Boxes = Hull->GetBodySetup()->AggGeom.BoxElems;
+    TestTrue(TEXT("Two neighbors pack without sealing a missing tile"), Boxes.Num() == 2 &&
+        Boxes[0].X == 398 && Boxes[0].Center.X == 100 && Boxes[1].Center.X == 600);
+    TestEqual(TEXT("Logical membership survives compression"), Hull->GetActivePartIndices().Num(), 3);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStructureChunkTest, "BTB.Editor.StructureChunkConnectivity",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

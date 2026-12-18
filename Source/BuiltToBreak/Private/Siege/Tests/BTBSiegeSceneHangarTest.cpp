@@ -235,6 +235,11 @@ bool FCheckBTBSiegeSceneHangar::Update()
         if (LastFrame > 0)
         {
             Frames.Add((Now - LastFrame) * 1000);
+            if (Frames.Last() > 100)
+            {
+                UE_LOG(LogTemp, Display, TEXT("Crown long frame %.2f ms at %.3f s, impacts so far %d"),
+                    Frames.Last(), Now - ReadyAt, Impacts.Num());
+            }
         }
         LastFrame = Now;
         if (Check == ECheck::MeteorStress)

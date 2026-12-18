@@ -18,6 +18,9 @@ public:
     // Creates the box shapes and the mass override. Call before RegisterComponent and SetSimulatePhysics.
     bool Initialize(const BTB::Assembly::FShipBody& Body, FString& OutError);
 
+    // Detached bodies have no per-shape gameplay hit indices.
+    bool InitializeDebris(const BTB::Assembly::FShipBody& Body, FString& OutError);
+
     // Rebuilds the compound body from a subset of the assembly's parts without losing their indices.
     // Reapplies the simulated body so fracture can shrink the retained hull in place.
     bool InitializeSubset(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices,
@@ -37,6 +40,7 @@ public:
     int32 GetThrustApplications() const { return ThrustApplications; }
 
 private:
+    bool bDebris = false;
     void BuildShapeSetup(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices);
 
     BTB::Assembly::FShipBody Assembly;

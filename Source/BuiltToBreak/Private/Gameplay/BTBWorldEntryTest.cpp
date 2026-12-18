@@ -1083,6 +1083,8 @@ bool FCheckBTBSiegeEntry::Update()
                 Stage->ConfigureWeatherForTest(BTB::Weather::EWeatherEvent::Tornado, 1.0f, 30.0f);
                 Stage->SalvageSpecialPartChanceOverride = 0.0f;
                 Stage->SalvageMaximumDrops = 2;
+                // Scripted kills must not also leave random turret damage in the repair quote.
+                Stage->SetShipCombatEnabled(false);
                 // Scripted choreography needs its raiders alive until the test's own kill/teleport steps;
                 // 0 disables the legacy base gun and the structure emplacements for this fixture only.
                 Stage->BaseWeaponDamage = 0.0f;
@@ -1394,7 +1396,8 @@ bool FSettleBTBSiegeWave::Update()
                 const int64 Price = Stage->GetBaseRepairQuote();
                 const int64 Before = Stage->GetMatch().GetCoins();
                 HUD->NotifyHitBoxClick(TEXT("SiegeRepairBase"));
-                Test->TestTrue(TEXT("Repair restores the missing roof and debits exactly the quote"),
+                Test->TestTrue(FString::Printf(TEXT("Repair restores the roof and debits the quote (price=%lld balance=%lld status=%s)"),
+                    Price, Before, *Mode->GetCommandStatus()),
                     Price > 0 && Stage->GetMatch().GetCoins() == Before - Price && Base->GetVisualInstanceCount() > 0);
                 FHitResult RepairHit;
                 const FVector RoofCenter = (*MissingRoof)->GetComponentLocation();

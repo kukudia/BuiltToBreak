@@ -6,6 +6,8 @@
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Sim/BTBHullBody.h"
 #include "GameFramework/WorldSettings.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -137,6 +139,14 @@ bool FBTBUnifiedStructureTest::RunTest(const FString& Parameters)
             Structure->HasSpaceToRepair());
         Obstacle->Destroy();
         Structure->RestoreModules();
+        World->Tick(LEVELTICK_All, 1.0f / 60.0f);
+        for (TActorIterator<AActor> It(World); It; ++It)
+        {
+            if (It->GetOwner() == Structure && Cast<UBTBHullBody>(It->GetRootComponent()))
+            {
+                TestFalse(TEXT("Repair cancels pending physical debris"), It->GetActorEnableCollision());
+            }
+        }
         Structure->RefreshSupport(Foundation);
         TestEqual(TEXT("Repair restores connections without immediate repeat collapse"), Structure->GetDetachedGroupCount(), 0);
     }

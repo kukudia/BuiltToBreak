@@ -102,7 +102,7 @@ void ABTBStructureActor::DrawStructureDebug()
         }
     }
     GEngine->AddOnScreenDebugMessage(0x42544201, 0.1f, FColor::White,
-        FString::Printf(TEXT("Structure Debug | mesh slots %d/%d | packed boxes %d | rebuilt %d | cells %d | candidates %d | dirty chunks %d | cluster BFS %d | detached %d | drawn %d/512"),
-            GetVisualInstanceCount(), GetModuleCount(), Boxes, LastRebuilt, LastBlastCells.Num(), LastCandidates, Connectivity.Rebuilt, LastVisited, LastDetached.Num(), Drawn));
+        FString::Printf(TEXT("Structure Debug | mesh slots %d/%d | packed boxes %d | rebuilt %d | cells %d | candidates %d | dirty chunks %d | cluster BFS %d | detached %d | debris %d pending %d | drawn %d/512"),
+            GetVisualInstanceCount(), GetModuleCount(), Boxes, LastRebuilt, LastBlastCells.Num(), LastCandidates, Connectivity.Rebuilt, LastVisited, LastDetached.Num(), Debris.Num(), PendingDebris.Num(), Drawn));
 #endif
 }

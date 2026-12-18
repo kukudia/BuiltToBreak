@@ -404,6 +404,17 @@ bool ABTBSiegeStage::AdvanceHangarFlight(FHangarBay& Bay, float DeltaSeconds, bo
             }
         }
     }
+    if (bReturningToDock && Bay.RouteLeg == 1 && Bay.Hangar->IsDoorOpen() &&
+        Bay.Placement.Entrance != BTB::Siege::EHangarEntrance::Roof)
+    {
+        // The dock pose rests on the floor. Cross the apron above its lip, then descend
+        // inside the berth. Leave room for tall designs and for the final attitude correction.
+        const double Headroom = Bay.Placement.Size.InnerSizeM().Y * 100.0 -
+            Ship.GetAssembly().BoundsCm.GetSize().Z;
+        const double Clearance = FMath::Clamp(Headroom * 0.45, 0.0, 220.0);
+        const double Distance = FVector::Dist2D(ShipLocation, Bay.Dock.GetLocation());
+        TargetCm.Z += Clearance * FMath::Clamp((Distance - 50.0) / 500.0, 0.0, 1.0);
+    }
     Ship.SetHangarGuidance(TargetCm, DockRotation, bReturningToDock ? RecoveryMaxSpeedCmPerSec : ServiceSpeedCmPerSec,
         RecoveryMaxAccelerationCmPerSecSquared);
     return false;

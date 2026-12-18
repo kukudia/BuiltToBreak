@@ -187,7 +187,7 @@ flowchart TD
     D -->|直接击毁| G
     G --> H[SpawnBurst]
     G -. 世界 Tick .-> I[TickShards 移动和回收]
-    J[RebuildAliveMask / SpawnDebris] --> K[BlockWear.Remove]
+    J[RebuildAliveMask / RefreshSupport] --> K[BlockWear.Remove]
     L[Deinitialize] --> M[ReleaseBlockEffects]
 ~~~
 

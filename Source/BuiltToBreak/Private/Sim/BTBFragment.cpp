@@ -87,13 +87,7 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
     OriginalPartIndices.Append(SourcePartIndices.GetData(), SourcePartIndices.Num());
     SetActorTransform(SourcePose);
 
-    TArray<int32> PartIndices;
-    PartIndices.Reserve(Body.Parts.Num());
-    for (const BTB::Assembly::FPartPhysics& Part : Body.Parts)
-    {
-        PartIndices.Add(Part.PartIndex);
-    }
-    if (!Hull->InitializeSubset(Body, PartIndices, OutError))
+    if (!Hull->InitializeDebris(Body, OutError))
     {
         return false;
     }
@@ -105,6 +99,7 @@ bool ABTBFragment::InitializeFragment(const BTB::Assembly::FShipBody& InBody, co
 
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(BTB_FractureFragmentVisuals);
+        VisualParts->SetCastShadow(false);
         VisualParts->SetMaterial(0, SourceVisual.GetMaterial(0));
         BTB::Presentation::FVehicleVisualBatch VisualBatch(Body.Parts.Num());
         for (int32 Index = 0; Index < Body.Parts.Num(); ++Index)

@@ -25,6 +25,8 @@ struct FPartPhysics
     float DamagePerJoule = 0.1f;
     Design::FDesignExplosionDefinition Explosion;
     FPartBox Box;
+    // Nominal footprint is only used to close small proxy seams inside detached brick runs.
+    FVector BrickSizeCm = FVector::ZeroVector;
     bool bCockpit = false;
 };
 

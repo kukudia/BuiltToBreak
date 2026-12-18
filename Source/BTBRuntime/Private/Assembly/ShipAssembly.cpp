@@ -214,6 +214,10 @@ bool FShipBody::Build(const Design::FDesignDocument& Design, const Design::FDesi
         Part.Explosion = Definition->Explosion;
         Part.bCockpit = Definition->bCockpit;
         Part.Box.SizeCm = Definition->Collision.SizeCm;
+        if (Design::SupportsStructuralMaterial(*Definition))
+        {
+            Part.BrickSizeCm = Source.LocalTransform.GetScale3D() * 100.0;
+        }
         Part.Box.CenterCm = Source.LocalTransform.TransformPositionNoScale(Definition->Connection->ProbeCenterCm);
         Part.Box.Rotation = Source.LocalTransform.GetRotation();
         if (!IsFiniteVector(Part.Box.SizeCm) || Part.Box.SizeCm.GetMin() <= 0.0 ||

@@ -188,6 +188,10 @@ private:
     TBitArray<> BrokenContacts;
     BTB::Assembly::FShipBody ModuleBody;
     TArray<TWeakObjectPtr<AActor>> Debris;
+    TArray<TArray<int32>> PendingDebris;
+    FTimerHandle DebrisTimer;
+    void DrainDebris();
+    void CancelPendingDebris();
     struct FRepairBay
     {
         BTB::Power::FPowerNode Load;

@@ -3,6 +3,7 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "VFX/BTBVfxProfile.h"
@@ -11,6 +12,7 @@
 UBTBDebrisDissolve::UBTBDebrisDissolve()
 {
     PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bStartWithTickEnabled = false;
     PrimaryComponentTick.TickInterval = 0.03f;
 }
 
@@ -25,7 +27,17 @@ void UBTBDebrisDissolve::Schedule(AActor& Debris, float Delay)
     }
     if (!Effect->bDissolving)
     {
-        Effect->Remaining = FMath::Max(0.0f, Delay);
+        // Sleep until retirement. Immediate repairs cancel the same timer.
+        auto& Timers = Debris.GetWorldTimerManager();
+        Timers.ClearTimer(Effect->Expiry);
+        if (Delay > 0)
+        {
+            Timers.SetTimer(Effect->Expiry, Effect, &UBTBDebrisDissolve::BeginDissolve, Delay);
+        }
+        else
+        {
+            Effect->Expiry = Timers.SetTimerForNextTick(Effect, &UBTBDebrisDissolve::BeginDissolve);
+        }
         Debris.SetLifeSpan(0.0f);
     }
 }
@@ -42,7 +54,9 @@ void UBTBDebrisDissolve::BeginDissolve()
     {
         return;
     }
+    GetWorld()->GetTimerManager().ClearTimer(Expiry);
     bDissolving = true;
+    SetComponentTickEnabled(true);
     auto* Actor = GetOwner();
     const auto* Vfx = GetWorld()->GetSubsystem<UBTBWorldVfx>();
     const auto* Profile = Vfx ? Vfx->GetProfile() : nullptr;
@@ -78,15 +92,11 @@ void UBTBDebrisDissolve::BeginDissolve()
 void UBTBDebrisDissolve::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(DeltaTime, TickType, Tick);
-    Remaining -= DeltaTime;
     if (!bDissolving)
     {
-        if (Remaining <= 0.0f)
-        {
-            BeginDissolve();
-        }
         return;
     }
+    Remaining -= DeltaTime;
     if (Remaining <= 0.0f)
     {
         GetOwner()->Destroy();

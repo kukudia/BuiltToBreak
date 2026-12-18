@@ -20,6 +20,7 @@ public:
 
 private:
     void BeginDissolve();
+    FTimerHandle Expiry;
     float Remaining = 0.0f;
     float Duration = 0.8f;
     bool bDissolving = false;

@@ -2,6 +2,7 @@
 #include "Sim/BTBHullBody.h"
 
 #include "PhysicsEngine/BodySetup.h"
+#include "Build/BrickPacking.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 UBTBHullBody::UBTBHullBody()
@@ -26,6 +27,13 @@ bool UBTBHullBody::Initialize(const BTB::Assembly::FShipBody& Body, FString& Out
         AllParts.Add(Part.PartIndex);
     }
     return InitializeSubset(Body, AllParts, OutError);
+}
+
+bool UBTBHullBody::InitializeDebris(const BTB::Assembly::FShipBody& Body, FString& OutError)
+{
+    bDebris = true;
+    SetNotifyRigidBodyCollision(false);
+    return Initialize(Body, OutError);
 }
 
 bool UBTBHullBody::InitializeSubset(const BTB::Assembly::FShipBody& Body, TConstArrayView<int32> PartIndices,
@@ -96,16 +104,41 @@ void UBTBHullBody::BuildShapeSetup(const BTB::Assembly::FShipBody& Body, TConstA
     RuntimeBodySetup->CollisionTraceFlag = CTF_UseSimpleAsComplex;
     RuntimeBodySetup->bNeverNeedsCookedCollisionData = true;
     RuntimeBodySetup->AggGeom.EmptyElements();
+    TArray<BTB::Bricks::FBrickRun> Runs;
     RuntimeBodySetup->AggGeom.BoxElems.Reserve(PartIndices.Num());
     for (const int32 PartIndex : PartIndices)
     {
         const BTB::Assembly::FPartBox& Box = Body.Parts[PartIndex].Box;
+        if (bDebris)
+        {
+            const FVector Size = Body.Parts[PartIndex].BrickSizeCm;
+            const FVector Gap = Size - Box.SizeCm;
+            if (Size.GetMin() > 0 && Gap.GetMin() >= 0 && Gap.GetMax() <= 4 &&
+                BTB::Bricks::AddCube(Runs, FTransform(Box.Rotation, Box.CenterCm, Size / 100.), PartIndex))
+            {
+                continue;
+            }
+        }
         FKBoxElem& Elem = RuntimeBodySetup->AggGeom.BoxElems.AddDefaulted_GetRef();
         Elem.X = static_cast<float>(Box.SizeCm.X);
         Elem.Y = static_cast<float>(Box.SizeCm.Y);
         Elem.Z = static_cast<float>(Box.SizeCm.Z);
         Elem.Center = Box.CenterCm;
         Elem.Rotation = Box.Rotation.Rotator();
+    }
+    BTB::Bricks::Pack(Runs);
+    for (const auto& Run : Runs)
+    {
+        // Keep the exterior inset of the first proxy. Only full face neighbors are joined.
+        const auto& First = Body.Parts[Run.Members[0]].Box;
+        const FVector Half = First.SizeCm * 0.5;
+        const FVector ProxySize = FBox(-Half, Half).TransformBy(FTransform(First.Rotation)).GetSize();
+        const FVector Size = Run.Bounds.GetSize() - Run.TileCm + ProxySize;
+        FKBoxElem& Elem = RuntimeBodySetup->AggGeom.BoxElems.AddDefaulted_GetRef();
+        Elem.Center = Run.Bounds.GetCenter();
+        Elem.X = Size.X;
+        Elem.Y = Size.Y;
+        Elem.Z = Size.Z;
     }
     // BodySetup caches no bounds here; CalcBounds reads the aggregates directly.
     RuntimeBodySetup->AggGeom.BoxElems.Shrink();
