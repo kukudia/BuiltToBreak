@@ -45,7 +45,7 @@ void ConfigureSharedMeshBatch(UInstancedStaticMeshComponent& Mesh, bool bCastSha
     Mesh.SetCastShadow(bCastShadow);
     if (bUseCustomData)
     {
-        Mesh.SetNumCustomDataFloats(3);
+        Mesh.SetNumCustomDataFloats(6);
     }
 }
 
@@ -83,7 +83,7 @@ FLinearColor PartTint(const Design::FDesignPart& Part, const Design::FDesignPart
 FVehicleVisualBatch::FVehicleVisualBatch(int32 PartCount)
 {
     Transforms.Reserve(PartCount);
-    InstanceColors.Reserve(3 * PartCount);
+    InstanceColors.Reserve(6 * PartCount);
 }
 
 void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor Tint,
@@ -108,6 +108,7 @@ void FVehicleVisualBatch::Add(const Assembly::FPartPhysics& Part, FLinearColor T
     InstanceColors.Add(Tint.R);
     InstanceColors.Add(Tint.G);
     InstanceColors.Add(Tint.B);
+    InstanceColors.Append({1.f, 1.f, 1.f});
 }
 
 void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh,
@@ -117,22 +118,20 @@ void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh,
     for (const auto& [Tint, Poses] : PaintedCubes)
     {
         TArray<Bricks::FBrickRun> Runs;
-        const int32 Start = Transforms.Num();
         for (int32 Index = 0; Index < Poses.Num(); ++Index)
         {
             if (!Bricks::AddCube(Runs, Poses[Index], Index))
             {
                 Transforms.Add(Poses[Index]);
+                InstanceColors.Append({Tint.R, Tint.G, Tint.B, 1.f, 1.f, 1.f});
             }
         }
         Bricks::Pack(Runs);
         for (const auto& Run : Runs)
         {
             Transforms.Add(Bricks::CubePose(Run));
-        }
-        for (int32 I = Start; I < Transforms.Num(); ++I)
-        {
-            InstanceColors.Append({Tint.R, Tint.G, Tint.B});
+            const FVector3f Tiles(Run.Tiles());
+            InstanceColors.Append({Tint.R, Tint.G, Tint.B, Tiles.X, Tiles.Y, Tiles.Z});
         }
     }
     PaintedCubes.Reset();
@@ -145,6 +144,7 @@ void FVehicleVisualBatch::Submit(UInstancedStaticMeshComponent& Mesh,
         }
     }
     Mesh.ClearInstances();
+    Mesh.SetNumCustomDataFloats(6);
     PartArt::ClearStructuralInstances(Mesh);
     if (!Transforms.IsEmpty())
     {

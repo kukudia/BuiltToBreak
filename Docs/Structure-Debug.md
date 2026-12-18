@@ -51,7 +51,9 @@ flowchart TD
 
 ## 建筑与 Vehicle 共用的 Mesh 合并
 
-[BrickPacking.h](../Source/BuiltToBreak/Private/Build/BrickPacking.h) 按局部厘米坐标对完整贴合的盒做三次排序合并。每轮先按另外两个轴的起止坐标排序，再沿当前轴扫描，只有截面相同、首尾相接且合计不超过 64 块时才扩张。每个实心长方体只提交一个 Cube，组内 k 个方块的 12k 个三角形变成 12 个。组间仍有内面，门洞不会被包住。初建 O(N log N)，分散或交错涂色时可能仍有 N 个实例。沿用 Cube 的 UV，纹理可能按合并后的尺寸拉伸。
+[BrickPacking.h](../Source/BuiltToBreak/Private/Build/BrickPacking.h) 在合并前记录每块砖旋转后的轴向尺寸 TileCm。按局部厘米坐标做三次排序扫描，仅合并同材质、同颜色、同原砖尺寸、截面相同且首尾相接的砖，每组最多 64 块。每个实心长方体只提交一个 Cube，组内 k 个方块的 12k 个三角形变成 12 个。组间仍有内面，门洞不会被包住。初建 O(N log N)，分散或交错涂色时可能仍有 N 个实例。碰撞合并独立于材质和砖格。
+
+默认砖的每个实例携带 RGB 和三个轴的重复次数，重复次数为合并尺寸除以 TileCm。例如两块 2 米立方砖沿 X 拼接得到 (2, 1, 1)，正侧面各按所在平面取两轴。材质在顶点阶段根据原始立方体位置和法线生成连续 UV，像素阶段取小数再画边框。单砖沿用原 UV。开洞和修复时同步更新槽位的重复次数。用 [BTBBakeVehicleFinish](../Source/BuiltToBreak/Private/Sim/Presentation/Editor/BTBBakeVehicleFinishCommandlet.cpp) 生成或升级材质，已升级的图保留后续手调。回归用 BTB.Editor.StructureSharedBrick 检查两块砖合并、损毁和恢复。
 
 [建筑](../Source/BuiltToBreak/Private/Siege/BTBStructureActor.cpp) 按 Mesh 和材质分桶。正尺度、厘米对齐的不透明标准方块允许旋转 90° 后仍与坐标轴对齐。核心、玻璃和专用模型独立保留。损毁、读档、修复在批次结束时只重算脏组，空余槽缩到零并留作复用。mesh slots 显示已分配实例槽 / 逻辑模块数，包含备用槽。碰撞、存档、支撑、耐久和裂纹仍逐砖寻址。
 

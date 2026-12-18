@@ -447,20 +447,15 @@ bool ABTBStructureActor::ApplyModuleDamage(UPrimitiveComponent& Component, float
     return false;
 }
 
-static void PublishStructureBatch(UInstancedStaticMeshComponent& Batch)
+// RGB and XYZ panel counts share a slot. Write both when a hole changes its footprint.
+static void SetBrickSurface(UInstancedStaticMeshComponent& Batch, int32 Slot, FVector Tiles = FVector::OneVector)
 {
-    if (Batch.NumCustomDataFloats == 3 && Batch.GetInstanceCount() > 0)
+    if (Batch.NumCustomDataFloats == 6)
     {
         const auto& Tint = BTB::Presentation::BrickTint;
-        TArray<float> Colors;
-        Colors.Reserve(Batch.GetInstanceCount() * 3);
-        for (int32 Slot = 0; Slot < Batch.GetInstanceCount(); ++Slot)
-        {
-            Colors.Append({Tint.R, Tint.G, Tint.B});
-        }
-        Batch.SetCustomData(0, Batch.GetInstanceCount() - 1, Colors);
+        const float Data[] = {Tint.R, Tint.G, Tint.B, float(Tiles.X), float(Tiles.Y), float(Tiles.Z)};
+        Batch.SetCustomData(Slot, MakeArrayView(Data), false);
     }
-    Batch.RegisterComponent();
 }
 
 void ABTBStructureActor::BuildModuleVisualBatches()
@@ -510,6 +505,7 @@ void ABTBStructureActor::BuildModuleVisualBatches()
             Pose.SetScale3D(FVector::ZeroVector);
         }
         State.BatchSlot = Batch->AddInstance(Pose);
+        SetBrickSurface(*Batch, State.BatchSlot);
     }
     for (auto& [Batch, Runs] : Cubes)
     {
@@ -517,6 +513,7 @@ void ABTBStructureActor::BuildModuleVisualBatches()
         for (auto& Run : Runs)
         {
             const int32 Slot = Batch->AddInstance(BTB::Bricks::CubePose(Run));
+            SetBrickSurface(*Batch, Slot, Run.Tiles());
             if (Run.Members.Num() == 1)
             {
                 ModuleHealth.FindChecked(OrderedModules[Run.Members[0]]).BatchSlot = Slot;
@@ -532,7 +529,7 @@ void ABTBStructureActor::BuildModuleVisualBatches()
     // Publish complete batches once, avoiding per-brick render updates during deployment.
     for (const auto& Entry : Batches)
     {
-        PublishStructureBatch(*Entry.Value);
+        Entry.Value->RegisterComponent();
     }
     if (OrderedModules.Num() >= 1000)
     {
@@ -573,12 +570,6 @@ void ABTBStructureActor::FlushVisualRuns()
         {
             const int32 Slot = Batch->AddInstance(BTB::Bricks::CubePose(Runs[Group.Slots.Num()]));
             Group.Slots.Add(Slot);
-            if (Batch->NumCustomDataFloats == 3)
-            {
-                const auto& Tint = BTB::Presentation::BrickTint;
-                const float RGB[] = {Tint.R, Tint.G, Tint.B};
-                Batch->SetCustomData(Slot, MakeArrayView(RGB), false);
-            }
         }
         for (int32 I = 0; I < Group.Slots.Num(); ++I)
         {
@@ -586,6 +577,7 @@ void ABTBStructureActor::FlushVisualRuns()
             if (Runs.IsValidIndex(I))
             {
                 Pose = BTB::Bricks::CubePose(Runs[I]);
+                SetBrickSurface(*Batch, Group.Slots[I], Runs[I].Tiles());
             }
             else
             {
@@ -1035,7 +1027,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
                 Source->GetMaterial(0) == BTB::Presentation::HullFinish());
             Visual->SetCanEverAffectNavigation(false);
         }
-        Visual->AddInstance(VisualPose(Index));
+        SetBrickSurface(*Visual, Visual->AddInstance(VisualPose(Index)));
         ModuleHealth.FindChecked(Original).Current = 0.0f;
         UpdateRepairableModule(Index);
         BlockWear.Remove(Index);
@@ -1043,7 +1035,7 @@ bool ABTBStructureActor::SpawnDebris(TConstArrayView<int32> ModuleIndices)
     }
     for (const auto& Entry : Batches)
     {
-        PublishStructureBatch(*Entry.Value);
+        Entry.Value->RegisterComponent();
     }
     Hull->SetSimulatePhysics(true);
     GetWorld()->GetSubsystem<UBTBDebrisSmoke>()->Attach(*Hull);

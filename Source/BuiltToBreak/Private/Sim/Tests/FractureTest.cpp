@@ -148,8 +148,8 @@ bool FBTBFractureTest::RunTest(const FString& Parameters)
             Fragment->GetPartCount());
         TestTrue(TEXT("Fragment reuses the hull finish"), FragmentVisuals->GetMaterial(0) != nullptr &&
             FragmentVisuals->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));
-        TestEqual(TEXT("Fragment preserves per-part RGB data"), FragmentVisuals->PerInstanceSMCustomData.Num(),
-            FragmentVisuals->GetInstanceCount() * 3);
+        TestEqual(TEXT("Fragment preserves per-part RGB and panel data"), FragmentVisuals->PerInstanceSMCustomData.Num(),
+            FragmentVisuals->GetInstanceCount() * 6);
     }
     TestTrue(TEXT("The fragment simulates physics"), Fragment->GetHull() && Fragment->GetHull()->IsSimulatingPhysics());
     TestTrue(TEXT("The fragment keeps the source pose"), Fragment->GetActorTransform().GetLocation().Equals(

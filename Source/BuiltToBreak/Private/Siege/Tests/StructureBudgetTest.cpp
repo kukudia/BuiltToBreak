@@ -195,7 +195,7 @@ bool FSharedBrickSurfaceTest::RunTest(const FString&)
     auto* Batch = Wall->FindComponentByClass<UInstancedStaticMeshComponent>();
     auto* Hull = NewObject<UInstancedStaticMeshComponent>(Wall);
     Hull->SetStaticMesh(Cube);
-    Hull->SetNumCustomDataFloats(3);
+    Hull->SetNumCustomDataFloats(6);
     Hull->RegisterComponent();
     TMap<UStaticMesh*, UInstancedStaticMeshComponent*> Art;
     Vehicle.Submit(*Hull, Art);
@@ -203,7 +203,17 @@ bool FSharedBrickSurfaceTest::RunTest(const FString&)
     TestTrue(TEXT("Both hosts draw one full-width brick pair with shared finish"),
         Batch && Batch->GetMaterial(0) == BTB::Presentation::HullFinish() && Batch->GetInstanceCount() == 1 &&
         Hull->GetInstanceCount() == 1 && Batch->GetInstanceTransform(0, A) && Hull->GetInstanceTransform(0, B) &&
+        Batch->PerInstanceSMCustomData.Num() == 6 && Batch->PerInstanceSMCustomData == Hull->PerInstanceSMCustomData &&
+        Batch->PerInstanceSMCustomData[3] == 2 && Batch->PerInstanceSMCustomData[4] == 1 &&
+        Batch->PerInstanceSMCustomData[5] == 1 &&
         A.Equals(B) && B.GetScale3D().Equals(FVector(4, 2, 2)) && B.GetLocation().Equals(FVector(100, 0, 0)));
+    if (Batch && Batch->PerInstanceSMCustomData.Num() == 6)
+    {
+        Wall->ApplyModuleDamage(*Wall->GetModuleComponent(0), 101);
+        TestEqual(TEXT("One survivor has one panel"), Batch->PerInstanceSMCustomData[3], 1.f);
+        Wall->RestoreModules();
+        TestEqual(TEXT("Repair restores both panels"), Batch->PerInstanceSMCustomData[3], 2.f);
+    }
     return true;
 }
 

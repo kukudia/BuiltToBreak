@@ -10,6 +10,10 @@ struct FBrickRun
 {
     FBox Bounds;
     TArray<int32> Members;
+    // Collision runs have no surface constraints. Visual runs retain the source UV period.
+    FVector TileCm = FVector::ZeroVector;
+
+    FVector Tiles() const { return Bounds.GetSize() / TileCm; }
 };
 
 // Only merge full shared faces. The cap bounds both hit lookup and the cost of opening a hole.
@@ -38,7 +42,7 @@ inline void MergeBrickRuns(TArray<FBrickRun>& Runs, int32 Axis)
         if (!Merged.IsEmpty())
         {
             auto& Last = Merged.Last();
-            if (Last.Members.Num() + Run.Members.Num() <= 64 &&
+            if (Last.TileCm == Run.TileCm && Last.Members.Num() + Run.Members.Num() <= 64 &&
                 Last.Bounds.Max[Axis] == Run.Bounds.Min[Axis] &&
                 Last.Bounds.Min[U] == Run.Bounds.Min[U] && Last.Bounds.Max[U] == Run.Bounds.Max[U] &&
                 Last.Bounds.Min[V] == Run.Bounds.Min[V] && Last.Bounds.Max[V] == Run.Bounds.Max[V])
@@ -79,7 +83,12 @@ inline bool AddCube(TArray<FBrickRun>& Runs, const FTransform& Pose, int32 Index
     {
         return false;
     }
-    Runs.Add(FBrickRun{FBox(Min.GridSnap(1.0), Max.GridSnap(1.0)), {Index}});
+    const FBox Bounds(Min.GridSnap(1.0), Max.GridSnap(1.0));
+    if (Bounds.GetSize().GetMin() <= 0)
+    {
+        return false;
+    }
+    Runs.Add(FBrickRun{Bounds, {Index}, Bounds.GetSize()});
     return true;
 }
 

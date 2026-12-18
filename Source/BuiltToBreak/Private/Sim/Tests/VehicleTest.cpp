@@ -110,8 +110,8 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Visual batch has a static mesh"), VisualParts->GetStaticMesh() != nullptr);
         TestTrue(TEXT("Visual batch uses the authored hull finish"), VisualParts->GetMaterial(0) != nullptr &&
             VisualParts->GetMaterial(0)->GetName() == TEXT("M_HullFinish"));
-        TestEqual(TEXT("Visual batch carries RGB instance data"), VisualParts->NumCustomDataFloats, 3);
-        TestEqual(TEXT("Visual batch fills RGB data for every instance"), VisualParts->PerInstanceSMCustomData.Num(), VisualParts->GetInstanceCount() * 3);
+        TestEqual(TEXT("Visual batch carries RGB and panel instance data"), VisualParts->NumCustomDataFloats, 6);
+        TestEqual(TEXT("Visual batch fills RGB and panel data for every instance"), VisualParts->PerInstanceSMCustomData.Num(), VisualParts->GetInstanceCount() * 6);
     }
     const auto* SmallPart = FindPart(TEXT("/HoverThruster.prefab"));
     const auto* BigPart = FindPart(TEXT("/HoverThrusterBig.prefab"));
