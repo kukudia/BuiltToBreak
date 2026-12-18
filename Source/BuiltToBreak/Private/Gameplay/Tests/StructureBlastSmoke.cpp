@@ -135,12 +135,17 @@ void RunStructureBlastSmoke(ABTBStructureActor& Structure, TFunction<void(bool, 
             Structure.CaptureModuleHealth(Health);
             Structure.CaptureBrokenContacts(Broken);
             const bool bImpacted = Meteor.IsValid() && Meteor->HasImpacted();
-            const bool bDamaged = Health != OriginalHealth;
+            // Unconfigured environment blasts damage modules, but do not roll authored joint cuts.
+            bool bDamaged = false;
+            for (int32 I = 0; I < Health.Num() && OriginalHealth.IsValidIndex(I); ++I)
+            {
+                bDamaged |= Health[I] < OriginalHealth[I];
+            }
             UE_LOG(LogTemp, Display,
                 TEXT("BTBStructureBlastSmoke: source=Meteor impacted=%d damaged=%d brokenContacts=%d"),
                 bImpacted, bDamaged, Broken.Num());
-            const bool bPassed = bImpacted && bDamaged && !Broken.IsEmpty();
-            Report(bPassed, bPassed ? FString() : TEXT("The meteor did not damage and sever the structure."));
+            const bool bPassed = bImpacted && bDamaged && Health.Num() == OriginalHealth.Num() && Broken.IsEmpty();
+            Report(bPassed, bPassed ? FString() : TEXT("Expected meteor damage without authored connector cuts."));
         }), 1.25f, false);
 }
 }
