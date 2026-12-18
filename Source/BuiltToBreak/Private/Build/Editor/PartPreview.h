@@ -44,7 +44,41 @@ public:
         SetRealtime(true);
     }
 
+    // Keep left clicks for connector picking. Consume button drags before the editor
+    // translates them into its default left-orbit and right-dolly camera gestures.
     virtual bool ShouldOrbitCamera() const override { return true; }
+    virtual bool Internal_InputAxis(FViewport* TargetViewport, FInputDeviceId Device, FKey Key,
+        float Delta, float DeltaTime, int32 Samples, bool bGamepad) override
+    {
+        if (Viewport && (Key == EKeys::MouseX || Key == EKeys::MouseY))
+        {
+            if (Viewport->KeyState(EKeys::RightMouseButton))
+            {
+                const FVector Pivot = GetLookAtLocation();
+                const double Distance = FVector::Distance(GetViewLocation(), Pivot);
+                FRotator Rotation = GetViewRotation();
+                const double Degrees = Delta * 0.3;
+                if (Key == EKeys::MouseX)
+                {
+                    Rotation.Yaw += Degrees;
+                }
+                else
+                {
+                    Rotation.Pitch = FMath::Clamp(Rotation.Pitch + Degrees, -89.0, 89.0);
+                }
+                SetViewRotation(Rotation);
+                SetViewLocation(Pivot - Rotation.Vector() * Distance);
+                SetLookAtLocation(Pivot);
+                Invalidate();
+                return true;
+            }
+            if (Viewport->KeyState(EKeys::LeftMouseButton))
+            {
+                return true;
+            }
+        }
+        return FEditorViewportClient::Internal_InputAxis(TargetViewport, Device, Key, Delta, DeltaTime, Samples, bGamepad);
+    }
 
     virtual FLinearColor GetBackgroundColor() const override
     {
@@ -69,8 +103,8 @@ public:
         for (const auto& Point : Part->Connection.Connectors)
         {
             const FLinearColor Color = Point.bCanConnect ? FLinearColor(0.1f,1,0.67f) : FLinearColor(1,0.32f,0.05f);
-            DrawWireSphere(PDI, Point.PositionCm, Color, 10.f, 24, SDPG_Foreground, 1.3f);
-            PDI->DrawLine(Point.PositionCm, Point.PositionCm + Point.Normal * 18, Color, SDPG_Foreground, 2);
+            DrawWireSphere(PDI, Point.PositionCm, Color, 10.f, 24, SDPG_Foreground, 0.0f);
+            PDI->DrawLine(Point.PositionCm, Point.PositionCm + Point.Normal * 18, Color, SDPG_Foreground, 0.0f);
         }
     }
 
