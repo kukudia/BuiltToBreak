@@ -58,6 +58,7 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Hull mass override follows the assembly"), Vehicle->GetHull()->GetMass(), 592.0f, 0.5f);
     TestEqual(TEXT("Every power participant is registered"), Vehicle->GetPowerNodes().Num(), 38);
     TestTrue(TEXT("Unit registration succeeded"), Vehicle->GetUnit().Slot != INDEX_NONE);
+
     const UInstancedStaticMeshComponent* VisualParts = Vehicle->GetVisualParts();
     const auto FindPart = [Vehicle](const TCHAR* Prefab)
     {
@@ -453,6 +454,20 @@ bool FBTBVehicleTest::RunTest(const FString& Parameters)
     }
     TestFalse(TEXT("Winding down clears the load request"), HasWorkRequest());
     TestEqual(TEXT("Winding down clears thrust"), CurrentThrust(), 0.0f);
+
+    ABTBVehicle* Disconnected = World->SpawnActor<ABTBVehicle>(ABTBVehicle::StaticClass(), SpawnLocation + FVector(0, 0, 500),
+        FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("Disconnected vehicle spawns"), Disconnected))
+    {
+        return false;
+    }
+    BTB::Design::FDesignDocument DisconnectedDesign = Vehicle->GetDesign();
+    DisconnectedDesign.Parts.Last().LocalTransform.AddToTranslation(FVector(100000, 0, 0));
+    FString DisconnectedError;
+    AddExpectedMessage(TEXT("parts disconnected from cockpit"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+    TestTrue(TEXT("Disconnected legacy designs load with a diagnostic"),
+        Disconnected->InitializeFromDesign(DisconnectedDesign, Vehicle->GetCatalog(), DisconnectedError));
+    Disconnected->Destroy();
     return true;
 }
 #endif

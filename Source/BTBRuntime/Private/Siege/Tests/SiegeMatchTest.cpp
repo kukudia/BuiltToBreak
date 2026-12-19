@@ -117,9 +117,12 @@ bool FBTBSiegeMatchTest::RunTest(const FString& Parameters)
     Weather.RegisterAttacker(TEXT("rain"), 6);
     Weather.SetWaveObjectivePending(true);
     Weather.ResolveAttacker(TEXT("rain"), true);
+    Weather.SetWaveObjectivePending(true);
     TestTrue(TEXT("A pending weather objective keeps the battle open"), Weather.GetPhase() == EPhase::Battle);
     TestTrue(TEXT("The objective flag is visible"), Weather.IsWaveObjectivePending());
+    TestTrue(TEXT("Weather keeps one enemy slot available until it ends"), Weather.GetPendingAttackers() == 1);
     Weather.SetWaveObjectivePending(false);
+    TestEqual(TEXT("The reserved weather slot is released at event end"), Weather.GetPendingAttackers(), 0);
     TestTrue(TEXT("Clearing the objective completes the wave"), Weather.GetPhase() == EPhase::Intermission);
 
     // Swarm and elite wave selection across waves.

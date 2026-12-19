@@ -57,6 +57,18 @@ flowchart LR
     NativeName --> Translation
 ```
 
+[InitializeResolvedDesign](Source/BuiltToBreak/Private/Sim/BTBVehicle.cpp) 在创建物理舰体前检查 Connector 图。断连时记录未连接驾驶舱的部件数和分组数，允许旧 Design 加载，并保留首次损毁时的完整连通检查。使用 BTB.Sim.Vehicle 验证。
+
+```mermaid
+flowchart LR
+    A["InitializeVehicle / InitializeFromDesign"] --> B["FDesignStore / supplied design"]
+    B --> C["FShipBody::Build + FBlockGraph::Build"]
+    C --> D["FindComponents：定位驾驶舱分组"]
+    D -->|连通| E["创建 Chaos 舰体 → RegisterSimulationUnit"]
+    D -->|断连| G["记录断连部件和组数"] --> E
+    D -->|无驾驶舱| F["返回错误"]
+```
+
 ## 试玩版 V2
 
 Harbor、Citadel、Crown 的非机库模块分别为 1307、1898、2457。主机库向左右开放，四库增加前后出口，六库再增加两处顶开机库。塔顶服务站需要发电和输电，维修机器人按需用电，回收将未认领的掉落送向载具，最终入库仍由载具负责。
@@ -612,7 +624,7 @@ flowchart LR
     G -->|探索地形| I["下一帧 DamageTerrainSphere"]
 ```
 
-Meridian 的 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 在开波时将天气计入目标，Battle 中更新天气；敌舰清空且事件结束才能返回。判负和离场同步清除天气。
+Meridian 的 [ABTBSiegeStage](Source/BuiltToBreak/Private/Siege/BTBSiegeStage.cpp) 在开波时将天气计入目标，Battle 中更新天气；特殊事件期间若波次配额提前耗尽，[FSiegeMatch](Source/BTBRuntime/Private/Siege/SiegeMatch.cpp) 保留一个敌舰名额并在事件结束时释放，避免事件剩余时间没有敌舰生成。龙卷风从 [FIslandBounds](Source/BTBRuntime/Public/Siege/SiegeIslandBounds.h) 读取空岛边界，沿留有风场余量的椭圆路径环绕；[ABTBTornado](Source/BuiltToBreak/Private/Weather/BTBTornado.cpp) 的风场高度为 110 m，可视漏斗约 90 m。敌舰清空且事件结束才能返回。判负和离场同步清除天气。
 
 ```mermaid
 flowchart LR
@@ -620,8 +632,18 @@ flowchart LR
     B --> C["ABTBSiegeStage::TickWeather"]
     C --> D["FWeatherPresentation::Apply → HUD"]
     C --> E["FSiegeMatch::SetWaveObjectivePending"]
-    E --> F["配额、敌舰、天气全清 → Returning"]
-    G["ResolveDefeat / EndPlay"] --> H["ABTBSiegeStage::ClearWeather"]
+    E -->|事件持续且配额耗尽| F["保留一个待生成敌舰"] --> G["事件结束，释放保留名额"]
+    E -->|配额、敌舰、天气全清| H["Returning"]
+    I["ResolveDefeat / EndPlay"] --> J["ABTBSiegeStage::ClearWeather"]
+```
+
+龙卷风路径：`TickWeather` 将空岛中心与安全内缩半径写入生成请求，`FWeatherPresentation` 初始化 Actor；Actor 每帧沿椭圆移动并施加有界风场。
+
+```mermaid
+flowchart LR
+    A["ABTBSiegeStage::TickWeather"] --> B["FIslandBounds → FTornadoSpawn"]
+    B --> C["FWeatherPresentation::Apply"] --> D["ABTBTornado::Initialize"]
+    D --> E["ABTBTornado::Tick：椭圆路径 + WindHeightCm"]
 ```
 
 [Meridian 天气验收](Docs/Migration/Results/2026-12-05-siege-weather.md) · [天气源码](Source/BTBRuntime/Private/Weather/WeatherDirector.cpp) · [攻城时钟](Source/BTBRuntime/Private/Siege/PhaseClock.cpp) · [天气测试](Source/BTBRuntime/Private/Weather/Tests/WeatherDirectorTest.cpp) · [时钟测试](Source/BTBRuntime/Private/Siege/Tests/PhaseClockTest.cpp) · [结果归档](Docs/Migration/Results/2026-12-03-weather-siege/index.md)

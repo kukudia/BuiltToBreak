@@ -119,7 +119,23 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
     LastSplitBoxes.Reset();
     LastBurstRadius = LastFractureMs = 0;
     Connectivity.Initialize(Body.Parts.Num(), [&](int32 I) { return Design.Parts[I].LocalTransform.GetLocation(); });
-    bOwnedPartsConnected = Graph.FindComponents().Num() == 1;
+    const TArray<TArray<int32>> InitialComponents = Graph.FindComponents();
+    const auto* CockpitGroup = InitialComponents.FindByPredicate([this](const TArray<int32>& Group)
+    {
+        return Group.Contains(Body.CockpitPartIndex);
+    });
+    if (!CockpitGroup)
+    {
+        OutError = TEXT("No cockpit in the vehicle connector graph.");
+        return false;
+    }
+    // Older Designs may contain separate groups. Keep the full fracture scan enabled for them.
+    bOwnedPartsConnected = InitialComponents.Num() == 1;
+    if (!bOwnedPartsConnected)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Vehicle %s (%s): %d parts disconnected from cockpit across %d separate groups."),
+            *GetName(), *DesignFile.FilePath, Body.Parts.Num() - CockpitGroup->Num(), InitialComponents.Num() - 1);
+    }
     TurretMountsLocal.Reset();
     TurretPartIndices.Reset();
     for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)

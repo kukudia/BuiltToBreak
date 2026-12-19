@@ -46,6 +46,8 @@ struct FTornadoSpawn
 {
     FVector FocusCm = FVector::ZeroVector;
     float PhaseRad = 0.0f;
+    FVector PathCenterCm = FVector::ZeroVector;
+    FVector2D PathRadiusCm = FVector2D(0.0f, 0.0f);
 };
 
 // Requests produced by one advance. WarningSeconds is the banner countdown: 15..1 before the event, 0 while active,

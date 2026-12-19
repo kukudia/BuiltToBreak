@@ -151,7 +151,19 @@ void FSiegeMatch::SetWaveObjectivePending(bool bPending)
         return;
     }
 
+    if (!bPending && bWeatherSpawnReserve)
+    {
+        PendingAttackers = 0;
+        bWeatherSpawnReserve = false;
+    }
     bWaveObjectivePending = bPending;
+    // A weather objective occupies the rest of the wave. Keep one slot available so the
+    // director cannot exhaust the quota while the tornado or meteor shower is still active.
+    if (bPending && PendingAttackers == 0)
+    {
+        PendingAttackers = 1;
+        bWeatherSpawnReserve = true;
+    }
     TryCompleteWave();
 }
 

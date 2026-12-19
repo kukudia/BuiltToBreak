@@ -113,5 +113,6 @@ private:
     int32 DefeatedAttackers = 0;
     bool bReturnSettlement = false;
     bool bWaveObjectivePending = false;
+    bool bWeatherSpawnReserve = false;
 };
 }

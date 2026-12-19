@@ -25,7 +25,7 @@ public:
     float WindRadiusCm = 4500.0f;
 
     UPROPERTY(EditAnywhere, Category = "Weather", meta = (ClampMin = "100", Units = "cm"))
-    float WindHeightCm = 7000.0f;
+    float WindHeightCm = 11000.0f;
 
     UPROPERTY(EditAnywhere, Category = "Weather", meta = (ClampMin = "0", Units = "cm/s"))
     float TravelSpeedCmPerSec = 500.0f;
@@ -35,5 +35,8 @@ private:
     TObjectPtr<UStaticMeshComponent> Funnel;
 
     FVector TravelDirection = FVector::ZeroVector;
+    FVector PathCenterCm = FVector::ZeroVector;
+    FVector2D PathRadiusCm = FVector2D::ZeroVector;
+    float PathAngleRad = 0.0f;
     float SpinRadPerSec = 2.4f;
 };

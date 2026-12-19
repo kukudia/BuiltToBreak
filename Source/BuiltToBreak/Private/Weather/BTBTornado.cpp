@@ -25,7 +25,7 @@ ABTBTornado::ABTBTornado()
     }
     Funnel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Funnel->SetCastShadow(false);
-    Funnel->SetRelativeScale3D(FVector(3.2f, 3.2f, 26.0f));
+    Funnel->SetRelativeScale3D(FVector(3.2f, 3.2f, 90.0f));
     if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
     {
@@ -40,8 +40,21 @@ ABTBTornado::ABTBTornado()
 void ABTBTornado::Initialize(const BTB::Weather::FTornadoSpawn& Spawn)
 {
     TravelDirection = FVector(FMath::Cos(Spawn.PhaseRad), FMath::Sin(Spawn.PhaseRad), 0.0);
-    SetActorLocation(Spawn.FocusCm - TravelDirection * WindRadiusCm * 1.6);
-    Funnel->SetRelativeLocation(FVector(0.0, 0.0, 1300.0));
+    PathRadiusCm = Spawn.PathRadiusCm;
+    PathAngleRad = Spawn.PhaseRad;
+    if (PathRadiusCm.X > 0.0f && PathRadiusCm.Y > 0.0f)
+    {
+        // World origin is a valid island center; select the legacy focus only when no bounded path was supplied.
+        PathCenterCm = Spawn.PathCenterCm;
+        SetActorLocation(PathCenterCm + FVector(FMath::Cos(PathAngleRad) * PathRadiusCm.X,
+            FMath::Sin(PathAngleRad) * PathRadiusCm.Y, 0.0));
+    }
+    else
+    {
+        PathCenterCm = Spawn.FocusCm;
+        SetActorLocation(Spawn.FocusCm - TravelDirection * WindRadiusCm * 1.6);
+    }
+    Funnel->SetRelativeLocation(FVector(0.0, 0.0, 4500.0));
 }
 
 void ABTBTornado::Tick(float DeltaSeconds)
@@ -49,7 +62,18 @@ void ABTBTornado::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     Funnel->AddLocalRotation(FRotator(0.0f, FMath::RadiansToDegrees(SpinRadPerSec * DeltaSeconds), 0.0f));
 
-    AddActorWorldOffset(TravelDirection * TravelSpeedCmPerSec * DeltaSeconds);
+    if (PathRadiusCm.X > 0.0f && PathRadiusCm.Y > 0.0f)
+    {
+        const float MinRadius = FMath::Max(100.0f, FMath::Min(PathRadiusCm.X, PathRadiusCm.Y));
+        PathAngleRad = FMath::Fmod(PathAngleRad + TravelSpeedCmPerSec * DeltaSeconds / MinRadius,
+            2.0f * UE_PI);
+        SetActorLocation(PathCenterCm + FVector(FMath::Cos(PathAngleRad) * PathRadiusCm.X,
+            FMath::Sin(PathAngleRad) * PathRadiusCm.Y, 0.0));
+    }
+    else
+    {
+        AddActorWorldOffset(TravelDirection * TravelSpeedCmPerSec * DeltaSeconds);
+    }
     const FVector Center = GetActorLocation();
     const double HalfHeight = (WindHeightCm + WindRadiusCm) * 0.5;
     const FVector QueryCenter = Center + FVector::UpVector * (HalfHeight - WindRadiusCm);

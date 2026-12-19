@@ -514,7 +514,16 @@ bool ABTBSiegeStage::TryGetServiceWaypoint(const ABTBVehicle& Ship, FVector& Out
 
 void ABTBSiegeStage::TickWeather(double Now)
 {
-    WeatherView.Apply(*this, Weather, Weather.Tick(Now, GetBaseFocus()));
+    BTB::Weather::FWeatherFrame Frame = Weather.Tick(Now, GetBaseFocus());
+    if (Frame.Tornado.IsSet() && Island.IsValid())
+    {
+        const BTB::Siege::FIslandBounds& Bounds = Island->GetPlayableBounds();
+        Frame.Tornado->PathCenterCm = Bounds.CenterCm;
+        Frame.Tornado->PathRadiusCm = FVector2D(
+            FMath::Max(100.0f, Bounds.HalfCm.X - 4500.0f),
+            FMath::Max(100.0f, Bounds.HalfCm.Y - 4500.0f));
+    }
+    WeatherView.Apply(*this, Weather, Frame);
     Match.SetWaveObjectivePending(Weather.HasEvent());
 }
 
