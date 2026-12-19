@@ -413,8 +413,13 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
     const float GravityForce = FHoverControlSolver::CalculateGravityCompensation(Input.MassKg,
         Input.GravityMagnitudeCmPerSecSquared, Settings.GravityCompensation, FMath::Abs(Input.HeightErrorCm),
         Settings.HeightToleranceCm);
-    const auto Tilt = FHoverControlSolver::CalculateTilt(Up, Input.WorldAngularVelocityRadPerSec,
+    auto Tilt = FHoverControlSolver::CalculateTilt(Up, Input.WorldAngularVelocityRadPerSec,
         Settings.MaximumTiltCos, Settings.TiltP, Settings.TiltD);
+
+    if (Input.RollInput != 0)
+    {
+        Tilt.Direction = FVector::VectorPlaneProject(Tilt.Direction, Forward);
+    }
 
     // Rotate into world-relative axes for torque; translation cancels between thrusters and the COM.
     HoverScratch.Reset(Unit.Thrusters.Num());
@@ -453,6 +458,12 @@ void UBTBSimulationSubsystem::StepHover(FUnit& Unit, float DeltaTime)
     }
     Stabilized.Z = Unit.HoverSolver.StepHeading(Forward, Input.WorldAngularVelocityRadPerSec.Z,
         Settings.HeadingResponse, DeltaTime, Controller.SupplyEfficiency);
+    if (FMath::Abs(Input.RollInput) > UE_SMALL_NUMBER)
+    {
+        // Wing lift creates the roll torque; preserve its measured rate instead of letting hover flatten it.
+        const FVector RollAxis = Input.WorldRotation.GetForwardVector();
+        Stabilized += RollAxis * (FVector::DotProduct(Input.WorldAngularVelocityRadPerSec - Stabilized, RollAxis));
+    }
     Unit.Output.WorldAngularVelocityRadPerSec = Stabilized;
 
     if (Unit.Body)

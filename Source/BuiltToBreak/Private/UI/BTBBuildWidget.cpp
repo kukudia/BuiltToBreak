@@ -64,7 +64,8 @@ int32 GetPartCategory(const BTB::Design::FDesignPartDefinition& Part)
     {
         return 5;
     }
-    if (Part.bCockpit || Part.Thrust.IsSet() || Part.Hover.IsSet() || Name.Contains(TEXT("Flight")))
+    if (Part.bCockpit || Part.Thrust.IsSet() || Part.Hover.IsSet() || Part.Wing.IsSet() ||
+        Part.WingController.IsSet() || Name.Contains(TEXT("Flight")))
     {
         return 2;
     }

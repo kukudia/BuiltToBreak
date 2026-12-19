@@ -165,6 +165,38 @@ int32 UBTBBakeInputCommandlet::Main(const FString& Params)
             return 1;
         }
     }
+    UInputAction* Roll = CastChecked<UInputAction>(Make(UInputAction::StaticClass(),
+        FString(Root) + TEXT("IA_Roll"), TEXT("IA_Roll")));
+    Roll->ValueType = EInputActionValueType::Axis1D;
+    Roll->bConsumeInput = false;
+    Roll->AccumulationBehavior = EInputActionAccumulationBehavior::Cumulative;
+    UInputAction* Shift = CastChecked<UInputAction>(Make(UInputAction::StaticClass(),
+        FString(Root) + TEXT("IA_Shift"), TEXT("IA_Shift")));
+    const auto AddRollChord = [Context, Roll, Shift](const FKey Key, const bool bNegative)
+    {
+        const bool bExists = Context->GetMappings().ContainsByPredicate([Roll, Key](const auto& Mapping)
+        {
+            return Mapping.Action == Roll && Mapping.Key == Key;
+        });
+        if (bExists)
+        {
+            return;
+        }
+        auto& Mapping = Context->MapKey(Roll, Key);
+        if (bNegative)
+        {
+            Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(Context));
+        }
+        auto* Chord = NewObject<UInputTriggerChordAction>(Context);
+        Chord->ChordAction = Shift;
+        Mapping.Triggers.Add(Chord);
+    };
+    AddRollChord(EKeys::D, false);
+    AddRollChord(EKeys::A, true);
+    if (!Save(*Roll))
+    {
+        return 1;
+    }
     return Save(*Context) ? 0 : 1;
 #else
     return 1;

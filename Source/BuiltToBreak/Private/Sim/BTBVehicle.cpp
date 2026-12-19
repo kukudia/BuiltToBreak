@@ -17,12 +17,14 @@
 #include "VFX/BTBWorldVfx.h"
 #include "VFX/BTBDebrisDissolve.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Sim/Physics/BTBPhysicsDebugSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Gameplay/BTBEnvironmentBlast.h"
 #include "Flight/ThrustModel.h"
+#include "Flight/WingAerodynamics.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
 #include "Power/PowerNetwork.h"
@@ -194,7 +196,12 @@ bool ABTBVehicle::InitializeResolvedDesign(FString& OutError, bool bAllowNoHover
         UStaticMesh* Art = Cached ? *Cached : MeshesByType.Add(DesignPart.TypeId,
             BTB::PartArt::LoadMesh(*CatalogById.FindChecked(DesignPart.TypeId)));
         PartMeshes[Part.PartIndex] = Art;
-        if (!ArticulatedTurretParts[Part.PartIndex] && !EnsureUniversalThrusterVisual(Part.PartIndex))
+        const auto* PartDefinition = CatalogById.FindRef(DesignPart.TypeId);
+        if (PartDefinition && PartDefinition->Wing.IsSet())
+        {
+            UpdateWingSurfaceVisual(Part.PartIndex, 0.0f);
+        }
+        else if (!ArticulatedTurretParts[Part.PartIndex] && !EnsureUniversalThrusterVisual(Part.PartIndex))
         {
             VisualBatch.Add(Part, Tint, DesignPart, Art);
         }
@@ -369,6 +376,9 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
     HoverThrusterPartIndices.Reset();
     // A hull rebuild remaps power nodes. Surviving nozzles keep their pose through that remap.
     const TArray<FPropulsionMount> PreviousMounts = MoveTemp(PropulsionMounts);
+    const TArray<FWingMount> PreviousWings = MoveTemp(WingMounts);
+    WingControllerNode = INDEX_NONE;
+    WingControllerResponseDegreesPerSecond = 90.0f;
     for (int32 PartIndex = 0; PartIndex < Design.Parts.Num(); ++PartIndex)
     {
         if (!bPartAlive.IsValidIndex(PartIndex) || !bPartAlive[PartIndex])
@@ -380,7 +390,39 @@ bool ABTBVehicle::RegisterSimulationUnit(FString& OutError, bool bAllowNoHover)
             {
                 return Entry.Id.Equals(Design.Parts[PartIndex].TypeId, ESearchCase::CaseSensitive);
             });
-        if (!Definition || !Definition->Thrust.IsSet())
+        if (!Definition)
+        {
+            continue;
+        }
+        if (Definition->WingController.IsSet())
+        {
+            for (int32 OldIndex = 0; OldIndex < AllNodes.Num(); ++OldIndex)
+            {
+                if (AllNodes[OldIndex].PartIndex == PartIndex)
+                {
+                    if (const int32* Remapped = NodeRemap.Find(OldIndex))
+                    {
+                        WingControllerNode = *Remapped;
+                        WingControllerResponseDegreesPerSecond = Definition->WingController->SurfaceResponseDegreesPerSecond;
+                    }
+                    break;
+                }
+            }
+        }
+        if (Definition->Wing.IsSet())
+        {
+            FWingMount& Wing = WingMounts.AddDefaulted_GetRef();
+            Wing.PartIndex = PartIndex;
+            Wing.LocalPositionCm = Design.Parts[PartIndex].LocalTransform.GetLocation();
+            Wing.LocalRotation = Design.Parts[PartIndex].LocalTransform.GetRotation();
+            Wing.Definition = Definition->Wing.GetValue();
+            if (const auto* Previous = PreviousWings.FindByPredicate([PartIndex](const FWingMount& Entry)
+                { return Entry.PartIndex == PartIndex; }))
+            {
+                Wing.DeflectionRadians = Previous->DeflectionRadians;
+            }
+        }
+        if (!Definition->Thrust.IsSet())
         {
             continue;
         }
@@ -1036,7 +1078,8 @@ void ABTBVehicle::RefreshPartWear(int32 Index)
         return;
     }
     // Moving weapon rigs and gimbals have no static surface to carry an overlay.
-    if (!IsPartAlive(Index) || ArticulatedTurretParts[Index] || UniversalThrusterVisuals.Contains(Index))
+    if (!IsPartAlive(Index) || ArticulatedTurretParts[Index] || UniversalThrusterVisuals.Contains(Index) ||
+        WingSurfaceVisuals.Contains(Index))
     {
         BlockWear.Remove(Index);
         return;
@@ -1061,12 +1104,57 @@ void ABTBVehicle::RebuildVisuals(TConstArrayView<int32> PartIndices)
         {
             continue;
         }
-        if (!ArticulatedTurretParts[PartIndex] && !EnsureUniversalThrusterVisual(PartIndex))
+        if (Design.Parts[PartIndex].TypeId == TEXT("btb.flight-wing"))
+        {
+            const auto* Wing = WingMounts.FindByPredicate([PartIndex](const FWingMount& Entry)
+            {
+                return Entry.PartIndex == PartIndex;
+            });
+            UpdateWingSurfaceVisual(PartIndex, Wing ? Wing->DeflectionRadians : 0.f);
+        }
+        else if (!ArticulatedTurretParts[PartIndex] && !EnsureUniversalThrusterVisual(PartIndex))
         {
             VisualBatch.Add(Body.Parts[PartIndex], PartColors[PartIndex], Design.Parts[PartIndex], PartMeshes[PartIndex]);
         }
     }
     VisualBatch.Submit(*VisualParts, ArtBatches);
+    for (auto It = WingSurfaceVisuals.CreateIterator(); It; ++It)
+    {
+        if (!PartIndices.Contains(It.Key()))
+        {
+            if (It.Value().IsValid())
+            {
+                It.Value()->DestroyComponent();
+            }
+            It.RemoveCurrent();
+        }
+    }
+}
+
+void ABTBVehicle::UpdateWingSurfaceVisual(int32 PartIndex, float DeflectionRadians)
+{
+    if (!Hull || !PartMeshes.IsValidIndex(PartIndex) || !PartMeshes[PartIndex])
+    {
+        return;
+    }
+    UStaticMeshComponent* Component = WingSurfaceVisuals.FindRef(PartIndex).Get();
+    if (!Component)
+    {
+        Component = NewObject<UStaticMeshComponent>(this);
+        Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Component->SetGenerateOverlapEvents(false);
+        Component->SetCanEverAffectNavigation(false);
+        Component->SetCastShadow(true);
+        Component->SetupAttachment(Hull);
+        Component->SetStaticMesh(PartMeshes[PartIndex]);
+        Component->RegisterComponent();
+        WingSurfaceVisuals.Add(PartIndex, Component);
+    }
+    const FTransform MeshPose = BTB::PartArt::FitMesh(*PartMeshes[PartIndex], Design.Parts[PartIndex].LocalTransform);
+    FTransform VisualPose = MeshPose;
+    const FQuat SurfaceHinge(FVector::RightVector, -DeflectionRadians);
+    VisualPose.SetRotation((Design.Parts[PartIndex].LocalTransform.GetRotation() * SurfaceHinge).GetNormalized());
+    Component->SetRelativeTransform(VisualPose);
 }
 
 void ABTBVehicle::RebuildAliveMask(TConstArrayView<int32> PartIndices)
@@ -1661,6 +1749,14 @@ void ABTBVehicle::SubmitSimulationInput()
     Input.LocalCenterOfMassCm = Hull->GetComponentTransform().InverseTransformPosition(Hull->GetCenterOfMass());
     Input.WorldRotation = Hull->GetComponentQuat();
     Input.WorldAngularVelocityRadPerSec = Hull->GetPhysicsAngularVelocityInRadians();
+    const auto States = Sim->GetPowerStates(Unit);
+    const bool bWingControlPowered = WingControllerNode != INDEX_NONE &&
+        States.IsValidIndex(WingControllerNode) && States[WingControllerNode].bWorking;
+    const FVector LocalVelocity = Hull->GetComponentTransform().InverseTransformVectorNoScale(
+        Hull->GetPhysicsLinearVelocity());
+    const bool bHasRollAuthority = LocalVelocity.X >= 500.0f;
+    Input.RollInput = bWingControlPowered && bHasRollAuthority && !WingMounts.IsEmpty()
+        ? InputFrame.GetRollAxis() : 0.0f;
     Input.Activation.SpeedCmPerSec = Hull->GetPhysicsLinearVelocity().Size();
     Input.Activation.bHasPendingOrders = bHangarGuidance || Input.bHoverRequested ||
         ReferenceVelocityCmPerSec.SizeSquared() > 1.0f;
@@ -1793,7 +1889,70 @@ void ABTBVehicle::Tick(float DeltaSeconds)
         {
             StepPropulsion(*Sim, ElapsedSimSeconds);
         }
+        StepWingAerodynamics(*Sim, ElapsedSimSeconds);
     }
     UpdateThrusterPresentation(DeltaSeconds);
     SubmitSimulationInput();
+}
+
+void ABTBVehicle::StepWingAerodynamics(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds)
+{
+    if (WingMounts.IsEmpty() || !Hull->IsSimulatingPhysics() || IsCockpitDestroyed())
+    {
+        return;
+    }
+    const bool bCanControl = WingControllerNode != INDEX_NONE;
+    const auto States = Sim.GetPowerStates(Unit);
+    const bool bControllerPowered = bCanControl && States.IsValidIndex(WingControllerNode) &&
+        States[WingControllerNode].bWorking;
+    const FVector LocalHullVelocity = Hull->GetComponentTransform().InverseTransformVectorNoScale(
+        Hull->GetPhysicsLinearVelocity());
+    const float RequestedRoll = LocalHullVelocity.X >= 500.0f ? InputFrame.GetRollAxis() : 0.0f;
+    const float Roll = bControllerPowered ? RequestedRoll : 0.0f;
+    if (bCanControl)
+    {
+        // Request power from the command itself; checking bWorking first would prevent a cold controller ever starting.
+        const bool bNeedsActuation = RequestedRoll != 0.0f || WingMounts.ContainsByPredicate(
+            [](const FWingMount& Wing) { return !FMath::IsNearlyZero(Wing.DeflectionRadians); });
+        Sim.SetLoadRequested(Unit, WingControllerNode, bNeedsActuation);
+    }
+
+    const FTransform HullTransform = Hull->GetComponentTransform();
+    const FVector HullVelocity = Hull->GetPhysicsLinearVelocity();
+    const FVector WorldAngularVelocity = Hull->GetPhysicsAngularVelocityInRadians();
+    const FVector LocalCenterOfMass = HullTransform.InverseTransformPosition(Hull->GetCenterOfMass());
+    const float ResponseRadiansPerSecond = FMath::DegreesToRadians(WingControllerResponseDegreesPerSecond);
+    for (FWingMount& Wing : WingMounts)
+    {
+        // Unpowered servos lock at the last angle.
+        if (bControllerPowered)
+        {
+            const float MaxDeflection = FMath::DegreesToRadians(Wing.Definition.MaximumDeflectionDegrees);
+            const FVector LocalArm = Wing.LocalPositionCm - LocalCenterOfMass;
+            const float Target = BTB::Flight::FWingSurfaceControl::TargetDeflectionRadians(
+                Roll, LocalArm.Y, MaxDeflection, bControllerPowered);
+            Wing.DeflectionRadians = FMath::FInterpConstantTo(Wing.DeflectionRadians, Target,
+                ElapsedSimSeconds, ResponseRadiansPerSecond * States[WingControllerNode].SupplyEfficiency);
+        }
+        UpdateWingSurfaceVisual(Wing.PartIndex, Wing.DeflectionRadians);
+
+        const FVector LocalArm = Wing.LocalPositionCm - LocalCenterOfMass;
+        const FVector LocalPointVelocity = HullTransform.InverseTransformVectorNoScale(HullVelocity) +
+            FVector::CrossProduct(HullTransform.InverseTransformVectorNoScale(WorldAngularVelocity), LocalArm);
+        BTB::Flight::FWingAerodynamicsInput Aero;
+        Aero.LocalVelocityCmPerSec = Wing.LocalRotation.UnrotateVector(LocalPointVelocity);
+        Aero.AreaM2 = Wing.Definition.AreaM2;
+        Aero.LiftSlopePerRadian = Wing.Definition.LiftSlopePerRadian;
+        Aero.IncidenceRadians = FMath::DegreesToRadians(Wing.Definition.IncidenceDegrees);
+        Aero.MaximumLiftCoefficient = Wing.Definition.MaximumLiftCoefficient;
+        Aero.DragCoefficient = Wing.Definition.DragCoefficient;
+        Aero.StallAngleRadians = FMath::DegreesToRadians(Wing.Definition.StallAngleDegrees);
+        Aero.DeflectionRadians = Wing.DeflectionRadians;
+        const FVector LocalForce = BTB::Flight::FWingAerodynamics::Evaluate(Aero).LocalForceKgCmPerSecSquared;
+        const FVector WorldForce = HullTransform.TransformVectorNoScale(Wing.LocalRotation.RotateVector(LocalForce));
+        if (!WorldForce.IsNearlyZero())
+        {
+            Hull->AddForceAtLocation(WorldForce, HullTransform.TransformPositionNoScale(Wing.LocalPositionCm));
+        }
+    }
 }

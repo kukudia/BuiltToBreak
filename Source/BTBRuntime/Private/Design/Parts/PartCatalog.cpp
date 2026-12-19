@@ -73,6 +73,29 @@ bool ValidatePart(const UBTBPartAsset& Part, const FBTBPartStatsRow& Row, FStrin
             return false;
         }
     }
+    if (Part.bHasWing)
+    {
+        const auto& Wing = Part.Wing;
+        if (!InRange(Wing.AreaM2, UE_SMALL_NUMBER, 1000.0f) ||
+            !InRange(Wing.LiftSlopePerRadian, 0.01f, 10.0f) || !InRange(Wing.IncidenceDegrees, -10.0f, 20.0f) ||
+            !InRange(Wing.MaximumLiftCoefficient, UE_SMALL_NUMBER, 2.0f) ||
+            !InRange(Wing.DragCoefficient, 0.0f, 1.0f) ||
+            !InRange(Wing.StallAngleDegrees, 1.0f, 60.0f) ||
+            !InRange(Wing.MaximumDeflectionDegrees, 0.0f, 45.0f))
+        {
+            Reason = TEXT("invalid flight surface tuning");
+            return false;
+        }
+    }
+    if (Part.bHasWingController)
+    {
+        if (!InRange(Part.WingController.SurfaceResponseDegreesPerSecond, 1.0f, 180.0f) ||
+            Part.bHasWing || !Part.bHasPower || Part.Power.StandardWorkingPower <= 0 || Part.Power.Role != EBTBPartPowerRole::Load)
+        {
+            Reason = TEXT("wing surface controller needs a load power role and valid response");
+            return false;
+        }
+    }
     const auto& Explosion = Part.Explosion;
     if (!InRange(Explosion.ImpulseNs, 0, 1.0e9f) || !InRange(Explosion.TerrainEnergy, 0, 1.0e9f) ||
         !InRange(Explosion.RadiusCm, 0, 1.0e5f) || !InRange(Explosion.DisconnectProbability, 0, 1))
@@ -174,6 +197,14 @@ bool ResolvePartCatalog(const UDataTable& Table, FDesignCatalog& OutCatalog, FSt
         if (Part->bHasHoverController)
         {
             Definition.Hover = Part->HoverController;
+        }
+        if (Part->bHasWing)
+        {
+            Definition.Wing = Part->Wing;
+        }
+        if (Part->bHasWingController)
+        {
+            Definition.WingController = Part->WingController;
         }
     }
 

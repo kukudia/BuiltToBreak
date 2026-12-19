@@ -52,6 +52,8 @@ struct FUnitInput
     bool bHoverRequested = false;
     // Guided flight shares the hover rate state; the owner applies its central lift and attitude commands.
     bool bGuidedLiftRequested = false;
+    // Player input temporarily owns body-axis roll while the powered hover controller keeps other axes stable.
+    float RollInput = 0.0f;
     float GuidedLiftFraction = 0.0f;
     float HeightErrorCm = 0.0f;
     int8 ManualLift = 0; // -1 coast down, 0 hold altitude, +1 maximum available lift

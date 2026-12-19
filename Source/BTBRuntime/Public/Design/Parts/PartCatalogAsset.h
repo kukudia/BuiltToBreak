@@ -69,6 +69,18 @@ public:
     UPROPERTY(EditAnywhere, Category="Hover Controller", meta=(EditCondition="bHasHoverController"))
     FDesignHoverDefinition HoverController;
 
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(InlineEditConditionToggle))
+    bool bHasWing = false;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(EditCondition="bHasWing"))
+    FDesignWingDefinition Wing;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(InlineEditConditionToggle))
+    bool bHasWingController = false;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(EditCondition="bHasWingController"))
+    FDesignWingControllerDefinition WingController;
+
     UPROPERTY(EditAnywhere, Category="Explosion")
     FDesignExplosionDefinition Explosion;
 };

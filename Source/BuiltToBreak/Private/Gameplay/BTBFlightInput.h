@@ -8,7 +8,14 @@
 
 inline BTB::Input::FInputFrame ReadBTBFlightInput(const APlayerController& Controller)
 {
-    const FVector Movement = UBTBInputProfile::ReadMovement(Controller);
+    FVector Movement = UBTBInputProfile::ReadMovement(Controller);
+    const bool bBrake = UBTBInputProfile::Read(Controller, TEXT("IA_Brake")) > 0;
+    const double Roll = bBrake ? UBTBInputProfile::Read(Controller, TEXT("IA_Roll")) : 0.0;
+    if (FMath::Abs(Roll) > UE_SMALL_NUMBER)
+    {
+        // Shift+A/D is the roll chord; plain A/D retains its existing camera-relative movement.
+        Movement.Y = 0.0f;
+    }
     BTB::Input::FInputFrame Frame;
     Frame.MoveX = BTB::Input::FInputFrame::Quantize(Movement.X);
     Frame.MoveY = BTB::Input::FInputFrame::Quantize(Movement.Y);
@@ -17,6 +24,9 @@ inline BTB::Input::FInputFrame ReadBTBFlightInput(const APlayerController& Contr
     Frame.SetButton(BTB::Input::EInputButton::Hover, UBTBInputProfile::Read(Controller, TEXT("IA_Hover")) > 0);
     Frame.SetButton(BTB::Input::EInputButton::LiftUp, Movement.Z > 0);
     Frame.SetButton(BTB::Input::EInputButton::LiftDown, Movement.Z < 0);
-    Frame.SetButton(BTB::Input::EInputButton::Brake, UBTBInputProfile::Read(Controller, TEXT("IA_Brake")) > 0);
+    Frame.SetButton(BTB::Input::EInputButton::RollLeft, Roll < -UE_SMALL_NUMBER);
+    Frame.SetButton(BTB::Input::EInputButton::RollRight, Roll > UE_SMALL_NUMBER);
+    Frame.SetButton(BTB::Input::EInputButton::Brake, bBrake &&
+        FMath::Abs(Roll) <= UE_SMALL_NUMBER);
     return Frame;
 }

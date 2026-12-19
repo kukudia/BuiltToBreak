@@ -153,3 +153,39 @@ struct BTBRUNTIME_API FDesignHoverDefinition
     UPROPERTY(EditAnywhere, Category="Part", meta=(ClampMin="0"))
     float HeadingResponse = 5.0f;
 };
+
+USTRUCT()
+struct BTBRUNTIME_API FDesignWingDefinition
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="0.001", ToolTip="Planform area in square meters"))
+    float AreaM2 = 2.0f;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="0.01", ClampMax="10"))
+    float LiftSlopePerRadian = 4.0f;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="-10", ClampMax="20", Units="deg"))
+    float IncidenceDegrees = 4.0f;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="0", ClampMax="2"))
+    float MaximumLiftCoefficient = 1.2f;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="0", ClampMax="1"))
+    float DragCoefficient = 0.08f;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="1", ClampMax="60", Units="deg"))
+    float StallAngleDegrees = 24.0f;
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="0", ClampMax="45", Units="deg"))
+    float MaximumDeflectionDegrees = 14.0f;
+};
+
+USTRUCT()
+struct BTBRUNTIME_API FDesignWingControllerDefinition
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, Category="Flight Surface", meta=(ClampMin="1", ClampMax="180", Units="deg/s"))
+    float SurfaceResponseDegreesPerSecond = 90.0f;
+};

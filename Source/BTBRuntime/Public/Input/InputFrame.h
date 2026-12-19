@@ -22,6 +22,8 @@ enum class EInputButton : uint16
     Brake = 1 << 4,
     Boost = 1 << 5,
     Interact = 1 << 6,
+    RollLeft = 1 << 7,
+    RollRight = 1 << 8,
 };
 
 // One unit's command for one simulation step. The player, AI and replay producers all fill this struct;
@@ -42,6 +44,8 @@ struct BTBRUNTIME_API FInputFrame
     FVector2D GetMoveAxis() const;
     FVector2D GetLookAxis() const;
     float GetThrottle01() const;
+    float GetRollAxis() const { return (HasButton(EInputButton::RollRight) ? 1.0f : 0.0f) -
+        (HasButton(EInputButton::RollLeft) ? 1.0f : 0.0f); }
     EInputMode GetMode() const { return static_cast<EInputMode>(Mode); }
 
     // Quantization is round-half-away-from-zero so +1/-1 stay symmetric at 127/-127.

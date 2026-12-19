@@ -240,6 +240,8 @@ private:
     void SubmitSimulationInput();
     float GetHullMassKg() const;
     void StepPropulsion(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
+    void StepWingAerodynamics(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
+    void UpdateWingSurfaceVisual(int32 PartIndex, float DeflectionRadians);
     void StepHangarGuidance(UBTBSimulationSubsystem& Sim, float ElapsedSimSeconds);
     void UpdateThrusterPresentation(float DeltaSeconds);
     struct FPropulsionMount;
@@ -395,6 +397,19 @@ private:
         float CurrentForceKgCmPerSec2 = 0.0f;
     };
     TArray<FPropulsionMount> PropulsionMounts;
+
+    struct FWingMount
+    {
+        int32 PartIndex = INDEX_NONE;
+        FVector LocalPositionCm = FVector::ZeroVector;
+        FQuat LocalRotation = FQuat::Identity;
+        FDesignWingDefinition Definition;
+        float DeflectionRadians = 0.0f;
+    };
+    TArray<FWingMount> WingMounts;
+    TMap<int32, TWeakObjectPtr<class UStaticMeshComponent>> WingSurfaceVisuals;
+    int32 WingControllerNode = INDEX_NONE;
+    float WingControllerResponseDegreesPerSecond = 90.0f;
 
     FVector ReferenceVelocityCmPerSec = FVector::ZeroVector;
     float TargetHeightCm = 0.0f;

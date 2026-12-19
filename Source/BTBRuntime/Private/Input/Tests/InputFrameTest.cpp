@@ -37,6 +37,11 @@ bool FBTBInputFrameTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Button set works"), Frame.HasButton(EInputButton::Hover));
     Frame.SetButton(EInputButton::Hover, false);
     TestFalse(TEXT("Button clear works"), Frame.HasButton(EInputButton::Hover));
+    Frame.SetButton(EInputButton::RollRight, true);
+    TestEqual(TEXT("Right roll is positive"), Frame.GetRollAxis(), 1.0f);
+    Frame.SetButton(EInputButton::RollRight, false);
+    Frame.SetButton(EInputButton::RollLeft, true);
+    TestEqual(TEXT("Left roll is negative"), Frame.GetRollAxis(), -1.0f);
 
     FInputRing Ring;
     FInputFrame Sample;

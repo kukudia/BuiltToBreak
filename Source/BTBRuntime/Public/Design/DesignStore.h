@@ -19,6 +19,8 @@ using ::FDesignConnector;
 using ::FDesignConnectionDefinition;
 using ::FDesignExplosionDefinition;
 using ::FDesignHoverDefinition;
+using ::FDesignWingDefinition;
+using ::FDesignWingControllerDefinition;
 using ::FDesignThrustDefinition;
 
 struct FDesignPart
@@ -120,6 +122,8 @@ struct FDesignPartDefinition
     TOptional<Power::FPowerPartDefinition> Power;
     TOptional<FDesignThrustDefinition> Thrust;
     TOptional<FDesignHoverDefinition> Hover;
+    TOptional<FDesignWingDefinition> Wing;
+    TOptional<FDesignWingControllerDefinition> WingController;
     bool bHangar = false;
     bool bBaseCore = false;
     TSoftObjectPtr<UStaticMesh> Mesh;

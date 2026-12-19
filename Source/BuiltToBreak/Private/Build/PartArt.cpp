@@ -49,7 +49,7 @@ FString FeatureFolder(const FString& Name)
     {
         return TEXT("Power");
     }
-    if (Name.Contains(TEXT("Cockpit")))
+    if (Name.StartsWith(TEXT("Wing")) || Name.Contains(TEXT("Cockpit")))
     {
         return TEXT("FlightControl");
     }
@@ -214,7 +214,7 @@ FTransform FitMesh(const UStaticMesh& Mesh, const FTransform& GridPose)
         Footprint.Y / FMath::Max(Size.Y, 1.0), Footprint.Z / FMath::Max(Size.Z, 1.0));
     const FVector Center = Bounds.Origin * Scale;
     // Seat the mesh on the existing grid footprint even when the imported pivot is off-center.
-    const FVector Adjustment = -Center + FVector(0, 0, Bounds.BoxExtent.Z * Scale - Footprint.Z * 0.5);
+    const FVector Adjustment = Mesh.GetFName() == TEXT("SM_Wing") ? -Center : -Center + FVector(0, 0, Bounds.BoxExtent.Z * Scale - Footprint.Z * 0.5);
     return FTransform(GridPose.GetRotation() * ArtRotation, GridPose.TransformPositionNoScale(Adjustment), FVector(Scale));
 }
 

@@ -19,6 +19,28 @@ bool FBTBPartCatalogTest::RunTest(const FString& Parameters)
         AddError(Error);
         return false;
     }
+    const auto* Wing = Catalog.FindByPredicate([](const FDesignPartDefinition& Part)
+    {
+        return Part.Id == TEXT("btb.flight-wing");
+    });
+    const auto* WingController = Catalog.FindByPredicate([](const FDesignPartDefinition& Part)
+    {
+        return Part.Id == TEXT("btb.wing-surface-controller");
+    });
+    TestTrue(TEXT("Wing is registered with aerodynamic settings"), Wing && Wing->Wing.IsSet() &&
+        Wing->Wing->AreaM2 > 0.0f);
+    TestTrue(TEXT("Wing keeps the requested 2x2x1 footprint"), Wing &&
+        Wing->GridSizeCells == FIntVector(2, 2, 1));
+    TestTrue(TEXT("Wing controller is a powered load"), WingController && WingController->WingController.IsSet() &&
+        WingController->Power.IsSet() && WingController->Power->Role == EBTBPartPowerRole::Load);
+    TestTrue(TEXT("Wing controller keeps the requested 2x2x2 footprint"), WingController &&
+        WingController->GridSizeCells == FIntVector(2, 2, 2));
+
+    TestTrue(TEXT("Wing mesh and connectors span both horizontal axes"), Wing && Wing->Connection.IsSet() &&
+        Wing->Connection->Connectors.Num() == 16 && Wing->Mesh.LoadSynchronous() &&
+        Wing->Mesh->GetBounds().BoxExtent.Equals(FVector(100,100,21), 0.1));
+    TestTrue(TEXT("Controller has full size housing"), WingController && WingController->Mesh.LoadSynchronous() &&
+        WingController->Mesh->GetBounds().BoxExtent.Equals(FVector(100), 0.1));
 
     auto* Table = NewObject<UDataTable>();
     Table->RowStruct = FBTBPartStatsRow::StaticStruct();
