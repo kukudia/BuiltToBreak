@@ -1,5 +1,6 @@
 // Starts relative mouse input before the standalone Siege viewport processes capture.
 #include "Siege/BTBSiegePlayerController.h"
+#include "Gameplay/Input/BTBShortcuts.h"
 #include "Gameplay/Input/BTBInputProfile.h"
 
 #include "Gameplay/BTBGameSettings.h"
@@ -20,7 +21,7 @@ void ABTBSiegePlayerController::BeginPlay()
 
 bool ABTBSiegePlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-    if (Params.Key == EKeys::RightMouseButton)
+    if (Params.Key == BTB::Keys::Primary(TEXT("IA_Navigate")))
     {
         const auto* Mode = GetWorld()->GetAuthGameMode<ABTBSiegeGameMode>();
         const auto* Stage = Mode ? Mode->GetStage() : nullptr;

@@ -2,6 +2,8 @@
 #include "Gameplay/Input/BTBInputProfile.h"
 
 #include "EnhancedInputSubsystems.h"
+#include "Gameplay/Input/BTBShortcuts.h"
+#include "InputModifiers.h"
 #include "EnhancedPlayerInput.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
@@ -19,8 +21,7 @@ void UBTBInputProfile::Install(APlayerController& Controller)
     }
     if (!Profile->Context)
     {
-        Profile->Context = LoadObject<UInputMappingContext>(nullptr,
-            TEXT("/Game/BTB/Input/IMC_Default.IMC_Default"));
+        Profile->Context = const_cast<UInputMappingContext*>(BTB::Keys::Context());
         if (!ensureMsgf(Profile->Context, TEXT("Missing baked BTB input profile")))
         {
             return;
@@ -56,4 +57,60 @@ FVector UBTBInputProfile::ReadMovement(const APlayerController& Controller)
 {
     return FVector(Read(Controller, TEXT("IA_Forward")), Read(Controller, TEXT("IA_Right")),
         Read(Controller, TEXT("IA_Lift")));
+}
+
+namespace BTB::Keys
+{
+const UInputMappingContext* Context()
+{
+    static TWeakObjectPtr<UInputMappingContext> Cached;
+    if (!Cached.IsValid())
+    {
+        Cached = LoadObject<UInputMappingContext>(nullptr, TEXT("/Game/BTB/Input/IMC_Default.IMC_Default"));
+    }
+    return Cached.Get();
+}
+
+const FEnhancedActionKeyMapping* Mapping(FName Action, bool bNegative)
+{
+    const auto* Asset = Context();
+    if (!Asset)
+    {
+        return nullptr;
+    }
+    for (const auto& Entry : Asset->GetMappings())
+    {
+        if (Entry.Action && Entry.Action->GetFName() == Action && Entry.Key.IsValid() &&
+            Entry.Modifiers.ContainsByPredicate([](const auto& Modifier)
+            {
+                return Cast<UInputModifierNegate>(Modifier.Get()) != nullptr;
+            }) == bNegative)
+        {
+            return &Entry;
+        }
+    }
+    return nullptr;
+}
+
+FKey Primary(FName Action, bool bNegative)
+{
+    const auto* Entry = Mapping(Action, bNegative);
+    return Entry ? Entry->Key : FKey();
+}
+
+bool Held(const APlayerController& Controller, FName Action)
+{
+    const auto* Asset = Context();
+    if (Asset)
+    {
+        for (const auto& Entry : Asset->GetMappings())
+        {
+            if (Entry.Action && Entry.Action->GetFName() == Action && Controller.IsInputKeyDown(Entry.Key))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 }

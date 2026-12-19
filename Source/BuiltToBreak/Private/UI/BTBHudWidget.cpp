@@ -1,5 +1,6 @@
 // Displays trial telemetry and target state from the HUD view model.
 #include "UI/BTBHudWidget.h"
+#include "UI/BTBPrompt.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBTypography.h"
 
@@ -63,12 +64,12 @@ void UBTBHudWidget::Refresh()
     TargetsText->SetText(ViewModel->GetTargetsText());
     HoverText->SetText(ViewModel->GetHoverText());
     TargetText->SetText(ViewModel->GetTargetText());
-    PromptText->SetText(ViewModel->GetPromptText());
+    BTB::Prompt::Set(PromptText, ViewModel->GetPromptText().ToString());
     HullBar->SetPercent(ViewModel->GetHullFraction());
     HullBar->SetFillColorAndOpacity(ViewModel->GetHullFraction() > 0.35f
         ? UBTBUISettings::Get().AccentColor
         : UBTBUISettings::Get().DangerColor);
-    BannerText->SetText(ViewModel->GetBannerText());
+    BTB::Prompt::Set(BannerText, ViewModel->GetBannerText().ToString());
     BannerPanel->SetVisibility(ViewModel->IsBannerVisible() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 }
 
@@ -148,7 +149,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
         BannerPanel->SetPadding(FMargin(28.0f, 16.0f));
         BannerText = MakeText(WidgetTree, TEXT("BannerText"), Style.TitleFontSize, Style.TextColor);
         BannerText->SetJustification(ETextJustify::Center);
-        BannerPanel->SetContent(BannerText);
+        BannerPanel->SetContent(BTB::Prompt::Wrap(BannerText));
         UCanvasPanelSlot* BannerSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(BannerPanel));
         BannerSlot->SetAnchors(FAnchors(0.5f, 0.5f, 0.5f, 0.5f));
         BannerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
@@ -160,7 +161,7 @@ TSharedRef<SWidget> UBTBHudWidget::RebuildWidget()
         UBorder* PromptPanel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PromptPanel"));
         PromptPanel->SetBrushColor(FLinearColor(0.01f, 0.02f, 0.03f, 0.72f));
         PromptPanel->SetPadding(FMargin(16.0f, 6.0f));
-        PromptPanel->SetContent(PromptText);
+        PromptPanel->SetContent(BTB::Prompt::Wrap(PromptText));
         UCanvasPanelSlot* PromptSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(PromptPanel));
         PromptSlot->SetAnchors(FAnchors(0.5f, 1.0f, 0.5f, 1.0f));
         PromptSlot->SetAlignment(FVector2D(0.5f, 1.0f));

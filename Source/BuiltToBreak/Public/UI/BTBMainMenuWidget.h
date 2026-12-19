@@ -65,6 +65,11 @@ private:
     UFUNCTION()
     void HandleQuit();
     void RefreshPreview();
+    UFUNCTION()
+    void ToggleGuide();
+    UPROPERTY()
+    TObjectPtr<UWidget> Guide;
+    virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
     bool bSiege = false;
 
     UFUNCTION()

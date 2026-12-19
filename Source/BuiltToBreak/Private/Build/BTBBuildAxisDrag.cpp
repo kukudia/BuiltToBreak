@@ -1,5 +1,6 @@
 // Projects workshop handles onto the grid. Move and rotate preview until release; Shift copies during the drag.
 #include "Build/BTBBuildPlayerController.h"
+#include "Gameplay/Input/BTBShortcuts.h"
 
 #include "Build/BTBBuildAxisHandles.h"
 #include "Build/BTBBuildGameMode.h"
@@ -117,7 +118,7 @@ void ABTBBuildPlayerController::UpdateAxisDrag()
         Steps = FMath::RoundToInt(FMath::Clamp(Cells, -1000.0, 1000.0));
     }
 
-    const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+    const bool bShift = BTB::Keys::Held(*this, TEXT("IA_Shift"));
     Drag.bCopyGesture |= !Drag.bRotate && bShift;
     if (Drag.bCopyGesture)
     {
@@ -166,7 +167,7 @@ void ABTBBuildPlayerController::ReleaseAxisDrag()
         return;
     }
     if (AxisDrag->bCopyGesture || (!AxisDrag->bRotate &&
-        (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift))))
+        (BTB::Keys::Held(*this, TEXT("IA_Shift")))))
     {
         UpdateAxisDrag();
         CancelAxisDrag();

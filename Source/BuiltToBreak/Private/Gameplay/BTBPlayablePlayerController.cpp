@@ -1,5 +1,6 @@
 // Maps held keys to a quantized input frame and owns the UMG HUD/menu presentation.
 #include "Gameplay/BTBPlayablePlayerController.h"
+#include "Gameplay/Input/BTBShortcuts.h"
 #include "Gameplay/Input/BTBInputProfile.h"
 #include "Gameplay/BTBFlightInput.h"
 #include "Gameplay/BTBMouseLook.h"
@@ -150,9 +151,9 @@ void ABTBPlayablePlayerController::HideMenu()
 void ABTBPlayablePlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
-    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABTBPlayablePlayerController::FireWeapon);
-    InputComponent->BindKey(EKeys::R, IE_Pressed, this, &ABTBPlayablePlayerController::RestartMission);
-    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBPlayablePlayerController::ToggleMenu);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Fire")), IE_Pressed, this, &ABTBPlayablePlayerController::FireWeapon);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Restart")), IE_Pressed, this, &ABTBPlayablePlayerController::RestartMission);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Menu")), IE_Pressed, this, &ABTBPlayablePlayerController::ToggleMenu);
 }
 
 void ABTBPlayablePlayerController::PlayerTick(float DeltaSeconds)
@@ -187,7 +188,7 @@ void ABTBPlayablePlayerController::PlayerTick(float DeltaSeconds)
         return;
     }
 
-    if (IsInputKeyDown(EKeys::RightMouseButton))
+    if (IsInputKeyDown(BTB::Keys::Primary(TEXT("IA_Navigate"))))
     {
         const FVector2D Look = ReadBTBMouseLook(*this, MouseSensitivity);
         CameraYaw = FMath::UnwindDegrees(CameraYaw + Look.X);
@@ -197,7 +198,7 @@ void ABTBPlayablePlayerController::PlayerTick(float DeltaSeconds)
 
     // Every gameplay action enters the vehicle through this one frame. Hover is an edge, not a held flag.
     BTB::Input::FInputFrame Frame = ReadBTBFlightInput(*this);
-    Frame.SetButton(BTB::Input::EInputButton::Fire, IsInputKeyDown(EKeys::LeftMouseButton));
+    Frame.SetButton(BTB::Input::EInputButton::Fire, IsInputKeyDown(BTB::Keys::Primary(TEXT("IA_Fire"))));
     Vehicle->ApplyInputFrame(Frame, CameraYaw, BTB::Flight::EPropulsionSteering::InputHeading);
 
     const bool bHoverHeld = Frame.HasButton(BTB::Input::EInputButton::Hover);

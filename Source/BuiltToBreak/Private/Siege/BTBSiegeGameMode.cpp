@@ -1,5 +1,6 @@
 // Binds the authored siege stage, camera and player commands, and drives the runtime smoke.
 #include "Siege/BTBSiegeGameMode.h"
+#include "Gameplay/Input/BTBShortcuts.h"
 
 #include "Design/Parts/PartCatalog.h"
 #include "Gameplay/Tests/StructureBlastSmoke.h"
@@ -926,7 +927,7 @@ void ABTBSiegeGameMode::ReadPlayerCommands()
     {
         return;
     }
-    if (Controller->WasInputKeyJustPressed(EKeys::R) &&
+    if (Controller->WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Restart"))) &&
         Stage->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
     {
         UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));

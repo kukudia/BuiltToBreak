@@ -1,5 +1,7 @@
 // Presents health, targets destroyed and immediate keyboard guidance while the slice awaits the P2 UMG architecture.
 #include "Gameplay/BTBPlayableHUD.h"
+#include "UI/BTBLanguage.h"
+#include "UI/BTBPrompt.h"
 
 #include "Engine/Canvas.h"
 #include "Gameplay/BTBPlayableGameMode.h"
@@ -21,9 +23,9 @@ void ABTBPlayableHUD::DrawHUD()
     const FString Status = Player
         ? FString::Printf(TEXT("HULL  %.0f / %.0f     TARGETS  %d / %d     HOVER  %s"), Health, MaxHealth,
             Mode->GetTargetsDestroyed(), Mode->TargetsToWin, Player->IsHoverPowered() ? TEXT("ON") : TEXT("OFF"))
-        : TEXT("SHIP LOST  |  PRESS R TO RESTART");
+        : BTB_LABEL("HudViewModel.ShipLostPressRToRestart");
     DrawRect(FLinearColor(0.02f, 0.04f, 0.07f, 0.85f), 22.0f, 20.0f, 440.0f, 86.0f);
-    DrawText(Status, FLinearColor::White, 36.0f, 30.0f, nullptr, 1.0f, false);
+    BTB::Prompt::Draw(*this, Status, FLinearColor::White, 36.0f, 30.0f, nullptr, 1.0f, false);
 
     if (Target && Player)
     {
@@ -43,9 +45,9 @@ void ABTBPlayableHUD::DrawHUD()
     }
     else if (Player)
     {
-        DrawText(Mode->IsMissionComplete() ? TEXT("TRIAL COMPLETE  |  PRESS R TO FLY AGAIN") : TEXT("NEXT TARGET INBOUND"),
+        BTB::Prompt::Draw(*this, Mode->IsMissionComplete() ? BTB_LABEL("HudViewModel.TrialCompletePressRToFlyAgain") : TEXT("NEXT TARGET INBOUND"),
             FLinearColor(0.35f, 0.9f, 1.0f), 36.0f, 62.0f, nullptr, 1.0f, false);
     }
-    DrawText(TEXT("WASD MOVE   Q/E ALTITUDE   SPACE HOVER   SHIFT BRAKE   RMB VIEW   LMB FIRE   R RESTART"),
-        FLinearColor(0.8f, 0.8f, 0.8f), 36.0f, Canvas->ClipY - 42.0f, nullptr, 0.9f, false);
+    BTB::Prompt::Draw(*this, BTB_LABEL("HudViewModel.WasdMoveQEAltitudeSpaceHover"),
+        FLinearColor::White, 36.f, Canvas->ClipY - 42.f, nullptr, 0.9f, Canvas->ClipX - 72.f);
 }

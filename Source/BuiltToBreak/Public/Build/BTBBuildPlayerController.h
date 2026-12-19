@@ -57,9 +57,7 @@ private:
     };
     TOptional<FAxisDrag> AxisDrag;
     void DeleteBlock();
-    void UndoKey();
-    void RedoKey();
-    void SaveKey();
+    void RunShortcut(FName Command);
     void RotatePendingKey();
     void ToggleDebugKey();
     void ExitWorkshop();

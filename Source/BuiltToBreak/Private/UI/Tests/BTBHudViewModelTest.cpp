@@ -1,5 +1,6 @@
 // Covers the HUD view model's formatting and visibility rules without creating Slate widgets.
 #include "UI/BTBHudViewModel.h"
+#include "UI/BTBPrompt.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -41,7 +42,7 @@ bool FBTBHudViewModelTest::RunTest(const FString& Parameters)
     Snapshot.bMissionComplete = true;
     Model->Refresh(Snapshot);
     TestTrue(TEXT("Completion shows a banner"), Model->IsBannerVisible());
-    TestEqual(TEXT("Completion text is stable"), Model->GetBannerText().ToString(),
+    TestEqual(TEXT("Completion text is stable"), BTB::Prompt::Plain(Model->GetBannerText().ToString()),
         FString(TEXT("TRIAL COMPLETE  |  PRESS R TO FLY AGAIN")));
     TestEqual(TEXT("Target text reports completion"), Model->GetTargetText().ToString(),
         FString(TEXT("MISSION COMPLETE")));
@@ -53,7 +54,7 @@ bool FBTBHudViewModelTest::RunTest(const FString& Parameters)
         FString(TEXT("HOVER  OFFLINE")));
     TestEqual(TEXT("Loss replaces the inbound target text"), Model->GetTargetText().ToString(),
         FString(TEXT("TRIAL FAILED")));
-    TestEqual(TEXT("Loss banner is stable"), Model->GetBannerText().ToString(),
+    TestEqual(TEXT("Loss banner is stable"), BTB::Prompt::Plain(Model->GetBannerText().ToString()),
         FString(TEXT("SHIP LOST  |  PRESS R TO RESTART")));
 
     FBTBHudSnapshot Empty;

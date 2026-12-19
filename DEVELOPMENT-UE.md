@@ -196,6 +196,12 @@ flowchart LR
 
 ## 界面审查与工坊交互
 
+主菜单右上角「图文教程」由 [ToggleGuide](Source/BuiltToBreak/Private/UI/BTBMainMenuWidget.cpp) 打开，返回时保留 Design。文本使用 DT_Localization 的 Guide.*。配图为项目 Docs/Migration/Results/2026-12-16-ui-polish/Workshop-1280x720.png、Docs/Media/Exploration.png、Siege.png 缩放至 1280×720 后分别从 (192,72)、(192,216)、(384,100) 裁剪 896×504，导入 /Game/BTB/UI/Guide，sRGB、UI 纹理组。
+
+[IMC_Default](Content/BTB/Input/IMC_Default.uasset) → [Keys::Mapping](Source/BuiltToBreak/Private/Gameplay/Input/BTBInputProfile.cpp) → [Prompt::Set / Draw](Source/BuiltToBreak/Private/UI/BTBPrompt.cpp) → UMG 与 Canvas 键帽。语言表用 <Undo> 等动作名，组合修饰键从映射的 ChordAction 读取，轴负向用 Negate。修改资产后重新启动 PIE。旧工程用 -run=BTBBakeInput -Shortcuts 补缺，不覆盖既有映射。
+
+IA_Ctrl → IA_Undo / IA_Redo / IA_Save / IA_SelectAll 的 Started → [RunShortcut → HandleIntent](Source/BuiltToBreak/Private/Build/BTBBuildPlayerController.cpp)。其他原生按键事件读取首选映射。用独立 UserDir 和 -RenderOffscreen 运行 BTB.Editor.WorkshopLoadOrbit、BTB.Editor.BilingualMenu（可附加 -BTBGuideShot）、BTB.Editor.LocalizationTable、BTB.Editor.SettingsTransaction、BTB.UI.HudViewModel。
+
 取自 [Impeccable](https://github.com/pbakaus/impeccable) 的 critique / audit 工作流：先在真实游戏画面确定主体和高频任务，逐项排查重复边框、遮挡、状态辨识和操作步数，再对照同一场景复拍。参考 [osu! OsuButton](https://github.com/ppy/osu/blob/master/osu.Game/Graphics/UserInterface/OsuButton.cs) 的状态反馈分层，使用 UE 自有实现，未引入外部运行库。主菜单把背景、构型和输入分层，可交互项使用半透明底色和细边框，静态标题不加框，焦点与悬停使用相同位移反馈。工坊优先看清拼接位置，诊断信息按需展开。
 
 2026-12-16 的主菜单、设置、暂停和工坊视觉整理及 1280×720 截图见 [UI 视觉整理](Docs/Migration/Results/2026-12-16-ui-polish/README.md)。主菜单的选择器和出击区各用一张卡片，主操作使用实心强调色；设置与暂停共用卡片样式，工坊标题保持单行。

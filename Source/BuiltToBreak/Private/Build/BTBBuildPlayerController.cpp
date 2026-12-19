@@ -1,6 +1,10 @@
 // Translates the workshop's keys and cursor into build-core calls. UI intents and world input share the
 // same target/selection state, so a toolbar click and a keyboard shortcut cannot diverge.
 #include "Build/BTBBuildPlayerController.h"
+#include "Gameplay/Input/BTBShortcuts.h"
+#include "EnhancedInputComponent.h"
+#include "InputMappingContext.h"
+#include "InputAction.h"
 #include "UI/BTBLanguage.h"
 #include "Gameplay/Input/BTBInputProfile.h"
 
@@ -142,25 +146,29 @@ void ABTBBuildPlayerController::OpenSettings()
 void ABTBBuildPlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
-    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABTBBuildPlayerController::PlaceOrSelect);
-    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &ABTBBuildPlayerController::ReleaseAxisDrag);
-    InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ABTBBuildPlayerController::ToggleAutoOrient);
-    InputComponent->BindKey(EKeys::Delete, IE_Pressed, this, &ABTBBuildPlayerController::DeleteBlock);
-    InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBBuildPlayerController::UndoKey);
-    InputComponent->BindKey(EKeys::Y, IE_Pressed, this, &ABTBBuildPlayerController::RedoKey);
-    InputComponent->BindKey(EKeys::S, IE_Pressed, this, &ABTBBuildPlayerController::SaveKey);
-    InputComponent->BindKey(EKeys::R, IE_Pressed, this, &ABTBBuildPlayerController::RotatePendingKey);
-    InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ABTBBuildPlayerController::ToggleDebugKey);
-    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBBuildPlayerController::ExitWorkshop);
-    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ABTBBuildPlayerController::FocusCamera);
-    const FKey HotbarKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
-        EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight };
-    for (int32 Index = 0; Index < UE_ARRAY_COUNT(HotbarKeys); ++Index)
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Fire")), IE_Pressed, this, &ABTBBuildPlayerController::PlaceOrSelect);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Fire")), IE_Released, this, &ABTBBuildPlayerController::ReleaseAxisDrag);
+    auto* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
+    for (const FName Command : {FName("Undo"), FName("Redo"), FName("Save"), FName("SelectAll")})
     {
-        FInputKeyBinding Binding(FInputChord(HotbarKeys[Index], false, false, false, false), IE_Pressed);
+        if (const auto* Binding = BTB::Keys::Mapping(FName(*(TEXT("IA_") + Command.ToString()))))
+        {
+            Enhanced->BindAction(Binding->Action.Get(), ETriggerEvent::Started, this,
+                &ABTBBuildPlayerController::RunShortcut, Command);
+        }
+    }
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Orient")), IE_Pressed, this, &ABTBBuildPlayerController::ToggleAutoOrient);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Remove")), IE_Pressed, this, &ABTBBuildPlayerController::DeleteBlock);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Rotate")), IE_Pressed, this, &ABTBBuildPlayerController::RotatePendingKey);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_DebugDraw")), IE_Pressed, this, &ABTBBuildPlayerController::ToggleDebugKey);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Menu")), IE_Pressed, this, &ABTBBuildPlayerController::ExitWorkshop);
+    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ABTBBuildPlayerController::FocusCamera);
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(BTB::Keys::Slots); ++Index)
+    {
+        FInputKeyBinding Binding(FInputChord(*BTB::Keys::Slots[Index], false, false, false, false), IE_Pressed);
         Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &ABTBBuildPlayerController::UseHotbar, Index);
         InputComponent->KeyBindings.Add(MoveTemp(Binding));
-        FInputKeyBinding AssignBinding(FInputChord(HotbarKeys[Index], true, false, false, false), IE_Pressed);
+        FInputKeyBinding AssignBinding(FInputChord(*BTB::Keys::Slots[Index], true, false, false, false), IE_Pressed);
         AssignBinding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &ABTBBuildPlayerController::UseHotbar, Index);
         InputComponent->KeyBindings.Add(MoveTemp(AssignBinding));
     }
@@ -229,7 +237,7 @@ void ABTBBuildPlayerController::PlayerTick(float DeltaSeconds)
     }
     if (AxisDrag.IsSet())
     {
-        if (!IsEditingWorld() || !IsInputKeyDown(EKeys::LeftMouseButton))
+        if (!IsEditingWorld() || !IsInputKeyDown(BTB::Keys::Primary(TEXT("IA_Fire"))))
         {
             CancelAxisDrag();
         }
@@ -290,19 +298,13 @@ void ABTBBuildPlayerController::UpdateNavigation(float DeltaSeconds)
 
 bool ABTBBuildPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-    if (Params.Key == EKeys::A && Params.Event == IE_Pressed && IsEditingWorld() &&
-        (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
-    {
-        HandleIntent(TEXT("SelectAll"), FString(), 0);
-        return true;
-    }
-    if (Params.Key == EKeys::F2 && Params.Event == IE_Pressed && BuildWidget &&
+    if (Params.Key == BTB::Keys::Primary(TEXT("IA_Debug")) && Params.Event == IE_Pressed && BuildWidget &&
         !bNavigating && !BuildWidget->IsTextInputFocused())
     {
         BuildWidget->ToggleDiagnosticPanel();
         return true;
     }
-    if (Params.Key == EKeys::RightMouseButton)
+    if (Params.Key == BTB::Keys::Primary(TEXT("IA_Navigate")))
     {
         if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
         {
@@ -355,16 +357,16 @@ void ABTBBuildPlayerController::ManipulateSelection()
         return;
     }
 
-    if (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl))
+    if (BTB::Keys::Held(*this, TEXT("IA_Ctrl")))
     {
         return;
     }
-    const int32 ForwardStep = (WasInputKeyJustPressed(EKeys::W) ? 1 : 0) -
-        (WasInputKeyJustPressed(EKeys::S) ? 1 : 0);
-    const int32 RightStep = (WasInputKeyJustPressed(EKeys::D) ? 1 : 0) -
-        (WasInputKeyJustPressed(EKeys::A) ? 1 : 0);
-    const int32 UpStep = (WasInputKeyJustPressed(EKeys::Q) ? 1 : 0) -
-        (WasInputKeyJustPressed(EKeys::E) ? 1 : 0);
+    const int32 ForwardStep = (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Forward"))) ? 1 : 0) -
+        (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Forward"), true)) ? 1 : 0);
+    const int32 RightStep = (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Right"))) ? 1 : 0) -
+        (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Right"), true)) ? 1 : 0);
+    const int32 UpStep = (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Lift"))) ? 1 : 0) -
+        (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Lift"), true)) ? 1 : 0);
     if (ForwardStep == 0 && RightStep == 0 && UpStep == 0)
     {
         return;
@@ -373,7 +375,7 @@ void ABTBBuildPlayerController::ManipulateSelection()
     const FVector Forward = NearestWorldAxis(CameraYaw);
     const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
     const FVector Up = FVector::UpVector;
-    const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+    const bool bShift = BTB::Keys::Held(*this, TEXT("IA_Shift"));
     FString Error;
     bool bApplied = false;
 
@@ -581,33 +583,12 @@ void ABTBBuildPlayerController::DeleteBlock()
     }
 }
 
-void ABTBBuildPlayerController::UndoKey()
+void ABTBBuildPlayerController::RunShortcut(FName Command)
 {
-    if ((!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl)) ||
-        !IsEditingWorld())
+    if (IsEditingWorld())
     {
-        return;
+        HandleIntent(Command, FString(), 0);
     }
-    HandleIntent(TEXT("Undo"), FString(), 0);
-}
-
-void ABTBBuildPlayerController::RedoKey()
-{
-    if ((!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl)) ||
-        !IsEditingWorld())
-    {
-        return;
-    }
-    HandleIntent(TEXT("Redo"), FString(), 0);
-}
-
-void ABTBBuildPlayerController::SaveKey()
-{
-    if (!IsInputKeyDown(EKeys::LeftControl) && !IsInputKeyDown(EKeys::RightControl))
-    {
-        return;
-    }
-    HandleIntent(TEXT("Save"), FString(), 0);
 }
 
 void ABTBBuildPlayerController::RotatePendingKey()
@@ -652,7 +633,7 @@ void ABTBBuildPlayerController::UseHotbar(int32 Index)
 {
     if (BuildWidget && !bNavigating && !BuildWidget->IsTextInputFocused())
     {
-        const bool bAssign = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+        const bool bAssign = BTB::Keys::Held(*this, TEXT("IA_Shift"));
         BuildWidget->UseHotbar(Index, bAssign);
     }
 }

@@ -27,6 +27,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Tests/AutomationCommon.h"
 #include "UI/BTBBuildWidget.h"
 #include "UI/BTBBuildEntryButton.h"
 #include "UI/BTBMainMenuWidget.h"
@@ -511,6 +512,56 @@ bool FCheckWorkshopLoadOrbit::Update()
     return true;
 }
 
+// The previous command leaves a single deletion in the redo stack.
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FCheckWorkshopChord, FAutomationTestBase*, Test, int32, Step);
+bool FCheckWorkshopChord::Update()
+{
+    auto* World = WorkshopTestWorld();
+    auto* Mode = World ? World->GetAuthGameMode<ABTBBuildGameMode>() : nullptr;
+    auto* PC = World ? World->GetFirstPlayerController() : nullptr;
+    if (!PC || !Mode || !Mode->GetWorkshop())
+    {
+        Test->AddError(TEXT("Workshop lost during shortcut test"));
+        return true;
+    }
+    const auto Send = [PC](FKey Key, bool bDown)
+    {
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, bDown ? IE_Pressed : IE_Released, bDown ? 1.f : 0.f));
+    };
+    const int32 Count = Mode->GetWorkshop()->GetSession().GetBlockCount();
+    switch (Step)
+    {
+    case 0:
+        Send(EKeys::LeftControl, true);
+        break;
+    case 1:
+        Send(EKeys::Y, true);
+        break;
+    case 2:
+        Test->TestEqual(TEXT("Ctrl+Y reapplies deletion"), Count, 1);
+        Send(EKeys::Y, false);
+        Send(EKeys::LeftControl, false);
+        break;
+    case 3:
+        Send(EKeys::Z, true);
+        break;
+    case 4:
+        Test->TestEqual(TEXT("Z alone leaves deletion intact"), Count, 1);
+        Send(EKeys::Z, false);
+        Send(EKeys::RightControl, true);
+        break;
+    case 5:
+        Send(EKeys::Z, true);
+        break;
+    case 6:
+        Test->TestEqual(TEXT("Right Ctrl+Z restores all parts"), Count, 95);
+        Send(EKeys::Z, false);
+        Send(EKeys::RightControl, false);
+        break;
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBTBWorkshopLoadOrbitTest, "BTB.Editor.WorkshopLoadOrbit",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -521,6 +572,11 @@ bool FBTBWorkshopLoadOrbitTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FClickWorkshopMenu(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopWorld(this));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopLoadOrbit(this));
+    for (int32 Step = 0; Step <= 6; ++Step)
+    {
+        ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.15f));
+        ADD_LATENT_AUTOMATION_COMMAND(FCheckWorkshopChord(this, Step));
+    }
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

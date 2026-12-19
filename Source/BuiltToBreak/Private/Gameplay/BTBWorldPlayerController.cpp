@@ -1,5 +1,6 @@
 // World input: routes each mode and translates exploration controls into camera and vehicle commands.
 #include "Gameplay/BTBWorldPlayerController.h"
+#include "Gameplay/Input/BTBShortcuts.h"
 #include "Gameplay/Input/BTBInputProfile.h"
 
 
@@ -58,13 +59,13 @@ void ABTBWorldPlayerController::OpenSettings()
 void ABTBWorldPlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
-    InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ABTBWorldPlayerController::DigTerrain);
-    InputComponent->BindKey(EKeys::X, IE_Pressed, this, &ABTBWorldPlayerController::BuildTerrain);
-    InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABTBWorldPlayerController::EnterSiegeMode);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Dig")), IE_Pressed, this, &ABTBWorldPlayerController::DigTerrain);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Build")), IE_Pressed, this, &ABTBWorldPlayerController::BuildTerrain);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Siege")), IE_Pressed, this, &ABTBWorldPlayerController::EnterSiegeMode);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &ABTBWorldPlayerController::ExitSiegeMode);
-    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABTBWorldPlayerController::TogglePause);
-    InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ABTBWorldPlayerController::ReturnExplorationCargo);
-    InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &ABTBWorldPlayerController::ZoomOrbit);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Menu")), IE_Pressed, this, &ABTBWorldPlayerController::TogglePause);
+    InputComponent->BindKey(BTB::Keys::Primary(TEXT("IA_Return")), IE_Pressed, this, &ABTBWorldPlayerController::ReturnExplorationCargo);
+    InputComponent->BindAxisKey(BTB::Keys::Primary(TEXT("IA_Wheel")), this, &ABTBWorldPlayerController::ZoomOrbit);
 }
 
 void ABTBWorldPlayerController::TogglePause()
@@ -167,7 +168,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     }
     if (Mode->IsExplorationLost())
     {
-        if (WasInputKeyJustPressed(EKeys::R))
+        if (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Restart"))))
         {
             Mode->RestartExploration();
         }
@@ -177,7 +178,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     {
         if (Siege->GetMatch().GetPhase() == BTB::Siege::EPhase::Defeat)
         {
-            if (WasInputKeyJustPressed(EKeys::R))
+            if (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Restart"))))
             {
                 Mode->RestartSiege();
             }
@@ -193,14 +194,14 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     {
         return;
     }
-    if (WasInputKeyJustPressed(EKeys::F1))
+    if (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Thrusters"))))
     {
         if (auto* HUD = GetHUD<ABTBSiegeHUD>())
         {
             HUD->TogglePropulsion();
         }
     }
-    if (WasInputKeyJustPressed(EKeys::F2))
+    if (WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Debug"))))
     {
         if (auto* HUD = GetHUD<ABTBSiegeHUD>())
         {
@@ -212,7 +213,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
     Camera.SetPointerAvailable(*this, bReleasePointer);
     const float Yaw = Camera.UpdateOrbit(*Vehicle, Camera.ReadLook(*this, MouseSensitivity));
     Vehicle->ApplyInputFrame(ReadBTBFlightInput(*this), Yaw, BTB::Flight::EPropulsionSteering::InputHeading);
-    const bool bFireHeld = IsInputKeyDown(EKeys::LeftMouseButton);
+    const bool bFireHeld = IsInputKeyDown(BTB::Keys::Primary(TEXT("IA_Fire")));
     // A click begun with the pointer released must end before it can become a fire command.
     bFireRequiresRelease = bFireHeld && (bReleasePointer || bFireRequiresRelease);
     if (auto* Stage = Mode->GetStage())
@@ -227,7 +228,7 @@ void ABTBWorldPlayerController::PlayerTick(float DeltaSeconds)
 
 void ABTBWorldPlayerController::ResetExplorationPointer()
 {
-    bFireRequiresRelease = IsInputKeyDown(EKeys::LeftMouseButton);
+    bFireRequiresRelease = IsInputKeyDown(BTB::Keys::Primary(TEXT("IA_Fire")));
     Camera.ReleaseLook(*this);
     Camera.SetPointerAvailable(*this, false, true);
 }
@@ -246,7 +247,7 @@ void ABTBWorldPlayerController::FlushPressedKeys()
 
 bool ABTBWorldPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-    if (Params.Key == EKeys::RightMouseButton && !bPauseMenuOpen)
+    if (Params.Key == BTB::Keys::Primary(TEXT("IA_Navigate")) && !bPauseMenuOpen)
     {
         const auto* Mode = GetWorld()->GetAuthGameMode<ABTBWorldGameMode>();
         const auto* Siege = Mode ? Mode->GetSiegeStage() : nullptr;
@@ -263,7 +264,7 @@ bool ABTBWorldPlayerController::IsExplorationPointerRequested() const
 {
     const auto* HUD = GetHUD<ABTBSiegeHUD>();
     return (HUD && HUD->AreToolsOpen()) ||
-        IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
+        BTB::Keys::Held(*this, TEXT("IA_Alt"));
 }
 
 void ABTBWorldPlayerController::ZoomOrbit(float Scroll)

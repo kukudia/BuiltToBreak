@@ -1,5 +1,10 @@
 // Select one launch mode and present its saved Design in a single full-screen viewport.
 #include "UI/BTBMainMenuWidget.h"
+#include "UI/BTBPrompt.h"
+#include "Gameplay/Input/BTBShortcuts.h"
+#include "Components/Image.h"
+#include "Components/ScrollBox.h"
+#include "Engine/Texture2D.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBTypography.h"
 
@@ -300,6 +305,94 @@ void UBTBMainMenuWidget::SelectSiege()
     RefreshPreview();
 }
 
+FReply UBTBMainMenuWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+    if (Guide && Guide->IsVisible() && Event.GetKey() == BTB::Keys::Primary(TEXT("IA_Menu")))
+    {
+        ToggleGuide();
+        return FReply::Handled();
+    }
+    return Super::NativeOnPreviewKeyDown(Geometry, Event);
+}
+
+void UBTBMainMenuWidget::ToggleGuide()
+{
+    if (!Guide)
+    {
+        const auto& Style = UBTBUISettings::Get();
+        auto* Background = WidgetTree->ConstructWidget<UBorder>();
+        Background->SetBrushColor(Style.PanelColor.CopyWithNewOpacity(1.f));
+        auto* Layer = RootCanvas->AddChildToCanvas(Background);
+        Layer->SetAnchors(FAnchors(0, 0, 1, 1));
+        Layer->SetOffsets(FMargin(0));
+        Layer->SetZOrder(10);
+        Guide = Background;
+        Guide->SetVisibility(ESlateVisibility::Collapsed);
+        auto* Scale = WidgetTree->ConstructWidget<UScaleBox>();
+        Scale->SetStretch(EStretch::ScaleToFit);
+        Background->SetContent(Scale);
+        auto* Frame = WidgetTree->ConstructWidget<USizeBox>();
+        Frame->SetWidthOverride(1100);
+        Frame->SetHeightOverride(640);
+        Scale->SetContent(Frame);
+        auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+        Frame->SetContent(Column);
+        auto* Header = WidgetTree->ConstructWidget<UHorizontalBox>();
+        AddMenuRow(Column, Header, 18);
+        auto* Title = MakeMenuText(WidgetTree, TEXT("GuideTitle"), 26, Style.AccentColor);
+        Title->SetText(FText::FromString(BTB_LABEL("Guide.Title")));
+        Header->AddChildToHorizontalBox(Title)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        auto* Back = MakeMenuButton(WidgetTree, TEXT("GuideBack"), BTB_LABEL("Settings.Back"), Style.TextColor, 15);
+        Back->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::ToggleGuide);
+        Header->AddChildToHorizontalBox(Back);
+        auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
+        AddMenuRow(Column, Scroll, 0)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        auto Section = [&](const TCHAR* Path, const TCHAR* Heading, std::initializer_list<const TCHAR*> Lines)
+        {
+            auto* Card = WidgetTree->ConstructWidget<UBorder>();
+            Card->SetBrush(FSlateRoundedBoxBrush(Style.SurfaceColor, 10.f));
+            Card->SetPadding(FMargin(16));
+            Scroll->AddChild(Card);
+            auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+            Card->SetContent(Row);
+            auto* Photo = WidgetTree->ConstructWidget<UImage>();
+            Photo->SetBrushFromTexture(LoadObject<UTexture2D>(nullptr, Path));
+            auto* Size = WidgetTree->ConstructWidget<USizeBox>();
+            Size->SetWidthOverride(432);
+            Size->SetHeightOverride(243);
+            Size->SetContent(Photo);
+            Row->AddChildToHorizontalBox(Size)->SetVerticalAlignment(VAlign_Center);
+            auto* Steps = WidgetTree->ConstructWidget<UVerticalBox>();
+            auto* Details = Row->AddChildToHorizontalBox(Steps);
+            Details->SetPadding(FMargin(28, 0, 8, 0));
+            Details->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+            Details->SetVerticalAlignment(VAlign_Center);
+            auto* NameLabel = MakeMenuText(WidgetTree, TEXT("None"), 21, Style.AccentColor);
+            NameLabel->SetText(FText::FromString(Heading));
+            AddMenuRow(Steps, NameLabel, 14);
+            for (const TCHAR* Line : Lines)
+            {
+                auto* Source = MakeMenuText(WidgetTree, TEXT("None"), 16, Style.TextColor);
+                AddMenuRow(Steps, BTB::Prompt::Wrap(Source), 9);
+                BTB::Prompt::Set(Source, Line);
+            }
+            auto* Gap = WidgetTree->ConstructWidget<USpacer>();
+            Gap->SetSize(FVector2D(1, 14));
+            Scroll->AddChild(Gap);
+        };
+        Section(TEXT("/Game/BTB/UI/Guide/T_GuideWorkshop.T_GuideWorkshop"), BTB_LABEL("Guide.Workshop"),
+            {BTB_LABEL("Guide.Place"), BTB_LABEL("Guide.Edit"), BTB_LABEL("Guide.Move"), BTB_LABEL("Guide.History"), BTB_LABEL("Guide.Save")});
+        Section(TEXT("/Game/BTB/UI/Guide/T_GuideExploration.T_GuideExploration"), BTB_LABEL("Guide.Flight"),
+            {BTB_LABEL("Guide.Launch"), BTB_LABEL("Guide.Steer"), BTB_LABEL("Guide.Stop"), BTB_LABEL("Guide.Fire"), BTB_LABEL("Guide.Cargo")});
+        Section(TEXT("/Game/BTB/UI/Guide/T_GuideSiege.T_GuideSiege"), BTB_LABEL("Guide.Siege"),
+            {BTB_LABEL("Guide.Base"), BTB_LABEL("Guide.Deploy"), BTB_LABEL("Guide.Pilot"), BTB_LABEL("Guide.View"), BTB_LABEL("Guide.Tools")});
+    }
+    const bool bOpen = Guide->GetVisibility() == ESlateVisibility::Collapsed;
+    MenuContent->SetVisibility(bOpen ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
+    Guide->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    GetWidgetFromName(bOpen ? TEXT("GuideBack") : TEXT("GuideButton"))->SetKeyboardFocus();
+}
+
 void UBTBMainMenuWidget::HandleQuit()
 {
     UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
@@ -398,6 +491,7 @@ void UBTBMainMenuWidget::HandleSettingsClicked()
             // Recreate translated labels while keeping the controller delegates and selected paths.
             RemoveFromParent();
             WidgetTree = NewObject<UWidgetTree>(this);
+            Guide = nullptr;
             ModeButtons.Reset();
             SettingsPage = nullptr;
             AddToViewport(10);
@@ -496,7 +590,14 @@ TSharedRef<SWidget> UBTBMainMenuWidget::RebuildWidget()
 
         auto* Brand = MakeMenuText(WidgetTree, TEXT("MenuBrand"), 12, Style.AccentColor);
         Brand->SetText(FText::FromString(BTB_LABEL("MainMenu.BTBFLIG")));
-        AddMenuRow(Layout, Brand, 14);
+        auto* Header = WidgetTree->ConstructWidget<UHorizontalBox>();
+        auto* BrandSlot = Header->AddChildToHorizontalBox(Brand);
+        BrandSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        BrandSlot->SetVerticalAlignment(VAlign_Center);
+        auto* Tutorial = MakeMenuButton(WidgetTree, TEXT("GuideButton"), BTB_LABEL("Guide.Title"), Style.AccentColor, 14);
+        Tutorial->OnClicked.AddDynamic(this, &UBTBMainMenuWidget::ToggleGuide);
+        Header->AddChildToHorizontalBox(Tutorial);
+        AddMenuRow(Layout, Header, 4);
         auto* Rule = WidgetTree->ConstructWidget<UBorder>();
         Rule->SetBrush(FSlateRoundedBoxBrush(Style.MutedColor.CopyWithNewOpacity(0.22f), 0.0f));
         auto* RuleHeight = WidgetTree->ConstructWidget<USizeBox>();

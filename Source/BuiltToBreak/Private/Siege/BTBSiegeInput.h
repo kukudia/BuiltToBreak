@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Engine/GameViewportClient.h"
+#include "Gameplay/Input/BTBShortcuts.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -17,18 +18,18 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
 {
     auto* SiegeHUD = Controller.GetHUD<ABTBSiegeHUD>();
     const bool bPointerBlocked = SiegeHUD && SiegeHUD->UpdateScenePointerBlocked(
-        Controller.IsInputKeyDown(EKeys::LeftMouseButton), Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton));
+        Controller.IsInputKeyDown(BTB::Keys::Primary(TEXT("IA_Fire"))), Controller.WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Fire"))));
     if (SiegeHUD)
     {
-        if (Controller.WasInputKeyJustPressed(EKeys::F1))
+        if (Controller.WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Thrusters"))))
         {
             SiegeHUD->TogglePropulsion();
         }
-        else if (Controller.WasInputKeyJustPressed(EKeys::F2))
+        else if (Controller.WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Debug"))))
         {
             SiegeHUD->ToggleDiagnostics();
         }
-        else if (SiegeHUD->AreToolsOpen() && Controller.WasInputKeyJustPressed(EKeys::Escape))
+        else if (SiegeHUD->AreToolsOpen() && Controller.WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Menu"))))
         {
             SiegeHUD->CloseTools();
         }
@@ -42,7 +43,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
     {
         Stage.ToggleFreeSpectator(Controller);
     }
-    if (!bPreview && Controller.WasInputKeyJustPressed(EKeys::Tab))
+    if (!bPreview && Controller.WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Switch"))))
     {
         Stage.CycleSpectatorTarget(Controller);
         return;
@@ -56,7 +57,7 @@ inline void ReadBTBSiegeActions(APlayerController& Controller, ABTBSiegeStage& S
         }
         return;
     }
-    if (!bPointerBlocked && !bRightMouseHeld && Controller.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    if (!bPointerBlocked && !bRightMouseHeld && Controller.WasInputKeyJustPressed(BTB::Keys::Primary(TEXT("IA_Fire"))))
     {
         ABTBVehicle* Ship = nullptr;
         float X = 0.0f;

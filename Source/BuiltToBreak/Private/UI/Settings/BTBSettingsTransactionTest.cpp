@@ -1,10 +1,16 @@
 // Exercise the real video rollback and preference store only in an isolated Editor profile.
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 #include "UI/Settings/BTBSettingsWidget.h"
+#include "UI/BTBPrompt.h"
+#include "Gameplay/Input/BTBShortcuts.h"
+#include "InputMappingContext.h"
+#include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 
 #include "Engine/Engine.h"
 #include "Editor.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Tests/AutomationCommon.h"
 #include "Gameplay/BTBPlayablePlayerController.h"
 #include "UI/BTBMainMenuWidget.h"
 #include "UI/BTBMenuDesignPreview.h"
@@ -95,14 +101,32 @@ bool FCheckBilingualMenu::Update()
         {
             Page->CancelChanges();
         }
+        Menu->ToggleGuide();
+        Test->TestTrue(TEXT("Guide opens"), Menu->Guide && Menu->Guide->IsVisible());
+        Test->TestEqual(TEXT("Chord prompts"), BTB::Prompt::Plain(TEXT("<Undo> <Redo> <Save> <SelectAll>")),
+            FString(TEXT("Ctrl+Z Ctrl+Y Ctrl+S Ctrl+A")));
+        Menu->ToggleGuide();
+        Test->TestTrue(TEXT("Guide restores menu"), Menu->MenuContent->IsVisible());
         Test->TestTrue(TEXT("Menu remains visible"), Menu->IsInViewport());
         Test->TestEqual(TEXT("Language persisted"), UBTBGameSettings::LoadOrCreate()->Language, Language);
         Test->TestEqual(TEXT("Menu refreshed immediately"), Menu->ModeText->GetText().ToString(),
             FString(Language == TEXT("zh-Hans") ? TEXT("选择模式") : TEXT("SELECT MODE")));
     }
+    if (const auto* Undo = BTB::Keys::Mapping(TEXT("IA_Undo")))
+    {
+        auto* IMC = const_cast<UInputMappingContext*>(BTB::Keys::Context());
+        auto& Binding = IMC->GetMapping(Undo - IMC->GetMappings().GetData());
+        TGuardValue<FKey> TemporaryKey(Binding.Key, EKeys::U);
+        Test->TestEqual(TEXT("Remapped chord"), BTB::Prompt::Plain(TEXT("<Undo>")), FString(TEXT("Ctrl+U")));
+    }
     Menu->SelectExploration();
     Test->TestTrue(TEXT("Exploration restores vehicle"), Menu->DesignPreview->GetPartCount() == Count &&
         Menu->LaunchButton->IsVisible() && Vehicle == Menu->GetSelectedDesignPath());
+    if (FParse::Param(FCommandLine::Get(), TEXT("BTBGuideShot")))
+    {
+        Menu->ToggleGuide();
+
+    }
     Test->TestNotNull(TEXT("Quit action"), Menu->GetWidgetFromName(TEXT("QuitButton")));
     return true;
 }
@@ -120,6 +144,12 @@ bool FBTBBilingualMenu::RunTest(const FString&)
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/BTB/Maps/L_FinchPreview")));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     ADD_LATENT_AUTOMATION_COMMAND(FCheckBilingualMenu(this));
+    if (FParse::Param(FCommandLine::Get(), TEXT("BTBGuideShot")))
+    {
+        ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(4.f));
+        ADD_LATENT_AUTOMATION_COMMAND(FExecStringLatentCommand(TEXT("Shot ShowUI")));
+        ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.f));
+    }
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
     return true;
 }

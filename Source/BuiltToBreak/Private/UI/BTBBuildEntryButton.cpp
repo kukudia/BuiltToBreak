@@ -1,5 +1,6 @@
 // Displays a workshop action or a catalog part with an optional baked thumbnail.
 #include "UI/BTBBuildEntryButton.h"
+#include "UI/BTBPrompt.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBTypography.h"
 #include "UI/BTBUIStyle.h"
@@ -24,14 +25,15 @@ void UBTBBuildEntryButton::Configure(const FString& InPayload, const FString& In
     {
         LabelText = NewObject<UTextBlock>(this, TEXT("EntryLabel"));
         LabelText->SetFont(BTB::UI::Font("Regular", FontSize));
-        SetContent(LabelText);
+        SetContent(InLabel.Contains(TEXT("<")) && InLabel.Contains(TEXT(">")) && !GetName().StartsWith(TEXT("DesignEntry"))
+            ? BTB::Prompt::Wrap(LabelText) : static_cast<UWidget*>(LabelText));
     }
     UBTBUISettings::StyleButton(this);
     bSelected = false;
     bLoaded = false;
     ApplyVisualState();
     LabelText->SetJustification(ETextJustify::Left);
-    SetToolTipText(FText::FromString(InLabel));
+    SetToolTipText(FText::FromString(LabelText->GetParent() == this ? InLabel : BTB::Prompt::Plain(InLabel)));
 }
 
 TSharedRef<SWidget> UBTBBuildEntryButton::RebuildWidget()
@@ -131,7 +133,7 @@ void UBTBBuildEntryButton::ApplyVisualState()
     if (LabelText)
     {
         const bool bAccent = bSelected || bLoaded;
-        LabelText->SetText(FText::FromString((bLoaded ? FString(TEXT("\u25CF ")) : FString()) + BaseLabel));
+        BTB::Prompt::Set(LabelText, (bLoaded ? FString(TEXT("\u25CF ")) : FString()) + BaseLabel);
         LabelText->SetColorAndOpacity(bAccent ? Settings.AccentColor : Settings.TextColor);
     }
 }

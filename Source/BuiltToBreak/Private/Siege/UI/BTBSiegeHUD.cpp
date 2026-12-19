@@ -1,5 +1,6 @@
 // Draws the production exploration HUD and the siege deployment and wave feedback.
 #include "Siege/UI/BTBSiegeHUD.h"
+#include "UI/BTBPrompt.h"
 #include "Siege/UI/BTBSiegeHudAnimation.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBTypography.h"
@@ -115,8 +116,8 @@ void ABTBSiegeHUD::DrawCommandButton(FName Name, const FString& Label, const FVe
         DrawRect(Theme.AccentColor.CopyWithNewOpacity(0.16f), Position.X, Position.Y, Width, Height);
         DrawRect(Theme.AccentColor, Position.X, Position.Y + 4, 2, Height - 8);
     }
-    DrawText(Label, bEnabled ? Theme.TextColor : Theme.MutedColor * 0.6f,
-        Position.X + 8.0f, Position.Y + 5.0f, GEngine->GetSmallFont(), 1.1f);
+    BTB::Prompt::Draw(*this, Label, bEnabled ? Theme.TextColor : Theme.MutedColor * 0.6f,
+        Position.X + 8.0f, Position.Y + 5.0f, GEngine->GetSmallFont(), 1.1f, Width - 16);
     if (!Detail.IsEmpty())
     {
         DrawText(Detail, FLinearColor(0.62f, 0.79f, 0.87f), Position.X + 8.0f, Position.Y + 21.0f,
@@ -879,7 +880,7 @@ void ABTBSiegeHUD::DrawPropulsion(const ABTBVehicle* Ship, const FString& OwnerL
         FLinearColor::White, X + 10, Top + 8, GEngine->GetSmallFont());
     if (!Ship)
     {
-        DrawText(BTB_LABEL("SiegeHUD.UseTabToSelectAShip"), FLinearColor::White, X + 10, Top + 29, GEngine->GetSmallFont());
+        BTB::Prompt::Draw(*this, BTB_LABEL("SiegeHUD.UseTabToSelectAShip"), FLinearColor::White, X + 10, Top + 29, GEngine->GetSmallFont());
         return;
     }
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(PropulsionTabs); ++Index)
@@ -1108,7 +1109,7 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
     }
     else
     {
-        DrawText(Stage.IsFreeSpectator() ? BTB_LABEL("SiegeHUD.RmbLookWasdQEFlyWheel")
+        BTB::Prompt::Draw(*this, Stage.IsFreeSpectator() ? BTB_LABEL("SiegeHUD.RmbLookWasdQEFlyWheel")
             : BTB_LABEL("SiegeHUD.TabNextShipView"), FLinearColor::White, X + 14, Y + 34, GEngine->GetSmallFont());
     }
     DrawText(FString::Format(BTB_LABEL("SiegeHUD.Core.3"), {FString::Printf(TEXT("%.0f"), Stage.GetBaseHealth()),
@@ -1144,7 +1145,7 @@ void ABTBSiegeHUD::DrawSpectatorPanel(const ABTBSiegeStage& Stage)
         FVector2D(X + 14, Y + 149), Width - 28, true);
     if (Match.GetPhase() == BTB::Siege::EPhase::Battle)
     {
-        DrawText(bPiloting ? BTB_LABEL("SiegeHUD.WasdFlyQELiftShiftBrake") : BTB_LABEL("SiegeHUD.DoubleClickAnAlliedShipToFly"),
+        BTB::Prompt::Draw(*this, bPiloting ? BTB_LABEL("SiegeHUD.WasdFlyQELiftShiftBrake") : BTB_LABEL("SiegeHUD.DoubleClickAnAlliedShipToFly"),
             FLinearColor::White, X + 14, Y + 181, GEngine->GetSmallFont());
     }
 }
@@ -1324,7 +1325,7 @@ void ABTBSiegeHUD::DrawHUD()
             DrawRect(FLinearColor(0.04f, 0.025f, 0.030f, 0.95f), X, Y, Width, 155.0f);
             DrawText(BTB_LABEL("SiegeHUD.CockpitDestroyed"), FLinearColor(1.0f, 0.39f, 0.32f),
                 X + 20.0f, Y + 16.0f, GEngine->GetMediumFont());
-            DrawText(BTB_LABEL("SiegeHUD.CargoIsLostEscReturnsToWorkshop"), FLinearColor::White,
+            BTB::Prompt::Draw(*this, BTB_LABEL("SiegeHUD.CargoIsLostEscReturnsToWorkshop"), FLinearColor::White,
                 X + 20.0f, Y + 50.0f, GEngine->GetSmallFont());
             DrawCommandButton(TEXT("ExplorationRespawn"), BTB_LABEL("SiegeHUD.RespawnR"),
                 FVector2D(X + 20.0f, Y + 75.0f), Width - 40.0f, true);
@@ -1353,16 +1354,16 @@ void ABTBSiegeHUD::DrawHUD()
         DrawRect(UBTBUISettings::Get().PanelColor, 24, 24, 680, PanelHeight);
         DrawText(bExploring ? BTB_LABEL("SiegeHUD.Exploration") : BTB_LABEL("SiegeHUD.PlayMode"), UBTBUISettings::Get().AccentColor,
             42, 36, GEngine->GetMediumFont());
-        DrawText(bExploring ? BTB_LABEL("SiegeHUD.WasdFlyQELiftZX")
-            : BTB_LABEL("SiegeHUD.EscMainMenu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f);
+        BTB::Prompt::Draw(*this, bExploring ? BTB_LABEL("SiegeHUD.WasdFlyQELiftZX")
+            : BTB_LABEL("SiegeHUD.EscMainMenu"), FLinearColor::White, 42, 65, GEngine->GetSmallFont(), 1.2f, 625.f);
         if (bExploring)
         {
             const bool bPointerReleased = PlayerOwner && PlayerOwner->bShowMouseCursor;
-            DrawText(bPropulsionOpen ? BTB_LABEL("SiegeHUD.F1F2SwitchPanelEscClosePanel") :
+            BTB::Prompt::Draw(*this, bPropulsionOpen ? BTB_LABEL("SiegeHUD.F1F2SwitchPanelEscClosePanel") :
                 bPointerReleased ? BTB_LABEL("SiegeHUD.PointerFreeReleaseAltToAimF1") :
                 BTB_LABEL("SiegeHUD.LmbFireRmbOrbitWheelZoomAlt"),
                 FLinearColor(0.72f, 0.82f, 0.9f),
-                42, 91, GEngine->GetSmallFont(), 1.2f);
+                42, 91, GEngine->GetSmallFont(), 1.2f, 625.f);
             if (!bPointerReleased)
             {
                 const float X = Canvas->ClipX * 0.5f;
@@ -1409,7 +1410,7 @@ void ABTBSiegeHUD::DrawHUD()
             FString::Printf(TEXT("%d"), Outpost->Total),
             FString::Printf(TEXT("%d"), Outpost->Emplacements),
             FString::Printf(TEXT("%s"), Outpost->IsCleared() ? BTB_LABEL("SiegeHUD.SalvagePToReturn") : TEXT(""))});
-            DrawText(Label, Outpost->IsCleared() ? FLinearColor(0.50f, 0.93f, 0.64f) :
+            BTB::Prompt::Draw(*this, Label, Outpost->IsCleared() ? FLinearColor(0.50f, 0.93f, 0.64f) :
                 FLinearColor(1, 0.69f, 0.40f), 42, (bShowWeather ? 197 : 171) + DurabilityHeight,
                 GEngine->GetSmallFont(), 1.2f);
         }

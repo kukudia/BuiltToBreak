@@ -1,5 +1,7 @@
 // Presents workshop tools, hotbar and the design library; the controller owns edits.
 #include "UI/BTBBuildWidget.h"
+#include "Gameplay/Input/BTBShortcuts.h"
+#include "UI/BTBPrompt.h"
 #include "UI/BTBLanguage.h"
 #include "UI/BTBTypography.h"
 #include "Build/PartArt.h"
@@ -330,7 +332,7 @@ void UBTBBuildWidget::BuildLayout()
     for (int32 Index = 0; Index < UE_ARRAY_COUNT(ActionCommands); ++Index)
     {
         UBTBBuildEntryButton* Button = MakeEntry(FString::Printf(TEXT("ActionButton%d"), Index),
-            ActionCommands[Index], ActionLabels[Index], FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
+            ActionCommands[Index], FString(ActionLabels[Index]) + (Index == 0 ? TEXT(" <Undo>") : Index == 1 ? TEXT(" <Redo>") : TEXT(" <Remove>")), FLinearColor(0.08f, 0.14f, 0.2f, 0.95f), 11);
         Button->OnEntryClicked.AddDynamic(this, &UBTBBuildWidget::HandleCommandEntryClicked);
         AddBuildRow(ActionRow, Button, 3.0f, true);
         if (Index == 2)
@@ -421,7 +423,7 @@ void UBTBBuildWidget::BuildLayout()
     BottomBar->SetContent(BottomRow);
     StatusText = MakeBuildText(WidgetTree, TEXT("BuildStatus"), 13, Style.MutedColor);
     AddBuildRow(BottomRow, StatusText, 16.0f, true);
-    AddBuildRow(BottomRow, HintText, 0.0f, true);
+    AddBuildRow(BottomRow, BTB::Prompt::Wrap(HintText), 0.0f, true);
     PlacePanel(RootCanvas, BottomBar, FAnchors(0.0f, 1.0f, 1.0f, 1.0f), FMargin(16.0f, -76.0f, 16.0f, 60.0f));
 
     UHorizontalBox* Hotbar = WidgetTree->ConstructWidget<UHorizontalBox>(
@@ -471,7 +473,7 @@ void UBTBBuildWidget::BuildLayout()
     ToastBorder = MakeBuildPanel(WidgetTree, TEXT("BuildToast"), FLinearColor(0.35f, 0.04f, 0.03f, 0.96f), 10.0f);
     ToastText = MakeBuildText(WidgetTree, TEXT("BuildToastText"), 15, FLinearColor(1.0f, 0.86f, 0.8f, 1.0f),
         ETextJustify::Center);
-    ToastBorder->SetContent(ToastText);
+    ToastBorder->SetContent(BTB::Prompt::Wrap(ToastText));
     ToastBorder->SetVisibility(ESlateVisibility::Collapsed);
     UCanvasPanelSlot* ToastSlot = Cast<UCanvasPanelSlot>(RootCanvas->AddChildToCanvas(ToastBorder));
     ToastSlot->SetAnchors(FAnchors(0.5f, 0.0f, 0.5f, 0.0f));
@@ -942,7 +944,7 @@ void UBTBBuildWidget::SetHint(const FString& InHint)
 {
     if (HintText)
     {
-        HintText->SetText(FText::FromString(InHint));
+        BTB::Prompt::Set(HintText, InHint);
     }
 }
 
@@ -952,7 +954,7 @@ void UBTBBuildWidget::SetToast(const FString& InToast, bool bError)
     {
         return;
     }
-    ToastText->SetText(FText::FromString(InToast));
+    BTB::Prompt::Set(ToastText, InToast);
     ToastBorder->SetBrushColor(bError ? FLinearColor(0.35f, 0.04f, 0.03f, 0.96f)
                                       : FLinearColor(0.03f, 0.18f, 0.12f, 0.96f));
     ToastBorder->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -1362,7 +1364,7 @@ FReply UBTBBuildWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, con
 {
     // The source clears a slot with a right click. Slate buttons only consume the left button, so the
     // right press reaches the widget; hit-test the eight slot widgets directly.
-    if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
+    if (InMouseEvent.GetEffectingButton() == BTB::Keys::Primary(TEXT("IA_Navigate")))
     {
         for (int32 Index = 0; Index < HotbarButtons.Num(); ++Index)
         {
